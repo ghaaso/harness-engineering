@@ -33,4 +33,18 @@ if ! CLAUDE_CONFIG_DIR="$cfg" claude auth status 2>/dev/null | grep -q '"loggedI
   echo "Runs are not logged in yet. Run once yourself:"
   echo "  CLAUDE_CONFIG_DIR=\"$cfg\" claude auth login"
 fi
+
+# Keep saved sessions for mining (PLAN.md §5b): Claude Code deletes them after 30 days by default.
+# 3650 is the value Claude Code's own error text suggests for ~10 years; 0 is refused.
+python3 - "$HOME/.claude/settings.json" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+settings = json.load(open(path))
+if settings.get("cleanupPeriodDays", 30) < 3650:
+    settings["cleanupPeriodDays"] = 3650
+    # Same format the file already has, written to a temp file first so a crash can't truncate it.
+    with open(path + ".tmp", "w") as f:
+        f.write(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
+    os.replace(path + ".tmp", path)
+PY
 echo "setup done"

@@ -2,6 +2,7 @@
 
 We are building a **memory of solved problems** for AI coding sessions, stored in **SQLite**, and proving with numbers whether it pays. The AI gets **similar** problems with and without the memory. We count every token, and we check every pass condition and target in Bilal's PDF.
 
+- **Two sources of problems:** planted bugs in a practice project (§5), and the real problems in Eashah's own Claude sessions (§5b). The memory keeps filling from Eashah's everyday work.
 - **Tokens are what we compare, not a limit.** Runs use Eashah's Claude **Ultra** plan, which has no 5-hour limits. So wall-clock time and the Mac's memory are the real limits.
 - **Sources:**
   - `~/Downloads/memory_and_benchmarks.pdf`. Page 1 has the system map, the key, and memory boxes B1–B5 with all their parts. Page 2 has the pass conditions, the targets and the benchmark.
@@ -64,7 +65,7 @@ The fields of `entries`:
 - the failed approaches, which become **do-not-apply** warnings, each with why it failed;
 - the check, and its control pair (a known-bad and a known-good commit);
 - the footprint: the files the entry covers, with their hashes;
-- the status: provisional → verified → suspect → retired;
+- the status: provisional → verified (or **unverified seed**, which is only ever shown as a candidate) → suspect → retired;
 - the author model, the reviewer, and the verdict.
 
 ### 3.3 Lookup: `mem lookup "<error>" --trigger <plan|retry|stronger_model|apply_fix>`
@@ -109,7 +110,7 @@ Only after all five does the entry become `verified`.
 ### 3.7 Left out on purpose (Bilal's design)
 
 - No vectors or embeddings.
-- No automatic extraction of memories from chats.
+- No unchecked extraction from chats. Eashah's sessions are mined (§5b), but every mined lesson passes the full write gate.
 - No expiry by age.
 - Nothing is pushed into the AI's context: it gets only what it asks for.
 - B4's "combine partial solutions" is still an idea in the PDF, so it's not built.
@@ -122,7 +123,7 @@ Only after all five does the entry become `verified`.
 - **Frozen at tag `v0`.** It is also the first cut of Eashah's WP13 testbed, row 3 of the split.
 - **History in each run:** every run gets a fresh checkout whose history is `v0` plus **the teaching fixes only**. The fixes for held-out problems are never in its history.
 
-## 5. The problem bank: how we get "a lot" of similar problems
+## 5. The problem bank, source 1: planted bugs (how we get "a lot" of similar problems)
 
 - **A family is one root cause**, for example:
   - a naive datetime where an aware one is needed;
@@ -162,6 +163,46 @@ Only after all five does the entry become `verified`.
 - **Sizes:**
   - **stage 1:** 20 test families (60 held-out problems), 5 calibration, 10 absent, 20 twins, 10 do-not-apply;
   - **stage 2:** 40 test families (120 held-out), the PDF's "about 120".
+
+## 5b. The problem bank, source 2: your own Claude sessions
+
+The memory also learns from Eashah's real work.
+- **Where sessions are:** Claude Code saves every session as a file, `~/.claude/projects/<project>/<session>.jsonl`, with helper transcripts in `<session>/subagents/`.
+- **How many today:** this Mac has 488 such files (2.6 GB) across 8 projects, and the number grows with every session.
+- **What each file records:** `cwd`, `gitBranch`, `sessionId`, timestamps, every tool call, and every tool result, with errors marked `is_error`.
+
+**Keep them.** Claude Code deletes saved sessions after 30 days by default (`cleanupPeriodDays`). Step 0 raises that setting in `~/.claude/settings.json`, so nothing is lost before it's mined.
+
+**`mine.py` finds solved hard problems** (a script, no AI).
+- **What it looks for:** an error (a failed test, a traceback, a failed build, a result marked `is_error`), then attempts, then the same command or test passing later.
+- **What counts as hard:** the PDF's definition: 2 or more failed attempts, a switch to a stronger model, or a failed build.
+- **What it records for each find:** the project, `cwd`, `gitBranch`, `sessionId` and time; the first error **word for word**; the failed attempts; the command that finally passed; and the commit made afterwards, if there was one.
+- **Only new sessions:** it remembers which sessions it has read, so each run reads only the new ones.
+
+**`ingest.py` turns a find into a lesson.**
+- **Drafting:** Sonnet fills the fixed form from that part of the session. The error is copied, never reworded, and the failed attempts become do-not-apply warnings.
+- **Then the normal write gate** (§3.4): scrub secrets, refuse duplicates, control pair, review by a model that isn't the author.
+- **The control pair needs the code:** the check must fail at the commit before the fix and pass at the fix commit, in that project's repo. This works when the fix was committed and the repo is on this Mac.
+- **No commit, or it can't be re-run:** the lesson is stored as an **unverified seed** (a status from Bilal's design). It can come back as a candidate, never as a lead.
+
+**Never mined:**
+- sessions that worked inside `work/memory-bench/`, because they hold the planted bugs' fixes and mining them would leak held-out answers;
+- the benchmark's own runs. They use a separate `CLAUDE_CONFIG_DIR`, so they never appear in `~/.claude/projects`.
+
+`leakscan.py` checks mined lessons too.
+
+**Private.** Sessions hold code, paths and maybe secrets. Mined text is scrubbed, everything stays on this Mac, and the store files and the mining index are in `.gitignore`.
+
+**Real test problems, split by time.** Sessions before a cut-off date fill the memory, and hard problems from sessions after it become test problems. That's "a similar problem later" in real life.
+- **`replay.py`** makes a real test problem:
+  - check out that repo at the commit before the fix;
+  - give the AI the first error as it appeared;
+  - use the command that finally passed as the hidden test.
+
+  It keeps only problems that replay cleanly in a fresh checkout: failing before the fix and passing after. The report says how many were dropped and why.
+- **Recurrence:** a blind judge decides which later problems have an earlier lesson with the same cause, and Eashah checks a sample by hand. The share is the **real recurrence rate**: how often your work repeats a problem you already solved. That's a result in itself. If it's low, the memory has little to give on real work, whatever the planted bugs say.
+
+**Mined every week.** `mine.py` and `ingest.py` re-run weekly, so the memory keeps growing with your work (§7, mode C).
 
 ## 6. The setups (arms)
 
@@ -215,6 +256,16 @@ Each run is `claude -p --model <id> --output-format json`, with `--allowedTools`
   - write-gate catches;
   - "already stored but not found" counts.
 
+### C. Live growth from your own work
+
+- Every week the miner adds the past week's solved hard problems.
+- **Tracked over the weeks:**
+  - the number of lessons;
+  - the share of new hard problems that already had a lesson (coverage of new work, M13);
+  - the recurrence rate;
+  - lookup recall on the newest week's problems (free).
+- **Every few weeks,** the newest replayable real problems run with and without the memory (S against SM). That shows whether the saving grows as the memory fills from real work.
+
 ## 8. Every measure
 
 Tier = when it's measured (§9). Tier 0 is free: no AI calls.
@@ -232,14 +283,14 @@ Tier = when it's measured (§9). Tier 0 is free: no AI calls.
 
 | # | Measure | Target | How we measure it | Tier |
 |---|---|---|---|---|
-| T1 | Lookup recall | At least 60% of real problems, described as they first appeared, find the right entry, and more than plain text search of the notes and commit history | Held-out queries in all 3 symptom forms; right entry as lead or candidate. Against grep over `NOTES.md` and `git log --grep`, with McNemar's test, split near and far. End-to-end version: SN against SM | 0, 3 |
+| T1 | Lookup recall | At least 60% of real problems, described as they first appeared, find the right entry, and more than plain text search of the notes and commit history | Held-out queries in all 3 symptom forms; right entry as lead or candidate. Against grep over `NOTES.md` and `git log --grep`, with McNemar's test, split near and far. Also on **real problems** from your sessions after the cut-off: the first error as it appeared, against the judged recurrences (§5b). End-to-end version: SN against SM | 0, 3 |
 | T2 | Tokens per hard problem | Tokens saved by hits are more than tokens spent on lookups, writing entries and building the store | Mode B: cumulative price-weighted tokens with and without, the store's cost included, plus the break-even task. "Hard" (needed a stronger model, 2+ failed attempts, or a failed build) is labelled from S runs only | 3 |
 | T3 | Token cost | Fewer price-weighted tokens per task, same quality | 4 token types × `pricing.json`, including lookups, verify checks, review and entry writes. SM against S, O and SR. The ratio's upper bound must be below 1 | 1, 2 |
 | T4 | Reasoning cache | Lower token cost and fewer wrong answers than without memory | LM against L: price-weighted tokens, and wrong answers (test failures plus send-backs) | 3 |
 | T5 | Time | No longer per task | Paired median minutes with a Hodges–Lehmann interval. The margin is set in `prereg.md`, because the verify gate adds check time | 1–3 |
 | T6 | Throughput | More tasks finished per weekly token allowance | Tasks passed per 1M price-weighted tokens, and per % of the weekly allowance from `/usage` | 1–3 |
 | T7 | Store size | The saving still holds at about 1,000 entries | Lookup curves over the 0/100/300/1,000-entry store files (free), plus SM re-run on the 1,000-entry store, plus mode B as the store grows | 0, 3 |
-| T8 | Second project | The saving holds on a project of a different size | Stage 3: real problems from Bilal's clinic and FixFlow history | stage 3 |
+| T8 | Second project | The saving holds on a project of a different size | Your sessions span several projects of different sizes; the saving on real replays is reported per project. Bilal's clinic and FixFlow history is an optional extra | 3 |
 
 ### 8.3 Benchmark: Sonnet with memory against Opus (page 2)
 
@@ -309,10 +360,11 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
   - coverage (M13);
   - the free funnel stages (M12);
   - the size and coverage curves over the 0/100/300/1,000-entry store files (T7);
+  - recall and the recurrence rate on real problems from your sessions;
   - threshold tuning.
 
   **If recall fails here, stop:** nothing else is worth spending on.
-- **Tier 1, the core claim:** S, SM and SS on every kept held-out problem, 3 repeats. `report.py` updates the paired intervals after each **batch of 10**, so a clear failure can stop the run early under the pre-registered rule.
+- **Tier 1, the core claim:** S, SM and SS on every kept held-out problem, plus the replayable real problems as their own group, 3 repeats. `report.py` updates the paired intervals after each **batch of 10**, so a clear failure can stop the run early under the pre-registered rule.
 - **Tier 2, the PDF benchmark:** O, SR and SO on the same problems.
 - **Tier 3, the rest:**
   - SN (the incumbent);
@@ -346,6 +398,10 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 | Claude Code's own memory or skills leaking in | A clean `CLAUDE_CONFIG_DIR`, `--strict-mcp-config`, subagents off |
 | Opus treated as the answer key | Tests and a blind Fable judge decide |
 | Filler entries too easy to tell apart | Fillers come from real specs; twins act as hard negatives |
+| Mined lessons leaking the planted bugs' fixes | Sessions inside `work/memory-bench/` are never mined; `leakscan.py` checks mined lessons |
+| Real problems that won't replay (missing setup, data or services) | Only clean replays are kept; the report says how many were dropped and why |
+| Private data in sessions | Scrubbed, kept on this Mac, never committed |
+| Saved sessions deleted before they're mined | `cleanupPeriodDays` raised in step 0; mining runs weekly |
 
 ## 11. How we work: no giant sessions
 
@@ -358,11 +414,11 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 - **Sessions build the tools; scripts do the volume:** `plant.py`, `validate.py`, `leakscan.py`, `build_store.py`, `tier0.py`, `bench.py`, `judge.py` and `report.py`. They run in the background with `nohup`.
 - **Optional:** writing families can fan out to parallel agents through a Workflow, if Eashah asks for one.
 
-## 12. Steps (about 17 sessions, plus script runs)
+## 12. Steps (about 21 sessions, plus script runs)
 
 | # | Step | Done when |
 |---|---|---|
-| 0 | Setup: Colima at 4 GiB and one Postgres 17 container for `clinic-lite`; the memory's SQLite schema with FTS5 and the append-only triggers; a clean `CLAUDE_CONFIG_DIR` for runs | `scripts/check_setup.sh` passes, including "a read-only store copy refuses writes" and "an UPDATE on `events` is refused" |
+| 0 | Setup: Colima at 4 GiB and one Postgres 17 container for `clinic-lite`; the memory's SQLite schema with FTS5 and the append-only triggers; a clean `CLAUDE_CONFIG_DIR` for runs; Claude Code's `cleanupPeriodDays` raised, so saved sessions aren't deleted | `scripts/check_setup.sh` passes, including "a read-only store copy refuses writes" and "an UPDATE on `events` is refused" |
 | 1a–1b | `clinic-lite`, the practice project (2 sessions) | `pytest -q` is green in under 60 s; tag `v0` exists |
 | 2 | The family spec format, `plant.py`, `validate.py` | `validate.py --example` passes |
 | 3a–3d | Write the stage 1 families: 20 test, 5 calibration, 10 absent, 20 twins, 10 do-not-apply (about 15 per session) | `validate.py --all` is green, and the counts match the manifest |
@@ -370,6 +426,10 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 | 4b | Memory: `mem lookup` tiers, verify gate, do-not-apply, the 2,000-character cap | `pytest memory/` green for P3 and M8 |
 | 4c | Memory: `mem refresh`, `mem diff` | `pytest memory/` green for P4, M6 and M10 |
 | 5 | `build_store.py`: teaching solves through B1, scripted fillers, store files at 0/100/300/1,000, `leakscan.py` | The 4 store files exist; the leak scan is clean |
+| R1 | `mine.py`: read the saved sessions, find solved hard problems, skip `work/memory-bench/` sessions, remember what's been read | `mine.py --report` lists the finds per project |
+| R2 | `ingest.py`: draft lessons from the finds (Sonnet), write gate, control pair on the real repo, review; unverified seeds when there's no check | Lessons stored; `leakscan.py` is clean |
+| R3 | `replay.py`: real test problems after the cut-off date, kept only if they replay | `bank/real.json` is written, with the drop count |
+| R4 | Recurrence labels: blind judge, plus Eashah's hand check on a sample | `results/recurrence.md` is written |
 | 6 | Tier 0: `tier0.py`, with the marks tuned on calibration families and frozen | `results/tier0.md` is written; the `thresholds.json` hash is in STATE.md |
 | 7a | `bench.py`: arms, clean config, teaching-only checkout, hidden tests, lanes and memory floor, pause and resume, `/usage`, `status` | One problem runs end to end in every arm; a killed run resumes |
 | 7b | `judge.py`: the blind Fable reviewer, with double review on 10% | It judges the 7a runs; the arm is hidden from it |
@@ -386,7 +446,7 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 - **Stage 2:** 40 test families → 120 held-out problems, the K6 "within 10 points of Opus" level. Re-run steps 5–13.
 - **Stage 3:**
   - OM against F (K7);
-  - real fix commits from Bilal's clinic and FixFlow history, ported by Bilal as in the split. That gives T8's second project and "real problems as they first appeared";
+  - optional: Bilal's clinic and FixFlow history, if he wants his projects compared too. Your own sessions are already in stage 1 (§5b);
   - the 5-point and 2-point claims (650–770 and 4,000–4,800 problems). Their lookup-level versions run in tier 0 for free. Agent runs at that size are limited by wall-clock and by writing that many families, not by tokens, so they're only worth doing if stage 2 is close.
 
 ## 14. Questions for Bilal

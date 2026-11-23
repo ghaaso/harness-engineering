@@ -87,6 +87,9 @@ if_ok "claude-config/settings.json matches config/claude-settings.json" cmp -s "
 leaks=$(cd "$cfg" 2>/dev/null && ls -d CLAUDE.md skills agents commands plugins hooks 2>/dev/null; find "$cfg/projects" -type d -name memory 2>/dev/null)
 if [ -z "$leaks" ]; then ok "claude-config has no CLAUDE.md, skills, agents, commands, plugins, hooks or memory"
 else bad "claude-config holds personal context: $leaks"; fi
+days=$(python3 -c 'import json,os; print(json.load(open(os.path.expanduser("~/.claude/settings.json"))).get("cleanupPeriodDays", 30))' 2>/dev/null)
+if [ "${days:-0}" -ge 3650 ]; then ok "saved sessions are kept $days days (cleanupPeriodDays in ~/.claude/settings.json)"
+else bad "cleanupPeriodDays is ${days:-unreadable}, needs at least 3650 so sessions survive until mined (scripts/setup.sh sets it)"; fi
 if CLAUDE_CONFIG_DIR="$cfg" claude auth status 2>/dev/null | grep -q '"loggedIn": true'; then
   ok "claude-config is logged in"
 else

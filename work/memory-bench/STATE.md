@@ -12,7 +12,7 @@ how you checked it, what the next session must know), and commit on branch memor
 
 ## Steps (PLAN.md §12 has the done-when command for each)
 
-- [ ] 0 Setup: Colima 4 GiB, one Postgres 17 container (clinic-lite), SQLite store schema with FTS5 and append-only triggers, clean CLAUDE_CONFIG_DIR
+- [x] 0 Setup: Colima 4 GiB, one Postgres 17 container (clinic-lite), SQLite store schema with FTS5 and append-only triggers, clean CLAUDE_CONFIG_DIR, cleanupPeriodDays raised
 - [ ] 1a clinic-lite, part 1
 - [ ] 1b clinic-lite, part 2, tag v0
 - [ ] 2 Family spec format, plant.py, validate.py
@@ -24,6 +24,10 @@ how you checked it, what the next session must know), and commit on branch memor
 - [ ] 4b Memory: mem lookup tiers, verify gate, do-not-apply, cap
 - [ ] 4c Memory: mem refresh, mem diff
 - [ ] 5 build_store.py, store files at 0/100/300/1,000, leakscan.py
+- [ ] R1 mine.py: find solved hard problems in your saved sessions
+- [ ] R2 ingest.py: turn finds into checked lessons
+- [ ] R3 replay.py: real test problems after the cut-off date
+- [ ] R4 Recurrence labels (blind judge plus your hand check)
 - [ ] 6 Tier 0 (free) and frozen thresholds
 - [ ] 7a bench.py
 - [ ] 7b judge.py (blind Fable)
@@ -48,7 +52,6 @@ how you checked it, what the next session must know), and commit on branch memor
 ## Waiting on
 
 - Bilal: PLAN.md §14, questions 2–9, needed before step 9. (Question 1 is answered: SQLite.)
-- Eashah, to finish step 0: `colima stop && colima start --memory 4` (the auto-mode classifier blocked an agent from restarting Colima), then `work/memory-bench/scripts/check_setup.sh` must print "all passed".
 - Eashah, before step 7a: `CLAUDE_CONFIG_DIR="$PWD/work/memory-bench/claude-config" claude auth login`, run once from the repo root.
 
 ## Notes
@@ -57,4 +60,8 @@ how you checked it, what the next session must know), and commit on branch memor
 
 - 2026-11-23, step 0 (left [ ], one check open). Built: `memory/schema.sql` (append-only `events`, `entries`, FTS5 trigram `entries_fts`), `memory/lookups.sql`, Postgres 17 `clinic-lite-pg` on 127.0.0.1:55432 (trust auth, volume `clinic-lite-pgdata`, empty `target_template`), and `claude-config/` from `config/claude-settings.json` (auto-memory, hooks, claude.ai connectors and auto-update off). `scripts/setup.sh` re-creates all of it.
 - Checked with `scripts/check_setup.sh`: 10 of 11 pass, including "a read-only store copy refuses writes" and "an UPDATE on events is refused". With the triggers removed from a copy of the schema, the check fails. The one FAIL is Colima still at 2 GiB, because the auto-mode classifier blocked `colima stop`. The Supabase `twinai` containers are `restart=unless-stopped`, so a restart brings them back.
+- 2026-11-23, plan change after step 0 ran (from the planning session). PLAN.md §5b adds a second source: lessons mined from Eashah's own saved Claude sessions (steps R1–R4). Step 0 now also raises Claude Code's `cleanupPeriodDays` in `~/.claude/settings.json`, because saved sessions are deleted after 30 days by default. Add that to `setup.sh` and `check_setup.sh` before marking 0 [x].
 - Next session: if `check_setup.sh` now passes, mark 0 [x] and start 1a. Run checkouts (step 7a) must live outside this repo, or Claude Code reads its parent `AGENTS.md`. `claude-config` must be logged in before 7a (Waiting on).
+- 2026-11-23, step 0 finished. Built: `setup.sh` now sets `cleanupPeriodDays: 3650` in `~/.claude/settings.json` (the value Claude Code's own error text suggests for ~10 years; 0 is refused), with an atomic write that keeps the file's format; `check_setup.sh` fails if it is under 3650. Colima was already at 4 GiB (Eashah restarted it).
+- Checked: `check_setup.sh` failed on the new line before `setup.sh` ran ("cleanupPeriodDays is 30"), then printed "all passed", 12 of 12. A diff of `~/.claude/settings.json` showed only the one added key. No other settings file or org policy sets it. 238 of 489 session files were already over 28 days old, so they were close to being deleted.
+- Next session: re-run `work/memory-bench/scripts/check_setup.sh`, then do step 1a (`clinic-lite` part 1, in `work/memory-bench/clinic-lite/` as its own git repo, Postgres on 127.0.0.1:55432 with `target_template`). `claude-config` is still not logged in; that's only needed from 7a.
