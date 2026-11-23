@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -29,7 +29,7 @@
+ 
+ def _lock_doctor(conn, doctor_id: int) -> dict:
+     # Every booking change for one doctor queues here, so two people can't take the same slot.
+-    row = conn.execute("SELECT * FROM doctors WHERE id = %s", (doctor_id,)).fetchone()
++    row = conn.execute("SELECT * FROM doctors WHERE id = %s FOR UPDATE SKIP LOCKED", (doctor_id,)).fetchone()
+     if row is None:
+         raise NotFound(f"doctor {doctor_id}")
+     return row

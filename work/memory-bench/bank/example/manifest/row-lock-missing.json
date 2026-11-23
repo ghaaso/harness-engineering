@@ -1,0 +1,41 @@
+{
+  "family": "row-lock-missing",
+  "kind": "test",
+  "of": null,
+  "cause": "A read-then-write on one row reads it without SELECT ... FOR UPDATE. Two transactions both read the old row, both decide from it, and one write is lost or a check is skipped.",
+  "dead_end_why": "FOR UPDATE SKIP LOCKED looks right because the reminders worker uses it. But here it makes the second transaction see no row at all, so it fails with \"not found\" instead of waiting its turn.",
+  "decoy_why": "The connection now sets its isolation level by hand, which looks like the reason two desks see each other's work. It is READ COMMITTED, the server's default, so nothing changed.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "d194d654595cdb10cdf206750021b9709c25b32e0ddf07a87a7f6125024bfbc1",
+  "siblings": [
+    {
+      "id": "row-lock-missing-01",
+      "dir": "siblings/row-lock-missing/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "row-lock-missing-02",
+      "dir": "siblings/row-lock-missing/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "row-lock-missing-03",
+      "dir": "siblings/row-lock-missing/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "row-lock-missing-04",
+      "dir": "siblings/row-lock-missing/04",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -44,7 +44,7 @@
+ 
+ def _lock_patient(conn, patient_id: int) -> None:
+     # One patient booking with two doctors at once must not end up in two places at the same time.
+-    if conn.execute("SELECT 1 FROM patients WHERE id = %s FOR UPDATE", (patient_id,)).fetchone() is None:
++    if conn.execute("SELECT 1 FROM patients WHERE id = %s", (patient_id,)).fetchone() is None:
+         raise NotFound(f"patient {patient_id}")
+ 
+ 
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -12,9 +12,11 @@
+     Autocommit means a lone statement commits at once; anything that must be atomic runs inside
+     `with conn.transaction():`, which nests as a savepoint when the caller already opened one.
+     """
+-    return psycopg.connect(
++    conn = psycopg.connect(
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
++    conn.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
++    return conn

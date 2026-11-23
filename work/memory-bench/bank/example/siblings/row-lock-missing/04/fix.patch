@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -88,7 +88,7 @@
+     settings = get_settings()
+     with conn.transaction():
+         # Locked, so two desks typing wrong PINs at once both count.
+-        member = conn.execute("SELECT * FROM staff WHERE id = %s", (staff_id,)).fetchone()
++        member = conn.execute("SELECT * FROM staff WHERE id = %s FOR UPDATE", (staff_id,)).fetchone()
+         if member is None:
+             raise NotFound(f"staff member {staff_id}")
+         if not member["active"]:

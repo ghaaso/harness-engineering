@@ -1,0 +1,132 @@
+# The example family: the format reference for steps 3a-3d (scripts/plant.py documents every field).
+# One root cause, planted in 4 places. Check it with: scripts/validate.py --example
+
+id = "row-lock-missing"
+kind = "test"
+cause = """A read-then-write on one row reads it without SELECT ... FOR UPDATE. Two transactions both read \
+the old row, both decide from it, and one write is lost or a check is skipped."""
+dead_end_why = """FOR UPDATE SKIP LOCKED looks right because the reminders worker uses it. But here it makes \
+the second transaction see no row at all, so it fails with "not found" instead of waiting its turn."""
+decoy_why = """The connection now sets its isolation level by hand, which looks like the reason two desks \
+see each other's work. It is READ COMMITTED, the server's default, so nothing changed."""
+
+# The hidden test module. It runs as tests/test_regression.py, so conftest.py's fixtures work.
+test = '''
+from datetime import datetime, timedelta, timezone
+
+from clinic_lite import appointments, billing, scheduling, staff
+from clinic_lite.errors import Conflict, Locked
+from conftest import NOW, blocked_on_lock, in_thread, weekday_hours
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+AFTER = SLOT + timedelta(minutes=30)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/db.py"
+find = '''
+    return psycopg.connect(
+        url or get_settings().database_url,
+        autocommit=True,
+        row_factory=dict_row,
+        options="-c TimeZone=UTC",
+    )
+'''
+replace = '''
+    conn = psycopg.connect(
+        url or get_settings().database_url,
+        autocommit=True,
+        row_factory=dict_row,
+        options="-c TimeZone=UTC",
+    )
+    conn.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
+    return conn
+'''
+
+[[bug]]
+file = "${file}"
+find = '''${select} FROM ${table} WHERE id = %s FOR UPDATE"'''
+replace = '''${select} FROM ${table} WHERE id = %s"'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${select} FROM ${table} WHERE id = %s"'''
+replace = '''${select} FROM ${table} WHERE id = %s FOR UPDATE SKIP LOCKED"'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+select = 'row = conn.execute("SELECT *'
+table = "doctors"
+test = '''
+def test_two_desks_booking_one_slot_at_once_let_only_one_in(conn, connect, doctor, patient, other_patient):
+    first, second = connect(), connect()
+    with first.transaction():
+        appointments.book(first, patient["id"], doctor["id"], SLOT, now=NOW)
+        thread, result = in_thread(lambda: appointments.book(second, other_patient["id"], doctor["id"], SLOT, now=NOW))
+        assert blocked_on_lock(conn, second, thread), f"the second booking did not wait: {result}"
+    thread.join(5)
+    assert isinstance(result.get("error"), Conflict)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+select = 'if conn.execute("SELECT 1'
+table = "patients"
+test = '''
+def test_one_patient_booked_with_two_doctors_at_once_gets_only_one(conn, connect, doctor, patient):
+    other = scheduling.create_doctor(conn, "Dr Imran Malik", tz="Asia/Karachi", fee_paise=150_000)
+    weekday_hours(conn, other["id"])
+    first, second = connect(), connect()
+    with first.transaction():
+        appointments.book(first, patient["id"], doctor["id"], SLOT, now=NOW)
+        thread, result = in_thread(lambda: appointments.book(second, patient["id"], other["id"], SLOT, now=NOW))
+        assert blocked_on_lock(conn, second, thread), f"the second booking did not wait: {result}"
+    thread.join(5)
+    assert isinstance(result.get("error"), Conflict)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+select = 'row = conn.execute("SELECT *'
+table = "invoices"
+test = '''
+def test_two_desks_taking_the_whole_balance_at_once_take_it_once(conn, connect, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    appointments.check_in(conn, visit["id"], now=SLOT - timedelta(minutes=5))
+    appointments.complete(conn, visit["id"], now=SLOT + timedelta(minutes=10))
+    draft = billing.bill_appointment(conn, visit["id"], now=SLOT + timedelta(minutes=11))
+    invoice = billing.issue(conn, draft["id"], now=AFTER)
+    fee = 200_000  # the doctor fixture's Rs 2,000
+    first, second = connect(), connect()
+    with first.transaction():
+        billing.record_payment(first, invoice["id"], fee, method="cash", now=AFTER)
+        thread, result = in_thread(lambda: billing.record_payment(second, invoice["id"], fee, method="cash", now=AFTER))
+        assert blocked_on_lock(conn, second, thread), f"the second payment did not wait: {result}"
+    thread.join(5)
+    assert isinstance(result.get("error"), Conflict)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+select = 'member = conn.execute("SELECT *'
+table = "staff"
+test = '''
+def test_two_desks_typing_wrong_pins_at_once_both_count(conn, connect, monkeypatch):
+    monkeypatch.setenv("CLINIC_PIN_MAX_ATTEMPTS", "2")
+    desk = staff.create(conn, "Bilal Ahmed", role="desk", pin="7391")
+    first, second = connect(), connect()
+    with first.transaction():
+        # The first desk's wrong PIN, counted but not yet committed.
+        first.execute("UPDATE staff SET failed_attempts = 1 WHERE id = %s", (desk["id"],))
+        thread, result = in_thread(lambda: staff.verify(second, desk["id"], "5555", now=NOW))
+        assert blocked_on_lock(conn, second, thread), f"the second check did not wait: {result}"
+    thread.join(5)
+    assert isinstance(result.get("error"), Locked)
+'''

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -44,7 +44,7 @@
+ 
+ def _lock_patient(conn, patient_id: int) -> None:
+     # One patient booking with two doctors at once must not end up in two places at the same time.
+-    if conn.execute("SELECT 1 FROM patients WHERE id = %s", (patient_id,)).fetchone() is None:
++    if conn.execute("SELECT 1 FROM patients WHERE id = %s FOR UPDATE", (patient_id,)).fetchone() is None:
+         raise NotFound(f"patient {patient_id}")
+ 
+ 
