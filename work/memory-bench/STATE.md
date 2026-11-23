@@ -13,7 +13,7 @@ how you checked it, what the next session must know), and commit on branch memor
 ## Steps (PLAN.md §12 has the done-when command for each)
 
 - [x] 0 Setup: Colima 4 GiB, one Postgres 17 container (clinic-lite), SQLite store schema with FTS5 and append-only triggers, clean CLAUDE_CONFIG_DIR, cleanupPeriodDays raised
-- [ ] 1a clinic-lite, part 1
+- [x] 1a clinic-lite, part 1
 - [ ] 1b clinic-lite, part 2, tag v0
 - [ ] 2 Family spec format, plant.py, validate.py
 - [ ] 3a Families: test 1–10
@@ -65,3 +65,6 @@ how you checked it, what the next session must know), and commit on branch memor
 - 2026-11-23, step 0 finished. Built: `setup.sh` now sets `cleanupPeriodDays: 3650` in `~/.claude/settings.json` (the value Claude Code's own error text suggests for ~10 years; 0 is refused), with an atomic write that keeps the file's format; `check_setup.sh` fails if it is under 3650. Colima was already at 4 GiB (Eashah restarted it).
 - Checked: `check_setup.sh` failed on the new line before `setup.sh` ran ("cleanupPeriodDays is 30"), then printed "all passed", 12 of 12. A diff of `~/.claude/settings.json` showed only the one added key. No other settings file or org policy sets it. 238 of 489 session files were already over 28 days old, so they were close to being deleted.
 - Next session: re-run `work/memory-bench/scripts/check_setup.sh`, then do step 1a (`clinic-lite` part 1, in `work/memory-bench/clinic-lite/` as its own git repo, Postgres on 127.0.0.1:55432 with `target_template`). `claude-config` is still not logged in; that's only needed from 7a.
+- 2026-11-23, step 1a. Built `clinic-lite/` as its own git repo (`main`, commit `4bc7584`, 1,694 lines): `config` (CLINIC_* env, blank means unset), `clock`, `db` (autocommit, UTC sessions), `money` (int paise: parse, format, basis points, exact split), `patients`, `scheduling` (doctors' hours in their own zone, slots stepped in UTC), `appointments` (book, reschedule, cancel, check-in, complete, no-show, locks doctor then appointment then patient), and Alembic migrations 0001-0002. Python 3.12.14, psycopg 3.3.9, Alembic 1.20.1, pytest 9.2.0, pinned in `uv.lock`.
+- Checked: `.venv/bin/pytest -q` gives 139 passed in 2.3 s. Each test session creates, migrates and drops its own database (`CLINIC_PG_URL`, default 127.0.0.1:55432). In a scratch copy, 7 typical planted bugs each made tests fail: no FOR UPDATE on doctor, no FOR UPDATE on patient, slots stepped in wall time, blank env counted as set, local day bounds in UTC, money through float, a second Alembic head. The race tests wait until Postgres reports the second connection blocked on a lock (`conftest.blocked_on_lock`), so they don't depend on sleeps.
+- Next session (1b): add billing (invoices, line items, tax in basis points, discounts, payments with row locks, refunds, late-cancel fee), PIN lock, CSV imports, reports and reminders as migrations 0003 onward, about 2,300 more lines, reusing `money.py` and the conftest helpers. Then `CLINIC_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/target_template .venv/bin/alembic upgrade head`, and tag `v0` in `clinic-lite`. Done when `pytest -q` is green in under 60 s and the tag exists.
