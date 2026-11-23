@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -114,7 +114,7 @@
+     else:
+         query, values = "phone IS NULL AND date_of_birth = %s", (date_of_birth,)
+     return conn.execute(
+-        f"SELECT 1 FROM patients WHERE {query} AND full_name = %s LIMIT 1", (*values, name)
++        f"SELECT 1 FROM patients WHERE {query} AND lower(full_name) = lower(%s) LIMIT 1", (*values, name)
+     ).fetchone() is not None
+ 
+ 

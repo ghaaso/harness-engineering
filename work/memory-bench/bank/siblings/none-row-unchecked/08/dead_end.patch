@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -81,6 +81,8 @@
+ 
+ def get(conn, patient_id: int) -> dict:
+     row = conn.execute("SELECT * FROM patients WHERE id = %s", (patient_id,)).fetchone()
++    if row is None:
++        raise ValidationError(f"no patient {patient_id}")
+     return row
+ 
+ 

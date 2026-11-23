@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -11,7 +11,7 @@
+ from .errors import Conflict, NotFound, ValidationError
+ 
+ NEXT = {
+-    "booked": {"checked_in", "cancelled", "no_show"},
++    "booked": {"cancelled", "checked_in", "no_show"},
+     "checked_in": {"completed"},
+     "completed": set(),
+     "cancelled": set(),
+@@ -150,7 +150,6 @@
+     grace = get_settings().no_show_grace_minutes
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+-        _require_move(appointment, "no_show")
+         if now < appointment["starts_at"] + timedelta(minutes=grace):
+             raise ValidationError(f"wait {grace} minutes after the start before marking a no-show")
+         return conn.execute(

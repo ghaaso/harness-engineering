@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -69,7 +69,7 @@
+     now: datetime | None = None,
+ ) -> dict:
+     name = clean_name(full_name)
+-    phone = normalize_phone(phone) if phone and phone.strip() else None
++    phone = phone.strip() if phone and phone.strip() else None
+     email = normalize_email(email) if email and email.strip() else None
+     if date_of_birth is not None and date_of_birth > clinic_today(now):
+         raise ValidationError(f"date of birth {date_of_birth} is in the future")
+diff --git a/migrations/versions/0001_patients_doctors.py b/migrations/versions/0001_patients_doctors.py
+--- a/migrations/versions/0001_patients_doctors.py
++++ b/migrations/versions/0001_patients_doctors.py
+@@ -24,7 +24,7 @@
+     )""",
+     # Owned by the column, so TRUNCATE ... RESTART IDENTITY restarts MRNs too.
+     "ALTER SEQUENCE patient_mrn_seq OWNED BY patients.mrn",
+-    "CREATE INDEX patients_phone_idx ON patients (phone)",
++    "CREATE INDEX patients_phone_idx ON patients USING btree (phone)",
+     """CREATE TABLE doctors (
+         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+         name text NOT NULL CHECK (name <> ''),

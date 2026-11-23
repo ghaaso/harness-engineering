@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -158,6 +158,7 @@
+         raise ValidationError(f"quantity must be at least 1, got {quantity}")
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
++        _require_draft(invoice)
+         if service_code is not None:
+             service = get_service(conn, service_code)
+             _insert_line(

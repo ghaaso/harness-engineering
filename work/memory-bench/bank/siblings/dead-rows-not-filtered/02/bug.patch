@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -93,7 +93,7 @@
+     """Live appointments inside a stretch of time off, so the front desk can move them."""
+     return conn.execute(
+         """SELECT a.* FROM appointments a JOIN time_off t ON t.doctor_id = a.doctor_id
+-            WHERE t.id = %s AND a.status IN ('booked', 'checked_in')
++            WHERE t.id = %s
+               AND a.starts_at < t.ends_at AND a.ends_at > t.starts_at
+             ORDER BY a.starts_at""",
+         (time_off_id,),
+diff --git a/migrations/versions/0002_appointments.py b/migrations/versions/0002_appointments.py
+--- a/migrations/versions/0002_appointments.py
++++ b/migrations/versions/0002_appointments.py
+@@ -19,7 +19,7 @@
+         starts_at timestamptz NOT NULL,
+         ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
+         status text NOT NULL DEFAULT 'booked'
+-            CHECK (status IN ('booked', 'checked_in', 'completed', 'cancelled', 'no_show')),
++            CHECK (status IN ('booked', 'cancelled', 'checked_in', 'completed', 'no_show')),
+         reschedule_count integer NOT NULL DEFAULT 0,
+         late_cancel boolean NOT NULL DEFAULT false,
+         cancel_reason text,

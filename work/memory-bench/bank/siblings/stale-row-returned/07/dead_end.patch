@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -100,6 +100,7 @@
+                 f"UPDATE staff SET failed_attempts = 0, locked_until = NULL WHERE id = %s RETURNING {PUBLIC}",
+                 (staff_id,),
+             )
++            member["failed_attempts"] = 0
+             return member
+         failures = member["failed_attempts"] + 1
+         until = now + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None

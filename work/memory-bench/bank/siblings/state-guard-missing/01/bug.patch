@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -11,7 +11,7 @@
+ from .errors import Conflict, NotFound, ValidationError
+ 
+ NEXT = {
+-    "booked": {"checked_in", "cancelled", "no_show"},
++    "booked": {"cancelled", "checked_in", "no_show"},
+     "checked_in": {"completed"},
+     "completed": set(),
+     "cancelled": set(),
+@@ -110,7 +110,6 @@
+     window = timedelta(hours=get_settings().late_cancel_hours)
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+-        _require_move(appointment, "cancelled")
+         late = appointment["starts_at"] - now < window
+         return conn.execute(
+             """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s

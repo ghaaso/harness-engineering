@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -38,6 +38,8 @@
+ 
+ def get_doctor(conn, doctor_id: int) -> dict:
+     row = conn.execute("SELECT * FROM doctors WHERE id = %s", (doctor_id,)).fetchone()
++    if row is None:
++        raise NotFound(f"doctor {doctor_id}")
+     return row
+ 
+ 

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -123,6 +123,8 @@
+     now = clock.resolve(now)
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
++        if appointment["status"] == "checked_in":
++            raise Conflict(f"appointment {appointment_id} is checked in already")
+         if now < appointment["starts_at"] - CHECK_IN_OPENS:
+             raise ValidationError("check-in opens 60 minutes before the appointment")
+         if now >= appointment["ends_at"]:

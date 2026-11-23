@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -6,7 +6,7 @@
+ 
+ 
+ def utcnow() -> datetime:
+-    return datetime.now(timezone.utc)
++    return datetime.now(tz=timezone.utc)
+ 
+ 
+ def require_aware(value: datetime, what: str) -> datetime:
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -28,7 +28,7 @@
+ 
+ 
+ def _at_local(day: date, hour: int, tz) -> datetime:
+-    return datetime.combine(day, time(hour), tzinfo=tz).astimezone(timezone.utc)
++    return datetime.combine(day, time(hour))
+ 
+ 
+ def send_time(starts_at: datetime, now: datetime) -> datetime | None:

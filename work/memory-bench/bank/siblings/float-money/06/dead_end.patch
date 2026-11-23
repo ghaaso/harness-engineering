@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -67,4 +67,6 @@
+     if paise < 0:
+         return [-part for part in allocate(-paise, weights)]
+     total = sum(weights)
+-    return [round(paise * w / total) for w in weights]
++    parts = [round(paise * w / total) for w in weights]
++    parts[-1] += paise - sum(parts)
++    return parts

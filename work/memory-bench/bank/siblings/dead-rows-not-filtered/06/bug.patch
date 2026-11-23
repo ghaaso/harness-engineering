@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -62,7 +62,7 @@
+     rows = conn.execute(
+         """SELECT i.id, i.number, i.patient_id, p.full_name, p.mrn, i.due_on, i.total_paise - i.paid_paise AS balance_paise
+              FROM invoices i JOIN patients p ON p.id = i.patient_id
+-            WHERE i.status = 'issued' AND i.total_paise > i.paid_paise
++            WHERE i.total_paise > i.paid_paise
+             ORDER BY i.due_on, i.id"""
+     ).fetchall()
+     buckets = dict.fromkeys(("current", "1-30", "31-60", "61+"), 0)
+diff --git a/migrations/versions/0002_appointments.py b/migrations/versions/0002_appointments.py
+--- a/migrations/versions/0002_appointments.py
++++ b/migrations/versions/0002_appointments.py
+@@ -19,7 +19,7 @@
+         starts_at timestamptz NOT NULL,
+         ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
+         status text NOT NULL DEFAULT 'booked'
+-            CHECK (status IN ('booked', 'checked_in', 'completed', 'cancelled', 'no_show')),
++            CHECK (status IN ('booked', 'cancelled', 'checked_in', 'completed', 'no_show')),
+         reschedule_count integer NOT NULL DEFAULT 0,
+         late_cancel boolean NOT NULL DEFAULT false,
+         cancel_reason text,

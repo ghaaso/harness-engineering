@@ -1,0 +1,23 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -11,7 +11,7 @@
+ from .errors import Conflict, NotFound, ValidationError
+ 
+ NEXT = {
+-    "booked": {"checked_in", "cancelled", "no_show"},
++    "booked": {"cancelled", "checked_in", "no_show"},
+     "checked_in": {"completed"},
+     "completed": set(),
+     "cancelled": set(),
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -206,7 +206,6 @@
+         approver = staff.require_role(staff.verify(conn, approver_id, approver_pin or "", now=now), "manager")["id"]
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
+-        _require_draft(invoice)
+         invoice = conn.execute(
+             "UPDATE invoices SET discount_bps = %s, discount_approved_by = %s WHERE id = %s RETURNING *",
+             (bps, approver, invoice_id),

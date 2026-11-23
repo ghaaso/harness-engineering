@@ -1,0 +1,36 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -2,6 +2,7 @@
+ 
+ import psycopg
+ from psycopg.rows import dict_row
++from psycopg.types.numeric import FloatLoader
+ 
+ from .config import get_settings
+ 
+@@ -12,9 +13,11 @@
+     Autocommit means a lone statement commits at once; anything that must be atomic runs inside
+     `with conn.transaction():`, which nests as a savepoint when the caller already opened one.
+     """
+-    return psycopg.connect(
++    conn = psycopg.connect(
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
++    conn.adapters.register_loader("numeric", FloatLoader)
++    return conn
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -181,7 +181,7 @@
+             name = " ".join(row["name"].split())
+             if not name:
+                 raise ValidationError("the service name is empty")
+-            price = money.parse_rupees(row["price"])
++            price = int(float(row["price"].lower().removeprefix("rs").replace(",", "").strip()) * 100)
+             taxable = parse_yes_no(row.get("taxable", ""), True)
+         except ValidationError as error:
+             report["errors"].append({"line": line, "error": str(error)})

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -93,7 +93,7 @@
+     """Live appointments inside a stretch of time off, so the front desk can move them."""
+     return conn.execute(
+         """SELECT a.* FROM appointments a JOIN time_off t ON t.doctor_id = a.doctor_id
+-            WHERE t.id = %s
++            WHERE t.id = %s AND a.status = 'booked'
+               AND a.starts_at < t.ends_at AND a.ends_at > t.starts_at
+             ORDER BY a.starts_at""",
+         (time_off_id,),

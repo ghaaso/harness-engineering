@@ -1,0 +1,14 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -52,7 +52,9 @@
+     """paise x bps / 10,000 (1 bp = 0.01%), rounded half away from zero, so a refund mirrors its charge."""
+     if bps < 0:
+         raise ValidationError(f"basis points can't be negative, got {bps}")
+-    return int(paise * bps / 10_000)
++    whole, rest = divmod(abs(paise) * bps, 10_000)
++    whole += rest * 2 >= 10_000
++    return whole if paise >= 0 else -whole
+ 
+ 
+ def allocate(paise: int, weights: list[int]) -> list[int]:

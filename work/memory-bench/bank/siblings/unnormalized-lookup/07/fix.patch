@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -172,7 +172,7 @@
+     rows = read_rows(text, required=("code", "name", "price"), optional=("taxable",))
+     report, seen, new, changed = _report(rows), {}, [], []
+     for line, row in rows:
+-        code = row["code"]
++        code = row["code"].upper()
+         try:
+             if code in seen:
+                 raise ValidationError(f"code {code} is on line {seen[code]} too")

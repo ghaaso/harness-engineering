@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -17,7 +17,7 @@
+     "cancelled": set(),
+     "no_show": set(),
+ }
+-CHECK_IN_OPENS = timedelta(minutes=60)
++CHECK_IN_OPENS = timedelta(hours=1)
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -94,7 +94,7 @@
+     return conn.execute(
+         """SELECT a.* FROM appointments a JOIN time_off t ON t.doctor_id = a.doctor_id
+             WHERE t.id = %s AND a.status IN ('booked', 'checked_in')
+-              AND a.starts_at < t.ends_at AND a.ends_at > t.starts_at
++              AND a.starts_at <= t.ends_at AND a.ends_at >= t.starts_at
+             ORDER BY a.starts_at""",
+         (time_off_id,),
+     ).fetchall()

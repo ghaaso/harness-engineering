@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -120,7 +120,7 @@
+         # Step in UTC, so a window that spans a clock change gets its true number of slots.
+         at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+         end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
+-        while at + step < end:
++        while at < end:
+             slots.append(at)
+             at += step
+     return slots

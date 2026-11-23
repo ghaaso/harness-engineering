@@ -1,0 +1,18 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -112,12 +112,11 @@
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "cancelled")
+         late = appointment["starts_at"] - now < window
+-        conn.execute(
++        return conn.execute(
+             """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                 WHERE id = %s RETURNING *""",
+             (now, reason, late, appointment_id),
+-        )
+-        return appointment
++        ).fetchone()
+ 
+ 
+ def check_in(conn, appointment_id: int, *, now: datetime | None = None) -> dict:

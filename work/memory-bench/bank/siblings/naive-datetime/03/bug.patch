@@ -1,0 +1,18 @@
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -6,7 +6,7 @@
+ 
+ 
+ def utcnow() -> datetime:
+-    return datetime.now(timezone.utc)
++    return datetime.now(tz=timezone.utc)
+ 
+ 
+ def require_aware(value: datetime, what: str) -> datetime:
+@@ -17,4 +17,4 @@
+ 
+ def resolve(now: datetime | None) -> datetime:
+     """`now` as given (it must be aware), or the current time. Service functions take `now` so tests can fix it."""
+-    return utcnow() if now is None else require_aware(now, "now")
++    return utcnow() if now is None else now

@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -17,7 +17,7 @@
+     "cancelled": set(),
+     "no_show": set(),
+ }
+-CHECK_IN_OPENS = timedelta(minutes=60)
++CHECK_IN_OPENS = timedelta(hours=1)
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -120,7 +120,7 @@
+         # Step in UTC, so a window that spans a clock change gets its true number of slots.
+         at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+         end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
+-        while at + step <= end:
++        while at + step < end:
+             slots.append(at)
+             at += step
+     return slots

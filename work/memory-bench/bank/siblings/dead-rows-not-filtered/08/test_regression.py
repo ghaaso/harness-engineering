@@ -1,0 +1,39 @@
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, reminders, reports, scheduling
+from clinic_lite.errors import Conflict
+from conftest import NOW, weekday_hours
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+TUESDAY = date(2026, 3, 3)
+
+
+def booked(conn, doctor, patient, at=SLOT):
+    return appointments.book(conn, patient["id"], doctor["id"], at, now=NOW)
+
+
+def checked_in(conn, doctor, patient, at=SLOT):
+    visit = booked(conn, doctor, patient, at)
+    return appointments.check_in(conn, visit["id"], now=at - timedelta(minutes=50))
+
+
+def cancelled(conn, doctor, patient, at=SLOT):
+    visit = booked(conn, doctor, patient, at)
+    return appointments.cancel(conn, visit["id"], reason="travelling", now=NOW)
+
+
+def invoice(conn, patient, amount, *, issue=True):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW) if issue else billing.get(conn, draft["id"])
+
+def test_upcoming_visits_leave_out_cancelled_and_arrived_ones(conn, doctor, patient):
+    cancelled(conn, doctor, patient, SLOT)
+    waiting = checked_in(conn, doctor, patient, SLOT + timedelta(minutes=15))
+    later = booked(conn, doctor, patient, SLOT + timedelta(hours=2))
+    upcoming = appointments.upcoming_for_patient(conn, patient["id"], now=waiting["checked_in_at"])
+    assert [a["id"] for a in upcoming] == [later["id"]]
+

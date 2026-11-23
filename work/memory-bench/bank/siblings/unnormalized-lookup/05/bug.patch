@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -35,7 +35,7 @@
+ 
+ 
+ def get_service(conn, code: str) -> dict:
+-    row = conn.execute("SELECT * FROM services WHERE code = %s AND active", (code.strip().upper(),)).fetchone()
++    row = conn.execute("SELECT * FROM services WHERE code = %s AND active", (code,)).fetchone()
+     if row is None:
+         raise NotFound(f"service {code}")
+     return row
+diff --git a/migrations/versions/0001_patients_doctors.py b/migrations/versions/0001_patients_doctors.py
+--- a/migrations/versions/0001_patients_doctors.py
++++ b/migrations/versions/0001_patients_doctors.py
+@@ -24,7 +24,7 @@
+     )""",
+     # Owned by the column, so TRUNCATE ... RESTART IDENTITY restarts MRNs too.
+     "ALTER SEQUENCE patient_mrn_seq OWNED BY patients.mrn",
+-    "CREATE INDEX patients_phone_idx ON patients (phone)",
++    "CREATE INDEX patients_phone_idx ON patients USING btree (phone)",
+     """CREATE TABLE doctors (
+         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+         name text NOT NULL CHECK (name <> ''),

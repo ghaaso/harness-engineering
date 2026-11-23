@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -35,7 +35,7 @@
+ 
+ 
+ def get_service(conn, code: str) -> dict:
+-    row = conn.execute("SELECT * FROM services WHERE code = %s AND active", (code,)).fetchone()
++    row = conn.execute("SELECT * FROM services WHERE upper(code) = upper(%s) AND active", (code,)).fetchone()
+     if row is None:
+         raise NotFound(f"service {code}")
+     return row

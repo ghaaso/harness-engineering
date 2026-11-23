@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -17,7 +17,7 @@
+     "cancelled": set(),
+     "no_show": set(),
+ }
+-CHECK_IN_OPENS = timedelta(minutes=60)
++CHECK_IN_OPENS = timedelta(hours=1)
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -93,7 +93,7 @@
+             raise NotFound(f"staff member {staff_id}")
+         if not member["active"]:
+             raise Unauthorized(f"{member['name']} is no longer active")
+-        if member["locked_until"] is not None and member["locked_until"] > now:
++        if member["locked_until"] is not None and member["locked_until"] >= now:
+             raise Locked(f"too many wrong PINs; try again after {_clinic_time(member['locked_until'])}")
+         if hmac.compare_digest(_hash(pin, member["pin_salt"]), member["pin_hash"]):
+             return conn.execute(

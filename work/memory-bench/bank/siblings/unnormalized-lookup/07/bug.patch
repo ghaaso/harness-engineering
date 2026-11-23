@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -172,7 +172,7 @@
+     rows = read_rows(text, required=("code", "name", "price"), optional=("taxable",))
+     report, seen, new, changed = _report(rows), {}, [], []
+     for line, row in rows:
+-        code = row["code"].upper()
++        code = row["code"]
+         try:
+             if code in seen:
+                 raise ValidationError(f"code {code} is on line {seen[code]} too")
+diff --git a/migrations/versions/0001_patients_doctors.py b/migrations/versions/0001_patients_doctors.py
+--- a/migrations/versions/0001_patients_doctors.py
++++ b/migrations/versions/0001_patients_doctors.py
+@@ -24,7 +24,7 @@
+     )""",
+     # Owned by the column, so TRUNCATE ... RESTART IDENTITY restarts MRNs too.
+     "ALTER SEQUENCE patient_mrn_seq OWNED BY patients.mrn",
+-    "CREATE INDEX patients_phone_idx ON patients (phone)",
++    "CREATE INDEX patients_phone_idx ON patients USING btree (phone)",
+     """CREATE TABLE doctors (
+         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+         name text NOT NULL CHECK (name <> ''),

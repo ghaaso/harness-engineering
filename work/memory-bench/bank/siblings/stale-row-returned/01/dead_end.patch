@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -117,6 +117,7 @@
+                 WHERE id = %s RETURNING *""",
+             (now, reason, late, appointment_id),
+         )
++        appointment["status"] = "cancelled"
+         return appointment
+ 
+ 

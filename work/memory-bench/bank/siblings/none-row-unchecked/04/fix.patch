@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -300,6 +300,8 @@
+         raise ValidationError(f"a refund must be more than zero, got {amount_paise}")
+     with conn.transaction():
+         found = conn.execute("SELECT invoice_id FROM payments WHERE id = %s", (payment_id,)).fetchone()
++        if found is None:
++            raise NotFound(f"payment {payment_id}")
+         invoice = _lock(conn, found["invoice_id"])
+         payment = conn.execute("SELECT * FROM payments WHERE id = %s FOR UPDATE", (payment_id,)).fetchone()
+         if payment["kind"] != "payment":

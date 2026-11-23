@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -239,6 +239,7 @@
+                 invoice_id,
+             ),
+         )
++        invoice["status"] = "paid" if invoice["total_paise"] == 0 else "issued"
+         invoice["lines"] = _lines(conn, invoice_id)
+         return invoice
+ 

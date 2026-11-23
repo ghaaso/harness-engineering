@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -163,7 +163,7 @@
+     doctor = scheduling.get_doctor(conn, doctor_id)
+     return conn.execute(
+         """SELECT a.*, p.full_name AS patient_name, p.mrn FROM appointments a JOIN patients p ON p.id = a.patient_id
+-            WHERE a.doctor_id = %s AND a.starts_at::date = %s
++            WHERE a.doctor_id = %s AND (a.starts_at AT TIME ZONE 'Asia/Karachi')::date = %s
+             ORDER BY a.starts_at, a.id""",
+         (doctor_id, day),
+     ).fetchall()

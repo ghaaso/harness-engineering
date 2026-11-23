@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -150,6 +150,8 @@
+     grace = get_settings().no_show_grace_minutes
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
++        if appointment["status"] == "no_show":
++            raise Conflict(f"appointment {appointment_id} is a no-show already")
+         if now < appointment["starts_at"] + timedelta(minutes=grace):
+             raise ValidationError(f"wait {grace} minutes after the start before marking a no-show")
+         return conn.execute(

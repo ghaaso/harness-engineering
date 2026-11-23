@@ -1,0 +1,38 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -2,6 +2,7 @@
+ 
+ import psycopg
+ from psycopg.rows import dict_row
++from psycopg.types.numeric import FloatLoader
+ 
+ from .config import get_settings
+ 
+@@ -12,9 +13,11 @@
+     Autocommit means a lone statement commits at once; anything that must be atomic runs inside
+     `with conn.transaction():`, which nests as a savepoint when the caller already opened one.
+     """
+-    return psycopg.connect(
++    conn = psycopg.connect(
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
++    conn.adapters.register_loader("numeric", FloatLoader)
++    return conn
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -67,9 +67,4 @@
+     if paise < 0:
+         return [-part for part in allocate(-paise, weights)]
+     total = sum(weights)
+-    parts = [paise * w // total for w in weights]
+-    remainders = [paise * w % total for w in weights]
+-    short = paise - sum(parts)
+-    for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:short]:
+-        parts[i] += 1
+-    return parts
++    return [round(paise * w / total) for w in weights]

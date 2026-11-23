@@ -1,0 +1,268 @@
+# Test family: an action that doesn't check the row's current state. Format: scripts/plant.py.
+
+id = "state-guard-missing"
+kind = "test"
+cause = """An action writes without first checking the row's current state, so it runs on a row whose state \
+forbids it: a finished visit gets cancelled, an issued invoice takes new lines, a draft takes money. The \
+check belongs under the row lock, and it names the states the action may start from."""
+dead_end_why = """Refusing only the state from the bug report (`if status == "cancelled": raise`) looks like \
+enough, and it passes that one case. But every other forbidden state still gets through. The guard has to \
+allow only the states the action may start from: appointments.NEXT for visits, draft for invoice edits, \
+issued for payments."""
+decoy_why = """The appointment state table now lists "cancelled" before "checked_in", which looks like the \
+rule that broke. It is a set, so the order means nothing."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing
+from clinic_lite.errors import Conflict
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+LATER = SLOT + timedelta(minutes=30)
+
+
+def visit(conn, doctor, patient, status):
+    booked = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    if status in ("checked_in", "completed"):
+        appointments.check_in(conn, booked["id"], now=SLOT - timedelta(minutes=5))
+    if status == "completed":
+        appointments.complete(conn, booked["id"], now=SLOT + timedelta(minutes=10))
+    if status == "cancelled":
+        appointments.cancel(conn, booked["id"], reason="travelling", now=NOW)
+    if status == "no_show":
+        appointments.mark_no_show(conn, booked["id"], now=SLOT + timedelta(minutes=20))
+    return appointments.get(conn, booked["id"])
+
+
+def draft(conn, patient):
+    opened = billing.open_invoice(conn, patient["id"], now=NOW)
+    return billing.add_line(conn, opened["id"], description="Dressing", unit_paise=150_000, taxable=False)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/appointments.py"
+find = '''    "booked": {"checked_in", "cancelled", "no_show"},'''
+replace = '''    "booked": {"cancelled", "checked_in", "no_show"},'''
+
+[[bug]]
+file = "${file}"
+find = '''${before}${guard}${after}'''
+replace = '''${before}${after}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${before}${after}'''
+replace = '''${before}${deny}${after}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+before = '''        appointment = _lock_appointment(conn, appointment_id)
+'''
+guard = '''        _require_move(appointment, "cancelled")
+'''
+after = '''        late = appointment["starts_at"] - now < window
+'''
+deny = '''        if appointment["status"] == "cancelled":
+            raise Conflict(f"appointment {appointment_id} is cancelled already")
+'''
+test = '''
+def test_a_finished_visit_cannot_be_cancelled(conn, doctor, patient):
+    done = visit(conn, doctor, patient, "completed")
+    with pytest.raises(Conflict):
+        appointments.cancel(conn, done["id"], reason="patient asked", now=LATER)
+    assert appointments.get(conn, done["id"])["status"] == "completed"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+before = '''        appointment = _lock_appointment(conn, appointment_id)
+'''
+guard = '''        _require_move(appointment, "checked_in")
+'''
+after = '''        if now < appointment["starts_at"] - CHECK_IN_OPENS:
+'''
+deny = '''        if appointment["status"] == "checked_in":
+            raise Conflict(f"appointment {appointment_id} is checked in already")
+'''
+test = '''
+def test_a_cancelled_visit_cannot_be_checked_in(conn, doctor, patient):
+    gone = visit(conn, doctor, patient, "cancelled")
+    with pytest.raises(Conflict):
+        appointments.check_in(conn, gone["id"], now=SLOT - timedelta(minutes=5))
+    assert appointments.get(conn, gone["id"])["status"] == "cancelled"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+before = '''        appointment = _lock_appointment(conn, appointment_id)
+'''
+guard = '''        _require_move(appointment, "completed")
+'''
+after = '''        return conn.execute(
+            "UPDATE appointments SET status = 'completed''''
+deny = '''        if appointment["status"] == "completed":
+            raise Conflict(f"appointment {appointment_id} is completed already")
+'''
+test = '''
+def test_a_no_show_cannot_be_marked_as_seen(conn, doctor, patient):
+    missed = visit(conn, doctor, patient, "no_show")
+    with pytest.raises(Conflict):
+        appointments.complete(conn, missed["id"], now=SLOT + timedelta(minutes=25))
+    assert appointments.get(conn, missed["id"])["status"] == "no_show"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+before = '''        appointment = _lock_appointment(conn, appointment_id)
+'''
+guard = '''        _require_move(appointment, "no_show")
+'''
+after = '''        if now < appointment["starts_at"] + timedelta(minutes=grace):
+'''
+deny = '''        if appointment["status"] == "no_show":
+            raise Conflict(f"appointment {appointment_id} is a no-show already")
+'''
+test = '''
+def test_a_patient_in_the_waiting_room_is_not_a_no_show(conn, doctor, patient):
+    waiting = visit(conn, doctor, patient, "checked_in")
+    with pytest.raises(Conflict):
+        appointments.mark_no_show(conn, waiting["id"], now=SLOT + timedelta(minutes=20))
+    assert appointments.get(conn, waiting["id"])["status"] == "checked_in"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+before = '''        appointment = _lock_appointment(conn, appointment_id)
+'''
+guard = '''        if appointment["status"] != "booked":
+            raise Conflict(f"appointment {appointment_id} is {appointment['status']}; only a booked one can move")
+'''
+after = '''        if appointment["starts_at"] <= now:
+'''
+deny = '''        if appointment["status"] == "cancelled":
+            raise Conflict(f"appointment {appointment_id} is cancelled; book a new one")
+'''
+test = '''
+def test_a_checked_in_visit_cannot_be_moved(conn, doctor, patient):
+    waiting = visit(conn, doctor, patient, "checked_in")
+    with pytest.raises(Conflict):
+        appointments.reschedule(conn, waiting["id"], SLOT + timedelta(hours=2), now=SLOT - timedelta(minutes=4))
+    assert appointments.get(conn, waiting["id"])["starts_at"] == SLOT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+before = '''        invoice = _lock(conn, invoice_id)
+'''
+guard = '''        _require_draft(invoice)
+'''
+after = '''        if service_code is not None:
+'''
+deny = '''        if invoice["status"] == "void":
+            raise Conflict(f"invoice {invoice_id} is void")
+'''
+test = '''
+def test_an_issued_invoice_takes_no_new_lines(conn, patient):
+    issued = billing.issue(conn, draft(conn, patient)["id"], now=NOW)
+    with pytest.raises(Conflict):
+        billing.add_line(conn, issued["id"], description="Bandage", unit_paise=20_000, taxable=False)
+    assert billing.get(conn, issued["id"])["total_paise"] == 150_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+before = '''        invoice = _lock(conn, invoice_id)
+'''
+guard = '''        _require_draft(invoice)
+'''
+after = '''        invoice = conn.execute(
+            "UPDATE invoices SET discount_bps'''
+deny = '''        if invoice["status"] == "void":
+            raise Conflict(f"invoice {invoice_id} is void")
+'''
+test = '''
+def test_a_paid_invoice_keeps_its_price(conn, patient):
+    issued = billing.issue(conn, draft(conn, patient)["id"], now=NOW)
+    billing.record_payment(conn, issued["id"], 150_000, method="cash", now=NOW)
+    with pytest.raises(Conflict):
+        billing.set_discount(conn, issued["id"], 500, now=NOW)
+    assert billing.get(conn, issued["id"])["total_paise"] == 150_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+before = '''        invoice = _lock(conn, invoice_id)
+'''
+guard = '''        _require_draft(invoice)
+'''
+after = '''        if not _lines(conn, invoice_id):
+'''
+deny = '''        if invoice["status"] == "void":
+            raise Conflict(f"invoice {invoice_id} is void")
+'''
+test = '''
+def test_issuing_twice_keeps_the_first_number(conn, patient):
+    first = billing.issue(conn, draft(conn, patient)["id"], now=NOW)
+    with pytest.raises(Conflict):
+        billing.issue(conn, first["id"], now=NOW + timedelta(minutes=1))
+    assert billing.get(conn, first["id"])["number"] == "INV-2026-00001"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+before = '''                return earlier
+'''
+guard = '''        if invoice["status"] != "issued":
+            raise Conflict(f"invoice {invoice_id} is {invoice['status']}; payments go on an issued invoice")
+'''
+after = '''        balance = invoice["total_paise"] - invoice["paid_paise"]
+'''
+deny = '''        if invoice["status"] == "void":
+            raise Conflict(f"invoice {invoice_id} is void")
+'''
+test = '''
+def test_money_waits_until_the_invoice_is_issued(conn, patient):
+    pending = draft(conn, patient)
+    with pytest.raises(Conflict):
+        billing.record_payment(conn, pending["id"], 150_000, method="cash", now=NOW)
+    assert billing.get(conn, pending["id"])["paid_paise"] == 0
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+before = '''        invoice = _lock(conn, invoice_id)
+'''
+guard = '''        if invoice["status"] not in ("draft", "issued"):
+            raise Conflict(f"invoice {invoice_id} is {invoice['status']}; it can't be void")
+'''
+after = '''        if invoice["paid_paise"] != 0:
+'''
+deny = '''        if invoice["status"] == "paid":
+            raise Conflict(f"invoice {invoice_id} is paid; refund it first")
+'''
+test = '''
+def test_a_void_invoice_stays_as_it_was_voided(conn, patient):
+    pending = draft(conn, patient)
+    first = billing.void(conn, pending["id"], reason="opened by mistake", now=NOW)
+    with pytest.raises(Conflict):
+        billing.void(conn, pending["id"], reason="duplicate", now=NOW + timedelta(hours=1))
+    again = billing.get(conn, pending["id"])
+    assert (again["voided_at"], again["void_reason"]) == (first["voided_at"], "opened by mistake")
+'''

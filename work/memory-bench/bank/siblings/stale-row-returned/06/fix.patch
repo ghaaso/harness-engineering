@@ -1,0 +1,17 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -336,11 +336,10 @@
+             raise Conflict(f"invoice {invoice_id} is {invoice['status']}; it can't be void")
+         if invoice["paid_paise"] != 0:
+             raise Conflict(f"invoice {invoice_id} has {money.format_paise(invoice['paid_paise'])} paid; refund it first")
+-        conn.execute(
++        return conn.execute(
+             "UPDATE invoices SET status = 'void', voided_at = %s, void_reason = %s WHERE id = %s RETURNING *",
+             (now, reason, invoice_id),
+-        )
+-        return invoice
++        ).fetchone()
+ 
+ 
+ def patient_balance(conn, patient_id: int) -> int:

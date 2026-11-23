@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -206,6 +206,8 @@
+         approver = staff.require_role(staff.verify(conn, approver_id, approver_pin or "", now=now), "manager")["id"]
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
++        if invoice["status"] == "void":
++            raise Conflict(f"invoice {invoice_id} is void")
+         invoice = conn.execute(
+             "UPDATE invoices SET discount_bps = %s, discount_approved_by = %s WHERE id = %s RETURNING *",
+             (bps, approver, invoice_id),

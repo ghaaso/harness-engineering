@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -129,7 +129,7 @@
+                      JOIN appointments a ON a.id = r.appointment_id
+                      JOIN patients p ON p.id = a.patient_id
+                      JOIN doctors d ON d.id = a.doctor_id
+-                    WHERE r.status = 'pending' AND r.send_at <= %s
++                    WHERE r.send_at <= %s
+                     ORDER BY r.send_at, r.id
+                     LIMIT 1
+                     FOR UPDATE OF r SKIP LOCKED""",
+diff --git a/migrations/versions/0002_appointments.py b/migrations/versions/0002_appointments.py
+--- a/migrations/versions/0002_appointments.py
++++ b/migrations/versions/0002_appointments.py
+@@ -19,7 +19,7 @@
+         starts_at timestamptz NOT NULL,
+         ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
+         status text NOT NULL DEFAULT 'booked'
+-            CHECK (status IN ('booked', 'checked_in', 'completed', 'cancelled', 'no_show')),
++            CHECK (status IN ('booked', 'cancelled', 'checked_in', 'completed', 'no_show')),
+         reschedule_count integer NOT NULL DEFAULT 0,
+         late_cancel boolean NOT NULL DEFAULT false,
+         cancel_reason text,

@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -6,7 +6,7 @@
+ 
+ 
+ def utcnow() -> datetime:
+-    return datetime.now(timezone.utc)
++    return datetime.now(tz=timezone.utc)
+ 
+ 
+ def require_aware(value: datetime, what: str) -> datetime:
+diff --git a/migrations/versions/0003_staff.py b/migrations/versions/0003_staff.py
+--- a/migrations/versions/0003_staff.py
++++ b/migrations/versions/0003_staff.py
+@@ -19,7 +19,7 @@
+         pin_hash bytea NOT NULL,
+         pin_salt bytea NOT NULL,
+         failed_attempts integer NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+-        locked_until timestamptz,
++        locked_until timestamp,
+         active boolean NOT NULL DEFAULT true
+     )""",
+ ]

@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -16,5 +16,5 @@
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+-        options="-c TimeZone=UTC",
++        options="-c TimeZone=Etc/UTC",
+     )
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -78,7 +78,7 @@
+ 
+ 
+ def render(row: dict) -> str:
+-    local = row["starts_at"].astimezone(get_settings().clinic_tz)
++    local = row["starts_at"]
+     return (
+         f"Reminder: {row['patient_name']}, you see {row['doctor_name']} "
+         f"on {local:%a} {local.day} {local:%b} at {local:%H:%M}."

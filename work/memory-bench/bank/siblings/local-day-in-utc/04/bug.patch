@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -16,5 +16,5 @@
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+-        options="-c TimeZone=UTC",
++        options="-c TimeZone=Etc/UTC",
+     )
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -51,7 +51,7 @@
+ 
+ def clinic_today(now: datetime | None = None) -> date:
+     """Today's date at the clinic, which is not the UTC date for part of every day."""
+-    return clock.resolve(now).astimezone(get_settings().clinic_tz).date()
++    return clock.resolve(now).date()
+ 
+ 
+ def age_on(date_of_birth: date, day: date) -> int:

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -37,6 +37,8 @@
+ 
+ def _lock_appointment(conn, appointment_id: int) -> dict:
+     row = conn.execute("SELECT * FROM appointments WHERE id = %s FOR UPDATE", (appointment_id,)).fetchone()
++    if row is None:
++        raise ValidationError(f"no appointment {appointment_id}")
+     return row
+ 
+ 

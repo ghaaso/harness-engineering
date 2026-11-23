@@ -1,0 +1,26 @@
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -6,7 +6,7 @@
+ 
+ 
+ def utcnow() -> datetime:
+-    return datetime.now(timezone.utc)
++    return datetime.now(tz=timezone.utc)
+ 
+ 
+ def require_aware(value: datetime, what: str) -> datetime:
+diff --git a/migrations/versions/0001_patients_doctors.py b/migrations/versions/0001_patients_doctors.py
+--- a/migrations/versions/0001_patients_doctors.py
++++ b/migrations/versions/0001_patients_doctors.py
+@@ -43,8 +43,8 @@
+     """CREATE TABLE time_off (
+         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+         doctor_id bigint NOT NULL REFERENCES doctors (id),
+-        starts_at timestamptz NOT NULL,
+-        ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
++        starts_at timestamp NOT NULL,
++        ends_at timestamp NOT NULL CHECK (ends_at > starts_at),
+         reason text NOT NULL DEFAULT ''
+     )""",
+     "CREATE INDEX time_off_doctor_idx ON time_off (doctor_id, starts_at)",

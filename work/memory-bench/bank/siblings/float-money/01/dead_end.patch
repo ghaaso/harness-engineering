@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -70,7 +70,7 @@
+     discount = money.apply_bps(subtotal, discount_bps)
+     shares = money.allocate(discount, [line["amount_paise"] for line in lines]) if subtotal else [0] * len(lines)
+     taxable = sum(line["amount_paise"] - share for line, share in zip(lines, shares) if line["taxable"])
+-    tax = int(taxable * tax_bps / 10_000)
++    tax = round(taxable * tax_bps / 10_000)
+     return {
+         "subtotal_paise": subtotal,
+         "discount_paise": discount,

@@ -1,0 +1,64 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -218,29 +218,28 @@
+     """Numbers the invoice INV-<year>-00001 (the clinic's local year, no gaps) and sets its due date."""
+     now = clock.resolve(now)
+     today = patients.clinic_today(now)
+-    with conn.transaction():
+-        invoice = _lock(conn, invoice_id)
+-        _require_draft(invoice)
+-        if not _lines(conn, invoice_id):
+-            raise ValidationError(f"invoice {invoice_id} has no lines")
+-        serial = conn.execute(
+-            """INSERT INTO invoice_counters (year, last) VALUES (%s, 1)
+-               ON CONFLICT (year) DO UPDATE SET last = invoice_counters.last + 1 RETURNING last""",
+-            (today.year,),
+-        ).fetchone()["last"]
+-        row = conn.execute(
+-            """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
+-                WHERE id = %s RETURNING *""",
+-            (
+-                "paid" if invoice["total_paise"] == 0 else "issued",
+-                f"INV-{today.year}-{serial:05d}",
+-                now,
+-                today + timedelta(days=get_settings().invoice_due_days),
+-                invoice_id,
+-            ),
+-        ).fetchone()
+-        row["lines"] = _lines(conn, invoice_id)
+-        return row
++    invoice = _lock(conn, invoice_id)
++    _require_draft(invoice)
++    if not _lines(conn, invoice_id):
++        raise ValidationError(f"invoice {invoice_id} has no lines")
++    serial = conn.execute(
++        """INSERT INTO invoice_counters (year, last) VALUES (%s, 1)
++           ON CONFLICT (year) DO UPDATE SET last = invoice_counters.last + 1 RETURNING last""",
++        (today.year,),
++    ).fetchone()["last"]
++    row = conn.execute(
++        """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
++            WHERE id = %s RETURNING *""",
++        (
++            "paid" if invoice["total_paise"] == 0 else "issued",
++            f"INV-{today.year}-{serial:05d}",
++            now,
++            today + timedelta(days=get_settings().invoice_due_days),
++            invoice_id,
++        ),
++    ).fetchone()
++    row["lines"] = _lines(conn, invoice_id)
++    return row
+ 
+ 
+ def record_payment(
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -17,4 +17,5 @@
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",
++        connect_timeout=10,
+     )

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -127,7 +127,7 @@
+     """None leaves a field as it is; a blank string clears it."""
+     changes = {}
+     if phone is not None:
+-        changes["phone"] = phone.strip() or None
++        changes["phone"] = normalize_phone(phone) if phone.strip() else None
+     if email is not None:
+         changes["email"] = normalize_email(email) if email.strip() else None
+     if not changes:

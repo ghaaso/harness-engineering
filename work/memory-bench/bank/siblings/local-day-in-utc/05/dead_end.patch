@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -217,7 +217,7 @@
+ def issue(conn, invoice_id: int, *, now: datetime | None = None) -> dict:
+     """Numbers the invoice INV-<year>-00001 (the clinic's local year, no gaps) and sets its due date."""
+     now = clock.resolve(now)
+-    today = now.date()
++    today = now.astimezone().date()
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
+         _require_draft(invoice)

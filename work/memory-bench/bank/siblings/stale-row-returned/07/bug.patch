@@ -1,0 +1,26 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -17,4 +17,5 @@
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",
++        prepare_threshold=None,
+     )
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -96,10 +96,11 @@
+         if member["locked_until"] is not None and member["locked_until"] > now:
+             raise Locked(f"too many wrong PINs; try again after {_clinic_time(member['locked_until'])}")
+         if hmac.compare_digest(_hash(pin, member["pin_salt"]), member["pin_hash"]):
+-            return conn.execute(
++            conn.execute(
+                 f"UPDATE staff SET failed_attempts = 0, locked_until = NULL WHERE id = %s RETURNING {PUBLIC}",
+                 (staff_id,),
+-            ).fetchone()
++            )
++            return member
+         failures = member["failed_attempts"] + 1
+         until = now + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
+         conn.execute(

@@ -1,0 +1,17 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -139,11 +139,10 @@
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "completed")
+-        conn.execute(
++        return conn.execute(
+             "UPDATE appointments SET status = 'completed', completed_at = %s WHERE id = %s RETURNING *",
+             (now, appointment_id),
+-        )
+-        return appointment
++        ).fetchone()
+ 
+ 
+ def mark_no_show(conn, appointment_id: int, *, now: datetime | None = None) -> dict:

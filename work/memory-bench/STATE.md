@@ -16,7 +16,7 @@ how you checked it, what the next session must know), and commit on branch memor
 - [x] 1a clinic-lite, part 1
 - [x] 1b clinic-lite, part 2, tag v0
 - [x] 2 Family spec format, plant.py, validate.py
-- [ ] 3a Families: test 1–10
+- [x] 3a Families: test 1–10
 - [ ] 3b Families: test 11–20
 - [ ] 3c Families: 5 calibration, 10 absent
 - [ ] 3d Families: 20 twins, 10 do-not-apply
@@ -52,7 +52,6 @@ how you checked it, what the next session must know), and commit on branch memor
 ## Waiting on
 
 - Bilal: PLAN.md §14, questions 2–9, needed before step 9. (Question 1 is answered: SQLite.)
-- Eashah, before step 7a: `CLAUDE_CONFIG_DIR="$PWD/work/memory-bench/claude-config" claude auth login`, run once from the repo root.
 
 ## Notes
 
@@ -74,3 +73,6 @@ how you checked it, what the next session must know), and commit on branch memor
 - 2026-11-23, step 2. Built: `scripts/plant.py` (its docstring is the spec format: one TOML per family in `<root>/families/`, `${slot}` placeholders, `[[decoy]]`/`[[bug]]`/optional `[[fix]]`/`[[dead_end]]` find-once edits, `[[sibling]]` with `teach` and slots; writes `manifest/<id>.json` with role and near/far, and per sibling `bug.patch`, `fix.patch`, `dead_end.patch`, `test_regression.py`). `scripts/validate.py` proves each sibling in a fresh `v0` copy, 4 at once, and writes `check.json` and `symptom.json` (`traceback`, `ci_log`, `user_report`). Example: `bank/example/families/row-lock-missing.toml`, 4 siblings (doctors, patients, invoices, staff locks; dead end SKIP LOCKED; decoy in `db.py`).
 - Checked: `scripts/validate.py --example` gives 4 of 4 ok in 28 s from a clean cache, 0.2 s cached, and no `/Users/` or temp paths in symptoms. 9 broken specs in the scratchpad were all caught: a bug the test can't see (exit 0), a dead end that works, a harmful decoy, a syntax-error bug (exit 2, not 1), and 5 spec mistakes refused before running. The `refund` payments lock can't be a sibling: the invoice lock taken just before it already serialises refunds. `--reword` (Haiku, `claude-haiku-5-5`, run from a temp folder with `claude-config`) is untested live: `claude-config` isn't logged in, and it exits 1 saying so. Until then `user_report` is null.
 - Next session (3a): write test families 1-10 as `bank/families/<id>.toml`, copying the example's shape, aiming for 8-12 siblings each (plant prints a note under 8), then `scripts/validate.py --all` (about 30 s per 4 siblings). A hidden test may use only `conftest.py` fixtures, and its source shows in the traceback, so it must not name the cause. Each `find` must also be unique in the planted file, so anchor on the statement start. The twin rule "same error template" can only be checked once step 4b's mask exists.
+- 2026-11-23, step 3a. Built 10 test families in `bank/families/` (92 siblings: 10 teach, 28 near, 54 far): `local-day-in-utc` 11, `boundary-off-by-one` 11, `state-guard-missing` 10, `none-row-unchecked` 10, `missing-transaction` 9, `dead-rows-not-filtered` 9, `float-money` 8, `naive-datetime` 8, `stale-row-returned` 8, `unnormalized-lookup` 8. Most specs use generic `${old}`/`${new}`/`${dead}` slots; `naive-datetime` adds `${dead_file}`/`${dead_find}` because its wrong fix sits in another file. `missing-transaction`'s slots were cut from v0 by a script, and its tests inject a dropped connection with a `FailOn` proxy. `claude-config` is logged in: `validate.py --example --reword` wrote all 4 example user reports with Haiku in 14 s.
+- Checked: `scripts/validate.py --all` gives 92 of 92 ok (10 test families), and no symptom holds a local path. One sibling failed first and was fixed: with `time_off` columns as plain `timestamp`, booking into time off still raised Conflict, because `taken()`'s UNION ALL with appointments casts the column back to timestamptz; its test now reads `add_time_off`'s own row. `local-day-in-utc` tests pin the process to TZ=UTC, because this Mac runs in Karachi time and would hide the `.astimezone()` dead end. Not run: `--reword` on the 92 new siblings (their `user_report` is null).
+- Next session (3b): test families 11-20, same shape. Unused ideas with 8+ sites: blank env counted as set (all in config.py, so near only), wall-clock arithmetic across a DST change (London/New York doctors), a second Alembic head, wrong zone (clinic's where the doctor's is needed; also a good twin of `local-day-in-utc`), `sum()` returning Decimal. The example `row-lock-missing` stays out of `bank/families/`. Two of the 4 Haiku reports hint at the cause ("instead of holding it until the first was finished"), echoing the hidden test's assert message, so keep assert messages free of cause words. Run `validate.py --all --reword` once at the end of 3d.

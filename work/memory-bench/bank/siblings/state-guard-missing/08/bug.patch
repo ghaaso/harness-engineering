@@ -1,0 +1,23 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -11,7 +11,7 @@
+ from .errors import Conflict, NotFound, ValidationError
+ 
+ NEXT = {
+-    "booked": {"checked_in", "cancelled", "no_show"},
++    "booked": {"cancelled", "checked_in", "no_show"},
+     "checked_in": {"completed"},
+     "completed": set(),
+     "cancelled": set(),
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -220,7 +220,6 @@
+     today = patients.clinic_today(now)
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
+-        _require_draft(invoice)
+         if not _lines(conn, invoice_id):
+             raise ValidationError(f"invoice {invoice_id} has no lines")
+         serial = conn.execute(

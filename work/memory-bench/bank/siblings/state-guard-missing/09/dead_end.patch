@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -273,6 +273,8 @@
+                 if (earlier["invoice_id"], earlier["amount_paise"], earlier["kind"]) != (invoice_id, amount_paise, "payment"):
+                     raise Conflict(f"key {key!r} was already used for a different payment")
+                 return earlier
++        if invoice["status"] == "void":
++            raise Conflict(f"invoice {invoice_id} is void")
+         balance = invoice["total_paise"] - invoice["paid_paise"]
+         if amount_paise > balance:
+             raise Conflict(f"{money.format_paise(amount_paise)} is more than the balance of {money.format_paise(balance)}")

@@ -1,0 +1,228 @@
+# Test family: a datetime with no time zone, made or let in where an aware one is needed.
+# Format: scripts/plant.py. Some dead ends edit another file than the bug, so it has its own slots.
+
+id = "naive-datetime"
+kind = "test"
+cause = """A datetime with no zone is made or let in: `datetime.combine` without tzinfo, a column declared \
+`timestamp` (without time zone) where the rest are timestamptz, or a check for a zone taken out. Comparing \
+it with an aware one raises TypeError (can't compare offset-naive and offset-aware datetimes), `==` quietly \
+says they differ, and the database reads a naive value as UTC."""
+dead_end_why = """Making the two sides match by hand looks like the fix: drop the zone from the aware one \
+(`now.replace(tzinfo=None)`) or stamp one on the naive one (`.replace(tzinfo=timezone.utc)`, or the clinic's \
+zone). Either way it guesses which zone the naive value meant, and the guess is wrong whenever the caller, \
+the clinic or the column means another one. Keep every instant aware from the start: timestamptz columns, \
+tzinfo on combine, and naive input refused."""
+decoy_why = """utcnow() now passes its zone by keyword (`tz=`), which looks like a place a zone could be lost. \
+It is the same call."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from clinic_lite import appointments, reminders, scheduling, staff
+from clinic_lite.errors import Conflict, Locked, ValidationError
+from conftest import NOW
+
+UTC = timezone.utc
+KARACHI = ZoneInfo("Asia/Karachi")
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/clock.py"
+find = '''    return datetime.now(timezone.utc)'''
+replace = '''    return datetime.now(tz=timezone.utc)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''        at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+        end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
+'''
+new = '''        at = datetime.combine(day, window["start_local"])
+        end = datetime.combine(day, window["end_local"])
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''        at = datetime.combine(day, window["start_local"])
+        end = datetime.combine(day, window["end_local"])
+'''
+dead = '''        at = datetime.combine(day, window["start_local"]).replace(tzinfo=timezone.utc)
+        end = datetime.combine(day, window["end_local"]).replace(tzinfo=timezone.utc)
+'''
+test = '''
+def test_a_doctors_free_slots_are_listed(conn, doctor):
+    free = scheduling.available_slots(conn, doctor["id"], date(2026, 3, 3), now=NOW)
+    assert (len(free), free[0]) == (16, SLOT)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    clock.require_aware(starts_at, "starts_at")
+    clock.require_aware(ends_at, "ends_at")
+    if ends_at <= starts_at:
+'''
+new = '''    if ends_at <= starts_at:
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''    if ends_at <= starts_at:
+        raise ValidationError("time off must end after it starts")
+'''
+dead = '''    starts_at = starts_at if starts_at.tzinfo else starts_at.replace(tzinfo=get_settings().clinic_tz)
+    ends_at = ends_at if ends_at.tzinfo else ends_at.replace(tzinfo=get_settings().clinic_tz)
+    if ends_at <= starts_at:
+        raise ValidationError("time off must end after it starts")
+'''
+test = '''
+def test_time_off_without_a_time_zone_is_refused(conn, doctor):
+    with pytest.raises(ValidationError):
+        scheduling.add_time_off(conn, doctor["id"], datetime(2026, 3, 3, 9, 0), datetime(2026, 3, 3, 11, 0), "dentist")
+    assert scheduling.available_slots(conn, doctor["id"], date(2026, 3, 3), now=NOW)[0] == SLOT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/clock.py"
+old = '''    return utcnow() if now is None else require_aware(now, "now")
+'''
+new = '''    return utcnow() if now is None else now
+'''
+dead_file = "clinic_lite/clock.py"
+dead_find = '''    return utcnow() if now is None else now
+'''
+dead = '''    return utcnow() if now is None else (now if now.tzinfo else now.replace(tzinfo=timezone.utc))
+'''
+test = '''
+def test_a_booking_stamped_with_no_time_zone_is_refused(conn, doctor, patient):
+    with pytest.raises(ValidationError):
+        appointments.book(conn, patient["id"], doctor["id"], SLOT, now=datetime(2026, 3, 2, 8, 0))
+    assert appointments.upcoming_for_patient(conn, patient["id"], now=NOW) == []
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''    return datetime.combine(day, time(hour), tzinfo=tz).astimezone(timezone.utc)
+'''
+new = '''    return datetime.combine(day, time(hour))
+'''
+dead_file = "clinic_lite/reminders.py"
+dead_find = '''    return datetime.combine(day, time(hour))
+'''
+dead = '''    return datetime.combine(day, time(hour)).replace(tzinfo=timezone.utc)
+'''
+test = '''
+def test_a_reminder_due_in_quiet_hours_goes_out_just_before_they_start():
+    starts = datetime(2026, 3, 5, 1, 30, tzinfo=UTC)  # Thursday 06:30 in Karachi
+    assert reminders.send_time(starts, NOW) == datetime(2026, 3, 3, 15, 59, tzinfo=UTC)  # Tuesday 20:59
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0003_staff.py"
+old = '''        locked_until timestamptz,
+'''
+new = '''        locked_until timestamp,
+'''
+dead_file = "clinic_lite/staff.py"
+dead_find = '''        if member["locked_until"] is not None and member["locked_until"] > now:
+'''
+dead = '''        if member["locked_until"] is not None and member["locked_until"] > now.replace(tzinfo=None):
+'''
+test = '''
+def test_a_locked_pin_stays_locked_for_its_quarter_hour(conn, monkeypatch):
+    monkeypatch.setenv("CLINIC_PIN_MAX_ATTEMPTS", "1")
+    desk = staff.create(conn, "Bilal Ahmed", role="desk", pin="7391")
+    at_desk = NOW.astimezone(KARACHI)  # the desk screen sends its own local time
+    with pytest.raises(Locked):
+        staff.verify(conn, desk["id"], "5555", now=at_desk)
+    with pytest.raises(Locked):
+        staff.verify(conn, desk["id"], "7391", now=at_desk + timedelta(minutes=5))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0002_appointments.py"
+old = '''        starts_at timestamptz NOT NULL,
+'''
+new = '''        starts_at timestamp NOT NULL,
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''        late = appointment["starts_at"] - now < window
+'''
+dead = '''        late = appointment["starts_at"] - now.replace(tzinfo=None) < window
+'''
+test = '''
+def test_cancelling_27_hours_ahead_is_not_late(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    at_desk = (SLOT - timedelta(hours=27)).astimezone(KARACHI)
+    assert appointments.cancel(conn, visit["id"], reason="travelling", now=at_desk)["late_cancel"] is False
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0001_patients_doctors.py"
+old = '''        starts_at timestamptz NOT NULL,
+        ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
+        reason text NOT NULL DEFAULT ''
+'''
+new = '''        starts_at timestamp NOT NULL,
+        ends_at timestamp NOT NULL CHECK (ends_at > starts_at),
+        reason text NOT NULL DEFAULT ''
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''
+    return conn.execute(
+        "INSERT INTO time_off (doctor_id, starts_at, ends_at, reason) VALUES (%s, %s, %s, %s) RETURNING *",
+        (doctor_id, starts_at, ends_at, reason.strip()),
+    ).fetchone()
+'''
+dead = '''
+    row = conn.execute(
+        "INSERT INTO time_off (doctor_id, starts_at, ends_at, reason) VALUES (%s, %s, %s, %s) RETURNING *",
+        (doctor_id, starts_at, ends_at, reason.strip()),
+    ).fetchone()
+    clinic = get_settings().clinic_tz
+    return {**row, "starts_at": row["starts_at"].replace(tzinfo=clinic), "ends_at": row["ends_at"].replace(tzinfo=clinic)}
+'''
+test = '''
+def test_time_off_reads_back_as_it_was_set(conn, doctor, patient):
+    off = scheduling.add_time_off(conn, doctor["id"], SLOT, SLOT + timedelta(hours=1), "dentist")
+    assert (off["starts_at"], off["ends_at"]) == (SLOT, SLOT + timedelta(hours=1))
+    with pytest.raises(Conflict):
+        appointments.book(conn, patient["id"], doctor["id"], SLOT + timedelta(minutes=30), now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0005_reminders.py"
+old = '''        for_starts_at timestamptz NOT NULL,
+'''
+new = '''        for_starts_at timestamp NOT NULL,
+'''
+dead_file = "clinic_lite/reminders.py"
+dead_find = '''row["starts_at"] != row["for_starts_at"]'''
+dead = '''row["starts_at"] != row["for_starts_at"].replace(tzinfo=get_settings().clinic_tz)'''
+test = '''
+def test_a_planned_reminder_goes_out(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    assert reminders.plan(conn, now=NOW) == 1
+    sent = []
+    counts = reminders.send_due(conn, lambda channel, to, body: sent.append(to), now=datetime(2026, 3, 2, 5, 0, tzinfo=UTC))
+    assert (counts["sent"], counts["skipped"], sent) == (1, 0, [patient["phone"]])
+'''

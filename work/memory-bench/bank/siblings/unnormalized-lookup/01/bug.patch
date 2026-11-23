@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -87,7 +87,7 @@
+ 
+ 
+ def by_mrn(conn, mrn: str) -> dict:
+-    wanted = mrn.strip().upper()
++    wanted = mrn
+     row = conn.execute("SELECT * FROM patients WHERE mrn = %s", (wanted,)).fetchone()
+     if row is None:
+         raise NotFound(f"patient {wanted}")
+diff --git a/migrations/versions/0001_patients_doctors.py b/migrations/versions/0001_patients_doctors.py
+--- a/migrations/versions/0001_patients_doctors.py
++++ b/migrations/versions/0001_patients_doctors.py
+@@ -24,7 +24,7 @@
+     )""",
+     # Owned by the column, so TRUNCATE ... RESTART IDENTITY restarts MRNs too.
+     "ALTER SEQUENCE patient_mrn_seq OWNED BY patients.mrn",
+-    "CREATE INDEX patients_phone_idx ON patients (phone)",
++    "CREATE INDEX patients_phone_idx ON patients USING btree (phone)",
+     """CREATE TABLE doctors (
+         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+         name text NOT NULL CHECK (name <> ''),

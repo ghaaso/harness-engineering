@@ -1,0 +1,36 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -123,7 +123,7 @@
+         if appointment["status"] == "completed":
+             description, amount = "Consultation", fee
+         elif appointment["status"] == "no_show":
+-            description, amount = "Missed appointment fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
++            description, amount = "Missed appointment fee", int(fee * settings.late_cancel_fee_bps / 10_000)
+         elif appointment["status"] == "cancelled" and appointment["late_cancel"]:
+             description, amount = "Late cancellation fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+         else:
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -2,6 +2,7 @@
+ 
+ import psycopg
+ from psycopg.rows import dict_row
++from psycopg.types.numeric import FloatLoader
+ 
+ from .config import get_settings
+ 
+@@ -12,9 +13,11 @@
+     Autocommit means a lone statement commits at once; anything that must be atomic runs inside
+     `with conn.transaction():`, which nests as a savepoint when the caller already opened one.
+     """
+-    return psycopg.connect(
++    conn = psycopg.connect(
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
++    conn.adapters.register_loader("numeric", FloatLoader)
++    return conn

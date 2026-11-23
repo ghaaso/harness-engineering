@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -28,7 +28,7 @@
+ 
+ 
+ def _at_local(day: date, hour: int, tz) -> datetime:
+-    return datetime.combine(day, time(hour))
++    return datetime.combine(day, time(hour), tzinfo=tz).astimezone(timezone.utc)
+ 
+ 
+ def send_time(starts_at: datetime, now: datetime) -> datetime | None:

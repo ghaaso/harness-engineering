@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -123,7 +123,7 @@
+         if appointment["status"] == "completed":
+             description, amount = "Consultation", fee
+         elif appointment["status"] == "no_show":
+-            description, amount = "Missed appointment fee", int(fee * settings.late_cancel_fee_bps / 10_000)
++            description, amount = "Missed appointment fee", round(fee * settings.late_cancel_fee_bps / 10_000)
+         elif appointment["status"] == "cancelled" and appointment["late_cancel"]:
+             description, amount = "Late cancellation fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+         else:

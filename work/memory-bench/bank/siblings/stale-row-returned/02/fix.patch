@@ -1,0 +1,17 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -128,11 +128,10 @@
+             raise ValidationError("check-in opens 60 minutes before the appointment")
+         if now >= appointment["ends_at"]:
+             raise ValidationError("the appointment time has passed; mark it as a no-show instead")
+-        conn.execute(
++        return conn.execute(
+             "UPDATE appointments SET status = 'checked_in', checked_in_at = %s WHERE id = %s RETURNING *",
+             (now, appointment_id),
+-        )
+-        return appointment
++        ).fetchone()
+ 
+ 
+ def complete(conn, appointment_id: int, *, now: datetime | None = None) -> dict:

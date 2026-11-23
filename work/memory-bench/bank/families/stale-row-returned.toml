@@ -1,0 +1,334 @@
+# Test family: a write that returns the row as it was before the write. Format: scripts/plant.py.
+
+id = "stale-row-returned"
+kind = "test"
+cause = """A function runs its UPDATE ... RETURNING but hands back the row it read before the change (the \
+locked row, or one it fetched first). The database is right, but the caller sees the old status, times \
+and counts, and for staff the private PIN columns as well."""
+dead_end_why = """Setting the one field that looked wrong on the old dict (`appointment["status"] = "cancelled"`) \
+makes the reported check pass. But every other column the UPDATE changed (the times, the counts, the \
+invoice number, the reason) is still the old value, and a staff row still carries its PIN hash. Return the \
+row the UPDATE returned."""
+decoy_why = """The connection now turns off prepared statements (`prepare_threshold=None`), which looks like a \
+cache that could hand back old rows. Prepared statements cache the query plan, not the data."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, staff
+from clinic_lite.errors import Unauthorized
+from conftest import MANAGER_PIN, NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+
+def booked(conn, doctor, patient):
+    return appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+
+
+def draft(conn, patient):
+    opened = billing.open_invoice(conn, patient["id"], now=NOW)
+    return billing.add_line(conn, opened["id"], description="Dressing", unit_paise=150_000, taxable=False)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/db.py"
+find = '''        options="-c TimeZone=UTC",
+'''
+replace = '''        options="-c TimeZone=UTC",
+        prepare_threshold=None,
+'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        return conn.execute(
+            """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                WHERE id = %s RETURNING *""",
+            (now, reason, late, appointment_id),
+        ).fetchone()
+'''
+new = '''        conn.execute(
+            """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                WHERE id = %s RETURNING *""",
+            (now, reason, late, appointment_id),
+        )
+        return appointment
+'''
+dead = '''        conn.execute(
+            """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                WHERE id = %s RETURNING *""",
+            (now, reason, late, appointment_id),
+        )
+        appointment["status"] = "cancelled"
+        return appointment
+'''
+test = '''
+def test_a_cancelled_visit_shows_when_and_why(conn, doctor, patient):
+    visit = booked(conn, doctor, patient)
+    when = SLOT - timedelta(hours=2)
+    gone = appointments.cancel(conn, visit["id"], reason="unwell", now=when)
+    assert (gone["status"], gone["cancelled_at"], gone["cancel_reason"], gone["late_cancel"]) == ("cancelled", when, "unwell", True)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        return conn.execute(
+            "UPDATE appointments SET status = 'checked_in', checked_in_at = %s WHERE id = %s RETURNING *",
+            (now, appointment_id),
+        ).fetchone()
+'''
+new = '''        conn.execute(
+            "UPDATE appointments SET status = 'checked_in', checked_in_at = %s WHERE id = %s RETURNING *",
+            (now, appointment_id),
+        )
+        return appointment
+'''
+dead = '''        conn.execute(
+            "UPDATE appointments SET status = 'checked_in', checked_in_at = %s WHERE id = %s RETURNING *",
+            (now, appointment_id),
+        )
+        appointment["status"] = "checked_in"
+        return appointment
+'''
+test = '''
+def test_checking_in_shows_when_the_patient_arrived(conn, doctor, patient):
+    visit = booked(conn, doctor, patient)
+    arrived = SLOT - timedelta(minutes=7)
+    here = appointments.check_in(conn, visit["id"], now=arrived)
+    assert (here["status"], here["checked_in_at"]) == ("checked_in", arrived)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        return conn.execute(
+            "UPDATE appointments SET status = 'completed', completed_at = %s WHERE id = %s RETURNING *",
+            (now, appointment_id),
+        ).fetchone()
+'''
+new = '''        conn.execute(
+            "UPDATE appointments SET status = 'completed', completed_at = %s WHERE id = %s RETURNING *",
+            (now, appointment_id),
+        )
+        return appointment
+'''
+dead = '''        conn.execute(
+            "UPDATE appointments SET status = 'completed', completed_at = %s WHERE id = %s RETURNING *",
+            (now, appointment_id),
+        )
+        appointment["status"] = "completed"
+        return appointment
+'''
+test = '''
+def test_a_finished_visit_shows_when_it_ended(conn, doctor, patient):
+    visit = booked(conn, doctor, patient)
+    appointments.check_in(conn, visit["id"], now=SLOT - timedelta(minutes=7))
+    ended = SLOT + timedelta(minutes=12)
+    done = appointments.complete(conn, visit["id"], now=ended)
+    assert (done["status"], done["completed_at"]) == ("completed", ended)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        return conn.execute(
+            """UPDATE appointments SET starts_at = %s, ends_at = %s, reschedule_count = reschedule_count + 1
+                WHERE id = %s RETURNING *""",
+            (start, end, appointment_id),
+        ).fetchone()
+'''
+new = '''        conn.execute(
+            """UPDATE appointments SET starts_at = %s, ends_at = %s, reschedule_count = reschedule_count + 1
+                WHERE id = %s RETURNING *""",
+            (start, end, appointment_id),
+        )
+        return appointment
+'''
+dead = '''        conn.execute(
+            """UPDATE appointments SET starts_at = %s, ends_at = %s, reschedule_count = reschedule_count + 1
+                WHERE id = %s RETURNING *""",
+            (start, end, appointment_id),
+        )
+        appointment["starts_at"] = start
+        return appointment
+'''
+test = '''
+def test_a_moved_visit_shows_its_new_time(conn, doctor, patient):
+    visit = booked(conn, doctor, patient)
+    new = SLOT + timedelta(hours=2)
+    moved = appointments.reschedule(conn, visit["id"], new, now=NOW)
+    assert (moved["starts_at"], moved["ends_at"], moved["reschedule_count"]) == (new, new + timedelta(minutes=15), 1)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        row = conn.execute(
+            """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
+                WHERE id = %s RETURNING *""",
+            (
+                "paid" if invoice["total_paise"] == 0 else "issued",
+                f"INV-{today.year}-{serial:05d}",
+                now,
+                today + timedelta(days=get_settings().invoice_due_days),
+                invoice_id,
+            ),
+        ).fetchone()
+        row["lines"] = _lines(conn, invoice_id)
+        return row
+'''
+new = '''        conn.execute(
+            """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
+                WHERE id = %s RETURNING *""",
+            (
+                "paid" if invoice["total_paise"] == 0 else "issued",
+                f"INV-{today.year}-{serial:05d}",
+                now,
+                today + timedelta(days=get_settings().invoice_due_days),
+                invoice_id,
+            ),
+        )
+        invoice["lines"] = _lines(conn, invoice_id)
+        return invoice
+'''
+dead = '''        conn.execute(
+            """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
+                WHERE id = %s RETURNING *""",
+            (
+                "paid" if invoice["total_paise"] == 0 else "issued",
+                f"INV-{today.year}-{serial:05d}",
+                now,
+                today + timedelta(days=get_settings().invoice_due_days),
+                invoice_id,
+            ),
+        )
+        invoice["status"] = "paid" if invoice["total_paise"] == 0 else "issued"
+        invoice["lines"] = _lines(conn, invoice_id)
+        return invoice
+'''
+test = '''
+def test_an_issued_invoice_comes_back_numbered(conn, patient):
+    issued = billing.issue(conn, draft(conn, patient)["id"], now=NOW)
+    assert (issued["status"], issued["number"], str(issued["due_on"])) == ("issued", "INV-2026-00001", "2026-03-16")
+    assert [line["amount_paise"] for line in issued["lines"]] == [150_000]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        return conn.execute(
+            "UPDATE invoices SET status = 'void', voided_at = %s, void_reason = %s WHERE id = %s RETURNING *",
+            (now, reason, invoice_id),
+        ).fetchone()
+'''
+new = '''        conn.execute(
+            "UPDATE invoices SET status = 'void', voided_at = %s, void_reason = %s WHERE id = %s RETURNING *",
+            (now, reason, invoice_id),
+        )
+        return invoice
+'''
+dead = '''        conn.execute(
+            "UPDATE invoices SET status = 'void', voided_at = %s, void_reason = %s WHERE id = %s RETURNING *",
+            (now, reason, invoice_id),
+        )
+        invoice["status"] = "void"
+        return invoice
+'''
+test = '''
+def test_a_void_invoice_shows_when_and_why(conn, patient):
+    pending = draft(conn, patient)
+    gone = billing.void(conn, pending["id"], reason="opened by mistake", now=NOW)
+    assert (gone["status"], gone["voided_at"], gone["void_reason"]) == ("void", NOW, "opened by mistake")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''            return conn.execute(
+                f"UPDATE staff SET failed_attempts = 0, locked_until = NULL WHERE id = %s RETURNING {PUBLIC}",
+                (staff_id,),
+            ).fetchone()
+'''
+new = '''            conn.execute(
+                f"UPDATE staff SET failed_attempts = 0, locked_until = NULL WHERE id = %s RETURNING {PUBLIC}",
+                (staff_id,),
+            )
+            return member
+'''
+dead = '''            conn.execute(
+                f"UPDATE staff SET failed_attempts = 0, locked_until = NULL WHERE id = %s RETURNING {PUBLIC}",
+                (staff_id,),
+            )
+            member["failed_attempts"] = 0
+            return member
+'''
+test = '''
+def test_a_right_pin_returns_the_member_with_a_clean_slate(conn):
+    desk = staff.create(conn, "Bilal Ahmed", role="desk", pin="7391")
+    with pytest.raises(Unauthorized):
+        staff.verify(conn, desk["id"], "5555", now=NOW)
+    member = staff.verify(conn, desk["id"], "7391", now=NOW)
+    assert sorted(member) == sorted(desk)
+    assert member == {**desk, "failed_attempts": 0}
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''    pin_hash, salt = _new_hash(new_pin)
+    row = conn.execute(
+        f"""UPDATE staff SET pin_hash = %s, pin_salt = %s, failed_attempts = 0, locked_until = NULL
+             WHERE id = %s RETURNING {PUBLIC}""",
+        (pin_hash, salt, staff_id),
+    ).fetchone()
+    if row is None:
+        raise NotFound(f"staff member {staff_id}")
+    return row
+'''
+new = '''    member = get(conn, staff_id)
+    pin_hash, salt = _new_hash(new_pin)
+    conn.execute(
+        f"""UPDATE staff SET pin_hash = %s, pin_salt = %s, failed_attempts = 0, locked_until = NULL
+             WHERE id = %s RETURNING {PUBLIC}""",
+        (pin_hash, salt, staff_id),
+    )
+    return member
+'''
+dead = '''    member = get(conn, staff_id)
+    pin_hash, salt = _new_hash(new_pin)
+    conn.execute(
+        f"""UPDATE staff SET pin_hash = %s, pin_salt = %s, failed_attempts = 0, locked_until = NULL
+             WHERE id = %s RETURNING {PUBLIC}""",
+        (pin_hash, salt, staff_id),
+    )
+    member["failed_attempts"] = 0
+    return member
+'''
+test = '''
+def test_a_reset_pin_comes_back_unlocked(conn, manager, monkeypatch):
+    monkeypatch.setenv("CLINIC_PIN_MAX_ATTEMPTS", "2")
+    desk = staff.create(conn, "Bilal Ahmed", role="desk", pin="7391")
+    for _ in range(2):
+        with pytest.raises(Unauthorized):
+            staff.verify(conn, desk["id"], "5555", now=NOW)
+    member = staff.reset_pin(conn, desk["id"], "2580", manager_id=manager["id"], manager_pin=MANAGER_PIN, now=NOW)
+    assert (member["failed_attempts"], member["locked_until"]) == (0, None)
+    assert staff.verify(conn, desk["id"], "2580", now=NOW)["id"] == desk["id"]
+'''

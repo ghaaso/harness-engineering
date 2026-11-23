@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -143,6 +143,7 @@
+             "UPDATE appointments SET status = 'completed', completed_at = %s WHERE id = %s RETURNING *",
+             (now, appointment_id),
+         )
++        appointment["status"] = "completed"
+         return appointment
+ 
+ 

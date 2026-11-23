@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -6,7 +6,7 @@
+ 
+ 
+ def utcnow() -> datetime:
+-    return datetime.now(timezone.utc)
++    return datetime.now(tz=timezone.utc)
+ 
+ 
+ def require_aware(value: datetime, what: str) -> datetime:
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -78,8 +78,6 @@
+ 
+ def add_time_off(conn, doctor_id: int, starts_at: datetime, ends_at: datetime, reason: str = "") -> dict:
+     """Blocks new bookings in [starts_at, ends_at). Appointments already booked there stay; see clashes_with_time_off."""
+-    clock.require_aware(starts_at, "starts_at")
+-    clock.require_aware(ends_at, "ends_at")
+     if ends_at <= starts_at:
+         raise ValidationError("time off must end after it starts")
+     get_doctor(conn, doctor_id)

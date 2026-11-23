@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -78,6 +78,8 @@
+ 
+ def add_time_off(conn, doctor_id: int, starts_at: datetime, ends_at: datetime, reason: str = "") -> dict:
+     """Blocks new bookings in [starts_at, ends_at). Appointments already booked there stay; see clashes_with_time_off."""
++    starts_at = starts_at if starts_at.tzinfo else starts_at.replace(tzinfo=get_settings().clinic_tz)
++    ends_at = ends_at if ends_at.tzinfo else ends_at.replace(tzinfo=get_settings().clinic_tz)
+     if ends_at <= starts_at:
+         raise ValidationError("time off must end after it starts")
+     get_doctor(conn, doctor_id)

@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -16,5 +16,5 @@
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+-        options="-c TimeZone=UTC",
++        options="-c TimeZone=Etc/UTC",
+     )
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -18,7 +18,7 @@
+ 
+ 
+ def in_quiet_hours(at: datetime, tz, start_hour: int, end_hour: int) -> bool:
+-    local = at.astimezone(tz).time()
++    local = at.time()
+     start, end = time(start_hour), time(end_hour)
+     if start == end:
+         return False

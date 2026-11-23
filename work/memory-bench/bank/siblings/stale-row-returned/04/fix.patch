@@ -1,0 +1,18 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -94,12 +94,11 @@
+         _lock_patient(conn, appointment["patient_id"])
+         start, end = scheduling.check_bookable(conn, doctor, starts_at, now=now, skip_appointment=appointment_id)
+         _refuse_patient_clash(conn, appointment["patient_id"], start, end, skip=appointment_id)
+-        conn.execute(
++        return conn.execute(
+             """UPDATE appointments SET starts_at = %s, ends_at = %s, reschedule_count = reschedule_count + 1
+                 WHERE id = %s RETURNING *""",
+             (start, end, appointment_id),
+-        )
+-        return appointment
++        ).fetchone()
+ 
+ 
+ def cancel(conn, appointment_id: int, *, reason: str, now: datetime | None = None) -> dict:

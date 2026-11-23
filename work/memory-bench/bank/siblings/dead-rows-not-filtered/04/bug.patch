@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -129,7 +129,7 @@
+         else:
+             raise Conflict(f"appointment {appointment_id} is {appointment['status']}; there is nothing to bill")
+         live = conn.execute(
+-            "SELECT id FROM invoices WHERE appointment_id = %s AND status <> 'void'", (appointment_id,)
++            "SELECT id FROM invoices WHERE appointment_id = %s", (appointment_id,)
+         ).fetchone()
+         if live is not None:
+             raise Conflict(f"appointment {appointment_id} already has invoice {live['id']}")
+diff --git a/migrations/versions/0002_appointments.py b/migrations/versions/0002_appointments.py
+--- a/migrations/versions/0002_appointments.py
++++ b/migrations/versions/0002_appointments.py
+@@ -19,7 +19,7 @@
+         starts_at timestamptz NOT NULL,
+         ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
+         status text NOT NULL DEFAULT 'booked'
+-            CHECK (status IN ('booked', 'checked_in', 'completed', 'cancelled', 'no_show')),
++            CHECK (status IN ('booked', 'cancelled', 'checked_in', 'completed', 'no_show')),
+         reschedule_count integer NOT NULL DEFAULT 0,
+         late_cancel boolean NOT NULL DEFAULT false,
+         cancel_reason text,

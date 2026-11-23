@@ -1,0 +1,17 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -83,10 +83,12 @@
+     if ends_at <= starts_at:
+         raise ValidationError("time off must end after it starts")
+     get_doctor(conn, doctor_id)
+-    return conn.execute(
++    row = conn.execute(
+         "INSERT INTO time_off (doctor_id, starts_at, ends_at, reason) VALUES (%s, %s, %s, %s) RETURNING *",
+         (doctor_id, starts_at, ends_at, reason.strip()),
+     ).fetchone()
++    clinic = get_settings().clinic_tz
++    return {**row, "starts_at": row["starts_at"].replace(tzinfo=clinic), "ends_at": row["ends_at"].replace(tzinfo=clinic)}
+ 
+ 
+ def clashes_with_time_off(conn, time_off_id: int) -> list[dict]:

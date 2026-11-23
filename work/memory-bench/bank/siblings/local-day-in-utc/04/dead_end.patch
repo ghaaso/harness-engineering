@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -51,7 +51,7 @@
+ 
+ def clinic_today(now: datetime | None = None) -> date:
+     """Today's date at the clinic, which is not the UTC date for part of every day."""
+-    return clock.resolve(now).date()
++    return clock.resolve(now).astimezone().date()
+ 
+ 
+ def age_on(date_of_birth: date, day: date) -> int:

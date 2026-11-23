@@ -1,0 +1,28 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -161,12 +161,11 @@
+ def day_schedule(conn, doctor_id: int, day: date) -> list[dict]:
+     """The doctor's appointments on their local `day`, cancelled ones included, in start order."""
+     doctor = scheduling.get_doctor(conn, doctor_id)
+-    start, end = scheduling.local_day_bounds(day, scheduling.zone(doctor["tz"]))
+     return conn.execute(
+         """SELECT a.*, p.full_name AS patient_name, p.mrn FROM appointments a JOIN patients p ON p.id = a.patient_id
+-            WHERE a.doctor_id = %s AND a.starts_at >= %s AND a.starts_at < %s
++            WHERE a.doctor_id = %s AND a.starts_at::date = %s
+             ORDER BY a.starts_at, a.id""",
+-        (doctor_id, start, end),
++        (doctor_id, day),
+     ).fetchall()
+ 
+ 
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -16,5 +16,5 @@
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+-        options="-c TimeZone=UTC",
++        options="-c TimeZone=Etc/UTC",
+     )

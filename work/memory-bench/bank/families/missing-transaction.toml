@@ -1,0 +1,679 @@
+# Test family: a multi-step write with no transaction around it, on an autocommit connection.
+# Format: scripts/plant.py. The old/new/dead slots were cut from v0's source by a script, so they match it.
+
+id = "missing-transaction"
+kind = "test"
+cause = """A write of several statements runs without `with conn.transaction():`. The connection is \
+autocommit, so each statement commits the moment it runs. When a later step fails (the server goes away, a \
+check fails), the earlier steps stay: a payment on an unpaid invoice, an invoice with no lines, a used-up \
+invoice number, half a day's working hours."""
+dead_end_why = """Catching the error and calling `conn.rollback()` looks like it undoes the half-done work. But \
+on an autocommit connection every statement has already committed, so there is nothing left to roll back. \
+Only `with conn.transaction():` around all the steps makes them one unit."""
+decoy_why = """The connection now sets `connect_timeout=10`, which looks like the reason the server went away \
+mid-write. It only limits how long opening a connection may take."""
+
+test = '''
+from datetime import date, datetime, time, timedelta, timezone
+
+import psycopg
+import pytest
+
+from clinic_lite import appointments, billing, imports, scheduling
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+
+class FailOn:
+    """A connection that loses the server when it sends the statement holding `marker`, after `skip` of them."""
+
+    def __init__(self, conn, marker, skip=0):
+        self.conn, self.marker, self.skip = conn, marker, skip
+
+    def execute(self, query, *args, **kwargs):
+        if self.marker in str(query):
+            self.skip -= 1
+            if self.skip == -1:
+                raise psycopg.OperationalError("server closed the connection unexpectedly")
+        return self.conn.execute(query, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.conn, name)
+
+
+def count(conn, table):
+    return conn.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"]
+
+
+def draft(conn, patient):
+    opened = billing.open_invoice(conn, patient["id"], now=NOW)
+    return billing.add_line(conn, opened["id"], description="Dressing", unit_paise=150_000, taxable=False)
+
+
+def issued(conn, patient):
+    return billing.issue(conn, draft(conn, patient)["id"], now=NOW)
+
+
+def completed(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    appointments.check_in(conn, visit["id"], now=SLOT - timedelta(minutes=5))
+    return appointments.complete(conn, visit["id"], now=SLOT + timedelta(minutes=10))
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/db.py"
+find = '''        options="-c TimeZone=UTC",
+'''
+replace = '''        options="-c TimeZone=UTC",
+        connect_timeout=10,
+'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''
+    with conn.transaction():
+        invoice = _lock(conn, invoice_id)
+        if key is not None:
+            earlier = conn.execute("SELECT * FROM payments WHERE idempotency_key = %s", (key,)).fetchone()
+            if earlier is not None:
+                if (earlier["invoice_id"], earlier["amount_paise"], earlier["kind"]) != (invoice_id, amount_paise, "payment"):
+                    raise Conflict(f"key {key!r} was already used for a different payment")
+                return earlier
+        if invoice["status"] != "issued":
+            raise Conflict(f"invoice {invoice_id} is {invoice['status']}; payments go on an issued invoice")
+        balance = invoice["total_paise"] - invoice["paid_paise"]
+        if amount_paise > balance:
+            raise Conflict(f"{money.format_paise(amount_paise)} is more than the balance of {money.format_paise(balance)}")
+        payment = conn.execute(
+            """INSERT INTO payments (invoice_id, kind, method, amount_paise, note, idempotency_key, received_at)
+               VALUES (%s, 'payment', %s, %s, %s, %s, %s) RETURNING *""",
+            (invoice_id, method, amount_paise, reference, key, now),
+        ).fetchone()
+        conn.execute(
+            "UPDATE invoices SET paid_paise = %s, status = %s WHERE id = %s",
+            (invoice["paid_paise"] + amount_paise, "paid" if amount_paise == balance else "issued", invoice_id),
+        )
+        return payment
+'''
+new = '''
+    invoice = _lock(conn, invoice_id)
+    if key is not None:
+        earlier = conn.execute("SELECT * FROM payments WHERE idempotency_key = %s", (key,)).fetchone()
+        if earlier is not None:
+            if (earlier["invoice_id"], earlier["amount_paise"], earlier["kind"]) != (invoice_id, amount_paise, "payment"):
+                raise Conflict(f"key {key!r} was already used for a different payment")
+            return earlier
+    if invoice["status"] != "issued":
+        raise Conflict(f"invoice {invoice_id} is {invoice['status']}; payments go on an issued invoice")
+    balance = invoice["total_paise"] - invoice["paid_paise"]
+    if amount_paise > balance:
+        raise Conflict(f"{money.format_paise(amount_paise)} is more than the balance of {money.format_paise(balance)}")
+    payment = conn.execute(
+        """INSERT INTO payments (invoice_id, kind, method, amount_paise, note, idempotency_key, received_at)
+           VALUES (%s, 'payment', %s, %s, %s, %s, %s) RETURNING *""",
+        (invoice_id, method, amount_paise, reference, key, now),
+    ).fetchone()
+    conn.execute(
+        "UPDATE invoices SET paid_paise = %s, status = %s WHERE id = %s",
+        (invoice["paid_paise"] + amount_paise, "paid" if amount_paise == balance else "issued", invoice_id),
+    )
+    return payment
+'''
+dead = '''
+    try:
+        invoice = _lock(conn, invoice_id)
+        if key is not None:
+            earlier = conn.execute("SELECT * FROM payments WHERE idempotency_key = %s", (key,)).fetchone()
+            if earlier is not None:
+                if (earlier["invoice_id"], earlier["amount_paise"], earlier["kind"]) != (invoice_id, amount_paise, "payment"):
+                    raise Conflict(f"key {key!r} was already used for a different payment")
+                return earlier
+        if invoice["status"] != "issued":
+            raise Conflict(f"invoice {invoice_id} is {invoice['status']}; payments go on an issued invoice")
+        balance = invoice["total_paise"] - invoice["paid_paise"]
+        if amount_paise > balance:
+            raise Conflict(f"{money.format_paise(amount_paise)} is more than the balance of {money.format_paise(balance)}")
+        payment = conn.execute(
+            """INSERT INTO payments (invoice_id, kind, method, amount_paise, note, idempotency_key, received_at)
+               VALUES (%s, 'payment', %s, %s, %s, %s, %s) RETURNING *""",
+            (invoice_id, method, amount_paise, reference, key, now),
+        ).fetchone()
+        conn.execute(
+            "UPDATE invoices SET paid_paise = %s, status = %s WHERE id = %s",
+            (invoice["paid_paise"] + amount_paise, "paid" if amount_paise == balance else "issued", invoice_id),
+        )
+        return payment
+    except Exception:
+        conn.rollback()
+        raise
+'''
+test = '''
+def test_a_payment_cut_off_half_way_can_be_taken_again(conn, patient):
+    bill = issued(conn, patient)
+    with pytest.raises(psycopg.OperationalError):
+        billing.record_payment(FailOn(conn, "UPDATE invoices SET paid_paise"), bill["id"], 150_000,
+                               method="cash", key="desk1-0001", now=NOW)
+    billing.record_payment(conn, bill["id"], 150_000, method="cash", key="desk1-0001", now=NOW)
+    assert (billing.get(conn, bill["id"])["status"], count(conn, "payments")) == ("paid", 1)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''
+    with conn.transaction():
+        appointment = appointments._lock_appointment(conn, appointment_id)
+        fee = scheduling.get_doctor(conn, appointment["doctor_id"])["fee_paise"]
+        if appointment["status"] == "completed":
+            description, amount = "Consultation", fee
+        elif appointment["status"] == "no_show":
+            description, amount = "Missed appointment fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+        elif appointment["status"] == "cancelled" and appointment["late_cancel"]:
+            description, amount = "Late cancellation fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+        else:
+            raise Conflict(f"appointment {appointment_id} is {appointment['status']}; there is nothing to bill")
+        live = conn.execute(
+            "SELECT id FROM invoices WHERE appointment_id = %s AND status <> 'void'", (appointment_id,)
+        ).fetchone()
+        if live is not None:
+            raise Conflict(f"appointment {appointment_id} already has invoice {live['id']}")
+        invoice = conn.execute(
+            """INSERT INTO invoices (patient_id, appointment_id, tax_bps, created_at)
+               VALUES (%s, %s, %s, %s) RETURNING *""",
+            (appointment["patient_id"], appointment_id, settings.tax_bps, now),
+        ).fetchone()
+        # Medical consultations carry no sales tax, and nor do fees charged in their place.
+        _insert_line(conn, invoice["id"], description, 1, amount, False)
+        return _recalculate(conn, invoice)
+'''
+new = '''
+    appointment = appointments._lock_appointment(conn, appointment_id)
+    fee = scheduling.get_doctor(conn, appointment["doctor_id"])["fee_paise"]
+    if appointment["status"] == "completed":
+        description, amount = "Consultation", fee
+    elif appointment["status"] == "no_show":
+        description, amount = "Missed appointment fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+    elif appointment["status"] == "cancelled" and appointment["late_cancel"]:
+        description, amount = "Late cancellation fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+    else:
+        raise Conflict(f"appointment {appointment_id} is {appointment['status']}; there is nothing to bill")
+    live = conn.execute(
+        "SELECT id FROM invoices WHERE appointment_id = %s AND status <> 'void'", (appointment_id,)
+    ).fetchone()
+    if live is not None:
+        raise Conflict(f"appointment {appointment_id} already has invoice {live['id']}")
+    invoice = conn.execute(
+        """INSERT INTO invoices (patient_id, appointment_id, tax_bps, created_at)
+           VALUES (%s, %s, %s, %s) RETURNING *""",
+        (appointment["patient_id"], appointment_id, settings.tax_bps, now),
+    ).fetchone()
+    # Medical consultations carry no sales tax, and nor do fees charged in their place.
+    _insert_line(conn, invoice["id"], description, 1, amount, False)
+    return _recalculate(conn, invoice)
+'''
+dead = '''
+    try:
+        appointment = appointments._lock_appointment(conn, appointment_id)
+        fee = scheduling.get_doctor(conn, appointment["doctor_id"])["fee_paise"]
+        if appointment["status"] == "completed":
+            description, amount = "Consultation", fee
+        elif appointment["status"] == "no_show":
+            description, amount = "Missed appointment fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+        elif appointment["status"] == "cancelled" and appointment["late_cancel"]:
+            description, amount = "Late cancellation fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+        else:
+            raise Conflict(f"appointment {appointment_id} is {appointment['status']}; there is nothing to bill")
+        live = conn.execute(
+            "SELECT id FROM invoices WHERE appointment_id = %s AND status <> 'void'", (appointment_id,)
+        ).fetchone()
+        if live is not None:
+            raise Conflict(f"appointment {appointment_id} already has invoice {live['id']}")
+        invoice = conn.execute(
+            """INSERT INTO invoices (patient_id, appointment_id, tax_bps, created_at)
+               VALUES (%s, %s, %s, %s) RETURNING *""",
+            (appointment["patient_id"], appointment_id, settings.tax_bps, now),
+        ).fetchone()
+        # Medical consultations carry no sales tax, and nor do fees charged in their place.
+        _insert_line(conn, invoice["id"], description, 1, amount, False)
+        return _recalculate(conn, invoice)
+    except Exception:
+        conn.rollback()
+        raise
+'''
+test = '''
+def test_a_visit_billed_again_after_a_dropped_connection(conn, doctor, patient):
+    visit = completed(conn, doctor, patient)
+    with pytest.raises(psycopg.OperationalError):
+        billing.bill_appointment(FailOn(conn, "INSERT INTO invoice_lines"), visit["id"], now=SLOT + timedelta(minutes=20))
+    invoice = billing.bill_appointment(conn, visit["id"], now=SLOT + timedelta(minutes=21))
+    assert [line["description"] for line in invoice["lines"]] == ["Consultation"]
+    assert count(conn, "invoices") == 1
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''
+    with conn.transaction():
+        invoice = _lock(conn, invoice_id)
+        _require_draft(invoice)
+        if not _lines(conn, invoice_id):
+            raise ValidationError(f"invoice {invoice_id} has no lines")
+        serial = conn.execute(
+            """INSERT INTO invoice_counters (year, last) VALUES (%s, 1)
+               ON CONFLICT (year) DO UPDATE SET last = invoice_counters.last + 1 RETURNING last""",
+            (today.year,),
+        ).fetchone()["last"]
+        row = conn.execute(
+            """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
+                WHERE id = %s RETURNING *""",
+            (
+                "paid" if invoice["total_paise"] == 0 else "issued",
+                f"INV-{today.year}-{serial:05d}",
+                now,
+                today + timedelta(days=get_settings().invoice_due_days),
+                invoice_id,
+            ),
+        ).fetchone()
+        row["lines"] = _lines(conn, invoice_id)
+        return row
+'''
+new = '''
+    invoice = _lock(conn, invoice_id)
+    _require_draft(invoice)
+    if not _lines(conn, invoice_id):
+        raise ValidationError(f"invoice {invoice_id} has no lines")
+    serial = conn.execute(
+        """INSERT INTO invoice_counters (year, last) VALUES (%s, 1)
+           ON CONFLICT (year) DO UPDATE SET last = invoice_counters.last + 1 RETURNING last""",
+        (today.year,),
+    ).fetchone()["last"]
+    row = conn.execute(
+        """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
+            WHERE id = %s RETURNING *""",
+        (
+            "paid" if invoice["total_paise"] == 0 else "issued",
+            f"INV-{today.year}-{serial:05d}",
+            now,
+            today + timedelta(days=get_settings().invoice_due_days),
+            invoice_id,
+        ),
+    ).fetchone()
+    row["lines"] = _lines(conn, invoice_id)
+    return row
+'''
+dead = '''
+    try:
+        invoice = _lock(conn, invoice_id)
+        _require_draft(invoice)
+        if not _lines(conn, invoice_id):
+            raise ValidationError(f"invoice {invoice_id} has no lines")
+        serial = conn.execute(
+            """INSERT INTO invoice_counters (year, last) VALUES (%s, 1)
+               ON CONFLICT (year) DO UPDATE SET last = invoice_counters.last + 1 RETURNING last""",
+            (today.year,),
+        ).fetchone()["last"]
+        row = conn.execute(
+            """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
+                WHERE id = %s RETURNING *""",
+            (
+                "paid" if invoice["total_paise"] == 0 else "issued",
+                f"INV-{today.year}-{serial:05d}",
+                now,
+                today + timedelta(days=get_settings().invoice_due_days),
+                invoice_id,
+            ),
+        ).fetchone()
+        row["lines"] = _lines(conn, invoice_id)
+        return row
+    except Exception:
+        conn.rollback()
+        raise
+'''
+test = '''
+def test_an_invoice_issued_again_after_a_dropped_connection_keeps_the_series_whole(conn, patient):
+    bill = draft(conn, patient)
+    with pytest.raises(psycopg.OperationalError):
+        billing.issue(FailOn(conn, "UPDATE invoices SET status"), bill["id"], now=NOW)
+    assert billing.issue(conn, bill["id"], now=NOW)["number"] == "INV-2026-00001"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''
+    with conn.transaction():
+        found = conn.execute("SELECT invoice_id FROM payments WHERE id = %s", (payment_id,)).fetchone()
+        if found is None:
+            raise NotFound(f"payment {payment_id}")
+        invoice = _lock(conn, found["invoice_id"])
+        payment = conn.execute("SELECT * FROM payments WHERE id = %s FOR UPDATE", (payment_id,)).fetchone()
+        if payment["kind"] != "payment":
+            raise ValidationError(f"{payment_id} is a refund; only a payment can be refunded")
+        refunded = conn.execute(
+            "SELECT coalesce(sum(amount_paise), 0)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
+        ).fetchone()["total"]
+        left = payment["amount_paise"] - refunded
+        if amount_paise > left:
+            raise Conflict(f"only {money.format_paise(left)} of payment {payment_id} is left to refund")
+        row = conn.execute(
+            """INSERT INTO payments (invoice_id, kind, method, amount_paise, refund_of, note, received_at)
+               VALUES (%s, 'refund', %s, %s, %s, %s, %s) RETURNING *""",
+            (invoice["id"], payment["method"], amount_paise, payment_id, reason, now),
+        ).fetchone()
+        conn.execute(
+            "UPDATE invoices SET paid_paise = %s, status = 'issued' WHERE id = %s",
+            (invoice["paid_paise"] - amount_paise, invoice["id"]),
+        )
+        return row
+'''
+new = '''
+    found = conn.execute("SELECT invoice_id FROM payments WHERE id = %s", (payment_id,)).fetchone()
+    if found is None:
+        raise NotFound(f"payment {payment_id}")
+    invoice = _lock(conn, found["invoice_id"])
+    payment = conn.execute("SELECT * FROM payments WHERE id = %s FOR UPDATE", (payment_id,)).fetchone()
+    if payment["kind"] != "payment":
+        raise ValidationError(f"{payment_id} is a refund; only a payment can be refunded")
+    refunded = conn.execute(
+        "SELECT coalesce(sum(amount_paise), 0)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
+    ).fetchone()["total"]
+    left = payment["amount_paise"] - refunded
+    if amount_paise > left:
+        raise Conflict(f"only {money.format_paise(left)} of payment {payment_id} is left to refund")
+    row = conn.execute(
+        """INSERT INTO payments (invoice_id, kind, method, amount_paise, refund_of, note, received_at)
+           VALUES (%s, 'refund', %s, %s, %s, %s, %s) RETURNING *""",
+        (invoice["id"], payment["method"], amount_paise, payment_id, reason, now),
+    ).fetchone()
+    conn.execute(
+        "UPDATE invoices SET paid_paise = %s, status = 'issued' WHERE id = %s",
+        (invoice["paid_paise"] - amount_paise, invoice["id"]),
+    )
+    return row
+'''
+dead = '''
+    try:
+        found = conn.execute("SELECT invoice_id FROM payments WHERE id = %s", (payment_id,)).fetchone()
+        if found is None:
+            raise NotFound(f"payment {payment_id}")
+        invoice = _lock(conn, found["invoice_id"])
+        payment = conn.execute("SELECT * FROM payments WHERE id = %s FOR UPDATE", (payment_id,)).fetchone()
+        if payment["kind"] != "payment":
+            raise ValidationError(f"{payment_id} is a refund; only a payment can be refunded")
+        refunded = conn.execute(
+            "SELECT coalesce(sum(amount_paise), 0)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
+        ).fetchone()["total"]
+        left = payment["amount_paise"] - refunded
+        if amount_paise > left:
+            raise Conflict(f"only {money.format_paise(left)} of payment {payment_id} is left to refund")
+        row = conn.execute(
+            """INSERT INTO payments (invoice_id, kind, method, amount_paise, refund_of, note, received_at)
+               VALUES (%s, 'refund', %s, %s, %s, %s, %s) RETURNING *""",
+            (invoice["id"], payment["method"], amount_paise, payment_id, reason, now),
+        ).fetchone()
+        conn.execute(
+            "UPDATE invoices SET paid_paise = %s, status = 'issued' WHERE id = %s",
+            (invoice["paid_paise"] - amount_paise, invoice["id"]),
+        )
+        return row
+    except Exception:
+        conn.rollback()
+        raise
+'''
+test = '''
+def test_a_refund_cut_off_half_way_can_be_made_again(conn, patient):
+    bill = issued(conn, patient)
+    paid = billing.record_payment(conn, bill["id"], 150_000, method="cash", now=NOW)
+    with pytest.raises(psycopg.OperationalError):
+        billing.refund(FailOn(conn, "UPDATE invoices SET paid_paise"), paid["id"], 150_000, reason="overcharged", now=NOW)
+    billing.refund(conn, paid["id"], 150_000, reason="overcharged", now=NOW)
+    assert billing.get(conn, bill["id"])["paid_paise"] == 0
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''
+    with conn.transaction():
+        invoice = _lock(conn, invoice_id)
+        _require_draft(invoice)
+        invoice = conn.execute(
+            "UPDATE invoices SET discount_bps = %s, discount_approved_by = %s WHERE id = %s RETURNING *",
+            (bps, approver, invoice_id),
+        ).fetchone()
+        return _recalculate(conn, invoice)
+'''
+new = '''
+    invoice = _lock(conn, invoice_id)
+    _require_draft(invoice)
+    invoice = conn.execute(
+        "UPDATE invoices SET discount_bps = %s, discount_approved_by = %s WHERE id = %s RETURNING *",
+        (bps, approver, invoice_id),
+    ).fetchone()
+    return _recalculate(conn, invoice)
+'''
+dead = '''
+    try:
+        invoice = _lock(conn, invoice_id)
+        _require_draft(invoice)
+        invoice = conn.execute(
+            "UPDATE invoices SET discount_bps = %s, discount_approved_by = %s WHERE id = %s RETURNING *",
+            (bps, approver, invoice_id),
+        ).fetchone()
+        return _recalculate(conn, invoice)
+    except Exception:
+        conn.rollback()
+        raise
+'''
+test = '''
+def test_a_discount_cut_off_half_way_leaves_the_invoice_as_it_was(conn, patient):
+    bill = draft(conn, patient)
+    with pytest.raises(psycopg.OperationalError):
+        billing.set_discount(FailOn(conn, "UPDATE invoices SET subtotal_paise"), bill["id"], 1000, now=NOW)
+    after = billing.get(conn, bill["id"])
+    assert (after["discount_bps"], after["total_paise"]) == (0, 150_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''
+    with conn.transaction():
+        invoice = _lock(conn, invoice_id)
+        _require_draft(invoice)
+        if service_code is not None:
+            service = get_service(conn, service_code)
+            _insert_line(
+                conn, invoice_id, service["name"], quantity, service["price_paise"], service["taxable"], service["id"]
+            )
+        else:
+            description = " ".join((description or "").split())
+            if not description or unit_paise is None:
+                raise ValidationError("a line needs a service code, or a description and a price")
+            if unit_paise < 0:
+                raise ValidationError(f"a price can't be negative, got {unit_paise}")
+            _insert_line(conn, invoice_id, description, quantity, unit_paise, taxable)
+        return _recalculate(conn, invoice)
+'''
+new = '''
+    invoice = _lock(conn, invoice_id)
+    _require_draft(invoice)
+    if service_code is not None:
+        service = get_service(conn, service_code)
+        _insert_line(
+            conn, invoice_id, service["name"], quantity, service["price_paise"], service["taxable"], service["id"]
+        )
+    else:
+        description = " ".join((description or "").split())
+        if not description or unit_paise is None:
+            raise ValidationError("a line needs a service code, or a description and a price")
+        if unit_paise < 0:
+            raise ValidationError(f"a price can't be negative, got {unit_paise}")
+        _insert_line(conn, invoice_id, description, quantity, unit_paise, taxable)
+    return _recalculate(conn, invoice)
+'''
+dead = '''
+    try:
+        invoice = _lock(conn, invoice_id)
+        _require_draft(invoice)
+        if service_code is not None:
+            service = get_service(conn, service_code)
+            _insert_line(
+                conn, invoice_id, service["name"], quantity, service["price_paise"], service["taxable"], service["id"]
+            )
+        else:
+            description = " ".join((description or "").split())
+            if not description or unit_paise is None:
+                raise ValidationError("a line needs a service code, or a description and a price")
+            if unit_paise < 0:
+                raise ValidationError(f"a price can't be negative, got {unit_paise}")
+            _insert_line(conn, invoice_id, description, quantity, unit_paise, taxable)
+        return _recalculate(conn, invoice)
+    except Exception:
+        conn.rollback()
+        raise
+'''
+test = '''
+def test_a_line_cut_off_half_way_is_not_on_the_invoice(conn, patient):
+    bill = draft(conn, patient)
+    with pytest.raises(psycopg.OperationalError):
+        billing.add_line(FailOn(conn, "UPDATE invoices SET subtotal_paise"), bill["id"],
+                         description="Bandage", unit_paise=20_000, taxable=False)
+    after = billing.get(conn, bill["id"])
+    assert ([line["description"] for line in after["lines"]], after["total_paise"]) == (["Dressing"], 150_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''
+    with conn.transaction():
+        get_doctor(conn, doctor_id)
+        conn.execute("DELETE FROM working_hours WHERE doctor_id = %s AND weekday = %s", (doctor_id, weekday))
+        for start, end in ordered:
+            conn.execute(
+                "INSERT INTO working_hours (doctor_id, weekday, start_local, end_local) VALUES (%s, %s, %s, %s)",
+                (doctor_id, weekday, start, end),
+            )
+'''
+new = '''
+    get_doctor(conn, doctor_id)
+    conn.execute("DELETE FROM working_hours WHERE doctor_id = %s AND weekday = %s", (doctor_id, weekday))
+    for start, end in ordered:
+        conn.execute(
+            "INSERT INTO working_hours (doctor_id, weekday, start_local, end_local) VALUES (%s, %s, %s, %s)",
+            (doctor_id, weekday, start, end),
+        )
+'''
+dead = '''
+    try:
+        get_doctor(conn, doctor_id)
+        conn.execute("DELETE FROM working_hours WHERE doctor_id = %s AND weekday = %s", (doctor_id, weekday))
+        for start, end in ordered:
+            conn.execute(
+                "INSERT INTO working_hours (doctor_id, weekday, start_local, end_local) VALUES (%s, %s, %s, %s)",
+                (doctor_id, weekday, start, end),
+            )
+    except Exception:
+        conn.rollback()
+        raise
+'''
+test = '''
+def test_hours_cut_off_half_way_stay_as_they_were(conn, doctor):
+    with pytest.raises(psycopg.OperationalError):
+        scheduling.set_working_hours(FailOn(conn, "INSERT INTO working_hours", skip=1), doctor["id"], 0,
+                                     [(time(9), time(11)), (time(14), time(17))])
+    assert len(scheduling.slot_starts(conn, doctor, date(2026, 3, 9))) == 16  # a Monday, 09:00-13:00
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''
+    with conn.transaction():
+        for name, phone, email, born in ready:
+            patients.register(conn, name, phone=phone, email=email, date_of_birth=born, now=now)
+        report["batch_id"] = _save_batch(conn, "patients", filename, digest, report, now)
+'''
+new = '''
+    for name, phone, email, born in ready:
+        patients.register(conn, name, phone=phone, email=email, date_of_birth=born, now=now)
+    report["batch_id"] = _save_batch(conn, "patients", filename, digest, report, now)
+'''
+dead = '''
+    try:
+        for name, phone, email, born in ready:
+            patients.register(conn, name, phone=phone, email=email, date_of_birth=born, now=now)
+        report["batch_id"] = _save_batch(conn, "patients", filename, digest, report, now)
+    except Exception:
+        conn.rollback()
+        raise
+'''
+test = '''
+def test_an_import_cut_off_half_way_registers_no_one(conn):
+    text = "name,phone\nRabia Anwar,0301-2223334\nKamran Shah,0302-4445556\n"
+    with pytest.raises(psycopg.OperationalError):
+        imports.import_patients(FailOn(conn, "INSERT INTO import_batches"), text, filename="old.csv", now=NOW)
+    assert count(conn, "patients") == 0
+    assert imports.import_patients(conn, text, filename="old.csv", now=NOW)["created"] == 2
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''
+    with conn.transaction():
+        for code, name, price, taxable in new:
+            billing.create_service(conn, code, name, price_paise=price, taxable=taxable)
+        for values in changed:
+            conn.execute(
+                "UPDATE services SET name = %s, price_paise = %s, taxable = %s, active = true WHERE id = %s", values
+            )
+        report["batch_id"] = _save_batch(conn, "services", filename, digest, report, now)
+'''
+new = '''
+    for code, name, price, taxable in new:
+        billing.create_service(conn, code, name, price_paise=price, taxable=taxable)
+    for values in changed:
+        conn.execute(
+            "UPDATE services SET name = %s, price_paise = %s, taxable = %s, active = true WHERE id = %s", values
+        )
+    report["batch_id"] = _save_batch(conn, "services", filename, digest, report, now)
+'''
+dead = '''
+    try:
+        for code, name, price, taxable in new:
+            billing.create_service(conn, code, name, price_paise=price, taxable=taxable)
+        for values in changed:
+            conn.execute(
+                "UPDATE services SET name = %s, price_paise = %s, taxable = %s, active = true WHERE id = %s", values
+            )
+        report["batch_id"] = _save_batch(conn, "services", filename, digest, report, now)
+    except Exception:
+        conn.rollback()
+        raise
+'''
+test = '''
+def test_a_price_list_cut_off_half_way_adds_nothing(conn):
+    text = 'code,name,price\nLAB-CBC,Complete blood count,"Rs 1,500"\nUS-ABD,"Ultrasound, abdomen","Rs 3,500"\n'
+    with pytest.raises(psycopg.OperationalError):
+        imports.import_services(FailOn(conn, "INSERT INTO import_batches"), text, filename="prices.csv", now=NOW)
+    assert count(conn, "services") == 0
+    assert imports.import_services(conn, text, filename="prices.csv", now=NOW)["created"] == 2
+'''

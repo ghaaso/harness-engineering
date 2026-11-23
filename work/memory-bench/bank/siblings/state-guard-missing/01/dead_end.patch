@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -110,6 +110,8 @@
+     window = timedelta(hours=get_settings().late_cancel_hours)
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
++        if appointment["status"] == "cancelled":
++            raise Conflict(f"appointment {appointment_id} is cancelled already")
+         late = appointment["starts_at"] - now < window
+         return conn.execute(
+             """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s

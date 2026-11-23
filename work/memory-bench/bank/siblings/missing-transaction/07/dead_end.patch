@@ -1,0 +1,28 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -66,13 +66,17 @@
+     for (_, end), (start, _) in zip(ordered, ordered[1:]):
+         if start < end:
+             raise ValidationError(f"windows overlap at {start}")
+-    get_doctor(conn, doctor_id)
+-    conn.execute("DELETE FROM working_hours WHERE doctor_id = %s AND weekday = %s", (doctor_id, weekday))
+-    for start, end in ordered:
+-        conn.execute(
+-            "INSERT INTO working_hours (doctor_id, weekday, start_local, end_local) VALUES (%s, %s, %s, %s)",
+-            (doctor_id, weekday, start, end),
+-        )
++    try:
++        get_doctor(conn, doctor_id)
++        conn.execute("DELETE FROM working_hours WHERE doctor_id = %s AND weekday = %s", (doctor_id, weekday))
++        for start, end in ordered:
++            conn.execute(
++                "INSERT INTO working_hours (doctor_id, weekday, start_local, end_local) VALUES (%s, %s, %s, %s)",
++                (doctor_id, weekday, start, end),
++            )
++    except Exception:
++        conn.rollback()
++        raise
+ 
+ 
+ def add_time_off(conn, doctor_id: int, starts_at: datetime, ends_at: datetime, reason: str = "") -> dict:

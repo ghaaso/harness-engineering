@@ -1,0 +1,26 @@
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -6,7 +6,7 @@
+ 
+ 
+ def utcnow() -> datetime:
+-    return datetime.now(timezone.utc)
++    return datetime.now(tz=timezone.utc)
+ 
+ 
+ def require_aware(value: datetime, what: str) -> datetime:
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -118,8 +118,8 @@
+     slots = []
+     for window in windows:
+         # Step in UTC, so a window that spans a clock change gets its true number of slots.
+-        at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+-        end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
++        at = datetime.combine(day, window["start_local"])
++        end = datetime.combine(day, window["end_local"])
+         while at + step <= end:
+             slots.append(at)
+             at += step

@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -16,5 +16,5 @@
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+-        options="-c TimeZone=UTC",
++        options="-c TimeZone=Etc/UTC",
+     )
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -99,7 +99,7 @@
+                   count(*) FILTER (WHERE a.status = 'no_show') AS no_shows
+              FROM doctors d
+              LEFT JOIN appointments a
+-               ON a.doctor_id = d.id AND (a.starts_at AT TIME ZONE d.tz)::date BETWEEN %s AND %s
++               ON a.doctor_id = d.id AND a.starts_at::date BETWEEN %s AND %s
+             GROUP BY d.id ORDER BY d.name, d.id""",
+         (first, last),
+     ).fetchall()

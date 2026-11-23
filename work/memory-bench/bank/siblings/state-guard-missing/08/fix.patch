@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -220,6 +220,7 @@
+     today = patients.clinic_today(now)
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
++        _require_draft(invoice)
+         if not _lines(conn, invoice_id):
+             raise ValidationError(f"invoice {invoice_id} has no lines")
+         serial = conn.execute(

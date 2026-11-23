@@ -1,0 +1,50 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -156,22 +156,21 @@
+     """Adds a service from the price list, or a free-text line with its own price."""
+     if quantity < 1:
+         raise ValidationError(f"quantity must be at least 1, got {quantity}")
+-    with conn.transaction():
+-        invoice = _lock(conn, invoice_id)
+-        _require_draft(invoice)
+-        if service_code is not None:
+-            service = get_service(conn, service_code)
+-            _insert_line(
+-                conn, invoice_id, service["name"], quantity, service["price_paise"], service["taxable"], service["id"]
+-            )
+-        else:
+-            description = " ".join((description or "").split())
+-            if not description or unit_paise is None:
+-                raise ValidationError("a line needs a service code, or a description and a price")
+-            if unit_paise < 0:
+-                raise ValidationError(f"a price can't be negative, got {unit_paise}")
+-            _insert_line(conn, invoice_id, description, quantity, unit_paise, taxable)
+-        return _recalculate(conn, invoice)
++    invoice = _lock(conn, invoice_id)
++    _require_draft(invoice)
++    if service_code is not None:
++        service = get_service(conn, service_code)
++        _insert_line(
++            conn, invoice_id, service["name"], quantity, service["price_paise"], service["taxable"], service["id"]
++        )
++    else:
++        description = " ".join((description or "").split())
++        if not description or unit_paise is None:
++            raise ValidationError("a line needs a service code, or a description and a price")
++        if unit_paise < 0:
++            raise ValidationError(f"a price can't be negative, got {unit_paise}")
++        _insert_line(conn, invoice_id, description, quantity, unit_paise, taxable)
++    return _recalculate(conn, invoice)
+ 
+ 
+ def remove_line(conn, invoice_id: int, line_id: int) -> dict:
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -17,4 +17,5 @@
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",
++        connect_timeout=10,
+     )

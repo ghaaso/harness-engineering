@@ -1,0 +1,255 @@
+# Test family: a fetchone() that finds no row, used as if it had. Format: scripts/plant.py.
+
+id = "none-row-unchecked"
+kind = "test"
+cause = """A lookup by id uses `fetchone()` without checking for None. When the id doesn't exist, the None goes \
+on to a later line, which fails there (TypeError: 'NoneType' object is not subscriptable, or a foreign-key \
+violation on the next INSERT) instead of raising NotFound where the row was read."""
+dead_end_why = """Checking for None but raising ValidationError (or ValueError, or Unauthorized for a staff id) \
+looks like the same fix, since a wrong id seems like bad input. But the app's contract is NotFound: callers \
+and the screens tell "no such record" from "fix the form", and patients.search catches only NotFound."""
+decoy_why = """The database connection now names its row factory through `psycopg.rows`, which looks like rows \
+could come back in a new shape or as None. It is the same dict_row."""
+
+test = '''
+from datetime import date, datetime, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, patients, scheduling, staff
+from clinic_lite.errors import NotFound
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+MISSING = 404
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/db.py"
+find = '''from psycopg.rows import dict_row
+'''
+replace = '''from psycopg import rows
+'''
+
+[[decoy]]
+file = "clinic_lite/db.py"
+find = '''        row_factory=dict_row,
+'''
+replace = '''        row_factory=rows.dict_row,
+'''
+
+[[bug]]
+file = "${file}"
+find = '''${before}${guard}${after}'''
+replace = '''${before}${kept}${after}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${before}${kept}${after}'''
+replace = '''${before}${deny}${after}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/billing.py"
+before = '''    row = conn.execute("SELECT * FROM invoices WHERE id = %s FOR UPDATE", (invoice_id,)).fetchone()
+'''
+guard = '''    if row is None:
+        raise NotFound(f"invoice {invoice_id}")
+'''
+kept = ""
+after = '''    return row
+'''
+deny = '''    if row is None:
+        raise ValidationError(f"no invoice {invoice_id}")
+'''
+test = '''
+def test_a_line_for_an_unknown_invoice_is_not_found(conn):
+    with pytest.raises(NotFound):
+        billing.add_line(conn, MISSING, description="Dressing", unit_paise=10_000, taxable=False)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+before = '''    invoice = conn.execute("SELECT * FROM invoices WHERE id = %s", (invoice_id,)).fetchone()
+'''
+guard = '''    if invoice is None:
+        raise NotFound(f"invoice {invoice_id}")
+'''
+kept = ""
+after = '''    invoice["lines"] = _lines(conn, invoice_id)
+'''
+deny = '''    if invoice is None:
+        raise ValidationError(f"no invoice {invoice_id}")
+'''
+test = '''
+def test_opening_an_unknown_invoice_is_not_found(conn):
+    with pytest.raises(NotFound):
+        billing.get(conn, MISSING)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+before = '''    row = conn.execute("SELECT * FROM services WHERE code = %s AND active", (code.strip().upper(),)).fetchone()
+'''
+guard = '''    if row is None:
+        raise NotFound(f"service {code}")
+'''
+kept = ""
+after = '''    return row
+'''
+deny = '''    if row is None:
+        raise ValidationError(f"no service with code {code}")
+'''
+test = '''
+def test_an_unknown_service_code_is_not_found(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    with pytest.raises(NotFound):
+        billing.add_line(conn, draft["id"], service_code="XRAY-CHEST")
+    assert billing.get(conn, draft["id"])["lines"] == []
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+before = '''        found = conn.execute("SELECT invoice_id FROM payments WHERE id = %s", (payment_id,)).fetchone()
+'''
+guard = '''        if found is None:
+            raise NotFound(f"payment {payment_id}")
+'''
+kept = ""
+after = '''        invoice = _lock(conn, found["invoice_id"])
+'''
+deny = '''        if found is None:
+            raise ValidationError(f"no payment {payment_id}")
+'''
+test = '''
+def test_refunding_an_unknown_payment_is_not_found(conn):
+    with pytest.raises(NotFound):
+        billing.refund(conn, MISSING, 10_000, reason="overcharged", now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+before = '''    row = conn.execute("SELECT * FROM doctors WHERE id = %s", (doctor_id,)).fetchone()
+'''
+guard = '''    if row is None:
+        raise NotFound(f"doctor {doctor_id}")
+'''
+kept = ""
+after = '''    return row
+'''
+deny = '''    if row is None:
+        raise ValidationError(f"no doctor {doctor_id}")
+'''
+test = '''
+def test_slots_for_an_unknown_doctor_are_not_found(conn):
+    with pytest.raises(NotFound):
+        scheduling.available_slots(conn, MISSING, date(2026, 3, 3), now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+before = '''    row = conn.execute("SELECT * FROM appointments WHERE id = %s FOR UPDATE", (appointment_id,)).fetchone()
+'''
+guard = '''    if row is None:
+        raise NotFound(f"appointment {appointment_id}")
+'''
+kept = ""
+after = '''    return row
+'''
+deny = '''    if row is None:
+        raise ValidationError(f"no appointment {appointment_id}")
+'''
+test = '''
+def test_checking_in_an_unknown_visit_is_not_found(conn):
+    with pytest.raises(NotFound):
+        appointments.check_in(conn, MISSING, now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+before = '''    # One patient booking with two doctors at once must not end up in two places at the same time.
+'''
+guard = '''    if conn.execute("SELECT 1 FROM patients WHERE id = %s FOR UPDATE", (patient_id,)).fetchone() is None:
+        raise NotFound(f"patient {patient_id}")
+'''
+kept = '''    conn.execute("SELECT 1 FROM patients WHERE id = %s FOR UPDATE", (patient_id,))
+'''
+after = """\n\ndef _require_move"""
+deny = '''    if conn.execute("SELECT 1 FROM patients WHERE id = %s FOR UPDATE", (patient_id,)).fetchone() is None:
+        raise ValidationError(f"no patient {patient_id}")
+'''
+test = '''
+def test_booking_for_an_unknown_patient_is_not_found(conn, doctor):
+    with pytest.raises(NotFound):
+        appointments.book(conn, MISSING, doctor["id"], SLOT, now=NOW)
+    assert scheduling.available_slots(conn, doctor["id"], date(2026, 3, 3), now=NOW)[0] == SLOT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+before = '''    row = conn.execute("SELECT * FROM patients WHERE id = %s", (patient_id,)).fetchone()
+'''
+guard = '''    if row is None:
+        raise NotFound(f"patient {patient_id}")
+'''
+kept = ""
+after = '''    return row
+'''
+deny = '''    if row is None:
+        raise ValidationError(f"no patient {patient_id}")
+'''
+test = '''
+def test_an_invoice_for_an_unknown_patient_is_not_found(conn):
+    with pytest.raises(NotFound):
+        billing.open_invoice(conn, MISSING, now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+before = '''    row = conn.execute("SELECT * FROM patients WHERE mrn = %s", (wanted,)).fetchone()
+'''
+guard = '''    if row is None:
+        raise NotFound(f"patient {wanted}")
+'''
+kept = ""
+after = '''    return row
+'''
+deny = '''    if row is None:
+        raise ValidationError(f"no patient {wanted}")
+'''
+test = '''
+def test_searching_an_unknown_record_number_finds_no_one(conn, patient):
+    assert patients.search(conn, "MRN-999999") == []
+    assert patients.search(conn, patient["mrn"]) == [patient]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+before = '''        member = conn.execute("SELECT * FROM staff WHERE id = %s FOR UPDATE", (staff_id,)).fetchone()
+'''
+guard = '''        if member is None:
+            raise NotFound(f"staff member {staff_id}")
+'''
+kept = ""
+after = '''        if not member["active"]:
+'''
+deny = '''        if member is None:
+            raise Unauthorized("wrong PIN")
+'''
+test = '''
+def test_a_pin_for_an_unknown_staff_member_is_not_found(conn):
+    with pytest.raises(NotFound):
+        staff.verify(conn, MISSING, "7391", now=NOW)
+'''

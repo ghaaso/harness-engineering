@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -16,5 +16,5 @@
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+-        options="-c TimeZone=UTC",
++        options="-c TimeZone=Etc/UTC",
+     )
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -145,7 +145,7 @@
+ 
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:
+-    today = now.astimezone(tz).date()
++    today = now.date()
+     return today <= day <= today + timedelta(days=get_settings().booking_horizon_days)
+ 
+ 

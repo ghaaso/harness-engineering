@@ -1,0 +1,245 @@
+# Test family: a query that forgets to leave out rows in a dead state. Format: scripts/plant.py.
+
+id = "dead-rows-not-filtered"
+kind = "test"
+cause = """A query that blocks, counts or picks rows has lost its filter on their state, so rows that are \
+finished with still count: a cancelled visit holds its slot, a void invoice is still owed, a sent reminder \
+goes out again. The filter has to name exactly the states that count for that question."""
+dead_end_why = """Filtering on the one obvious state (`status = 'booked'`, or `status <> 'void'`) looks right and \
+fixes the reported case. But it is the wrong set: a checked-in visit still holds its slot, a draft invoice is \
+not money owed, a reminder that failed for good must not be tried again. Match the states the rule names, \
+not the first one that comes to mind."""
+decoy_why = """The status check in the appointments migration now lists 'cancelled' second, which looks like \
+the statuses changed. A CHECK ... IN list has no order, so nothing did."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, reminders, reports, scheduling
+from clinic_lite.errors import Conflict
+from conftest import NOW, weekday_hours
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+TUESDAY = date(2026, 3, 3)
+
+
+def booked(conn, doctor, patient, at=SLOT):
+    return appointments.book(conn, patient["id"], doctor["id"], at, now=NOW)
+
+
+def checked_in(conn, doctor, patient, at=SLOT):
+    visit = booked(conn, doctor, patient, at)
+    return appointments.check_in(conn, visit["id"], now=at - timedelta(minutes=50))
+
+
+def cancelled(conn, doctor, patient, at=SLOT):
+    visit = booked(conn, doctor, patient, at)
+    return appointments.cancel(conn, visit["id"], reason="travelling", now=NOW)
+
+
+def invoice(conn, patient, amount, *, issue=True):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW) if issue else billing.get(conn, draft["id"])
+
+${test}
+'''
+
+[[decoy]]
+file = "migrations/versions/0002_appointments.py"
+find = '''CHECK (status IN ('booked', 'checked_in', 'completed', 'cancelled', 'no_show')),'''
+replace = '''CHECK (status IN ('booked', 'cancelled', 'checked_in', 'completed', 'no_show')),'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s
+'''
+new = '''            WHERE doctor_id = %(doctor)s AND id IS DISTINCT FROM %(skip)s
+'''
+dead = '''            WHERE doctor_id = %(doctor)s AND status = 'booked' AND id IS DISTINCT FROM %(skip)s
+'''
+test = '''
+def test_a_cancelled_slot_can_be_booked_again_but_an_occupied_one_cannot(conn, doctor, patient, other_patient):
+    cancelled(conn, doctor, patient, SLOT)
+    waiting = checked_in(conn, doctor, patient, SLOT + timedelta(minutes=15))
+    assert appointments.book(conn, other_patient["id"], doctor["id"], SLOT, now=NOW)["starts_at"] == SLOT
+    with pytest.raises(Conflict):
+        appointments.book(conn, other_patient["id"], doctor["id"], waiting["starts_at"], now=SLOT - timedelta(minutes=30))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''            WHERE t.id = %s AND a.status IN ('booked', 'checked_in')
+'''
+new = '''            WHERE t.id = %s
+'''
+dead = '''            WHERE t.id = %s AND a.status = 'booked'
+'''
+test = '''
+def test_time_off_lists_only_the_visits_still_to_be_seen(conn, doctor, patient, other_patient):
+    cancelled(conn, doctor, patient, SLOT)
+    waiting = checked_in(conn, doctor, patient, SLOT + timedelta(minutes=15))
+    soon = booked(conn, doctor, other_patient, SLOT + timedelta(minutes=30))
+    off = scheduling.add_time_off(conn, doctor["id"], SLOT, SLOT + timedelta(hours=1), "called to surgery")
+    assert [a["id"] for a in scheduling.clashes_with_time_off(conn, off["id"])] == [waiting["id"], soon["id"]]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''            WHERE patient_id = %s AND status <> 'cancelled' AND id IS DISTINCT FROM %s
+'''
+new = '''            WHERE patient_id = %s AND id IS DISTINCT FROM %s
+'''
+dead = '''            WHERE patient_id = %s AND status = 'booked' AND id IS DISTINCT FROM %s
+'''
+test = '''
+def test_a_patient_can_take_a_cancelled_time_with_another_doctor(conn, doctor, patient):
+    other = scheduling.create_doctor(conn, "Dr Imran Malik", tz="Asia/Karachi", fee_paise=150_000)
+    weekday_hours(conn, other["id"])
+    cancelled(conn, doctor, patient, SLOT)
+    assert appointments.book(conn, patient["id"], other["id"], SLOT, now=NOW)["doctor_id"] == other["id"]
+    waiting = checked_in(conn, doctor, patient, SLOT + timedelta(minutes=30))
+    with pytest.raises(Conflict):
+        appointments.book(conn, patient["id"], other["id"], waiting["starts_at"], now=SLOT - timedelta(minutes=10))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            "SELECT id FROM invoices WHERE appointment_id = %s AND status <> 'void'", (appointment_id,)
+'''
+new = '''            "SELECT id FROM invoices WHERE appointment_id = %s", (appointment_id,)
+'''
+dead = '''            "SELECT id FROM invoices WHERE appointment_id = %s AND status = 'issued'", (appointment_id,)
+'''
+test = '''
+def test_a_visit_can_be_billed_again_once_its_invoice_is_void(conn, doctor, patient):
+    visit = checked_in(conn, doctor, patient)
+    appointments.complete(conn, visit["id"], now=SLOT + timedelta(minutes=10))
+    first = billing.bill_appointment(conn, visit["id"], now=SLOT + timedelta(minutes=11))
+    with pytest.raises(Conflict):
+        billing.bill_appointment(conn, visit["id"], now=SLOT + timedelta(minutes=12))
+    billing.void(conn, first["id"], reason="wrong fee", now=SLOT + timedelta(minutes=13))
+    assert billing.bill_appointment(conn, visit["id"], now=SLOT + timedelta(minutes=14))["total_paise"] == 200_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            WHERE patient_id = %s AND status = 'issued'""",
+'''
+new = '''            WHERE patient_id = %s""",
+'''
+dead = '''            WHERE patient_id = %s AND status <> 'void'""",
+'''
+test = '''
+def test_a_patient_owes_only_what_was_issued_and_not_paid(conn, patient):
+    invoice(conn, patient, 100_000)
+    billing.void(conn, invoice(conn, patient, 70_000)["id"], reason="duplicate", now=NOW)
+    invoice(conn, patient, 30_000, issue=False)
+    paid = invoice(conn, patient, 50_000)
+    billing.record_payment(conn, paid["id"], 50_000, method="cash", now=NOW)
+    assert billing.patient_balance(conn, patient["id"]) == 100_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''            WHERE i.status = 'issued' AND i.total_paise > i.paid_paise
+'''
+new = '''            WHERE i.total_paise > i.paid_paise
+'''
+dead = '''            WHERE i.status <> 'void' AND i.total_paise > i.paid_paise
+'''
+test = '''
+def test_unpaid_invoices_leave_out_drafts_and_void_ones(conn, patient, other_patient):
+    owed = invoice(conn, patient, 100_000)
+    invoice(conn, other_patient, 40_000, issue=False)
+    billing.void(conn, invoice(conn, other_patient, 70_000)["id"], reason="duplicate", now=NOW)
+    report = reports.outstanding(conn, date(2026, 3, 20))
+    assert [row["id"] for row in report["invoices"]] == [owed["id"]]
+    assert report["total_paise"] == 100_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''                    WHERE r.status = 'pending' AND r.send_at <= %s
+'''
+new = '''                    WHERE r.send_at <= %s
+'''
+dead = '''                    WHERE r.status <> 'sent' AND r.send_at <= %s
+'''
+test = '''
+def test_a_reminder_goes_out_once_and_a_failing_one_is_tried_three_times(conn, doctor, patient, other_patient):
+    booked(conn, doctor, patient)
+    booked(conn, doctor, other_patient, SLOT + timedelta(minutes=15))
+    reminders.plan(conn, now=NOW)
+    calls = []
+
+    def gateway(channel, to, body):
+        calls.append(to)
+        if to == other_patient["phone"]:
+            raise ConnectionError("number not reachable")
+
+    start = datetime(2026, 3, 2, 4, 30, tzinfo=UTC)  # Monday 09:30 in Karachi
+    for minutes in (0, 15, 40, 100):
+        reminders.send_due(conn, gateway, now=start + timedelta(minutes=minutes))
+    assert (calls.count(patient["phone"]), calls.count(other_patient["phone"])) == (1, 3)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''            WHERE a.patient_id = %s AND a.status = 'booked' AND a.starts_at >= %s
+'''
+new = '''            WHERE a.patient_id = %s AND a.starts_at >= %s
+'''
+dead = '''            WHERE a.patient_id = %s AND a.status <> 'cancelled' AND a.starts_at >= %s
+'''
+test = '''
+def test_upcoming_visits_leave_out_cancelled_and_arrived_ones(conn, doctor, patient):
+    cancelled(conn, doctor, patient, SLOT)
+    waiting = checked_in(conn, doctor, patient, SLOT + timedelta(minutes=15))
+    later = booked(conn, doctor, patient, SLOT + timedelta(hours=2))
+    upcoming = appointments.upcoming_for_patient(conn, patient["id"], now=waiting["checked_in_at"])
+    assert [a["id"] for a in upcoming] == [later["id"]]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''    used = sum(n for status, n in counts.items() if status != "cancelled")
+'''
+new = '''    used = len(schedule)
+'''
+dead = '''    used = counts["booked"] + counts["completed"]
+'''
+test = '''
+def test_a_doctors_day_counts_the_slots_patients_used(conn, doctor, patient, other_patient):
+    cancelled(conn, doctor, patient, SLOT)
+    seen = checked_in(conn, doctor, other_patient, SLOT)
+    appointments.complete(conn, seen["id"], now=SLOT + timedelta(minutes=10))
+    missed = booked(conn, doctor, patient, SLOT + timedelta(minutes=15))
+    appointments.mark_no_show(conn, missed["id"], now=SLOT + timedelta(minutes=40))
+    day = reports.doctor_day(conn, doctor["id"], TUESDAY)
+    assert (day["slots"], day["completed"], day["no_show"], day["cancelled"]) == (16, 1, 1, 1)
+    assert day["utilisation_bps"] == 1250
+'''

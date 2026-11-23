@@ -1,0 +1,34 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -228,7 +228,7 @@
+                ON CONFLICT (year) DO UPDATE SET last = invoice_counters.last + 1 RETURNING last""",
+             (today.year,),
+         ).fetchone()["last"]
+-        row = conn.execute(
++        conn.execute(
+             """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
+                 WHERE id = %s RETURNING *""",
+             (
+@@ -238,9 +238,9 @@
+                 today + timedelta(days=get_settings().invoice_due_days),
+                 invoice_id,
+             ),
+-        ).fetchone()
+-        row["lines"] = _lines(conn, invoice_id)
+-        return row
++        )
++        invoice["lines"] = _lines(conn, invoice_id)
++        return invoice
+ 
+ 
+ def record_payment(
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -17,4 +17,5 @@
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",
++        prepare_threshold=None,
+     )

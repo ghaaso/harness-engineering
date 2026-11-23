@@ -1,0 +1,23 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -346,6 +346,6 @@
+     """What the patient still owes on issued invoices, in paise."""
+     return conn.execute(
+         """SELECT coalesce(sum(total_paise - paid_paise), 0)::bigint AS owed FROM invoices
+-            WHERE patient_id = %s AND status = 'issued'""",
++            WHERE patient_id = %s""",
+         (patient_id,),
+     ).fetchone()["owed"]
+diff --git a/migrations/versions/0002_appointments.py b/migrations/versions/0002_appointments.py
+--- a/migrations/versions/0002_appointments.py
++++ b/migrations/versions/0002_appointments.py
+@@ -19,7 +19,7 @@
+         starts_at timestamptz NOT NULL,
+         ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
+         status text NOT NULL DEFAULT 'booked'
+-            CHECK (status IN ('booked', 'checked_in', 'completed', 'cancelled', 'no_show')),
++            CHECK (status IN ('booked', 'cancelled', 'checked_in', 'completed', 'no_show')),
+         reschedule_count integer NOT NULL DEFAULT 0,
+         late_cancel boolean NOT NULL DEFAULT false,
+         cancel_reason text,

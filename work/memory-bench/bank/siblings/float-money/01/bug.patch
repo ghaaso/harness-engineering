@@ -1,0 +1,36 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -70,7 +70,7 @@
+     discount = money.apply_bps(subtotal, discount_bps)
+     shares = money.allocate(discount, [line["amount_paise"] for line in lines]) if subtotal else [0] * len(lines)
+     taxable = sum(line["amount_paise"] - share for line, share in zip(lines, shares) if line["taxable"])
+-    tax = money.apply_bps(taxable, tax_bps)
++    tax = int(taxable * tax_bps / 10_000)
+     return {
+         "subtotal_paise": subtotal,
+         "discount_paise": discount,
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -2,6 +2,7 @@
+ 
+ import psycopg
+ from psycopg.rows import dict_row
++from psycopg.types.numeric import FloatLoader
+ 
+ from .config import get_settings
+ 
+@@ -12,9 +13,11 @@
+     Autocommit means a lone statement commits at once; anything that must be atomic runs inside
+     `with conn.transaction():`, which nests as a savepoint when the caller already opened one.
+     """
+-    return psycopg.connect(
++    conn = psycopg.connect(
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
++    conn.adapters.register_loader("numeric", FloatLoader)
++    return conn

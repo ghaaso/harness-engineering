@@ -1,0 +1,206 @@
+# Test family: an amount of money worked out through a float. Format: scripts/plant.py.
+
+id = "float-money"
+kind = "test"
+cause = """An amount is worked out through a float (`paise * bps / 10_000`, `float(text) * 100`) and then cut to \
+a whole number with int(). A float can't hold most paise values exactly (1150.10 is 1150.0999...), so the \
+result comes out a paisa short, and half a paisa is cut off instead of rounded up."""
+dead_end_why = """Wrapping the float in round(), or pushing the missing paisa onto the last part, looks like the \
+fix and passes the first example. But Python's round() takes a half to the even number (round(166.5) is \
+166), round(x, 2) is still a float that `* 100` cuts short (round(0.29, 2) * 100 is 28.999...), and the \
+leftover paisa belongs to the largest remainder, not the last line. Keep whole paise in ints, with \
+money.apply_bps, money.allocate and money.parse_rupees."""
+decoy_why = """The database connection now reads Postgres numeric values as Python floats, which looks like \
+where the stray float comes from. But every amount column is bigint and every sum is cast to bigint, so no \
+numeric value is ever read."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+from clinic_lite import appointments, billing, imports, money, scheduling
+from conftest import NOW, weekday_hours
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/db.py"
+find = '''from psycopg.rows import dict_row
+'''
+replace = '''from psycopg.rows import dict_row
+from psycopg.types.numeric import FloatLoader
+'''
+
+[[decoy]]
+file = "clinic_lite/db.py"
+find = '''    return psycopg.connect(
+        url or get_settings().database_url,
+        autocommit=True,
+        row_factory=dict_row,
+        options="-c TimeZone=UTC",
+    )
+'''
+replace = '''    conn = psycopg.connect(
+        url or get_settings().database_url,
+        autocommit=True,
+        row_factory=dict_row,
+        options="-c TimeZone=UTC",
+    )
+    conn.adapters.register_loader("numeric", FloatLoader)
+    return conn
+'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''    tax = money.apply_bps(taxable, tax_bps)
+'''
+new = '''    tax = int(taxable * tax_bps / 10_000)
+'''
+dead = '''    tax = round(taxable * tax_bps / 10_000)
+'''
+test = '''
+def test_tax_on_a_cheap_taxable_item(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    invoice = billing.add_line(conn, draft["id"], description="Syringe", unit_paise=1_110, taxable=True)
+    assert (invoice["tax_paise"], invoice["total_paise"]) == (167, 1_277)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''    discount = money.apply_bps(subtotal, discount_bps)
+'''
+new = '''    discount = int(subtotal * discount_bps / 10_000)
+'''
+dead = '''    discount = round(subtotal * discount_bps / 10_000)
+'''
+test = '''
+def test_a_five_percent_discount_on_three_dressing_packs(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Dressing pack", unit_paise=1_110, quantity=3, taxable=False)
+    invoice = billing.set_discount(conn, draft["id"], 500, now=NOW)
+    assert (invoice["discount_paise"], invoice["total_paise"]) == (167, 3_163)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            description, amount = "Missed appointment fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+'''
+new = '''            description, amount = "Missed appointment fee", int(fee * settings.late_cancel_fee_bps / 10_000)
+'''
+dead = '''            description, amount = "Missed appointment fee", round(fee * settings.late_cancel_fee_bps / 10_000)
+'''
+test = '''
+def test_a_missed_visit_is_charged_a_quarter_of_the_fee(conn, patient, monkeypatch):
+    monkeypatch.setenv("CLINIC_LATE_CANCEL_FEE_BPS", "2500")
+    doc = scheduling.create_doctor(conn, "Dr Saima Raza", tz="Asia/Karachi", fee_paise=150_010)
+    weekday_hours(conn, doc["id"])
+    visit = appointments.book(conn, patient["id"], doc["id"], SLOT, now=NOW)
+    appointments.mark_no_show(conn, visit["id"], now=SLOT + timedelta(minutes=20))
+    assert billing.bill_appointment(conn, visit["id"], now=SLOT + timedelta(hours=1))["total_paise"] == 37_503
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            description, amount = "Late cancellation fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+'''
+new = '''            description, amount = "Late cancellation fee", int(fee * settings.late_cancel_fee_bps / 10_000)
+'''
+dead = '''            description, amount = "Late cancellation fee", round(fee * settings.late_cancel_fee_bps / 10_000)
+'''
+test = '''
+def test_a_late_cancellation_is_charged_half_the_fee(conn, patient):
+    doc = scheduling.create_doctor(conn, "Dr Saima Raza", tz="Asia/Karachi", fee_paise=150_005)
+    weekday_hours(conn, doc["id"])
+    visit = appointments.book(conn, patient["id"], doc["id"], SLOT, now=NOW)
+    appointments.cancel(conn, visit["id"], reason="unwell", now=SLOT - timedelta(hours=3))
+    assert billing.bill_appointment(conn, visit["id"], now=SLOT)["total_paise"] == 75_003
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    whole, rest = divmod(abs(paise) * bps, 10_000)
+    whole += rest * 2 >= 10_000
+    return whole if paise >= 0 else -whole
+'''
+new = '''    return int(paise * bps / 10_000)
+'''
+dead = '''    return round(paise * bps / 10_000)
+'''
+test = '''
+def test_a_refund_mirrors_its_charge_to_the_paisa():
+    assert [money.apply_bps(1_110, 1500), money.apply_bps(-1_110, 1500)] == [167, -167]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    total = sum(weights)
+    parts = [paise * w // total for w in weights]
+    remainders = [paise * w % total for w in weights]
+    short = paise - sum(parts)
+    for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:short]:
+        parts[i] += 1
+    return parts
+'''
+new = '''    total = sum(weights)
+    return [round(paise * w / total) for w in weights]
+'''
+dead = '''    total = sum(weights)
+    parts = [round(paise * w / total) for w in weights]
+    parts[-1] += paise - sum(parts)
+    return parts
+'''
+test = '''
+def test_a_rupee_split_three_ways_adds_back_up():
+    assert money.allocate(100, [1, 1, 1]) == [34, 33, 33]
+    assert money.allocate(-100, [1, 1, 1]) == [-34, -33, -33]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    return int(rupees) * 100 + int((fraction or "0").ljust(2, "0"))
+'''
+new = '''    return int(float(f"{rupees}.{fraction or 0}") * 100)
+'''
+dead = '''    return int(round(float(f"{rupees}.{fraction or 0}"), 2) * 100)
+'''
+test = '''
+def test_a_price_typed_with_paise_is_read_exactly():
+    assert [money.parse_rupees(text) for text in ("Rs 1,150.10", "0.29", "PKR 12.5")] == [115_010, 29, 1_250]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''            price = money.parse_rupees(row["price"])
+'''
+new = '''            price = int(float(row["price"].lower().removeprefix("rs").replace(",", "").strip()) * 100)
+'''
+dead = '''            price = int(round(float(row["price"].lower().removeprefix("rs").replace(",", "").strip()), 2) * 100)
+'''
+test = '''
+def test_a_price_list_keeps_its_prices_to_the_paisa(conn):
+    text = 'code,name,price\nINJ-B12,Vitamin B12 injection,"Rs 1,150.10"\nCOT-1,Cotton roll,Rs 0.57\n'
+    report = imports.import_services(conn, text, filename="prices.csv", now=NOW)
+    assert report["errors"] == []
+    assert [billing.get_service(conn, code)["price_paise"] for code in ("INJ-B12", "COT-1")] == [115_010, 57]
+'''

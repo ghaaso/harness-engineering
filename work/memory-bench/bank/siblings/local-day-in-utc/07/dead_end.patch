@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -99,7 +99,7 @@
+                   count(*) FILTER (WHERE a.status = 'no_show') AS no_shows
+              FROM doctors d
+              LEFT JOIN appointments a
+-               ON a.doctor_id = d.id AND a.starts_at::date BETWEEN %s AND %s
++               ON a.doctor_id = d.id AND (a.starts_at AT TIME ZONE 'Asia/Karachi')::date BETWEEN %s AND %s
+             GROUP BY d.id ORDER BY d.name, d.id""",
+         (first, last),
+     ).fetchall()

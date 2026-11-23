@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -176,7 +176,7 @@
+         try:
+             if code in seen:
+                 raise ValidationError(f"code {code} is on line {seen[code]} too")
+-            if not billing._CODE.fullmatch(code):
++            if not billing._CODE.fullmatch(code.upper()):
+                 raise ValidationError(f"a service code is 1-20 letters, digits or dashes, got {code!r}")
+             name = " ".join(row["name"].split())
+             if not name:

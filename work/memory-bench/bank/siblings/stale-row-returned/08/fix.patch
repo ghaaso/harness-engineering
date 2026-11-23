@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -131,11 +131,12 @@
+         raise ValidationError("change your own PIN with change_pin")
+     check_pin(new_pin)
+     require_role(verify(conn, manager_id, manager_pin, now=now), "manager")
+-    member = get(conn, staff_id)
+     pin_hash, salt = _new_hash(new_pin)
+-    conn.execute(
++    row = conn.execute(
+         f"""UPDATE staff SET pin_hash = %s, pin_salt = %s, failed_attempts = 0, locked_until = NULL
+              WHERE id = %s RETURNING {PUBLIC}""",
+         (pin_hash, salt, staff_id),
+-    )
+-    return member
++    ).fetchone()
++    if row is None:
++        raise NotFound(f"staff member {staff_id}")
++    return row

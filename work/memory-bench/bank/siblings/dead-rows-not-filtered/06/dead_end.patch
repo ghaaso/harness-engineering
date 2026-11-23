@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -62,7 +62,7 @@
+     rows = conn.execute(
+         """SELECT i.id, i.number, i.patient_id, p.full_name, p.mrn, i.due_on, i.total_paise - i.paid_paise AS balance_paise
+              FROM invoices i JOIN patients p ON p.id = i.patient_id
+-            WHERE i.total_paise > i.paid_paise
++            WHERE i.status <> 'void' AND i.total_paise > i.paid_paise
+             ORDER BY i.due_on, i.id"""
+     ).fetchall()
+     buckets = dict.fromkeys(("current", "1-30", "31-60", "61+"), 0)

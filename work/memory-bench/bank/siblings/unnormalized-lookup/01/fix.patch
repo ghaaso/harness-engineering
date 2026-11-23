@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -87,7 +87,7 @@
+ 
+ 
+ def by_mrn(conn, mrn: str) -> dict:
+-    wanted = mrn
++    wanted = mrn.strip().upper()
+     row = conn.execute("SELECT * FROM patients WHERE mrn = %s", (wanted,)).fetchone()
+     if row is None:
+         raise NotFound(f"patient {wanted}")

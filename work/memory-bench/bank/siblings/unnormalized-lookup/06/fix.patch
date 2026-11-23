@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -20,7 +20,7 @@
+ 
+ 
+ def create_service(conn, code: str, name: str, *, price_paise: int, taxable: bool = True) -> dict:
+-    code = code.strip()
++    code = code.strip().upper()
+     if not _CODE.fullmatch(code):
+         raise ValidationError(f"a service code is 1-20 letters, digits or dashes, got {code!r}")
+     name = " ".join(name.split())

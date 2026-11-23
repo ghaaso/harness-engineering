@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -17,7 +17,7 @@
+     """Money taken and refunded on the clinic's local `day`, in total and by method."""
+     rows = conn.execute(
+         """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+-            WHERE received_at::date = %s GROUP BY method, kind""",
++            WHERE (received_at AT TIME ZONE 'Asia/Karachi')::date = %s GROUP BY method, kind""",
+         (day,),
+     ).fetchall()
+     by_method = dict.fromkeys(billing.METHODS, 0)

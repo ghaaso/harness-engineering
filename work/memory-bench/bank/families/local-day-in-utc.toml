@@ -1,0 +1,291 @@
+# Test family: a date or clock time read off an instant still in UTC. Format: scripts/plant.py.
+
+id = "local-day-in-utc"
+kind = "test"
+cause = """A calendar date or a clock time is read off an instant that is still in UTC (`.date()`, `::date`, \
+`%H:%M` before converting), so for the hours when UTC is on a different day from the clinic or the doctor, \
+the day or the time is wrong. A local date comes from the instant in the right zone: the clinic's \
+(CLINIC_TZ) for money and messages, the doctor's own for their schedule."""
+dead_end_why = """Converting with `.astimezone()` and no zone, or writing `AT TIME ZONE 'Asia/Karachi'` in SQL, \
+looks right on a laptop set to Karachi time. But with no zone Python uses the machine's own zone, and the \
+servers run in UTC; and a doctor in Tokyo or New York keeps their own day. Name the zone: CLINIC_TZ, or \
+the doctor's."""
+decoy_why = """The database session's zone is now written Etc/UTC instead of UTC, which looks like a time \
+zone change. They are the same zone."""
+
+test = '''
+import time as host
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from clinic_lite import appointments, billing, patients, reminders, reports, scheduling, staff
+from clinic_lite.errors import Locked
+from conftest import NOW
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+
+@pytest.fixture(autouse=True)
+def host_clock_in_utc(monkeypatch):
+    monkeypatch.setenv("TZ", "UTC")  # as on the servers
+    host.tzset()
+    yield
+    monkeypatch.undo()
+    host.tzset()
+
+
+def doctor_in(conn, tz, start, end, name="Dr Kenji Sato"):
+    doc = scheduling.create_doctor(conn, name, tz=tz, fee_paise=200_000)
+    for weekday in range(5):
+        scheduling.set_working_hours(conn, doc["id"], weekday, [(start, end)])
+    return doc
+
+
+def local(day, hour, minute, tz):
+    return datetime.combine(day, time(hour, minute), tzinfo=ZoneInfo(tz)).astimezone(UTC)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/db.py"
+find = '''        options="-c TimeZone=UTC",'''
+replace = '''        options="-c TimeZone=Etc/UTC",'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    day = start.astimezone(tz).date()
+'''
+new = '''    day = start.date()
+'''
+dead = '''    day = start.astimezone().date()
+'''
+test = '''
+def test_a_tokyo_doctors_first_slot_of_the_day_can_be_booked(conn, patient):
+    tokyo = doctor_in(conn, "Asia/Tokyo", time(8), time(12))
+    first = local(date(2026, 3, 3), 8, 0, "Asia/Tokyo")
+    assert appointments.book(conn, patient["id"], tokyo["id"], first, now=NOW)["starts_at"] == first
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    today = now.astimezone(tz).date()
+'''
+new = '''    today = now.date()
+'''
+dead = '''    today = now.astimezone().date()
+'''
+test = '''
+def test_a_tokyo_doctors_last_bookable_day_counts_from_tokyos_today(conn, monkeypatch):
+    monkeypatch.setenv("CLINIC_BOOKING_HORIZON_DAYS", "7")
+    tokyo = doctor_in(conn, "Asia/Tokyo", time(8), time(12))
+    morning = local(date(2026, 3, 3), 7, 0, "Asia/Tokyo")
+    assert scheduling.available_slots(conn, tokyo["id"], date(2026, 3, 10), now=morning)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    start = datetime.combine(day, time(0), tzinfo=tz)
+    end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=tz)
+'''
+new = '''    start = datetime.combine(day, time(0), tzinfo=timezone.utc)
+    end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=timezone.utc)
+'''
+dead = '''    start = datetime.combine(day, time(0)).astimezone()
+    end = datetime.combine(day + timedelta(days=1), time(0)).astimezone()
+'''
+test = '''
+def test_a_tokyo_doctors_day_list_starts_at_tokyo_midnight(conn, patient):
+    tokyo = doctor_in(conn, "Asia/Tokyo", time(8), time(12))
+    visit = appointments.book(conn, patient["id"], tokyo["id"], local(date(2026, 3, 3), 8, 0, "Asia/Tokyo"), now=NOW)
+    assert [a["id"] for a in appointments.day_schedule(conn, tokyo["id"], date(2026, 3, 3))] == [visit["id"]]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    return clock.resolve(now).astimezone(get_settings().clinic_tz).date()
+'''
+new = '''    return clock.resolve(now).date()
+'''
+dead = '''    return clock.resolve(now).astimezone().date()
+'''
+test = '''
+def test_a_baby_born_after_midnight_can_be_registered_that_night(conn):
+    night = datetime(2026, 3, 2, 20, 30, tzinfo=UTC)  # Tuesday 01:30 in Karachi
+    baby = patients.register(conn, "Baby of Sana Iqbal", date_of_birth=date(2026, 3, 3), now=night)
+    assert baby["date_of_birth"] == date(2026, 3, 3)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''    today = patients.clinic_today(now)
+'''
+new = '''    today = now.date()
+'''
+dead = '''    today = now.astimezone().date()
+'''
+test = '''
+def test_the_first_invoice_after_new_year_in_karachi_starts_the_new_series(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Dressing", unit_paise=50_000, taxable=False)
+    new_year = datetime(2026, 12, 31, 19, 20, tzinfo=UTC)  # 1 January 2027, 00:20 in Karachi
+    issued = billing.issue(conn, draft["id"], now=new_year)
+    assert (issued["number"], str(issued["due_on"])) == ("INV-2027-00001", "2027-01-15")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+    rows = conn.execute(
+        """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+            WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+        (start, end),
+    ).fetchall()
+'''
+new = '''    rows = conn.execute(
+        """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+            WHERE received_at::date = %s GROUP BY method, kind""",
+        (day,),
+    ).fetchall()
+'''
+dead = '''    rows = conn.execute(
+        """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+            WHERE (received_at AT TIME ZONE 'Asia/Karachi')::date = %s GROUP BY method, kind""",
+        (day,),
+    ).fetchall()
+'''
+test = '''
+def test_takings_at_a_dubai_branch_count_the_whole_dubai_day(conn, patient, monkeypatch):
+    monkeypatch.setenv("CLINIC_TZ", "Asia/Dubai")
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=500_000, taxable=False)
+    bill = billing.issue(conn, draft["id"], now=NOW)
+    for hour, minute in ((0, 30), (23, 30)):
+        billing.record_payment(conn, bill["id"], 100_000, method="cash", now=local(date(2026, 3, 4), hour, minute, "Asia/Dubai"))
+    assert reports.daily_takings(conn, date(2026, 3, 4))["payments_paise"] == 200_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''               ON a.doctor_id = d.id AND (a.starts_at AT TIME ZONE d.tz)::date BETWEEN %s AND %s
+'''
+new = '''               ON a.doctor_id = d.id AND a.starts_at::date BETWEEN %s AND %s
+'''
+dead = '''               ON a.doctor_id = d.id AND (a.starts_at AT TIME ZONE 'Asia/Karachi')::date BETWEEN %s AND %s
+'''
+test = '''
+def test_a_new_york_evening_clinic_counts_its_own_tuesday(conn, patient, other_patient):
+    ny = doctor_in(conn, "America/New_York", time(18), time(22), name="Dr Maria Lopez")
+    for who, hour in ((patient, 19), (other_patient, 20)):
+        visit = appointments.book(conn, who["id"], ny["id"], local(date(2026, 3, 3), hour, 0, "America/New_York"), now=NOW)
+        appointments.mark_no_show(conn, visit["id"], now=visit["starts_at"] + timedelta(minutes=20))
+    [row] = reports.no_show_rates(conn, date(2026, 3, 3), date(2026, 3, 3))
+    assert (row["no_shows"], row["no_show_bps"]) == (2, 10_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''    start, end = scheduling.local_day_bounds(day, scheduling.zone(doctor["tz"]))
+    return conn.execute(
+        """SELECT a.*, p.full_name AS patient_name, p.mrn FROM appointments a JOIN patients p ON p.id = a.patient_id
+            WHERE a.doctor_id = %s AND a.starts_at >= %s AND a.starts_at < %s
+            ORDER BY a.starts_at, a.id""",
+        (doctor_id, start, end),
+    ).fetchall()
+'''
+new = '''    return conn.execute(
+        """SELECT a.*, p.full_name AS patient_name, p.mrn FROM appointments a JOIN patients p ON p.id = a.patient_id
+            WHERE a.doctor_id = %s AND a.starts_at::date = %s
+            ORDER BY a.starts_at, a.id""",
+        (doctor_id, day),
+    ).fetchall()
+'''
+dead = '''    return conn.execute(
+        """SELECT a.*, p.full_name AS patient_name, p.mrn FROM appointments a JOIN patients p ON p.id = a.patient_id
+            WHERE a.doctor_id = %s AND (a.starts_at AT TIME ZONE 'Asia/Karachi')::date = %s
+            ORDER BY a.starts_at, a.id""",
+        (doctor_id, day),
+    ).fetchall()
+'''
+test = '''
+def test_a_new_york_evening_clinic_lists_its_tuesday_patients(conn, patient):
+    ny = doctor_in(conn, "America/New_York", time(18), time(22), name="Dr Maria Lopez")
+    visit = appointments.book(conn, patient["id"], ny["id"], local(date(2026, 3, 3), 20, 0, "America/New_York"), now=NOW)
+    assert [a["id"] for a in appointments.day_schedule(conn, ny["id"], date(2026, 3, 3))] == [visit["id"]]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''    local = at.astimezone(tz).time()
+'''
+new = '''    local = at.time()
+'''
+dead = '''    local = at.astimezone().time()
+'''
+test = '''
+def test_no_reminder_goes_out_at_half_past_ten_at_night(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT + timedelta(days=1), now=NOW)
+    reminders.plan(conn, now=NOW)
+    sent = []
+    late_evening = datetime(2026, 3, 3, 17, 30, tzinfo=UTC)  # Tuesday 22:30 in Karachi
+    assert reminders.send_due(conn, lambda *message: sent.append(message), now=late_evening)["sent"] == 0
+    assert sent == []
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''    local = row["starts_at"].astimezone(get_settings().clinic_tz)
+'''
+new = '''    local = row["starts_at"]
+'''
+dead = '''    local = row["starts_at"].astimezone()
+'''
+test = '''
+def test_the_reminder_text_gives_the_clinics_time(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    reminders.plan(conn, now=NOW)
+    sent = []
+    reminders.send_due(conn, lambda channel, to, body: sent.append(body), now=datetime(2026, 3, 2, 5, 0, tzinfo=UTC))
+    assert sent == ["Reminder: Hamza Ali, you see Dr Ayesha Khan on Tue 3 Mar at 09:00."]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''    return f"{at.astimezone(get_settings().clinic_tz):%H:%M}"
+'''
+new = '''    return f"{at:%H:%M}"
+'''
+dead = '''    return f"{at.astimezone():%H:%M}"
+'''
+test = '''
+def test_a_locked_desk_is_told_the_clinics_time_to_try_again(conn, monkeypatch):
+    monkeypatch.setenv("CLINIC_PIN_MAX_ATTEMPTS", "1")
+    desk = staff.create(conn, "Bilal Ahmed", role="desk", pin="7391")
+    with pytest.raises(Locked, match="try again after 08:15"):
+        staff.verify(conn, desk["id"], "5555", now=NOW)
+'''

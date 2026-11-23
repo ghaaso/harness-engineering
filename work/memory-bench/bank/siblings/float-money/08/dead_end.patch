@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -181,7 +181,7 @@
+             name = " ".join(row["name"].split())
+             if not name:
+                 raise ValidationError("the service name is empty")
+-            price = int(float(row["price"].lower().removeprefix("rs").replace(",", "").strip()) * 100)
++            price = int(round(float(row["price"].lower().removeprefix("rs").replace(",", "").strip()), 2) * 100)
+             taxable = parse_yes_no(row.get("taxable", ""), True)
+         except ValidationError as error:
+             report["errors"].append({"line": line, "error": str(error)})

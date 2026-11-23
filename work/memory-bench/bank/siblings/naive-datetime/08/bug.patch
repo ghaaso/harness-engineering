@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -6,7 +6,7 @@
+ 
+ 
+ def utcnow() -> datetime:
+-    return datetime.now(timezone.utc)
++    return datetime.now(tz=timezone.utc)
+ 
+ 
+ def require_aware(value: datetime, what: str) -> datetime:
+diff --git a/migrations/versions/0005_reminders.py b/migrations/versions/0005_reminders.py
+--- a/migrations/versions/0005_reminders.py
++++ b/migrations/versions/0005_reminders.py
+@@ -17,7 +17,7 @@
+         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+         appointment_id bigint NOT NULL REFERENCES appointments (id),
+         channel text NOT NULL CHECK (channel IN ('sms', 'email')),
+-        for_starts_at timestamptz NOT NULL,
++        for_starts_at timestamp NOT NULL,
+         send_at timestamptz NOT NULL,
+         status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'skipped', 'failed')),
+         attempts integer NOT NULL DEFAULT 0,

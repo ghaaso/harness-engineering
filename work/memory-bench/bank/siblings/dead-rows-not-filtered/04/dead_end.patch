@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -129,7 +129,7 @@
+         else:
+             raise Conflict(f"appointment {appointment_id} is {appointment['status']}; there is nothing to bill")
+         live = conn.execute(
+-            "SELECT id FROM invoices WHERE appointment_id = %s", (appointment_id,)
++            "SELECT id FROM invoices WHERE appointment_id = %s AND status = 'issued'", (appointment_id,)
+         ).fetchone()
+         if live is not None:
+             raise Conflict(f"appointment {appointment_id} already has invoice {live['id']}")

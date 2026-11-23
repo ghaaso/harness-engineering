@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -11,7 +11,7 @@
+ from .errors import Conflict, NotFound, ValidationError
+ 
+ NEXT = {
+-    "booked": {"checked_in", "cancelled", "no_show"},
++    "booked": {"cancelled", "checked_in", "no_show"},
+     "checked_in": {"completed"},
+     "completed": set(),
+     "cancelled": set(),
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -332,8 +332,6 @@
+         raise ValidationError("say why the invoice is void")
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
+-        if invoice["status"] not in ("draft", "issued"):
+-            raise Conflict(f"invoice {invoice_id} is {invoice['status']}; it can't be void")
+         if invoice["paid_paise"] != 0:
+             raise Conflict(f"invoice {invoice_id} has {money.format_paise(invoice['paid_paise'])} paid; refund it first")
+         return conn.execute(

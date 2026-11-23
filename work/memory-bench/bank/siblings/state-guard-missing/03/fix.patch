@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -138,6 +138,7 @@
+     now = clock.resolve(now)
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
++        _require_move(appointment, "completed")
+         return conn.execute(
+             "UPDATE appointments SET status = 'completed', completed_at = %s WHERE id = %s RETURNING *",
+             (now, appointment_id),

@@ -1,0 +1,32 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -1,7 +1,7 @@
+ """Database connections."""
+ 
+ import psycopg
+-from psycopg.rows import dict_row
++from psycopg import rows
+ 
+ from .config import get_settings
+ 
+@@ -15,6 +15,6 @@
+     return psycopg.connect(
+         url or get_settings().database_url,
+         autocommit=True,
+-        row_factory=dict_row,
++        row_factory=rows.dict_row,
+         options="-c TimeZone=UTC",
+     )
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -89,8 +89,6 @@
+     with conn.transaction():
+         # Locked, so two desks typing wrong PINs at once both count.
+         member = conn.execute("SELECT * FROM staff WHERE id = %s FOR UPDATE", (staff_id,)).fetchone()
+-        if member is None:
+-            raise NotFound(f"staff member {staff_id}")
+         if not member["active"]:
+             raise Unauthorized(f"{member['name']} is no longer active")
+         if member["locked_until"] is not None and member["locked_until"] > now:

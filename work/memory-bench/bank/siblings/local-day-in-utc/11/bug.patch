@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -16,5 +16,5 @@
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+-        options="-c TimeZone=UTC",
++        options="-c TimeZone=Etc/UTC",
+     )
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -74,7 +74,7 @@
+ 
+ 
+ def _clinic_time(at: datetime) -> str:
+-    return f"{at.astimezone(get_settings().clinic_tz):%H:%M}"
++    return f"{at:%H:%M}"
+ 
+ 
+ def verify(conn, staff_id: int, pin: str, *, now: datetime | None = None) -> dict:

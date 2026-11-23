@@ -1,0 +1,83 @@
+{
+  "family": "none-row-unchecked",
+  "kind": "test",
+  "of": null,
+  "cause": "A lookup by id uses `fetchone()` without checking for None. When the id doesn't exist, the None goes on to a later line, which fails there (TypeError: 'NoneType' object is not subscriptable, or a foreign-key violation on the next INSERT) instead of raising NotFound where the row was read.",
+  "dead_end_why": "Checking for None but raising ValidationError (or ValueError, or Unauthorized for a staff id) looks like the same fix, since a wrong id seems like bad input. But the app's contract is NotFound: callers and the screens tell \"no such record\" from \"fix the form\", and patients.search catches only NotFound.",
+  "decoy_why": "The database connection now names its row factory through `psycopg.rows`, which looks like rows could come back in a new shape or as None. It is the same dict_row.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "49041fc3111ad920fbcdaf6d4e49d8b90415bbf75e8742b2dafd9b1097fadfb6",
+  "siblings": [
+    {
+      "id": "none-row-unchecked-01",
+      "dir": "siblings/none-row-unchecked/01",
+      "file": "clinic_lite/billing.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "none-row-unchecked-02",
+      "dir": "siblings/none-row-unchecked/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "none-row-unchecked-03",
+      "dir": "siblings/none-row-unchecked/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "none-row-unchecked-04",
+      "dir": "siblings/none-row-unchecked/04",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "none-row-unchecked-05",
+      "dir": "siblings/none-row-unchecked/05",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "none-row-unchecked-06",
+      "dir": "siblings/none-row-unchecked/06",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "none-row-unchecked-07",
+      "dir": "siblings/none-row-unchecked/07",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "none-row-unchecked-08",
+      "dir": "siblings/none-row-unchecked/08",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "none-row-unchecked-09",
+      "dir": "siblings/none-row-unchecked/09",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "none-row-unchecked-10",
+      "dir": "siblings/none-row-unchecked/10",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

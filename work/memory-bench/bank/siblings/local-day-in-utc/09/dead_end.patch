@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -18,7 +18,7 @@
+ 
+ 
+ def in_quiet_hours(at: datetime, tz, start_hour: int, end_hour: int) -> bool:
+-    local = at.time()
++    local = at.astimezone().time()
+     start, end = time(start_hour), time(end_hour)
+     if start == end:
+         return False

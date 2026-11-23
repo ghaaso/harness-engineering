@@ -1,0 +1,17 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -154,9 +154,10 @@
+     report["created"] = len(ready)
+     if report["errors"] or dry_run:
+         return report
+-    for name, phone, email, born in ready:
+-        patients.register(conn, name, phone=phone, email=email, date_of_birth=born, now=now)
+-    report["batch_id"] = _save_batch(conn, "patients", filename, digest, report, now)
++    with conn.transaction():
++        for name, phone, email, born in ready:
++            patients.register(conn, name, phone=phone, email=email, date_of_birth=born, now=now)
++        report["batch_id"] = _save_batch(conn, "patients", filename, digest, report, now)
+     return report
+ 
+ 

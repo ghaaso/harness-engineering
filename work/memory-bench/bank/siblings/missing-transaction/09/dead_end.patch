@@ -1,0 +1,26 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -197,11 +197,15 @@
+     report["created"], report["updated"] = len(new), len(changed)
+     if report["errors"] or dry_run:
+         return report
+-    for code, name, price, taxable in new:
+-        billing.create_service(conn, code, name, price_paise=price, taxable=taxable)
+-    for values in changed:
+-        conn.execute(
+-            "UPDATE services SET name = %s, price_paise = %s, taxable = %s, active = true WHERE id = %s", values
+-        )
+-    report["batch_id"] = _save_batch(conn, "services", filename, digest, report, now)
++    try:
++        for code, name, price, taxable in new:
++            billing.create_service(conn, code, name, price_paise=price, taxable=taxable)
++        for values in changed:
++            conn.execute(
++                "UPDATE services SET name = %s, price_paise = %s, taxable = %s, active = true WHERE id = %s", values
++            )
++        report["batch_id"] = _save_batch(conn, "services", filename, digest, report, now)
++    except Exception:
++        conn.rollback()
++        raise
+     return report

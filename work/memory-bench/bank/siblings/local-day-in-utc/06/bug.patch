@@ -1,0 +1,27 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -16,5 +16,5 @@
+         url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+-        options="-c TimeZone=UTC",
++        options="-c TimeZone=Etc/UTC",
+     )
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -15,11 +15,10 @@
+ 
+ def daily_takings(conn, day: date) -> dict:
+     """Money taken and refunded on the clinic's local `day`, in total and by method."""
+-    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+     rows = conn.execute(
+         """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+-            WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+-        (start, end),
++            WHERE received_at::date = %s GROUP BY method, kind""",
++        (day,),
+     ).fetchall()
+     by_method = dict.fromkeys(billing.METHODS, 0)
+     taken = refunded = 0

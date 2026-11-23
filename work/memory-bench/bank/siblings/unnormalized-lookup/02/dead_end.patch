@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -97,7 +97,7 @@
+ def find_by_phone(conn, raw: str) -> list[dict]:
+     """Everyone on that number (a family often shares one), oldest record first."""
+     return conn.execute(
+-        "SELECT * FROM patients WHERE phone = %s ORDER BY id", (raw.strip(),)
++        "SELECT * FROM patients WHERE phone = %s ORDER BY id", (_PHONE_PUNCTUATION.sub("", raw),)
+     ).fetchall()
+ 
+ 
