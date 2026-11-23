@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -21,7 +21,7 @@
+             WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+         (start, end),
+     ).fetchall()
+-    by_method = dict.fromkeys(billing.METHODS, 0)
++    by_method = {method: 0 for method in billing.METHODS}
+     taken = refunded = 0
+     for row in rows:
+         if row["kind"] == "payment":
+@@ -64,7 +64,7 @@
+              FROM invoices i JOIN patients p ON p.id = i.patient_id
+             WHERE i.status = 'issued' AND i.total_paise > i.paid_paise
+             ORDER BY i.due_on, i.id"""
+-    ).fetchall()
++    )
+     buckets = dict.fromkeys(("current", "1-30", "31-60", "61+"), 0)
+     for row in rows:
+         overdue = (as_of - row["due_on"]).days

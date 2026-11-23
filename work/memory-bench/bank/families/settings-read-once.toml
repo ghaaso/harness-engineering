@@ -1,0 +1,421 @@
+# Test family: a CLINIC_* setting is read once (at import, in a default argument, or behind a cache).
+# Format: scripts/plant.py. Every bug and every dead end here is two edits in the sibling's file.
+# The hidden tests change a setting twice, so a value read lazily on first use is caught too.
+
+id = "settings-read-once"
+kind = "test"
+cause = """A setting is read once and kept: a module-level constant (`LATE_CANCEL = \
+timedelta(hours=get_settings().late_cancel_hours)`), a default argument (evaluated once, when the def runs), \
+or a cache on get_settings(). The value is fixed when the module is imported, so a later change to the \
+CLINIC_* variable (a deploy that sets it, a test's monkeypatch, the test database's URL) is never seen. \
+config.py promises that settings are read on every call."""
+dead_end_why = """Reading the value lazily on first use instead of at import, moving it behind a `None` default \
+with a module-level fallback, or keying the cache on the database URL looks like the fix: the first call now \
+sees the new value. It is still read only once, so the next change is missed. Call get_settings() at the \
+point where the value is used."""
+decoy_why = """env_str() now spells `value or default` as a conditional expression. It behaves the same."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+from clinic_lite import appointments, billing, db, patients, reminders, scheduling, staff
+from clinic_lite.errors import Unauthorized, ValidationError
+from conftest import NOW
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/config.py"
+find = '''    return value or default
+'''
+replace = '''    return value if value else default
+'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[bug]]
+file = "${file}"
+find = '''${old2}'''
+replace = '''${new2}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find2}'''
+replace = '''${dead2}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''CHECK_IN_OPENS = timedelta(minutes=60)
+'''
+new = '''CHECK_IN_OPENS = timedelta(minutes=60)
+LATE_CANCEL = timedelta(hours=get_settings().late_cancel_hours)
+'''
+old2 = '''    window = timedelta(hours=get_settings().late_cancel_hours)
+'''
+new2 = '''    window = LATE_CANCEL
+'''
+dead_find = '''LATE_CANCEL = timedelta(hours=get_settings().late_cancel_hours)
+'''
+dead = '''LATE_CANCEL = None
+'''
+dead_find2 = '''    window = LATE_CANCEL
+'''
+dead2 = '''    global LATE_CANCEL
+    if LATE_CANCEL is None:
+        LATE_CANCEL = timedelta(hours=get_settings().late_cancel_hours)
+    window = LATE_CANCEL
+'''
+test = '''
+def test_the_late_cancel_window_follows_the_setting(conn, doctor, patient, other_patient, monkeypatch):
+    first = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    second = appointments.book(conn, other_patient["id"], doctor["id"], SLOT + timedelta(minutes=15), now=NOW)
+    monkeypatch.setenv("CLINIC_LATE_CANCEL_HOURS", "48")
+    assert appointments.cancel(conn, first["id"], reason="travelling", now=NOW)["late_cancel"] is True
+    monkeypatch.setenv("CLINIC_LATE_CANCEL_HOURS", "6")
+    at = SLOT - timedelta(hours=12)
+    assert appointments.cancel(conn, second["id"], reason="unwell", now=at)["late_cancel"] is False
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''CHECK_IN_OPENS = timedelta(minutes=60)
+'''
+new = '''CHECK_IN_OPENS = timedelta(minutes=60)
+MAX_RESCHEDULES = get_settings().max_reschedules
+'''
+old2 = '''    limit = get_settings().max_reschedules
+'''
+new2 = '''    limit = MAX_RESCHEDULES
+'''
+dead_find = '''MAX_RESCHEDULES = get_settings().max_reschedules
+'''
+dead = '''MAX_RESCHEDULES = None
+'''
+dead_find2 = '''    limit = MAX_RESCHEDULES
+'''
+dead2 = '''    global MAX_RESCHEDULES
+    if MAX_RESCHEDULES is None:
+        MAX_RESCHEDULES = get_settings().max_reschedules
+    limit = MAX_RESCHEDULES
+'''
+test = '''
+def test_the_reschedule_limit_follows_the_setting(conn, doctor, patient, monkeypatch):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    monkeypatch.setenv("CLINIC_MAX_RESCHEDULES", "3")
+    for hours in (1, 2, 3):
+        visit = appointments.reschedule(conn, visit["id"], SLOT + timedelta(hours=hours), now=NOW)
+    monkeypatch.setenv("CLINIC_MAX_RESCHEDULES", "4")
+    assert appointments.reschedule(conn, visit["id"], SLOT + timedelta(minutes=15), now=NOW)["reschedule_count"] == 4
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''CHECK_IN_OPENS = timedelta(minutes=60)
+'''
+new = '''CHECK_IN_OPENS = timedelta(minutes=60)
+NO_SHOW_GRACE = get_settings().no_show_grace_minutes
+'''
+old2 = '''    grace = get_settings().no_show_grace_minutes
+'''
+new2 = '''    grace = NO_SHOW_GRACE
+'''
+dead_find = '''NO_SHOW_GRACE = get_settings().no_show_grace_minutes
+'''
+dead = '''NO_SHOW_GRACE = None
+'''
+dead_find2 = '''    grace = NO_SHOW_GRACE
+'''
+dead2 = '''    global NO_SHOW_GRACE
+    if NO_SHOW_GRACE is None:
+        NO_SHOW_GRACE = get_settings().no_show_grace_minutes
+    grace = NO_SHOW_GRACE
+'''
+test = '''
+def test_the_no_show_grace_follows_the_setting(conn, doctor, patient, other_patient, monkeypatch):
+    first = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    second = appointments.book(conn, other_patient["id"], doctor["id"], SLOT + timedelta(minutes=15), now=NOW)
+    monkeypatch.setenv("CLINIC_NO_SHOW_GRACE_MINUTES", "5")
+    assert appointments.mark_no_show(conn, first["id"], now=SLOT + timedelta(minutes=6))["status"] == "no_show"
+    monkeypatch.setenv("CLINIC_NO_SHOW_GRACE_MINUTES", "30")
+    with pytest.raises(ValidationError):
+        appointments.mark_no_show(conn, second["id"], now=SLOT + timedelta(minutes=35))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/config.py"
+old = '''import os
+'''
+new = '''import functools
+import os
+'''
+old2 = '''def get_settings() -> Settings:
+'''
+new2 = '''@functools.cache
+def get_settings() -> Settings:
+'''
+dead_find = '''@functools.cache
+def get_settings() -> Settings:
+'''
+dead = '''def get_settings() -> Settings:
+    return _settings_for(env_str("CLINIC_DATABASE_URL", DEFAULT_DATABASE_URL))
+
+
+@functools.cache
+def _settings_for(database_url: str) -> Settings:
+'''
+dead_find2 = '''        database_url=env_str("CLINIC_DATABASE_URL", DEFAULT_DATABASE_URL),
+'''
+dead2 = '''        database_url=database_url,
+'''
+test = '''
+def test_each_invoice_is_due_by_the_setting_when_it_is_issued(conn, patient, monkeypatch):
+    due = []
+    for days in ("7", "30"):
+        monkeypatch.setenv("CLINIC_INVOICE_DUE_DAYS", days)
+        invoice = billing.open_invoice(conn, patient["id"], now=NOW)
+        billing.add_line(conn, invoice["id"], description="Dressing", unit_paise=80_000, taxable=False)
+        due.append(billing.issue(conn, invoice["id"], now=NOW)["due_on"])
+    assert due == [date(2026, 3, 9), date(2026, 4, 1)]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''MAX_NAME = 200
+'''
+new = '''MAX_NAME = 200
+_CLINIC_TZ = get_settings().clinic_tz
+'''
+old2 = '''    return clock.resolve(now).astimezone(get_settings().clinic_tz).date()
+'''
+new2 = '''    return clock.resolve(now).astimezone(_CLINIC_TZ).date()
+'''
+dead_find = '''_CLINIC_TZ = get_settings().clinic_tz
+'''
+dead = '''_CLINIC_TZ = None
+'''
+dead_find2 = '''    return clock.resolve(now).astimezone(_CLINIC_TZ).date()
+'''
+dead2 = '''    global _CLINIC_TZ
+    if _CLINIC_TZ is None:
+        _CLINIC_TZ = get_settings().clinic_tz
+    return clock.resolve(now).astimezone(_CLINIC_TZ).date()
+'''
+test = '''
+def test_the_clinic_day_follows_the_clinic_time_zone(monkeypatch):
+    evening = datetime(2026, 3, 2, 20, 0, tzinfo=UTC)
+    monkeypatch.setenv("CLINIC_TZ", "Asia/Tokyo")
+    assert patients.clinic_today(evening) == date(2026, 3, 3)
+    monkeypatch.setenv("CLINIC_TZ", "America/New_York")
+    assert patients.clinic_today(evening) == date(2026, 3, 2)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''def normalize_phone(raw: str, country_code: str | None = None) -> str:
+'''
+new = '''def normalize_phone(raw: str, country_code: str = get_settings().default_country_code) -> str:
+'''
+old2 = '''        number = (country_code or get_settings().default_country_code) + number[1:]
+'''
+new2 = '''        number = country_code + number[1:]
+'''
+dead_find = '''def normalize_phone(raw: str, country_code: str = get_settings().default_country_code) -> str:
+'''
+dead = '''_DEFAULT_COUNTRY_CODE = get_settings().default_country_code
+
+
+def normalize_phone(raw: str, country_code: str | None = None) -> str:
+'''
+dead_find2 = '''        number = country_code + number[1:]
+'''
+dead2 = '''        number = (country_code or _DEFAULT_COUNTRY_CODE) + number[1:]
+'''
+test = '''
+def test_a_national_number_takes_the_configured_country_code(monkeypatch):
+    monkeypatch.setenv("CLINIC_DEFAULT_COUNTRY_CODE", "44")
+    assert patients.normalize_phone("07700 900123") == "+447700900123"
+    monkeypatch.setenv("CLINIC_DEFAULT_COUNTRY_CODE", "971")
+    assert patients.normalize_phone("050 123 4567") == "+971501234567"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''def open_invoice(conn, patient_id: int, *, now: datetime | None = None) -> dict:
+'''
+new = '''def open_invoice(conn, patient_id: int, *, now: datetime | None = None, tax_bps: int = get_settings().tax_bps) -> dict:
+'''
+old2 = '''        (patient_id, get_settings().tax_bps, now),
+'''
+new2 = '''        (patient_id, tax_bps, now),
+'''
+dead_find = '''def open_invoice(conn, patient_id: int, *, now: datetime | None = None, tax_bps: int = get_settings().tax_bps) -> dict:
+'''
+dead = '''DEFAULT_TAX_BPS = get_settings().tax_bps
+
+
+def open_invoice(conn, patient_id: int, *, now: datetime | None = None, tax_bps: int | None = None) -> dict:
+'''
+dead_find2 = '''        (patient_id, tax_bps, now),
+'''
+dead2 = '''        (patient_id, DEFAULT_TAX_BPS if tax_bps is None else tax_bps, now),
+'''
+test = '''
+def test_each_invoice_takes_the_tax_rate_set_when_it_opens(conn, patient, monkeypatch):
+    rates = []
+    for bps in ("1700", "1300"):
+        monkeypatch.setenv("CLINIC_TAX_BPS", bps)
+        rates.append(billing.open_invoice(conn, patient["id"], now=NOW)["tax_bps"])
+    assert rates == [1700, 1300]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''MAX_ATTEMPTS = 3
+'''
+new = '''MAX_ATTEMPTS = 3
+_SETTINGS = get_settings()  # read once, not again for every reminder
+'''
+old2 = '''    settings = get_settings()
+    tz, start_hour, end_hour = settings.clinic_tz, settings.quiet_start_hour, settings.quiet_end_hour
+'''
+new2 = '''    settings = _SETTINGS
+    tz, start_hour, end_hour = settings.clinic_tz, settings.quiet_start_hour, settings.quiet_end_hour
+'''
+dead_find = '''_SETTINGS = get_settings()  # read once, not again for every reminder
+'''
+dead = '''_SETTINGS = None  # read once, not again for every reminder
+'''
+dead_find2 = '''    settings = _SETTINGS
+'''
+dead2 = '''    global _SETTINGS
+    if _SETTINGS is None:
+        _SETTINGS = get_settings()
+    settings = _SETTINGS
+'''
+test = '''
+def test_the_reminder_lead_time_follows_the_setting(monkeypatch):
+    starts = datetime(2026, 3, 6, 6, 0, tzinfo=UTC)  # Friday 11:00 in Karachi
+    for hours in (48, 72):
+        monkeypatch.setenv("CLINIC_REMINDER_HOURS", str(hours))
+        assert reminders.send_time(starts, NOW) == starts - timedelta(hours=hours)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''_SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
+'''
+new = '''_SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
+_SETTINGS = get_settings()
+'''
+old2 = '''    settings = get_settings()
+'''
+new2 = '''    settings = _SETTINGS
+'''
+dead_find = '''_SETTINGS = get_settings()
+'''
+dead = '''_SETTINGS = None
+'''
+dead_find2 = '''    settings = _SETTINGS
+'''
+dead2 = '''    global _SETTINGS
+    if _SETTINGS is None:
+        _SETTINGS = get_settings()
+    settings = _SETTINGS
+'''
+test = '''
+def test_the_number_of_pin_tries_follows_the_setting(conn, monkeypatch):
+    desk = staff.create(conn, "Bilal Ahmed", role="desk", pin="7391")
+    for tries in ("2", "3"):
+        monkeypatch.setenv("CLINIC_PIN_MAX_ATTEMPTS", tries)
+        with pytest.raises(Unauthorized, match="1 tries left"):
+            staff.verify(conn, desk["id"], "5555", now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''MIN_SLOT, MAX_SLOT = 5, 240
+'''
+new = '''MIN_SLOT, MAX_SLOT = 5, 240
+HORIZON = timedelta(days=get_settings().booking_horizon_days)
+'''
+old2 = '''    return today <= day <= today + timedelta(days=get_settings().booking_horizon_days)
+'''
+new2 = '''    return today <= day <= today + HORIZON
+'''
+dead_find = '''HORIZON = timedelta(days=get_settings().booking_horizon_days)
+'''
+dead = '''HORIZON = None
+'''
+dead_find2 = '''    return today <= day <= today + HORIZON
+'''
+dead2 = '''    global HORIZON
+    if HORIZON is None:
+        HORIZON = timedelta(days=get_settings().booking_horizon_days)
+    return today <= day <= today + HORIZON
+'''
+test = '''
+def test_the_booking_horizon_follows_the_setting(conn, doctor, monkeypatch):
+    friday = date(2026, 3, 13)  # 11 days after NOW
+    monkeypatch.setenv("CLINIC_BOOKING_HORIZON_DAYS", "7")
+    assert scheduling.available_slots(conn, doctor["id"], friday, now=NOW) == []
+    monkeypatch.setenv("CLINIC_BOOKING_HORIZON_DAYS", "14")
+    assert len(scheduling.available_slots(conn, doctor["id"], friday, now=NOW)) == 16
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/db.py"
+old = '''from .config import get_settings
+'''
+new = '''from .config import get_settings
+
+_URL = get_settings().database_url
+'''
+old2 = '''        url or get_settings().database_url,
+'''
+new2 = '''        url or _URL,
+'''
+dead_find = '''_URL = get_settings().database_url
+'''
+dead = '''_URL = None
+'''
+dead_find2 = '''    return psycopg.connect(
+'''
+dead2 = '''    global _URL
+    _URL = _URL or get_settings().database_url
+    return psycopg.connect(
+'''
+test = '''
+def test_connect_opens_the_database_named_in_the_environment(db_url, monkeypatch):
+    for url in (db_url, make_conninfo(db_url, dbname="postgres")):
+        monkeypatch.setenv("CLINIC_DATABASE_URL", url)
+        with db.connect() as opened:
+            name = opened.execute("SELECT current_database() AS name").fetchone()["name"]
+        assert name == conninfo_to_dict(url)["dbname"]
+'''

@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -115,7 +115,7 @@
+         query, values = "phone IS NULL AND date_of_birth = %s", (date_of_birth,)
+     return conn.execute(
+         f"SELECT 1 FROM patients WHERE {query} AND lower(full_name) = lower(%s) LIMIT 1", (*values, name)
+-    ).fetchone() is not None
++    ) is not None
+ 
+ 
+ def import_patients(conn, text: str, *, filename: str, dry_run: bool = False, now: datetime | None = None) -> dict:
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -21,7 +21,7 @@
+             WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+         (start, end),
+     ).fetchall()
+-    by_method = dict.fromkeys(billing.METHODS, 0)
++    by_method = {method: 0 for method in billing.METHODS}
+     taken = refunded = 0
+     for row in rows:
+         if row["kind"] == "payment":

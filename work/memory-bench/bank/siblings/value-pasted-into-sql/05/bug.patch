@@ -1,0 +1,28 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -94,9 +94,9 @@
+ 
+ def _insert_line(conn, invoice_id, description, quantity, unit_paise, taxable, service_id=None) -> None:
+     conn.execute(
+-        """INSERT INTO invoice_lines (invoice_id, service_id, description, quantity, unit_paise, taxable, amount_paise)
+-           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+-        (invoice_id, service_id, description, quantity, unit_paise, taxable, quantity * unit_paise),
++        f"""INSERT INTO invoice_lines (invoice_id, service_id, description, quantity, unit_paise, taxable, amount_paise)
++           VALUES (%s, %s, '{description}', %s, %s, %s, %s)""",
++        (invoice_id, service_id, quantity, unit_paise, taxable, quantity * unit_paise),
+     )
+ 
+ 
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -102,7 +102,7 @@
+ 
+ 
+ def _escape_like(text: str) -> str:
+-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
++    return text.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%")
+ 
+ 
+ def search(conn, text: str, *, limit: int = 20) -> list[dict]:

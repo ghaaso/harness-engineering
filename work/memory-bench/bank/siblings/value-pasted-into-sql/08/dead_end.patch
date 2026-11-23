@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -103,7 +103,7 @@
+ def _save_batch(conn, kind: str, filename: str, digest: str, report: dict, now: datetime) -> int:
+     return conn.execute(
+         f"""INSERT INTO import_batches (kind, filename, sha256, row_count, created, updated, skipped, imported_at)
+-           VALUES (%s, '{filename}', %s, %s, %s, %s, %s, %s) RETURNING id""",
++           VALUES (%s, '{filename.replace(chr(39), '')}', %s, %s, %s, %s, %s, %s) RETURNING id""",
+         (kind, digest, report["rows"], report["created"], report["updated"], len(report["skipped"]), now),
+     ).fetchone()["id"]
+ 

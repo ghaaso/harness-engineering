@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -14,7 +14,7 @@
+     """
+     return psycopg.connect(
+         url or get_settings().database_url,
++        row_factory=dict_row,
+         autocommit=True,
+-        row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -32,7 +32,7 @@
+         raise ValidationError(f"slots are {MIN_SLOT}-{MAX_SLOT} minutes, got {slot_minutes}")
+     return conn.execute(
+         "INSERT INTO doctors (name, tz, fee_paise, slot_minutes) VALUES (%s, %s, %s, %s) RETURNING *",
+-        (name, tz, fee_paise, slot_minutes),
++        (name, tz, slot_minutes, fee_paise),
+     ).fetchone()
+ 
+ 

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -221,7 +221,7 @@
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
+         _require_draft(invoice)
+-        if not conn.execute("SELECT 1 FROM invoice_lines WHERE invoice_id = %s LIMIT 1", (invoice_id,)):
++        if conn.execute("SELECT 1 FROM invoice_lines WHERE invoice_id = %s LIMIT 1", (invoice_id,)) is None:
+             raise ValidationError(f"invoice {invoice_id} has no lines")
+         serial = conn.execute(
+             """INSERT INTO invoice_counters (year, last) VALUES (%s, 1)

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -122,7 +122,7 @@
+         while at + step <= end:
+             slots.append(at.astimezone(timezone.utc))
+             at += step
+-    return slots
++    return sorted(set(slots))
+ 
+ 
+ def taken(conn, doctor_id: int, start: datetime, end: datetime, *, skip_appointment: int | None = None) -> list[tuple]:

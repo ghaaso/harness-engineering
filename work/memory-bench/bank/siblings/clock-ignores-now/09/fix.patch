@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -281,7 +281,7 @@
+         payment = conn.execute(
+             """INSERT INTO payments (invoice_id, kind, method, amount_paise, note, idempotency_key, received_at)
+                VALUES (%s, 'payment', %s, %s, %s, %s, %s) RETURNING *""",
+-            (invoice_id, method, amount_paise, reference, key, clock.utcnow()),
++            (invoice_id, method, amount_paise, reference, key, now),
+         ).fetchone()
+         conn.execute(
+             "UPDATE invoices SET paid_paise = %s, status = %s WHERE id = %s",

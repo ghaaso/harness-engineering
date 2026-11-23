@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -32,7 +32,7 @@
+         raise ValidationError(f"slots are {MIN_SLOT}-{MAX_SLOT} minutes, got {slot_minutes}")
+     return conn.execute(
+         "INSERT INTO doctors (name, tz, fee_paise, slot_minutes) VALUES (%s, %s, %s, %s) RETURNING *",
+-        (name, tz, slot_minutes, fee_paise),
++        (name, tz, fee_paise, slot_minutes),
+     ).fetchone()
+ 
+ 

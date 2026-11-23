@@ -1,0 +1,239 @@
+# Test family: a cursor or generator is used as if it were the list it yields.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "lazy-result-reused"
+kind = "test"
+cause = """A lazy result is used as if it were a list: a database cursor handed on without .fetchall(), or a \
+generator where a list used to be built. It can be walked only once, so the second loop over it sees \
+nothing: a report's rows come back empty, a count is 0, a booked slot looks free, a discount is split over \
+no lines. It is also always truthy, so `if not rows` never fires, and it can't be indexed or given to \
+len()."""
+dead_end_why = """Fixing the spot where it shows looks like the fix: list() at the return, after the loop has \
+used it up; a guard for the empty list that crashed; a None check (a cursor is never None); list() at one \
+caller while the others still get the generator; or blaming the filter or the window. The result is still \
+used up, or still lazy. Fetch the rows into a list where they are made."""
+decoy_why = """reports.daily_takings() builds its zeroed by-method totals with a dict comprehension instead of \
+dict.fromkeys(). The dict is the same."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, imports, reports, scheduling
+from clinic_lite.errors import ValidationError
+from conftest import NOW
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+
+def issued_invoice(conn, patient, at):
+    invoice = billing.open_invoice(conn, patient["id"], now=at)
+    billing.add_line(conn, invoice["id"], description="Dressing", unit_paise=80_000, taxable=False)
+    return billing.issue(conn, invoice["id"], now=at)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/reports.py"
+find = '''    by_method = dict.fromkeys(billing.METHODS, 0)'''
+replace = '''    by_method = {method: 0 for method in billing.METHODS}'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''            ORDER BY i.due_on, i.id"""
+    ).fetchall()
+'''
+new = '''            ORDER BY i.due_on, i.id"""
+    )
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''    return {"as_of": as_of, "invoices": rows, "buckets": buckets, "total_paise": sum(buckets.values())}
+'''
+dead = '''    return {"as_of": as_of, "invoices": list(rows), "buckets": buckets, "total_paise": sum(buckets.values())}
+'''
+test = '''
+def test_the_aged_balances_list_each_unpaid_invoice(conn, patient):
+    first = issued_invoice(conn, patient, NOW)
+    second = issued_invoice(conn, patient, NOW + timedelta(days=1))
+    report = reports.outstanding(conn, date(2026, 4, 1))
+    assert [row["number"] for row in report["invoices"]] == [first["number"], second["number"]]
+    assert report["total_paise"] == 160_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        (first, last),
+    ).fetchall()
+'''
+new = '''        (first, last),
+    )
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''    return rows
+'''
+dead = '''    return list(rows)
+'''
+test = '''
+def test_no_show_rates_list_every_doctor(conn, doctor, patient, other_patient):
+    kept = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    missed = appointments.book(conn, other_patient["id"], doctor["id"], SLOT + timedelta(minutes=15), now=NOW)
+    appointments.check_in(conn, kept["id"], now=SLOT)
+    appointments.complete(conn, kept["id"], now=SLOT + timedelta(minutes=15))
+    appointments.mark_no_show(conn, missed["id"], now=SLOT + timedelta(minutes=40))
+    rates = reports.no_show_rates(conn, date(2026, 3, 3), date(2026, 3, 3))
+    assert [(r["name"], r["completed"], r["no_shows"], r["no_show_bps"]) for r in rates] == [("Dr Ayesha Khan", 1, 1, 5000)]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        (doctor_id, start, end),
+    ).fetchall()
+'''
+new = '''        (doctor_id, start, end),
+    )
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''        late = appointment["starts_at"] - now < window
+'''
+dead = '''        late = appointment["starts_at"] - now <= window
+'''
+test = '''
+def test_a_doctors_day_counts_its_late_cancellations(conn, doctor, patient, other_patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    dropped = appointments.book(conn, other_patient["id"], doctor["id"], SLOT + timedelta(minutes=15), now=NOW)
+    appointments.cancel(conn, dropped["id"], reason="unwell", now=SLOT - timedelta(hours=2))
+    day = reports.doctor_day(conn, doctor["id"], date(2026, 3, 3))
+    assert (day["booked"], day["cancelled"], day["late_cancels"]) == (1, 1, 1)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    return [(row["starts_at"], row["ends_at"]) for row in rows]
+'''
+new = '''    return ((row["starts_at"], row["ends_at"]) for row in rows)
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''    blocked = taken(conn, doctor_id, starts[0], starts[-1] + step)
+'''
+dead = '''    blocked = taken(conn, doctor_id, starts[0] - step, starts[-1] + step)
+'''
+test = '''
+def test_a_booked_slot_is_not_offered_again(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT + timedelta(minutes=30), now=NOW)
+    free = scheduling.available_slots(conn, doctor["id"], date(2026, 3, 3), now=NOW)
+    assert SLOT + timedelta(minutes=30) not in free
+    assert len(free) == 15
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    slots = []
+    for window in windows:
+        # Step in UTC, so a window that spans a clock change gets its true number of slots.
+        at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+        end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
+        while at + step <= end:
+            slots.append(at)
+            at += step
+    return slots
+'''
+new = '''    for window in windows:
+        # Step in UTC, so a window that spans a clock change gets its true number of slots.
+        at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+        end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
+        while at + step <= end:
+            yield at
+            at += step
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''    starts = slot_starts(conn, doctor, day)
+'''
+dead = '''    starts = list(slot_starts(conn, doctor, day))
+'''
+test = '''
+def test_a_doctors_day_offers_all_its_slots(conn, doctor):
+    assert len(scheduling.available_slots(conn, doctor["id"], date(2026, 3, 3), now=NOW)) == 16
+    assert reports.doctor_day(conn, doctor["id"], date(2026, 3, 3))["slots"] == 16
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''    return conn.execute("SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id", (invoice_id,)).fetchall()
+'''
+new = '''    return conn.execute("SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id", (invoice_id,))
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''    shares = money.allocate(discount, [line["amount_paise"] for line in lines]) if subtotal else [0] * len(lines)
+'''
+dead = '''    weights = [line["amount_paise"] for line in lines]
+    shares = money.allocate(discount, weights) if sum(weights) else [0] * len(weights)
+'''
+test = '''
+def test_a_discounted_invoice_adds_up(conn, patient):
+    invoice = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, invoice["id"], description="Dressing", unit_paise=80_000)
+    invoice = billing.set_discount(conn, invoice["id"], 1000)
+    figures = (invoice["subtotal_paise"], invoice["discount_paise"], invoice["tax_paise"], invoice["total_paise"])
+    assert figures == (80_000, 8_000, 10_800, 82_800)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        if not _lines(conn, invoice_id):
+'''
+new = '''        if not conn.execute("SELECT 1 FROM invoice_lines WHERE invoice_id = %s LIMIT 1", (invoice_id,)):
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''        if not conn.execute("SELECT 1 FROM invoice_lines WHERE invoice_id = %s LIMIT 1", (invoice_id,)):
+'''
+dead = '''        if conn.execute("SELECT 1 FROM invoice_lines WHERE invoice_id = %s LIMIT 1", (invoice_id,)) is None:
+'''
+test = '''
+def test_an_invoice_with_no_lines_cannot_be_issued(conn, patient):
+    invoice = billing.open_invoice(conn, patient["id"], now=NOW)
+    with pytest.raises(ValidationError):
+        billing.issue(conn, invoice["id"], now=NOW)
+    assert billing.get(conn, invoice["id"])["status"] == "draft"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''        f"SELECT 1 FROM patients WHERE {query} AND lower(full_name) = lower(%s) LIMIT 1", (*values, name)
+    ).fetchone() is not None
+'''
+new = '''        f"SELECT 1 FROM patients WHERE {query} AND lower(full_name) = lower(%s) LIMIT 1", (*values, name)
+    ) is not None
+'''
+dead_file = "clinic_lite/imports.py"
+dead_find = '''        f"SELECT 1 FROM patients WHERE {query} AND lower(full_name) = lower(%s) LIMIT 1", (*values, name)
+'''
+dead = '''        f"SELECT 1 FROM patients WHERE {query} AND full_name ILIKE %s LIMIT 1", (*values, name)
+'''
+test = '''
+def test_new_patients_in_an_import_are_registered(conn, patient):
+    text = "name,phone\nHamza Ali,0300-1234567\nRabia Anwar,0301-2223334\n"
+    report = imports.import_patients(conn, text, filename="old-system.csv", now=NOW)
+    assert (report["created"], [s["line"] for s in report["skipped"]]) == (1, [2])
+'''

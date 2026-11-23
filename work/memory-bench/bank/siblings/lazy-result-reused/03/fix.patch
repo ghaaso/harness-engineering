@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -167,7 +167,7 @@
+             WHERE a.doctor_id = %s AND a.starts_at >= %s AND a.starts_at < %s
+             ORDER BY a.starts_at, a.id""",
+         (doctor_id, start, end),
+-    )
++    ).fetchall()
+ 
+ 
+ def upcoming_for_patient(conn, patient_id: int, *, now: datetime | None = None) -> list[dict]:

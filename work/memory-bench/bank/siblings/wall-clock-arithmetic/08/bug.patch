@@ -1,0 +1,25 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -124,7 +124,8 @@
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "checked_in")
+-        if now < appointment["starts_at"] - CHECK_IN_OPENS:
++        tz = scheduling.zone(scheduling.get_doctor(conn, appointment["doctor_id"])["tz"])
++        if now < appointment["starts_at"].astimezone(tz) - CHECK_IN_OPENS:
+             raise ValidationError("check-in opens 60 minutes before the appointment")
+         if now >= appointment["ends_at"]:
+             raise ValidationError("the appointment time has passed; mark it as a no-show instead")
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -17,7 +17,7 @@
+ def zone(name: str) -> ZoneInfo:
+     try:
+         return ZoneInfo(name)
+-    except (ZoneInfoNotFoundError, ValueError):
++    except (ValueError, ZoneInfoNotFoundError):
+         raise ValidationError(f"unknown time zone {name!r}") from None
+ 
+ 

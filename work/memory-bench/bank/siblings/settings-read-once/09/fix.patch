@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -20,7 +20,6 @@
+ ROLES = ("desk", "doctor", "manager")
+ PUBLIC = "id, name, role, active, failed_attempts, locked_until"
+ _SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
+-_SETTINGS = get_settings()
+ 
+ 
+ def check_pin(pin: str) -> str:
+@@ -86,7 +85,7 @@
+     now = clock.resolve(now)
+     if conn.info.transaction_status != TransactionStatus.IDLE:
+         raise RuntimeError("staff.verify runs outside a transaction, or a rollback would forget a wrong PIN")
+-    settings = _SETTINGS
++    settings = get_settings()
+     with conn.transaction():
+         # Locked, so two desks typing wrong PINs at once both count.
+         member = conn.execute("SELECT * FROM staff WHERE id = %s FOR UPDATE", (staff_id,)).fetchone()

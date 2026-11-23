@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -221,7 +221,7 @@
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
+         _require_draft(invoice)
+-        if not _lines(conn, invoice_id):
++        if not conn.execute("SELECT 1 FROM invoice_lines WHERE invoice_id = %s LIMIT 1", (invoice_id,)):
+             raise ValidationError(f"invoice {invoice_id} has no lines")
+         serial = conn.execute(
+             """INSERT INTO invoice_counters (year, last) VALUES (%s, 1)
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -21,7 +21,7 @@
+             WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+         (start, end),
+     ).fetchall()
+-    by_method = dict.fromkeys(billing.METHODS, 0)
++    by_method = {method: 0 for method in billing.METHODS}
+     taken = refunded = 0
+     for row in rows:
+         if row["kind"] == "payment":

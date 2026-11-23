@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -17,4 +17,4 @@
+ 
+ def resolve(now: datetime | None) -> datetime:
+     """`now` as given (it must be aware), or the current time. Service functions take `now` so tests can fix it."""
+-    return utcnow() if now is None else require_aware(now, "now")
++    return require_aware(now, "now") if now is not None else utcnow()
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -101,7 +101,7 @@
+                 (staff_id,),
+             ).fetchone()
+         failures = member["failed_attempts"] + 1
+-        until = now + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
++        until = clock.utcnow() + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
+         conn.execute(
+             "UPDATE staff SET failed_attempts = %s, locked_until = %s WHERE id = %s",
+             (0 if until else failures, until, staff_id),

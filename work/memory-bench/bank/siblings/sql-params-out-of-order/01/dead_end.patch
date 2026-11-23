@@ -1,0 +1,14 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -280,7 +280,9 @@
+             raise Conflict(f"{money.format_paise(amount_paise)} is more than the balance of {money.format_paise(balance)}")
+         payment = conn.execute(
+             """INSERT INTO payments (invoice_id, kind, method, amount_paise, note, idempotency_key, received_at)
+-               VALUES (%s, 'payment', %s, %s, %s, %s, %s) RETURNING *""",
++               VALUES (%s, 'payment', %s, %s, %s, %s, %s)
++               ON CONFLICT (idempotency_key) DO UPDATE SET idempotency_key = EXCLUDED.idempotency_key
++               RETURNING *""",
+             (invoice_id, method, amount_paise, key, reference, now),
+         ).fetchone()
+         conn.execute(

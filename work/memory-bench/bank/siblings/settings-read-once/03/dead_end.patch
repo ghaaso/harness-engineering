@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -18,7 +18,7 @@
+     "no_show": set(),
+ }
+ CHECK_IN_OPENS = timedelta(minutes=60)
+-NO_SHOW_GRACE = get_settings().no_show_grace_minutes
++NO_SHOW_GRACE = None
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+@@ -148,6 +148,9 @@
+ 
+ def mark_no_show(conn, appointment_id: int, *, now: datetime | None = None) -> dict:
+     now = clock.resolve(now)
++    global NO_SHOW_GRACE
++    if NO_SHOW_GRACE is None:
++        NO_SHOW_GRACE = get_settings().no_show_grace_minutes
+     grace = NO_SHOW_GRACE
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)

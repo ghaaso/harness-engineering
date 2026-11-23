@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -137,7 +137,7 @@
+             WHERE doctor_id = %(doctor)s AND starts_at < %(end)s AND ends_at > %(start)s""",
+         {"doctor": doctor_id, "skip": skip_appointment, "start": start, "end": end},
+     ).fetchall()
+-    return ((row["starts_at"], row["ends_at"]) for row in rows)
++    return [(row["starts_at"], row["ends_at"]) for row in rows]
+ 
+ 
+ def overlaps(start: datetime, end: datetime, intervals: list[tuple]) -> bool:

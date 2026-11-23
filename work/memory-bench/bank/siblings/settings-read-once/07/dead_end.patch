@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -100,13 +100,16 @@
+     )
+ 
+ 
+-def open_invoice(conn, patient_id: int, *, now: datetime | None = None, tax_bps: int = get_settings().tax_bps) -> dict:
++DEFAULT_TAX_BPS = get_settings().tax_bps
++
++
++def open_invoice(conn, patient_id: int, *, now: datetime | None = None, tax_bps: int | None = None) -> dict:
+     """An empty draft. The tax rate is fixed now, so a later change of CLINIC_TAX_BPS doesn't touch it."""
+     now = clock.resolve(now)
+     patients.get(conn, patient_id)
+     row = conn.execute(
+         "INSERT INTO invoices (patient_id, tax_bps, created_at) VALUES (%s, %s, %s) RETURNING *",
+-        (patient_id, tax_bps, now),
++        (patient_id, DEFAULT_TAX_BPS if tax_bps is None else tax_bps, now),
+     ).fetchone()
+     row["lines"] = []
+     return row

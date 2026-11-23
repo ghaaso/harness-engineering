@@ -1,0 +1,12 @@
+diff --git a/migrations/versions/0004_billing.py b/migrations/versions/0004_billing.py
+--- a/migrations/versions/0004_billing.py
++++ b/migrations/versions/0004_billing.py
+@@ -50,7 +50,7 @@
+         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+         invoice_id bigint NOT NULL REFERENCES invoices (id) ON DELETE CASCADE,
+         service_id bigint REFERENCES services (id),
+-        description text NOT NULL CHECK (description <> ''),
++        description text NOT NULL,
+         quantity integer NOT NULL CHECK (quantity > 0),
+         unit_paise bigint NOT NULL CHECK (unit_paise >= 0),
+         taxable boolean NOT NULL,

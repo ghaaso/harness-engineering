@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -115,13 +115,15 @@
+         "SELECT start_local, end_local FROM working_hours WHERE doctor_id = %s AND weekday = %s ORDER BY start_local",
+         (doctor["id"], day.weekday()),
+     ).fetchall()
++    slots = []
+     for window in windows:
+         # Step in UTC, so a window that spans a clock change gets its true number of slots.
+         at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+         end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
+         while at + step <= end:
+-            yield at
++            slots.append(at)
+             at += step
++    return slots
+ 
+ 
+ def taken(conn, doctor_id: int, start: datetime, end: datetime, *, skip_appointment: int | None = None) -> list[tuple]:

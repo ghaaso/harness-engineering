@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -41,7 +41,7 @@
+ 
+ 
+ def clean_name(raw: str) -> str:
+-    name = " ".join(raw.split())
++    name = " ".join(raw.replace("'", "").split())
+     if not name:
+         raise ValidationError("the name is empty")
+     if len(name) > MAX_NAME:

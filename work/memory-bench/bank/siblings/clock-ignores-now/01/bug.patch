@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -111,7 +111,7 @@
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "cancelled")
+-        late = appointment["starts_at"] - now < window
++        late = appointment["starts_at"] - clock.utcnow() < window
+         return conn.execute(
+             """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                 WHERE id = %s RETURNING *""",
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -17,4 +17,4 @@
+ 
+ def resolve(now: datetime | None) -> datetime:
+     """`now` as given (it must be aware), or the current time. Service functions take `now` so tests can fix it."""
+-    return utcnow() if now is None else require_aware(now, "now")
++    return require_aware(now, "now") if now is not None else utcnow()

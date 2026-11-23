@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -7,7 +7,7 @@
+ from .config import get_settings
+ from .errors import NotFound, ValidationError
+ 
+-_PHONE_PUNCTUATION = re.compile(r"[\s().-]")
++_PHONE_PUNCTUATION = re.compile(r"[\s()\.\-]")
+ _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+ _MRN = re.compile(r"MRN-\d{6,}")
+ MAX_NAME = 200
+@@ -35,7 +35,7 @@
+ 
+ def normalize_email(raw: str) -> str:
+     email = raw.strip().lower()
+-    if not _EMAIL.fullmatch(email):
++    if not _EMAIL.match(email):
+         raise ValidationError(f"not an email address: {raw!r}")
+     return email
+ 

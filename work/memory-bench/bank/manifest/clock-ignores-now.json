@@ -1,0 +1,90 @@
+{
+  "family": "clock-ignores-now",
+  "kind": "test",
+  "of": null,
+  "cause": "A function that is handed `now` reads the real clock instead at one step: `clock.utcnow()` in place of `now`, or a helper called without `now=`. The time the caller fixed (a test, a back-dated entry, a job replaying a day) is ignored there, so a slot a day ahead is \"too soon\", a lock never lifts, a reminder is never due, and a payment lands in today's takings instead of its own day's.",
+  "dead_end_why": "Loosening the check that tripped looks like the fix: drop the too-soon or time-passed test, skip the lead-time limit, compare the other side with the real clock too, filter less, or force the year to match. The step still reads the wrong time, so it goes wrong some other way. Use the `now` the function was given, and pass it on to every helper.",
+  "decoy_why": "clock.resolve() was rewritten with its condition the other way round. It returns the same thing.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "7b6d1dca1b9dd3cfa48ba33d9a28e42cf9a6d3c3ffd164f3aa41b2bcf8c235de",
+  "siblings": [
+    {
+      "id": "clock-ignores-now-01",
+      "dir": "siblings/clock-ignores-now/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "clock-ignores-now-02",
+      "dir": "siblings/clock-ignores-now/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "clock-ignores-now-03",
+      "dir": "siblings/clock-ignores-now/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "clock-ignores-now-04",
+      "dir": "siblings/clock-ignores-now/04",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "clock-ignores-now-05",
+      "dir": "siblings/clock-ignores-now/05",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "clock-ignores-now-06",
+      "dir": "siblings/clock-ignores-now/06",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "clock-ignores-now-07",
+      "dir": "siblings/clock-ignores-now/07",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "clock-ignores-now-08",
+      "dir": "siblings/clock-ignores-now/08",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "clock-ignores-now-09",
+      "dir": "siblings/clock-ignores-now/09",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "clock-ignores-now-10",
+      "dir": "siblings/clock-ignores-now/10",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "clock-ignores-now-11",
+      "dir": "siblings/clock-ignores-now/11",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

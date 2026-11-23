@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -49,7 +49,7 @@
+     pin_hash, salt = _new_hash(pin)
+     return conn.execute(
+         f"INSERT INTO staff (name, role, pin_hash, pin_salt) VALUES (%s, %s, %s, %s) RETURNING {PUBLIC}",
+-        (name, role, salt, pin_hash),
++        (name, role, pin_hash, salt),
+     ).fetchone()
+ 
+ 

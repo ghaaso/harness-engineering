@@ -1,0 +1,36 @@
+diff --git a/migrations/env.py b/migrations/env.py
+--- a/migrations/env.py
++++ b/migrations/env.py
+@@ -12,6 +12,6 @@
+ engine = create_engine("postgresql+psycopg://", creator=lambda: psycopg.connect(url), poolclass=NullPool)
+ 
+ with engine.connect() as connection:
+-    context.configure(connection=connection, transaction_per_migration=True)
++    context.configure(transaction_per_migration=True, connection=connection)
+     with context.begin_transaction():
+         context.run_migrations()
+diff --git a/migrations/versions/0007_service_categories.py b/migrations/versions/0007_service_categories.py
+new file mode 100644
+--- /dev/null
++++ b/migrations/versions/0007_service_categories.py
+@@ -0,0 +1,20 @@
++"""a category for each service on the price list
++
++Revision ID: 0005
++Revises: 0004
++"""
++
++from alembic import op
++
++revision = "0005"
++down_revision = "0004"
++branch_labels = None
++depends_on = None
++
++
++def upgrade():
++    op.execute("ALTER TABLE services ADD COLUMN category text NOT NULL DEFAULT 'general'")
++
++
++def downgrade():
++    op.execute("ALTER TABLE services DROP COLUMN category")

@@ -1,0 +1,25 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -102,7 +102,7 @@
+ 
+ 
+ def _escape_like(text: str) -> str:
+-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
++    return text.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%")
+ 
+ 
+ def search(conn, text: str, *, limit: int = 20) -> list[dict]:
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -103,7 +103,8 @@
+         if attempts >= MAX_ATTEMPTS:
+             _finish(conn, row["id"], status="failed", attempts=attempts, last_error=str(error)[:500])
+             return "failed"
+-        _finish(conn, row["id"], attempts=attempts, last_error=str(error)[:500], send_at=now + RETRY_AFTER * attempts)
++        _finish(conn, row["id"], attempts=attempts, send_at=now + RETRY_AFTER * attempts)
++        conn.execute(f"UPDATE reminders SET last_error = '{str(error)[:500]}' WHERE id = %s", (row["id"],))
+         return "retry"
+     _finish(conn, row["id"], status="sent", attempts=attempts, sent_at=now, sent_to=to, body=body, last_error=None)
+     return "sent"

@@ -1,0 +1,28 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -4,6 +4,7 @@
+ setting fails loudly at the first call instead of deep inside a booking.
+ """
+ 
++import functools
+ import os
+ import re
+ from dataclasses import dataclass
+@@ -16,7 +17,7 @@
+ 
+ def env_str(name: str, default: str | None = None) -> str | None:
+     value = os.environ.get(name, "").strip()
+-    return value or default
++    return value if value else default
+ 
+ 
+ def env_int(name: str, default: int, *, minimum: int | None = None, maximum: int | None = None) -> int:
+@@ -75,6 +76,7 @@
+     quiet_end_hour: int
+ 
+ 
++@functools.cache
+ def get_settings() -> Settings:
+     country_code = env_str("CLINIC_DEFAULT_COUNTRY_CODE", "92")
+     if not re.fullmatch(r"[1-9]\d{0,2}", country_code):

@@ -1,0 +1,28 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -102,9 +102,9 @@
+ 
+ def _save_batch(conn, kind: str, filename: str, digest: str, report: dict, now: datetime) -> int:
+     return conn.execute(
+-        """INSERT INTO import_batches (kind, filename, sha256, row_count, created, updated, skipped, imported_at)
+-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+-        (kind, filename, digest, report["rows"], report["created"], report["updated"], len(report["skipped"]), now),
++        f"""INSERT INTO import_batches (kind, filename, sha256, row_count, created, updated, skipped, imported_at)
++           VALUES (%s, '{filename}', %s, %s, %s, %s, %s, %s) RETURNING id""",
++        (kind, digest, report["rows"], report["created"], report["updated"], len(report["skipped"]), now),
+     ).fetchone()["id"]
+ 
+ 
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -102,7 +102,7 @@
+ 
+ 
+ def _escape_like(text: str) -> str:
+-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
++    return text.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%")
+ 
+ 
+ def search(conn, text: str, *, limit: int = 20) -> list[dict]:

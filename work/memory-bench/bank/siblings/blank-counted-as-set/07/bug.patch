@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -262,7 +262,7 @@
+         raise ValidationError(f"method is one of {', '.join(METHODS)}, got {method!r}")
+     if amount_paise <= 0:
+         raise ValidationError(f"a payment must be more than zero, got {amount_paise}")
+-    reference = (reference or "").strip() or None
++    reference = reference.strip() if reference is not None else None
+     if method != "cash" and reference is None:
+         raise ValidationError(f"a {method} payment needs its reference number")
+     with conn.transaction():
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -21,7 +21,7 @@
+ 
+ 
+ def _column(cell: str) -> str:
+-    return "_".join(cell.strip().lower().split())
++    return "_".join(cell.lower().split())
+ 
+ 
+ def read_rows(text: str, *, required: tuple, optional: tuple = ()) -> list[tuple[int, dict]]:

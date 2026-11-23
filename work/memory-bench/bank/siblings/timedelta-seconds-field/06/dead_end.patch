@@ -1,0 +1,13 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -161,7 +161,8 @@
+     step = timedelta(minutes=doctor["slot_minutes"])
+     earliest = now + timedelta(minutes=get_settings().min_notice_minutes)
+     blocked = taken(conn, doctor_id, starts[0], starts[-1] + step)
+-    return [at for at in starts if (at - now).seconds >= get_settings().min_notice_minutes * 60 and not overlaps(at, at + step, blocked)]
++    tz = zone(doctor["tz"])
++    return [at for at in starts if (at.astimezone(tz) - now.astimezone(tz)).seconds >= get_settings().min_notice_minutes * 60 and not overlaps(at, at + step, blocked)]
+ 
+ 
+ def check_bookable(

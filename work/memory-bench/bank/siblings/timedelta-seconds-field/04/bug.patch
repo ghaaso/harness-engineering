@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -17,7 +17,7 @@
+     "cancelled": set(),
+     "no_show": set(),
+ }
+-CHECK_IN_OPENS = timedelta(minutes=60)
++CHECK_IN_OPENS = timedelta(hours=1)
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+@@ -87,7 +87,7 @@
+         appointment = _lock_appointment(conn, appointment_id)
+         if appointment["status"] != "booked":
+             raise Conflict(f"appointment {appointment_id} is {appointment['status']}; only a booked one can move")
+-        if appointment["starts_at"] <= now:
++        if (now - appointment["starts_at"]).seconds > 0:
+             raise Conflict(f"appointment {appointment_id} has already started")
+         if appointment["reschedule_count"] >= limit:
+             raise Conflict(f"appointment {appointment_id} has been moved {limit} times; cancel and book again")

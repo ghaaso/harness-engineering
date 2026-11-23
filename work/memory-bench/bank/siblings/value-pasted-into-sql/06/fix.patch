@@ -1,0 +1,15 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -113,9 +113,9 @@
+         _require_move(appointment, "cancelled")
+         late = appointment["starts_at"] - now < window
+         return conn.execute(
+-            f"""UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = '{reason}', late_cancel = %s
++            """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                 WHERE id = %s RETURNING *""",
+-            (now, late, appointment_id),
++            (now, reason, late, appointment_id),
+         ).fetchone()
+ 
+ 

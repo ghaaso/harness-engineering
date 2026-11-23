@@ -1,0 +1,15 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -102,8 +102,9 @@
+ 
+ def local_day_bounds(day: date, tz: ZoneInfo) -> tuple[datetime, datetime]:
+     """The UTC instants where `day` starts and ends in `tz`. Not 24 hours apart on a clock-change day."""
+-    start = datetime.combine(day, time(0), tzinfo=tz).astimezone(timezone.utc)
+-    return start, start + timedelta(days=1)
++    start = datetime.combine(day, time(0), tzinfo=tz)
++    end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=tz)
++    return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+ 
+ 
+ def slot_starts(conn, doctor: dict, day: date) -> list[datetime]:

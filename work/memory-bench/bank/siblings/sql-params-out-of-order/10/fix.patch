@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -19,7 +19,7 @@
+     rows = conn.execute(
+         """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+             WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+-        (end, start),
++        (start, end),
+     ).fetchall()
+     by_method = dict.fromkeys(billing.METHODS, 0)
+     taken = refunded = 0

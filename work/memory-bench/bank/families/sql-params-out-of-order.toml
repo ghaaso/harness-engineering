@@ -1,0 +1,263 @@
+# Test family: a query's positional parameters don't line up with its placeholders.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "sql-params-out-of-order"
+kind = "test"
+cause = """A query's positional parameters don't line up with its placeholders: two values in the tuple are \
+swapped. Postgres puts each value in the column its position names, so a fee lands in the slot length and \
+trips a CHECK, the salt is stored as the hash and the right PIN is refused, a card reference becomes the \
+idempotency key, and a day's bounds come out backwards so the report is empty. When the two columns share a \
+type, nothing fails at all: the data is just wrong."""
+dead_end_why = """Fixing the place where the wrong value shows up looks like the fix: drop the CHECK or foreign \
+key that refused it, swap the values back where they are read or at one caller, widen the query, or swallow \
+the duplicate key. The row is still written with its values in the wrong columns. Line the tuple up with the \
+placeholders (or use named ones)."""
+decoy_why = """db.connect() passes its keyword arguments in another order. The order of keyword arguments \
+changes nothing."""
+
+test = '''
+from datetime import date, datetime, time, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, patients, reminders, reports, scheduling, staff
+from clinic_lite.errors import Conflict
+from conftest import NOW
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+
+def issued_invoice(conn, patient, paise=80_000):
+    invoice = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, invoice["id"], description="Dressing", unit_paise=paise, taxable=False)
+    return billing.issue(conn, invoice["id"], now=NOW)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/db.py"
+find = '''        autocommit=True,
+        row_factory=dict_row,
+'''
+replace = '''        row_factory=dict_row,
+        autocommit=True,
+'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            (invoice_id, method, amount_paise, reference, key, now),
+'''
+new = '''            (invoice_id, method, amount_paise, key, reference, now),
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''               VALUES (%s, 'payment', %s, %s, %s, %s, %s) RETURNING *""",
+'''
+dead = '''               VALUES (%s, 'payment', %s, %s, %s, %s, %s)
+               ON CONFLICT (idempotency_key) DO UPDATE SET idempotency_key = EXCLUDED.idempotency_key
+               RETURNING *""",
+'''
+test = '''
+def test_a_retried_card_payment_is_taken_once(conn, patient):
+    invoice = issued_invoice(conn, patient)
+    first = billing.record_payment(conn, invoice["id"], 30_000, method="card", reference="4417", key="desk1-0001", now=NOW)
+    again = billing.record_payment(conn, invoice["id"], 30_000, method="card", reference="4417", key="desk1-0001", now=NOW)
+    assert (again["id"], again["note"]) == (first["id"], "4417")
+    assert billing.get(conn, invoice["id"])["paid_paise"] == 30_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        (invoice_id, service_id, description, quantity, unit_paise, taxable, quantity * unit_paise),
+'''
+new = '''        (invoice_id, service_id, description, unit_paise, quantity, taxable, quantity * unit_paise),
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''            _insert_line(conn, invoice_id, description, quantity, unit_paise, taxable)
+'''
+dead = '''            _insert_line(conn, invoice_id, description, unit_paise, quantity, taxable)
+'''
+test = '''
+def test_a_line_keeps_its_quantity_and_unit_price(conn, patient):
+    billing.create_service(conn, "INJ-B12", "Vitamin B12 injection", price_paise=45_000, taxable=False)
+    invoice = billing.open_invoice(conn, patient["id"], now=NOW)
+    invoice = billing.add_line(conn, invoice["id"], service_code="INJ-B12", quantity=3)
+    line = invoice["lines"][0]
+    assert (line["quantity"], line["unit_paise"], invoice["total_paise"]) == (3, 45_000, 135_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            (invoice["id"], payment["method"], amount_paise, payment_id, reason, now),
+'''
+new = '''            (invoice["id"], payment["method"], payment_id, amount_paise, reason, now),
+'''
+dead_file = "migrations/versions/0004_billing.py"
+dead_find = '''        refund_of bigint REFERENCES payments (id),
+'''
+dead = '''        refund_of bigint,
+'''
+test = '''
+def test_part_of_a_payment_is_refunded(conn, patient):
+    invoice = issued_invoice(conn, patient)
+    paid = billing.record_payment(conn, invoice["id"], 80_000, method="cash", now=NOW)
+    back = billing.refund(conn, paid["id"], 20_000, reason="dressing not used", now=NOW)
+    assert (back["amount_paise"], back["refund_of"]) == (20_000, paid["id"])
+    assert billing.get(conn, invoice["id"])["paid_paise"] == 60_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''        (name, tz, fee_paise, slot_minutes),
+'''
+new = '''        (name, tz, slot_minutes, fee_paise),
+'''
+dead_file = "migrations/versions/0001_patients_doctors.py"
+dead_find = '''        slot_minutes integer NOT NULL DEFAULT 15 CHECK (slot_minutes BETWEEN 5 AND 240),
+'''
+dead = '''        slot_minutes integer NOT NULL DEFAULT 15,
+'''
+test = '''
+def test_a_new_doctor_keeps_their_fee_and_slot_length(conn):
+    row = scheduling.create_doctor(conn, "Dr Imran Qureshi", tz="Asia/Karachi", fee_paise=350_000, slot_minutes=20)
+    assert (row["fee_paise"], row["slot_minutes"]) == (350_000, 20)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''        (name, phone, email, date_of_birth),
+'''
+new = '''        (name, email, phone, date_of_birth),
+'''
+dead_file = "clinic_lite/patients.py"
+dead_find = '''        "SELECT * FROM patients WHERE phone = %s ORDER BY id", (normalize_phone(raw),)
+'''
+dead = '''        "SELECT * FROM patients WHERE %s IN (phone, email) ORDER BY id", (normalize_phone(raw),)
+'''
+test = '''
+def test_a_patient_is_found_by_the_phone_they_registered_with(conn):
+    hamza = patients.register(conn, "Hamza Ali", phone="0300-1234567", email="hamza@example.com", now=NOW)
+    assert [p["id"] for p in patients.find_by_phone(conn, "0300 123 4567")] == [hamza["id"]]
+    assert (hamza["phone"], hamza["email"]) == ("+923001234567", "hamza@example.com")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''            (start, end, appointment_id),
+'''
+new = '''            (end, start, appointment_id),
+'''
+dead_file = "migrations/versions/0002_appointments.py"
+dead_find = '''        ends_at timestamptz NOT NULL CHECK (ends_at > starts_at),
+'''
+dead = '''        ends_at timestamptz NOT NULL,
+'''
+test = '''
+def test_a_moved_appointment_takes_its_new_slot(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    moved = appointments.reschedule(conn, visit["id"], SLOT + timedelta(hours=1), now=NOW)
+    assert (moved["starts_at"], moved["ends_at"]) == (SLOT + timedelta(hours=1), SLOT + timedelta(hours=1, minutes=15))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        (patient_id, skip, end, start),
+'''
+new = '''        (patient_id, skip, start, end),
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''              AND starts_at < %s AND ends_at > %s
+            LIMIT 1""",
+'''
+dead = '''              AND starts_at <= %s AND ends_at >= %s
+            LIMIT 1""",
+'''
+test = '''
+def test_a_patient_cannot_see_two_doctors_at_once(conn, doctor, patient):
+    other = scheduling.create_doctor(conn, "Dr Salman Raza", tz="Asia/Karachi", fee_paise=250_000, slot_minutes=30)
+    for weekday in range(5):
+        scheduling.set_working_hours(conn, other["id"], weekday, [(time(9), time(13))])
+    appointments.book(conn, patient["id"], doctor["id"], SLOT + timedelta(minutes=15), now=NOW)
+    with pytest.raises(Conflict):
+        appointments.book(conn, patient["id"], other["id"], SLOT, now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''        (name, role, pin_hash, salt),
+'''
+new = '''        (name, role, salt, pin_hash),
+'''
+dead_file = "clinic_lite/staff.py"
+dead_find = '''        if hmac.compare_digest(_hash(pin, member["pin_salt"]), member["pin_hash"]):
+'''
+dead = '''        if hmac.compare_digest(_hash(pin, member["pin_hash"]), member["pin_salt"]):
+'''
+test = '''
+def test_a_new_staff_member_can_sign_in_and_change_their_pin(conn):
+    desk = staff.create(conn, "Bilal Ahmed", role="desk", pin="7391")
+    assert staff.verify(conn, desk["id"], "7391", now=NOW)["id"] == desk["id"]
+    staff.change_pin(conn, desk["id"], "7391", "2580", now=NOW)
+    assert staff.verify(conn, desk["id"], "2580", now=NOW)["id"] == desk["id"]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''                    (row["id"], channel, row["starts_at"], at),
+'''
+new = '''                    (row["id"], channel, at, row["starts_at"]),
+'''
+dead_file = "clinic_lite/reminders.py"
+dead_find = '''                    WHERE r.status = 'pending' AND r.send_at <= %s
+'''
+dead = '''                    WHERE r.status = 'pending' AND r.send_at <= %s + interval '1 day'
+'''
+test = '''
+def test_a_planned_reminder_goes_out_a_day_ahead(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    reminders.plan(conn, now=NOW)
+    sent = []
+    counts = reminders.send_due(conn, lambda channel, to, body: sent.append(to), now=SLOT - timedelta(hours=23))
+    assert (counts["sent"], sent) == (1, [patient["phone"]])
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        (start, end),
+'''
+new = '''        (end, start),
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+'''
+dead = '''    start, end = scheduling.local_day_bounds(day, scheduling.zone("UTC"))
+'''
+test = '''
+def test_the_days_takings_hold_its_payments(conn, patient):
+    invoice = issued_invoice(conn, patient)
+    billing.record_payment(conn, invoice["id"], 50_000, method="card", reference="4417", now=NOW)
+    takings = reports.daily_takings(conn, date(2026, 3, 2))
+    assert (takings["payments_paise"], takings["by_method"]["card"]) == (50_000, 50_000)
+'''

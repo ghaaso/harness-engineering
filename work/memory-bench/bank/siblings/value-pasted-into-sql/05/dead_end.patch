@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -165,7 +165,7 @@
+                 conn, invoice_id, service["name"], quantity, service["price_paise"], service["taxable"], service["id"]
+             )
+         else:
+-            description = " ".join((description or "").split())
++            description = " ".join((description or "").replace("'", "").split())
+             if not description or unit_paise is None:
+                 raise ValidationError("a line needs a service code, or a description and a price")
+             if unit_paise < 0:

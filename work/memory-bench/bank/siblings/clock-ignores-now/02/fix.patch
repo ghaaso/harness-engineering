@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -120,7 +120,7 @@
+ 
+ 
+ def check_in(conn, appointment_id: int, *, now: datetime | None = None) -> dict:
+-    now = clock.utcnow()
++    now = clock.resolve(now)
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "checked_in")

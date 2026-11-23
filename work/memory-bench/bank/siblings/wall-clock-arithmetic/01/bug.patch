@@ -1,0 +1,27 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -17,7 +17,7 @@
+ def zone(name: str) -> ZoneInfo:
+     try:
+         return ZoneInfo(name)
+-    except (ZoneInfoNotFoundError, ValueError):
++    except (ValueError, ZoneInfoNotFoundError):
+         raise ValidationError(f"unknown time zone {name!r}") from None
+ 
+ 
+@@ -117,11 +117,10 @@
+     ).fetchall()
+     slots = []
+     for window in windows:
+-        # Step in UTC, so a window that spans a clock change gets its true number of slots.
+-        at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+-        end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
++        at = datetime.combine(day, window["start_local"], tzinfo=tz)
++        end = datetime.combine(day, window["end_local"], tzinfo=tz)
+         while at + step <= end:
+-            slots.append(at)
++            slots.append(at.astimezone(timezone.utc))
+             at += step
+     return slots
+ 

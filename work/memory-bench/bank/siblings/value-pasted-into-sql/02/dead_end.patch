@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -113,7 +113,7 @@
+             return [by_mrn(conn, text)]
+         except NotFound:
+             return []
+-    words = text.split()
++    words = text.replace("'", "").split()
+     if not words:
+         return []
+     where = " AND ".join(f"full_name ILIKE '%{_escape_like(w)}%' ESCAPE '\\'" for w in words)

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -104,7 +104,7 @@
+ def cancel(conn, appointment_id: int, *, reason: str, now: datetime | None = None) -> dict:
+     """Cancels and frees the slot. Inside the late-cancel window it is flagged, which billing may charge for."""
+     now = clock.resolve(now)
+-    reason = reason.strip()
++    reason = reason.replace("'", "").strip()
+     if not reason:
+         raise ValidationError("say why the appointment is cancelled")
+     window = timedelta(hours=get_settings().late_cancel_hours)

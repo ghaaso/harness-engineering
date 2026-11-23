@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -17,7 +17,7 @@
+     "cancelled": set(),
+     "no_show": set(),
+ }
+-CHECK_IN_OPENS = timedelta(minutes=60)
++CHECK_IN_OPENS = timedelta(hours=1)
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+@@ -111,7 +111,7 @@
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "cancelled")
+-        late = appointment["starts_at"] - now < window
++        late = (appointment["starts_at"] - now).seconds < window.total_seconds()
+         return conn.execute(
+             """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                 WHERE id = %s RETURNING *""",

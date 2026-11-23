@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -18,7 +18,7 @@
+             cleaned = cleaned[len(prefix):].strip()
+             break
+     if "," in cleaned:
+-        if not _GROUPED.fullmatch(cleaned):
++        if not _GROUPED.match(cleaned):
+             raise ValidationError(f"not an amount: {text!r}")
+         cleaned = cleaned.replace(",", "")
+     match = _AMOUNT.fullmatch(cleaned)
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -7,7 +7,7 @@
+ from .config import get_settings
+ from .errors import NotFound, ValidationError
+ 
+-_PHONE_PUNCTUATION = re.compile(r"[\s().-]")
++_PHONE_PUNCTUATION = re.compile(r"[\s()\.\-]")
+ _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+ _MRN = re.compile(r"MRN-\d{6,}")
+ MAX_NAME = 200

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -70,7 +70,7 @@
+     with conn.transaction():
+         doctor = _lock_doctor(conn, doctor_id)
+         _lock_patient(conn, patient_id)
+-        start, end = scheduling.check_bookable(conn, doctor, starts_at, now=clock.utcnow())
++        start, end = scheduling.check_bookable(conn, doctor, starts_at, now=now)
+         _refuse_patient_clash(conn, patient_id, start, end)
+         return conn.execute(
+             """INSERT INTO appointments (patient_id, doctor_id, starts_at, ends_at, booked_at)

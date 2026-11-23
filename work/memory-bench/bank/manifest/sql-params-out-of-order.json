@@ -1,0 +1,83 @@
+{
+  "family": "sql-params-out-of-order",
+  "kind": "test",
+  "of": null,
+  "cause": "A query's positional parameters don't line up with its placeholders: two values in the tuple are swapped. Postgres puts each value in the column its position names, so a fee lands in the slot length and trips a CHECK, the salt is stored as the hash and the right PIN is refused, a card reference becomes the idempotency key, and a day's bounds come out backwards so the report is empty. When the two columns share a type, nothing fails at all: the data is just wrong.",
+  "dead_end_why": "Fixing the place where the wrong value shows up looks like the fix: drop the CHECK or foreign key that refused it, swap the values back where they are read or at one caller, widen the query, or swallow the duplicate key. The row is still written with its values in the wrong columns. Line the tuple up with the placeholders (or use named ones).",
+  "decoy_why": "db.connect() passes its keyword arguments in another order. The order of keyword arguments changes nothing.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "6a6297f9ed5b02fdc0388492c6ceffec0b3bc7efe91f8178e50adc114ea6366f",
+  "siblings": [
+    {
+      "id": "sql-params-out-of-order-01",
+      "dir": "siblings/sql-params-out-of-order/01",
+      "file": "clinic_lite/billing.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "sql-params-out-of-order-02",
+      "dir": "siblings/sql-params-out-of-order/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "sql-params-out-of-order-03",
+      "dir": "siblings/sql-params-out-of-order/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "sql-params-out-of-order-04",
+      "dir": "siblings/sql-params-out-of-order/04",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "sql-params-out-of-order-05",
+      "dir": "siblings/sql-params-out-of-order/05",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "sql-params-out-of-order-06",
+      "dir": "siblings/sql-params-out-of-order/06",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "sql-params-out-of-order-07",
+      "dir": "siblings/sql-params-out-of-order/07",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "sql-params-out-of-order-08",
+      "dir": "siblings/sql-params-out-of-order/08",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "sql-params-out-of-order-09",
+      "dir": "siblings/sql-params-out-of-order/09",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "sql-params-out-of-order-10",
+      "dir": "siblings/sql-params-out-of-order/10",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

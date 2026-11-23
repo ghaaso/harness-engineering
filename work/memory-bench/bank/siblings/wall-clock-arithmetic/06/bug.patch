@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -17,7 +17,7 @@
+ def zone(name: str) -> ZoneInfo:
+     try:
+         return ZoneInfo(name)
+-    except (ZoneInfoNotFoundError, ValueError):
++    except (ValueError, ZoneInfoNotFoundError):
+         raise ValidationError(f"unknown time zone {name!r}") from None
+ 
+ 
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -101,7 +101,7 @@
+                 (staff_id,),
+             ).fetchone()
+         failures = member["failed_attempts"] + 1
+-        until = now + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
++        until = now.astimezone(settings.clinic_tz) + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
+         conn.execute(
+             "UPDATE staff SET failed_attempts = %s, locked_until = %s WHERE id = %s",
+             (0 if until else failures, until, staff_id),

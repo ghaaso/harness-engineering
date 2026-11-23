@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -133,7 +133,7 @@
+     for line, row in rows:
+         try:
+             name = patients.clean_name(row["name"])
+-            phone = patients.normalize_phone(row["phone"]) if "phone" in row else None
++            phone = patients.normalize_phone(row["phone"]) if row.get("phone") else None
+             email = patients.normalize_email(row["email"]) if row.get("email") else None
+             born = parse_date(row.get("date_of_birth", ""))
+             if born is not None and born > today:

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -22,7 +22,7 @@
+ 
+ 
+ def create_doctor(conn, name: str, *, tz: str, fee_paise: int, slot_minutes: int = 15) -> dict:
+-    name = " ".join(name.split())
++    name = " ".join(name.replace("'", "").split())
+     if not name:
+         raise ValidationError("the doctor's name is empty")
+     zone(tz)

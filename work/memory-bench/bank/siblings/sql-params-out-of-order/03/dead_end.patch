@@ -1,0 +1,12 @@
+diff --git a/migrations/versions/0004_billing.py b/migrations/versions/0004_billing.py
+--- a/migrations/versions/0004_billing.py
++++ b/migrations/versions/0004_billing.py
+@@ -63,7 +63,7 @@
+         kind text NOT NULL CHECK (kind IN ('payment', 'refund')),
+         method text NOT NULL CHECK (method IN ('cash', 'card', 'bank')),
+         amount_paise bigint NOT NULL CHECK (amount_paise > 0),
+-        refund_of bigint REFERENCES payments (id),
++        refund_of bigint,
+         note text,
+         idempotency_key text UNIQUE,
+         received_at timestamptz NOT NULL,

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -75,7 +75,7 @@
+         raise ValidationError(f"date of birth {date_of_birth} is in the future")
+     return conn.execute(
+         "INSERT INTO patients (full_name, phone, email, date_of_birth) VALUES (%s, %s, %s, %s) RETURNING *",
+-        (name, email, phone, date_of_birth),
++        (name, phone, email, date_of_birth),
+     ).fetchone()
+ 
+ 

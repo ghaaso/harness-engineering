@@ -1,0 +1,255 @@
+# Test family: a value is pasted into the SQL text instead of passed as a parameter.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "value-pasted-into-sql"
+kind = "test"
+cause = """A value is pasted into the SQL text (an f-string) instead of passed as a %s parameter. Postgres then \
+reads the value as SQL: the apostrophe in D'Souza or "patient's car broke down" ends the string early and the \
+query fails with a syntax error, a % sign breaks psycopg's placeholders, and typed text can change what the \
+query does (x' OR 'a'='a finds everyone)."""
+dead_end_why = """Cleaning the value looks like the fix: strip or refuse apostrophes, quotes and % signs, and the \
+error goes away. But the name, reason or file name is no longer what was typed, so D'Souza is stored and \
+searched as DSouza, and every character not on the list still reaches the SQL. Pass each value as a \
+parameter."""
+decoy_why = """patients._escape_like() escapes `_` before `%` now. Neither replacement makes the other's \
+character, so the result is the same."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+from clinic_lite import appointments, billing, imports, patients, reminders, scheduling, staff
+from conftest import NOW
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/patients.py"
+find = '''    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")'''
+replace = '''    return text.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%")'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''        "INSERT INTO patients (full_name, phone, email, date_of_birth) VALUES (%s, %s, %s, %s) RETURNING *",
+        (name, phone, email, date_of_birth),
+'''
+new = '''        f"INSERT INTO patients (full_name, phone, email, date_of_birth) VALUES ('{name}', %s, %s, %s) RETURNING *",
+        (phone, email, date_of_birth),
+'''
+dead_find = '''def clean_name(raw: str) -> str:
+    name = " ".join(raw.split())
+'''
+dead = '''def clean_name(raw: str) -> str:
+    name = " ".join(raw.replace("'", "").split())
+'''
+test = '''
+def test_a_name_with_an_apostrophe_is_kept_as_typed(conn):
+    fatima = patients.register(conn, "Fatima D'Souza", phone="0300-1234567", now=NOW)
+    assert fatima["full_name"] == "Fatima D'Souza"
+    assert [p["id"] for p in patients.find_by_phone(conn, "0300 1234567")] == [fatima["id"]]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    where = " AND ".join(["full_name ILIKE %s ESCAPE '\\'"] * len(words))
+    return conn.execute(
+        f"SELECT * FROM patients WHERE {where} ORDER BY full_name, id LIMIT %s",
+        [f"%{_escape_like(w)}%" for w in words] + [limit],
+    ).fetchall()
+'''
+new = '''    where = " AND ".join(f"full_name ILIKE '%{_escape_like(w)}%' ESCAPE '\\'" for w in words)
+    return conn.execute(f"SELECT * FROM patients WHERE {where} ORDER BY full_name, id LIMIT {int(limit)}").fetchall()
+'''
+dead_find = '''    words = text.split()
+'''
+dead = '''    words = text.replace("'", "").split()
+'''
+test = '''
+def test_search_finds_a_name_with_an_apostrophe_and_nothing_else(conn):
+    fatima = patients.register(conn, "Fatima D'Souza", now=NOW)
+    patients.register(conn, "Hamza Ali", now=NOW)
+    assert [p["id"] for p in patients.search(conn, "d'souza")] == [fatima["id"]]
+    assert patients.search(conn, "x' OR 'a'='a") == []
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''        "INSERT INTO doctors (name, tz, fee_paise, slot_minutes) VALUES (%s, %s, %s, %s) RETURNING *",
+        (name, tz, fee_paise, slot_minutes),
+'''
+new = '''        f"INSERT INTO doctors (name, tz, fee_paise, slot_minutes) VALUES ('{name}', %s, %s, %s) RETURNING *",
+        (tz, fee_paise, slot_minutes),
+'''
+dead_find = '''    name = " ".join(name.split())
+    if not name:
+        raise ValidationError("the doctor's name is empty")
+'''
+dead = '''    name = " ".join(name.replace("'", "").split())
+    if not name:
+        raise ValidationError("the doctor's name is empty")
+'''
+test = '''
+def test_a_doctor_with_an_apostrophe_in_their_name_is_added(conn):
+    row = scheduling.create_doctor(conn, "Dr Joseph D'Mello", tz="Asia/Karachi", fee_paise=300_000)
+    assert scheduling.get_doctor(conn, row["id"])["name"] == "Dr Joseph D'Mello"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''        f"INSERT INTO staff (name, role, pin_hash, pin_salt) VALUES (%s, %s, %s, %s) RETURNING {PUBLIC}",
+        (name, role, pin_hash, salt),
+'''
+new = '''        f"INSERT INTO staff (name, role, pin_hash, pin_salt) VALUES ('{name}', %s, %s, %s) RETURNING {PUBLIC}",
+        (role, pin_hash, salt),
+'''
+dead_find = '''    name = " ".join(name.split())
+    if not name:
+        raise ValidationError("the name is empty")
+    if role not in ROLES:
+'''
+dead = '''    name = " ".join(name.replace("'", "").split())
+    if not name:
+        raise ValidationError("the name is empty")
+    if role not in ROLES:
+'''
+test = '''
+def test_a_staff_member_with_an_apostrophe_in_their_name_is_added(conn):
+    nurse = staff.create(conn, "Mary O'Neill", role="desk", pin="7391")
+    assert staff.get(conn, nurse["id"])["name"] == "Mary O'Neill"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        """INSERT INTO invoice_lines (invoice_id, service_id, description, quantity, unit_paise, taxable, amount_paise)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+        (invoice_id, service_id, description, quantity, unit_paise, taxable, quantity * unit_paise),
+'''
+new = '''        f"""INSERT INTO invoice_lines (invoice_id, service_id, description, quantity, unit_paise, taxable, amount_paise)
+           VALUES (%s, %s, '{description}', %s, %s, %s, %s)""",
+        (invoice_id, service_id, quantity, unit_paise, taxable, quantity * unit_paise),
+'''
+dead_find = '''            description = " ".join((description or "").split())
+'''
+dead = '''            description = " ".join((description or "").replace("'", "").split())
+'''
+test = '''
+def test_lines_described_in_plain_words_are_added(conn, patient):
+    invoice = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, invoice["id"], description="Doctor's note for school", unit_paise=50_000, taxable=False)
+    invoice = billing.add_line(conn, invoice["id"], description="Dressing, 100% cotton", unit_paise=30_000)
+    assert [line["description"] for line in invoice["lines"]] == ["Doctor's note for school", "Dressing, 100% cotton"]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''            """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                WHERE id = %s RETURNING *""",
+            (now, reason, late, appointment_id),
+'''
+new = '''            f"""UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = '{reason}', late_cancel = %s
+                WHERE id = %s RETURNING *""",
+            (now, late, appointment_id),
+'''
+dead_find = '''    reason = reason.strip()
+    if not reason:
+        raise ValidationError("say why the appointment is cancelled")
+'''
+dead = '''    reason = reason.replace("'", "").strip()
+    if not reason:
+        raise ValidationError("say why the appointment is cancelled")
+'''
+test = '''
+def test_a_cancel_reason_is_kept_as_typed(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    done = appointments.cancel(conn, visit["id"], reason="patient's car broke down", now=NOW)
+    assert (done["status"], done["cancel_reason"]) == ("cancelled", "patient's car broke down")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''        f"SELECT 1 FROM patients WHERE {query} AND lower(full_name) = lower(%s) LIMIT 1", (*values, name)
+'''
+new = '''        f"SELECT 1 FROM patients WHERE {query} AND lower(full_name) = lower('{name}') LIMIT 1", values
+'''
+dead_find = '''            name = patients.clean_name(row["name"])
+'''
+dead = '''            name = patients.clean_name(row["name"].replace("'", ""))
+'''
+test = '''
+def test_importing_a_name_with_an_apostrophe_registers_it_once(conn):
+    text = "name,phone\nFatima D'Souza,0300-1234567\n"
+    assert imports.import_patients(conn, text, filename="old-system.csv", now=NOW)["created"] == 1
+    again = imports.import_patients(conn, text + "\n", filename="old-system-2.csv", now=NOW)
+    assert (again["created"], [s["reason"] for s in again["skipped"]]) == (0, ["already registered"])
+    assert [p["full_name"] for p in patients.find_by_phone(conn, "0300-1234567")] == ["Fatima D'Souza"]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''        """INSERT INTO import_batches (kind, filename, sha256, row_count, created, updated, skipped, imported_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (kind, filename, digest, report["rows"], report["created"], report["updated"], len(report["skipped"]), now),
+'''
+new = '''        f"""INSERT INTO import_batches (kind, filename, sha256, row_count, created, updated, skipped, imported_at)
+           VALUES (%s, '{filename}', %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (kind, digest, report["rows"], report["created"], report["updated"], len(report["skipped"]), now),
+'''
+dead_find = '''           VALUES (%s, '{filename}', %s, %s, %s, %s, %s, %s) RETURNING id""",
+'''
+dead = '''           VALUES (%s, '{filename.replace(chr(39), '')}', %s, %s, %s, %s, %s, %s) RETURNING id""",
+'''
+test = '''
+def test_a_file_named_with_an_apostrophe_is_imported(conn):
+    text = "code,name,price\nDRS-1,Dressing,Rs 800\n"
+    report = imports.import_services(conn, text, filename="Dr D'Souza's prices.csv")
+    batch = conn.execute("SELECT filename FROM import_batches WHERE id = %s", (report["batch_id"],)).fetchone()
+    assert batch["filename"] == "Dr D'Souza's prices.csv"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''        _finish(conn, row["id"], attempts=attempts, last_error=str(error)[:500], send_at=now + RETRY_AFTER * attempts)
+'''
+new = '''        _finish(conn, row["id"], attempts=attempts, send_at=now + RETRY_AFTER * attempts)
+        conn.execute(f"UPDATE reminders SET last_error = '{str(error)[:500]}' WHERE id = %s", (row["id"],))
+'''
+dead_find = '''        conn.execute(f"UPDATE reminders SET last_error = '{str(error)[:500]}' WHERE id = %s", (row["id"],))
+'''
+dead = '''        conn.execute(f"UPDATE reminders SET last_error = '{str(error).replace(chr(39), '')[:500]}' WHERE id = %s", (row["id"],))
+'''
+test = '''
+def test_a_gateway_error_is_kept_for_the_retry(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    reminders.plan(conn, now=NOW)
+
+    def gateway_down(channel, to, body):
+        raise ConnectionError("SMS gateway can't be reached")
+
+    counts = reminders.send_due(conn, gateway_down, now=SLOT - timedelta(hours=23))
+    row = conn.execute("SELECT status, attempts, last_error FROM reminders").fetchone()
+    assert counts["retry"] == 1
+    assert (row["status"], row["attempts"], row["last_error"]) == ("pending", 1, "SMS gateway can't be reached")
+'''

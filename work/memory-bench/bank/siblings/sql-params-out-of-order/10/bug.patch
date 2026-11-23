@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -14,7 +14,7 @@
+     """
+     return psycopg.connect(
+         url or get_settings().database_url,
++        row_factory=dict_row,
+         autocommit=True,
+-        row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -19,7 +19,7 @@
+     rows = conn.execute(
+         """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+             WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+-        (start, end),
++        (end, start),
+     ).fetchall()
+     by_method = dict.fromkeys(billing.METHODS, 0)
+     taken = refunded = 0

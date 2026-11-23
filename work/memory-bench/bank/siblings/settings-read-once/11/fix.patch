@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -4,8 +4,6 @@
+ from psycopg.rows import dict_row
+ 
+ from .config import get_settings
+-
+-_URL = get_settings().database_url
+ 
+ 
+ def connect(url: str | None = None) -> psycopg.Connection:
+@@ -15,7 +13,7 @@
+     `with conn.transaction():`, which nests as a savepoint when the caller already opened one.
+     """
+     return psycopg.connect(
+-        url or _URL,
++        url or get_settings().database_url,
+         autocommit=True,
+         row_factory=dict_row,
+         options="-c TimeZone=UTC",

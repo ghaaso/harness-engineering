@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -13,7 +13,7 @@
+ MAX_NAME = 200
+ 
+ 
+-def normalize_phone(raw: str, country_code: str = get_settings().default_country_code) -> str:
++def normalize_phone(raw: str, country_code: str | None = None) -> str:
+     """'0300-123 4567' -> '+923001234567'.
+ 
+     A national number starts with 0; an international one with + or 00. A bare number like
+@@ -25,7 +25,7 @@
+     elif number.startswith("00"):
+         number = number[2:]
+     elif number.startswith("0"):
+-        number = country_code + number[1:]
++        number = (country_code or get_settings().default_country_code) + number[1:]
+     else:
+         raise ValidationError(f"write the phone number as 0300... or +92300..., got {raw!r}")
+     if not number.isdigit() or not 8 <= len(number) <= 15:

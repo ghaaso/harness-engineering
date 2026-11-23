@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -5,7 +5,7 @@
+ 
+ from .config import get_settings
+ 
+-_URL = get_settings().database_url
++_URL = None
+ 
+ 
+ def connect(url: str | None = None) -> psycopg.Connection:
+@@ -14,6 +14,8 @@
+     Autocommit means a lone statement commits at once; anything that must be atomic runs inside
+     `with conn.transaction():`, which nests as a savepoint when the caller already opened one.
+     """
++    global _URL
++    _URL = _URL or get_settings().database_url
+     return psycopg.connect(
+         url or _URL,
+         autocommit=True,

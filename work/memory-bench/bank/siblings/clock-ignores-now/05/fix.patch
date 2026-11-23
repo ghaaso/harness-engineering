@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -159,7 +159,7 @@
+     if not starts:
+         return []
+     step = timedelta(minutes=doctor["slot_minutes"])
+-    earliest = clock.utcnow() + timedelta(minutes=get_settings().min_notice_minutes)
++    earliest = now + timedelta(minutes=get_settings().min_notice_minutes)
+     blocked = taken(conn, doctor_id, starts[0], starts[-1] + step)
+     return [at for at in starts if at >= earliest and not overlaps(at, at + step, blocked)]
+ 

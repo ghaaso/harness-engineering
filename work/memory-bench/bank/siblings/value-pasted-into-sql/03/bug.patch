@@ -1,0 +1,26 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -102,7 +102,7 @@
+ 
+ 
+ def _escape_like(text: str) -> str:
+-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
++    return text.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%")
+ 
+ 
+ def search(conn, text: str, *, limit: int = 20) -> list[dict]:
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -31,8 +31,8 @@
+     if not MIN_SLOT <= slot_minutes <= MAX_SLOT:
+         raise ValidationError(f"slots are {MIN_SLOT}-{MAX_SLOT} minutes, got {slot_minutes}")
+     return conn.execute(
+-        "INSERT INTO doctors (name, tz, fee_paise, slot_minutes) VALUES (%s, %s, %s, %s) RETURNING *",
+-        (name, tz, fee_paise, slot_minutes),
++        f"INSERT INTO doctors (name, tz, fee_paise, slot_minutes) VALUES ('{name}', %s, %s, %s) RETURNING *",
++        (tz, fee_paise, slot_minutes),
+     ).fetchone()
+ 
+ 

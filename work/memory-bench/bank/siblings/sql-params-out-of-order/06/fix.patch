@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -97,7 +97,7 @@
+         return conn.execute(
+             """UPDATE appointments SET starts_at = %s, ends_at = %s, reschedule_count = reschedule_count + 1
+                 WHERE id = %s RETURNING *""",
+-            (end, start, appointment_id),
++            (start, end, appointment_id),
+         ).fetchone()
+ 
+ 

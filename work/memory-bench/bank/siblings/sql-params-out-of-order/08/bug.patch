@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -14,7 +14,7 @@
+     """
+     return psycopg.connect(
+         url or get_settings().database_url,
++        row_factory=dict_row,
+         autocommit=True,
+-        row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -49,7 +49,7 @@
+     pin_hash, salt = _new_hash(pin)
+     return conn.execute(
+         f"INSERT INTO staff (name, role, pin_hash, pin_salt) VALUES (%s, %s, %s, %s) RETURNING {PUBLIC}",
+-        (name, role, pin_hash, salt),
++        (name, role, salt, pin_hash),
+     ).fetchone()
+ 
+ 

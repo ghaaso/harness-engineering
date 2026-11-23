@@ -1,0 +1,12 @@
+diff --git a/migrations/versions/0004_billing.py b/migrations/versions/0004_billing.py
+--- a/migrations/versions/0004_billing.py
++++ b/migrations/versions/0004_billing.py
+@@ -14,7 +14,7 @@
+ UP = [
+     """CREATE TABLE services (
+         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+-        code text NOT NULL UNIQUE CHECK (code ~ '^[A-Z0-9-]{1,20}$'),
++        code text NOT NULL UNIQUE,
+         name text NOT NULL CHECK (name <> ''),
+         price_paise bigint NOT NULL CHECK (price_paise >= 0),
+         taxable boolean NOT NULL DEFAULT true,

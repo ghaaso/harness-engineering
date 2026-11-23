@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -18,7 +18,7 @@
+     "no_show": set(),
+ }
+ CHECK_IN_OPENS = timedelta(minutes=60)
+-LATE_CANCEL = timedelta(hours=get_settings().late_cancel_hours)
++LATE_CANCEL = None
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+@@ -108,6 +108,9 @@
+     reason = reason.strip()
+     if not reason:
+         raise ValidationError("say why the appointment is cancelled")
++    global LATE_CANCEL
++    if LATE_CANCEL is None:
++        LATE_CANCEL = timedelta(hours=get_settings().late_cancel_hours)
+     window = LATE_CANCEL
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)

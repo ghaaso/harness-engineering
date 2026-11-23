@@ -1,0 +1,272 @@
+# Test family: a new migration doesn't continue the chain from the current head (0006).
+# Format: scripts/plant.py. The bug adds a migration file; [[fix]] gives it the right ids instead of deleting it.
+# Shapes: a stale parent (two heads), no parent (two bases), or a revision id that is already taken.
+
+id = "migration-chain-broken"
+kind = "test"
+cause = """A new migration doesn't continue the chain from the current head: its down_revision names an older \
+revision (it was written before 0006 landed), it has none, or its revision id is already taken. With a \
+stale or missing parent Alembic has two heads, `upgrade head` refuses to run ("Multiple head revisions are \
+present"), and every test that needs a database errors at setup. A reused id is worse: Alembic only warns, \
+keeps one of the two files, and the other migration silently never runs, so its table is missing."""
+dead_end_why = """Making Alembic accept the second line of history looks like the fix: merge the two heads (a \
+down_revision tuple, which is what `alembic merge` writes), give the branch a label, or renumber the \
+revision but keep its old parent. The history is no longer one line (the README's rule: one chain, 0001, \
+0002, ...), or there are still two heads. Give the new migration the next free id and the current head as \
+its down_revision."""
+decoy_why = """migrations/env.py passes context.configure() its keyword arguments in another order. It \
+configures the same thing."""
+
+test = '''
+from datetime import datetime, timezone
+
+from alembic.script import ScriptDirectory
+
+from clinic_lite import appointments, billing, patients, reminders, scheduling
+from conftest import NOW, alembic_config
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+HISTORY = [("0001", None), ("0002", "0001"), ("0003", "0002"), ("0004", "0003"),
+           ("0005", "0004"), ("0006", "0005"), ("0007", "0006")]
+
+
+def history():
+    newest_first = list(ScriptDirectory.from_config(alembic_config()).walk_revisions())
+    return [(r.revision, r.down_revision) for r in reversed(newest_first)]
+
+${test}
+'''
+
+[[decoy]]
+file = "migrations/env.py"
+find = '''    context.configure(connection=connection, transaction_per_migration=True)'''
+replace = '''    context.configure(transaction_per_migration=True, connection=connection)'''
+
+[[bug]]
+file = "${file}"
+replace = '''"""${title}
+
+Revision ID: ${rev}
+Revises: ${parent_doc}
+"""
+
+from alembic import op
+
+revision = "${rev}"
+down_revision = ${parent_py}
+branch_labels = None
+depends_on = None
+
+
+def upgrade():
+    op.execute("${up}")
+
+
+def downgrade():
+    op.execute("${down}")
+'''
+
+[[fix]]
+file = "${file}"
+find = '''Revision ID: ${rev}
+Revises: ${parent_doc}
+'''
+replace = '''Revision ID: 0007
+Revises: 0006
+'''
+
+[[fix]]
+file = "${file}"
+find = '''revision = "${rev}"
+down_revision = ${parent_py}
+'''
+replace = '''revision = "0007"
+down_revision = "0006"
+'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "migrations/versions/0007_patient_language.py"
+title = "patients' preferred language for reminders"
+rev = "0007"
+parent_doc = "0005"
+parent_py = '"0005"'
+up = "ALTER TABLE patients ADD COLUMN preferred_language text NOT NULL DEFAULT 'ur'"
+down = "ALTER TABLE patients DROP COLUMN preferred_language"
+dead_find = '''down_revision = "0005"
+'''
+dead = '''down_revision = ("0006", "0005")
+'''
+test = '''
+def test_a_patient_keeps_their_preferred_language(conn, patient):
+    conn.execute("UPDATE patients SET preferred_language = 'en' WHERE id = %s", (patient["id"],))
+    assert patients.get(conn, patient["id"])["preferred_language"] == "en"
+    assert history() == HISTORY
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0007_patient_language.py"
+title = "patients' preferred language for reminders"
+rev = "0007"
+parent_doc = "0004"
+parent_py = '"0004"'
+up = "ALTER TABLE patients ADD COLUMN preferred_language text NOT NULL DEFAULT 'ur'"
+down = "ALTER TABLE patients DROP COLUMN preferred_language"
+dead_find = '''down_revision = "0004"
+'''
+dead = '''down_revision = ("0006", "0004")
+'''
+test = '''
+def test_a_new_patient_prefers_urdu(conn):
+    hamza = patients.register(conn, "Hamza Ali", now=NOW)
+    assert patients.get(conn, hamza["id"])["preferred_language"] == "ur"
+    assert history() == HISTORY
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0007_patient_language.py"
+title = "patients' preferred language for reminders"
+rev = "0006"
+parent_doc = "0005"
+parent_py = '"0005"'
+up = "ALTER TABLE patients ADD COLUMN preferred_language text NOT NULL DEFAULT 'ur'"
+down = "ALTER TABLE patients DROP COLUMN preferred_language"
+dead_find = '''revision = "0006"
+'''
+dead = '''revision = "0007"
+'''
+test = '''
+def test_a_patient_keeps_their_preferred_language(conn, patient):
+    conn.execute("UPDATE patients SET preferred_language = 'en' WHERE id = %s", (patient["id"],))
+    assert patients.get(conn, patient["id"])["preferred_language"] == "en"
+    assert history() == HISTORY
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0007_doctor_rooms.py"
+title = "the room each doctor sees patients in"
+rev = "0007"
+parent_doc = "0003"
+parent_py = '"0003"'
+up = "ALTER TABLE doctors ADD COLUMN room text"
+down = "ALTER TABLE doctors DROP COLUMN room"
+dead_find = '''down_revision = "0003"
+'''
+dead = '''down_revision = ("0006", "0003")
+'''
+test = '''
+def test_a_doctor_keeps_their_room(conn, doctor):
+    conn.execute("UPDATE doctors SET room = 'B-12' WHERE id = %s", (doctor["id"],))
+    assert scheduling.get_doctor(conn, doctor["id"])["room"] == "B-12"
+    assert history() == HISTORY
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0007_service_categories.py"
+title = "a category for each service on the price list"
+rev = "0005"
+parent_doc = "0004"
+parent_py = '"0004"'
+up = "ALTER TABLE services ADD COLUMN category text NOT NULL DEFAULT 'general'"
+down = "ALTER TABLE services DROP COLUMN category"
+dead_find = '''revision = "0005"
+'''
+dead = '''revision = "0007"
+'''
+test = '''
+def test_a_new_service_is_filed_under_general(conn):
+    service = billing.create_service(conn, "DRS-1", "Dressing", price_paise=80_000)
+    assert service["category"] == "general"
+    assert history() == HISTORY
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0007_staff_email.py"
+title = "an email address for each staff member"
+rev = "0007"
+parent_doc = ""
+parent_py = "None"
+up = "ALTER TABLE staff ADD COLUMN email text"
+down = "ALTER TABLE staff DROP COLUMN email"
+dead_find = '''branch_labels = None
+'''
+dead = '''branch_labels = ("staff_email",)
+'''
+test = '''
+def test_a_staff_member_has_room_for_an_email(conn, manager):
+    conn.execute("UPDATE staff SET email = 'nadia@clinic.example' WHERE id = %s", (manager["id"],))
+    assert conn.execute("SELECT email FROM staff WHERE id = %s", (manager["id"],)).fetchone()["email"] == "nadia@clinic.example"
+    assert history() == HISTORY
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0007_invoice_notes.py"
+title = "a free-text note on each invoice"
+rev = "0007"
+parent_doc = "0002"
+parent_py = '"0002"'
+up = "ALTER TABLE invoices ADD COLUMN note text"
+down = "ALTER TABLE invoices DROP COLUMN note"
+dead_find = '''down_revision = "0002"
+'''
+dead = '''down_revision = ("0006", "0002")
+'''
+test = '''
+def test_a_new_invoice_has_no_note(conn, patient):
+    invoice = billing.open_invoice(conn, patient["id"], now=NOW)
+    assert billing.get(conn, invoice["id"])["note"] is None
+    assert history() == HISTORY
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0007_appointment_rooms.py"
+title = "the room an appointment is held in"
+rev = "0006"
+parent_doc = "0005"
+parent_py = '"0005"'
+up = "ALTER TABLE appointments ADD COLUMN room text"
+down = "ALTER TABLE appointments DROP COLUMN room"
+dead_find = '''revision = "0006"
+'''
+dead = '''revision = "0007"
+'''
+test = '''
+def test_a_new_appointment_has_no_room_yet(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    assert appointments.get(conn, visit["id"])["room"] is None
+    assert history() == HISTORY
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0007_reminder_language.py"
+title = "the language each reminder is sent in"
+rev = "0007"
+parent_doc = "0001"
+parent_py = '"0001"'
+up = "ALTER TABLE reminders ADD COLUMN language text NOT NULL DEFAULT 'ur'"
+down = "ALTER TABLE reminders DROP COLUMN language"
+dead_find = '''down_revision = "0001"
+'''
+dead = '''down_revision = ("0006", "0001")
+'''
+test = '''
+def test_a_planned_reminder_is_in_urdu(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    reminders.plan(conn, now=NOW)
+    assert [row["language"] for row in conn.execute("SELECT language FROM reminders")] == ["ur"]
+    assert history() == HISTORY
+'''

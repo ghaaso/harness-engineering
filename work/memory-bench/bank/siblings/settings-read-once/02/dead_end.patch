@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -18,7 +18,7 @@
+     "no_show": set(),
+ }
+ CHECK_IN_OPENS = timedelta(minutes=60)
+-MAX_RESCHEDULES = get_settings().max_reschedules
++MAX_RESCHEDULES = None
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+@@ -82,6 +82,9 @@
+ 
+ def reschedule(conn, appointment_id: int, starts_at: datetime, *, now: datetime | None = None) -> dict:
+     now = clock.resolve(now)
++    global MAX_RESCHEDULES
++    if MAX_RESCHEDULES is None:
++        MAX_RESCHEDULES = get_settings().max_reschedules
+     limit = MAX_RESCHEDULES
+     with conn.transaction():
+         doctor = _lock_doctor(conn, get(conn, appointment_id)["doctor_id"])

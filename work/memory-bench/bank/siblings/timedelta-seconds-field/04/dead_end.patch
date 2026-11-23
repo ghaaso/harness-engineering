@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -87,7 +87,7 @@
+         appointment = _lock_appointment(conn, appointment_id)
+         if appointment["status"] != "booked":
+             raise Conflict(f"appointment {appointment_id} is {appointment['status']}; only a booked one can move")
+-        if (now - appointment["starts_at"]).seconds > 0:
++        if abs(now - appointment["starts_at"]).seconds > 0:
+             raise Conflict(f"appointment {appointment_id} has already started")
+         if appointment["reschedule_count"] >= limit:
+             raise Conflict(f"appointment {appointment_id} has been moved {limit} times; cancel and book again")

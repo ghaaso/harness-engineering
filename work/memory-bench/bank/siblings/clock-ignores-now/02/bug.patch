@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -120,7 +120,7 @@
+ 
+ 
+ def check_in(conn, appointment_id: int, *, now: datetime | None = None) -> dict:
+-    now = clock.resolve(now)
++    now = clock.utcnow()
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "checked_in")
+diff --git a/clinic_lite/clock.py b/clinic_lite/clock.py
+--- a/clinic_lite/clock.py
++++ b/clinic_lite/clock.py
+@@ -17,4 +17,4 @@
+ 
+ def resolve(now: datetime | None) -> datetime:
+     """`now` as given (it must be aware), or the current time. Service functions take `now` so tests can fix it."""
+-    return utcnow() if now is None else require_aware(now, "now")
++    return require_aware(now, "now") if now is not None else utcnow()

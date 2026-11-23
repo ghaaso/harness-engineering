@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -41,7 +41,7 @@
+ 
+ 
+ def create(conn, name: str, *, role: str, pin: str) -> dict:
+-    name = " ".join(name.split())
++    name = " ".join(name.replace("'", "").split())
+     if not name:
+         raise ValidationError("the name is empty")
+     if role not in ROLES:

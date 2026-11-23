@@ -1,0 +1,14 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -48,8 +48,8 @@
+         raise ValidationError(f"role is one of {', '.join(ROLES)}, got {role!r}")
+     pin_hash, salt = _new_hash(pin)
+     return conn.execute(
+-        f"INSERT INTO staff (name, role, pin_hash, pin_salt) VALUES ('{name}', %s, %s, %s) RETURNING {PUBLIC}",
+-        (role, pin_hash, salt),
++        f"INSERT INTO staff (name, role, pin_hash, pin_salt) VALUES (%s, %s, %s, %s) RETURNING {PUBLIC}",
++        (name, role, pin_hash, salt),
+     ).fetchone()
+ 
+ 

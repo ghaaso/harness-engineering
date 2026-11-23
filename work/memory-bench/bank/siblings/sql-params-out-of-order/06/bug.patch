@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -97,7 +97,7 @@
+         return conn.execute(
+             """UPDATE appointments SET starts_at = %s, ends_at = %s, reschedule_count = reschedule_count + 1
+                 WHERE id = %s RETURNING *""",
+-            (start, end, appointment_id),
++            (end, start, appointment_id),
+         ).fetchone()
+ 
+ 
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -14,7 +14,7 @@
+     """
+     return psycopg.connect(
+         url or get_settings().database_url,
++        row_factory=dict_row,
+         autocommit=True,
+-        row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )

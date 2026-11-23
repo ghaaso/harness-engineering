@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -39,7 +39,7 @@
+     """
+     settings = get_settings()
+     tz, start_hour, end_hour = settings.clinic_tz, settings.quiet_start_hour, settings.quiet_end_hour
+-    at = starts_at.astimezone(tz) - timedelta(hours=settings.reminder_hours)
++    at = starts_at - timedelta(hours=settings.reminder_hours)
+     if in_quiet_hours(at, tz, start_hour, end_hour):
+         local = at.astimezone(tz)
+         day = local.date() if local.time() >= time(start_hour) else local.date() - timedelta(days=1)

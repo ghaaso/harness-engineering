@@ -1,0 +1,32 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -16,7 +16,7 @@
+ 
+ def env_str(name: str, default: str | None = None) -> str | None:
+     value = os.environ.get(name, "").strip()
+-    return value or default
++    return value if value else default
+ 
+ 
+ def env_int(name: str, default: int, *, minimum: int | None = None, maximum: int | None = None) -> int:
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -12,6 +12,7 @@
+ from .errors import Conflict, NotFound, ValidationError
+ 
+ MIN_SLOT, MAX_SLOT = 5, 240
++HORIZON = timedelta(days=get_settings().booking_horizon_days)
+ 
+ 
+ def zone(name: str) -> ZoneInfo:
+@@ -146,7 +147,7 @@
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:
+     today = now.astimezone(tz).date()
+-    return today <= day <= today + timedelta(days=get_settings().booking_horizon_days)
++    return today <= day <= today + HORIZON
+ 
+ 
+ def available_slots(conn, doctor_id: int, day: date, *, now: datetime | None = None) -> list[datetime]:

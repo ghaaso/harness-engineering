@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -153,7 +153,7 @@
+     doctor = get_doctor(conn, doctor_id)
+     if not doctor["active"] or not _within_horizon(day, zone(doctor["tz"]), now):
+         return []
+-    starts = slot_starts(conn, doctor, day)
++    starts = list(slot_starts(conn, doctor, day))
+     if not starts:
+         return []
+     step = timedelta(minutes=doctor["slot_minutes"])

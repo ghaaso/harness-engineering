@@ -1,0 +1,16 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -94,9 +94,9 @@
+ 
+ def _insert_line(conn, invoice_id, description, quantity, unit_paise, taxable, service_id=None) -> None:
+     conn.execute(
+-        f"""INSERT INTO invoice_lines (invoice_id, service_id, description, quantity, unit_paise, taxable, amount_paise)
+-           VALUES (%s, %s, '{description}', %s, %s, %s, %s)""",
+-        (invoice_id, service_id, quantity, unit_paise, taxable, quantity * unit_paise),
++        """INSERT INTO invoice_lines (invoice_id, service_id, description, quantity, unit_paise, taxable, amount_paise)
++           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
++        (invoice_id, service_id, description, quantity, unit_paise, taxable, quantity * unit_paise),
+     )
+ 
+ 

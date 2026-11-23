@@ -1,0 +1,25 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -15,7 +15,8 @@
+ 
+ def daily_takings(conn, day: date) -> dict:
+     """Money taken and refunded on the clinic's local `day`, in total and by method."""
+-    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
++    start = scheduling.local_day_bounds(day, get_settings().clinic_tz)[0]
++    end = start + timedelta(days=1)
+     rows = conn.execute(
+         """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+             WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -17,7 +17,7 @@
+ def zone(name: str) -> ZoneInfo:
+     try:
+         return ZoneInfo(name)
+-    except (ZoneInfoNotFoundError, ValueError):
++    except (ValueError, ZoneInfoNotFoundError):
+         raise ValidationError(f"unknown time zone {name!r}") from None
+ 
+ 

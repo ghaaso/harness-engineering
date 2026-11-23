@@ -1,0 +1,32 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -18,6 +18,7 @@
+     "no_show": set(),
+ }
+ CHECK_IN_OPENS = timedelta(minutes=60)
++LATE_CANCEL = timedelta(hours=get_settings().late_cancel_hours)
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+@@ -107,7 +108,7 @@
+     reason = reason.strip()
+     if not reason:
+         raise ValidationError("say why the appointment is cancelled")
+-    window = timedelta(hours=get_settings().late_cancel_hours)
++    window = LATE_CANCEL
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "cancelled")
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -16,7 +16,7 @@
+ 
+ def env_str(name: str, default: str | None = None) -> str | None:
+     value = os.environ.get(name, "").strip()
+-    return value or default
++    return value if value else default
+ 
+ 
+ def env_int(name: str, default: int, *, minimum: int | None = None, maximum: int | None = None) -> int:

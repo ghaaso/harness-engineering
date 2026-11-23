@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -14,7 +14,7 @@
+     """
+     return psycopg.connect(
+         url or get_settings().database_url,
++        row_factory=dict_row,
+         autocommit=True,
+-        row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -75,7 +75,7 @@
+         raise ValidationError(f"date of birth {date_of_birth} is in the future")
+     return conn.execute(
+         "INSERT INTO patients (full_name, phone, email, date_of_birth) VALUES (%s, %s, %s, %s) RETURNING *",
+-        (name, phone, email, date_of_birth),
++        (name, email, phone, date_of_birth),
+     ).fetchone()
+ 
+ 

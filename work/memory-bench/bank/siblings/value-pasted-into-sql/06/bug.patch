@@ -1,0 +1,27 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -113,9 +113,9 @@
+         _require_move(appointment, "cancelled")
+         late = appointment["starts_at"] - now < window
+         return conn.execute(
+-            """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
++            f"""UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = '{reason}', late_cancel = %s
+                 WHERE id = %s RETURNING *""",
+-            (now, reason, late, appointment_id),
++            (now, late, appointment_id),
+         ).fetchone()
+ 
+ 
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -102,7 +102,7 @@
+ 
+ 
+ def _escape_like(text: str) -> str:
+-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
++    return text.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%")
+ 
+ 
+ def search(conn, text: str, *, limit: int = 20) -> list[dict]:

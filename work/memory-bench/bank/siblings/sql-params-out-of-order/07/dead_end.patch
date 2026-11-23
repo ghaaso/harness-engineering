@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -57,7 +57,7 @@
+     clash = conn.execute(
+         """SELECT id FROM appointments
+             WHERE patient_id = %s AND status <> 'cancelled' AND id IS DISTINCT FROM %s
+-              AND starts_at < %s AND ends_at > %s
++              AND starts_at <= %s AND ends_at >= %s
+             LIMIT 1""",
+         (patient_id, skip, start, end),
+     ).fetchone()

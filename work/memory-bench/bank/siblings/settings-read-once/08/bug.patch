@@ -1,0 +1,32 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -16,7 +16,7 @@
+ 
+ def env_str(name: str, default: str | None = None) -> str | None:
+     value = os.environ.get(name, "").strip()
+-    return value or default
++    return value if value else default
+ 
+ 
+ def env_int(name: str, default: int, *, minimum: int | None = None, maximum: int | None = None) -> int:
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -15,6 +15,7 @@
+ JUST_BEFORE = timedelta(minutes=1)
+ RETRY_AFTER = timedelta(minutes=10)
+ MAX_ATTEMPTS = 3
++_SETTINGS = get_settings()  # read once, not again for every reminder
+ 
+ 
+ def in_quiet_hours(at: datetime, tz, start_hour: int, end_hour: int) -> bool:
+@@ -37,7 +38,7 @@
+     The reminder is due CLINIC_REMINDER_HOURS before. If that is in quiet hours it goes out earlier,
+     just before they began. If that has passed, it goes out now, or when quiet hours end.
+     """
+-    settings = get_settings()
++    settings = _SETTINGS
+     tz, start_hour, end_hour = settings.clinic_tz, settings.quiet_start_hour, settings.quiet_end_hour
+     at = starts_at - timedelta(hours=settings.reminder_hours)
+     if in_quiet_hours(at, tz, start_hour, end_hour):

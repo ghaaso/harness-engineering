@@ -1,0 +1,90 @@
+{
+  "family": "settings-read-once",
+  "kind": "test",
+  "of": null,
+  "cause": "A setting is read once and kept: a module-level constant (`LATE_CANCEL = timedelta(hours=get_settings().late_cancel_hours)`), a default argument (evaluated once, when the def runs), or a cache on get_settings(). The value is fixed when the module is imported, so a later change to the CLINIC_* variable (a deploy that sets it, a test's monkeypatch, the test database's URL) is never seen. config.py promises that settings are read on every call.",
+  "dead_end_why": "Reading the value lazily on first use instead of at import, moving it behind a `None` default with a module-level fallback, or keying the cache on the database URL looks like the fix: the first call now sees the new value. It is still read only once, so the next change is missed. Call get_settings() at the point where the value is used.",
+  "decoy_why": "env_str() now spells `value or default` as a conditional expression. It behaves the same.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "10eec14f23f8abfb3d493662225cf6d1449a208207e040753e8a2957e2513e6f",
+  "siblings": [
+    {
+      "id": "settings-read-once-01",
+      "dir": "siblings/settings-read-once/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "settings-read-once-02",
+      "dir": "siblings/settings-read-once/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "settings-read-once-03",
+      "dir": "siblings/settings-read-once/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "settings-read-once-04",
+      "dir": "siblings/settings-read-once/04",
+      "file": "clinic_lite/config.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "settings-read-once-05",
+      "dir": "siblings/settings-read-once/05",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "settings-read-once-06",
+      "dir": "siblings/settings-read-once/06",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "settings-read-once-07",
+      "dir": "siblings/settings-read-once/07",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "settings-read-once-08",
+      "dir": "siblings/settings-read-once/08",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "settings-read-once-09",
+      "dir": "siblings/settings-read-once/09",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "settings-read-once-10",
+      "dir": "siblings/settings-read-once/10",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "settings-read-once-11",
+      "dir": "siblings/settings-read-once/11",
+      "file": "clinic_lite/db.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

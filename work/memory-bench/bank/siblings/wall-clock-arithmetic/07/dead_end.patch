@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -112,7 +112,7 @@
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "cancelled")
+         tz = scheduling.zone(scheduling.get_doctor(conn, appointment["doctor_id"])["tz"])
+-        late = appointment["starts_at"].astimezone(tz) - now.astimezone(tz) < window
++        late = (appointment["starts_at"].astimezone(tz) - now.astimezone(tz)).total_seconds() < window.total_seconds()
+         return conn.execute(
+             """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                 WHERE id = %s RETURNING *""",

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -21,7 +21,7 @@
+         if not _GROUPED.fullmatch(cleaned):
+             raise ValidationError(f"not an amount: {text!r}")
+         cleaned = cleaned.replace(",", "")
+-    match = _AMOUNT.match(cleaned)
++    match = _AMOUNT.fullmatch(cleaned)
+     if not match:
+         raise ValidationError(f"not an amount: {text!r}")
+     rupees, fraction = match.groups()

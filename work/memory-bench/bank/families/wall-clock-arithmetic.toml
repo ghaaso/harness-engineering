@@ -1,0 +1,254 @@
+# Test family: time added or compared on the wall clock where elapsed time is needed, or the other way round.
+# Format: scripts/plant.py. Each sibling has its own dead end, in the bug's file.
+# UK clocks: Sunday 29 March 2026 01:00 GMT -> 02:00 BST; Sunday 25 October 2026 02:00 BST -> 01:00 GMT.
+
+id = "wall-clock-arithmetic"
+kind = "test"
+cause = """Time is added or compared on the wrong clock across a clock change. Adding a timedelta to a \
+datetime in a zone with summer time (Europe/London) moves the wall clock, not elapsed time, and subtracting \
+two datetimes in the same zone gives the wall-clock gap. So an elapsed span (a 15-minute slot, 24 hours \
+before, a 15-minute lock, an hour before the start) comes out an hour off, repeated or skipped on the two \
+clock-change days a year. The other way round, a local day taken as 24 elapsed hours is an hour too short or \
+too long. Elapsed time is arithmetic in UTC; a local day runs from local midnight to the next local \
+midnight."""
+dead_end_why = """Converting the result back to UTC afterwards, setting fold=1, dropping the repeated slots, \
+comparing total_seconds(), or nudging an end by a microsecond looks like the fix. The arithmetic already \
+happened on the wrong clock, so the instant is still an hour out on one of the two change days. Do elapsed \
+arithmetic on UTC instants, and take local days from local midnights."""
+decoy_why = """scheduling.zone() catches its two exceptions in the other order. They are unrelated classes, so \
+the order changes nothing."""
+
+test = '''
+from datetime import date, datetime, time, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, reminders, reports, scheduling, staff
+from clinic_lite.errors import Locked
+from conftest import NOW
+
+UTC = timezone.utc
+
+
+def utc(*args):
+    return datetime(*args, tzinfo=UTC)
+
+
+def london_doctor(conn, weekday, start, end):
+    row = scheduling.create_doctor(conn, "Dr Emma Hale", tz="Europe/London", fee_paise=500_000)
+    scheduling.set_working_hours(conn, row["id"], weekday, [(start, end)])
+    return row
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/scheduling.py"
+find = '''    except (ZoneInfoNotFoundError, ValueError):'''
+replace = '''    except (ValueError, ZoneInfoNotFoundError):'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''        # Step in UTC, so a window that spans a clock change gets its true number of slots.
+        at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+        end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
+        while at + step <= end:
+            slots.append(at)
+            at += step
+'''
+new = '''        at = datetime.combine(day, window["start_local"], tzinfo=tz)
+        end = datetime.combine(day, window["end_local"], tzinfo=tz)
+        while at + step <= end:
+            slots.append(at.astimezone(timezone.utc))
+            at += step
+'''
+dead_find = '''    return slots
+'''
+dead = '''    return sorted(set(slots))
+'''
+test = '''
+def test_a_london_doctors_march_and_october_sundays_have_their_true_slots(conn):
+    london = london_doctor(conn, 6, time(0), time(4))
+    march = scheduling.slot_starts(conn, london, date(2026, 3, 29))
+    october = scheduling.slot_starts(conn, london, date(2026, 10, 25))
+    assert (len(march), len(set(march)), march[-1]) == (12, 12, utc(2026, 3, 29, 2, 45))
+    assert (len(october), october[0], october[-1]) == (20, utc(2026, 10, 24, 23, 0), utc(2026, 10, 25, 3, 45))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    start = datetime.combine(day, time(0), tzinfo=tz)
+    end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=tz)
+    return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+'''
+new = '''    start = datetime.combine(day, time(0), tzinfo=tz).astimezone(timezone.utc)
+    return start, start + timedelta(days=1)
+'''
+dead_find = '''    return start, start + timedelta(days=1)
+'''
+dead = '''    return start, (start + timedelta(days=1)).astimezone(timezone.utc)
+'''
+test = '''
+def test_a_london_doctors_day_ends_at_their_midnight(conn, patient):
+    london = london_doctor(conn, 0, time(0), time(1))  # Mondays 00:00-01:00
+    visit = appointments.book(conn, patient["id"], london["id"], utc(2026, 3, 29, 23, 15), now=NOW)  # Monday 00:15 BST
+    assert appointments.day_schedule(conn, london["id"], date(2026, 3, 29)) == []
+    assert [a["id"] for a in appointments.day_schedule(conn, london["id"], date(2026, 3, 30))] == [visit["id"]]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    end = start + timedelta(minutes=doctor["slot_minutes"])
+'''
+new = '''    end = (start.astimezone(tz) + timedelta(minutes=doctor["slot_minutes"])).astimezone(timezone.utc)
+'''
+dead_find = '''    end = (start.astimezone(tz) + timedelta(minutes=doctor["slot_minutes"])).astimezone(timezone.utc)
+'''
+dead = '''    end = (start.astimezone(tz) + timedelta(minutes=doctor["slot_minutes"])).replace(fold=1).astimezone(timezone.utc)
+'''
+test = '''
+def test_a_slot_on_the_october_night_lasts_its_15_minutes(conn, patient, other_patient):
+    london = london_doctor(conn, 6, time(0), time(4))
+    october = utc(2026, 10, 20, 9, 0)
+    first = appointments.book(conn, patient["id"], london["id"], utc(2026, 10, 25, 0, 45), now=october)  # 01:45 BST
+    assert first["ends_at"] - first["starts_at"] == timedelta(minutes=15)
+    second = appointments.book(conn, other_patient["id"], london["id"], utc(2026, 10, 25, 1, 0), now=october)  # 01:00 GMT
+    assert second["starts_at"] == utc(2026, 10, 25, 1, 0)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+'''
+new = '''    start = scheduling.local_day_bounds(day, get_settings().clinic_tz)[0]
+    end = start + timedelta(days=1)
+'''
+dead_find = '''    end = start + timedelta(days=1)
+'''
+dead = '''    end = (start + timedelta(days=1)).astimezone(get_settings().clinic_tz)
+'''
+test = '''
+def test_a_london_clinics_takings_keep_to_its_own_day(conn, patient, monkeypatch):
+    monkeypatch.setenv("CLINIC_TZ", "Europe/London")
+    late = utc(2026, 3, 29, 23, 30)  # Monday 00:30 BST
+    invoice = billing.open_invoice(conn, patient["id"], now=late)
+    billing.add_line(conn, invoice["id"], description="Dressing", unit_paise=80_000, taxable=False)
+    billing.issue(conn, invoice["id"], now=late)
+    billing.record_payment(conn, invoice["id"], 80_000, method="cash", now=late)
+    sunday, monday = reports.daily_takings(conn, date(2026, 3, 29)), reports.daily_takings(conn, date(2026, 3, 30))
+    assert (sunday["payments_paise"], monday["payments_paise"]) == (0, 80_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''    at = starts_at - timedelta(hours=settings.reminder_hours)
+'''
+new = '''    at = starts_at.astimezone(tz) - timedelta(hours=settings.reminder_hours)
+'''
+dead_find = '''    at = starts_at.astimezone(tz) - timedelta(hours=settings.reminder_hours)
+'''
+dead = '''    at = (starts_at.astimezone(tz) - timedelta(hours=settings.reminder_hours)).astimezone(timezone.utc)
+'''
+test = '''
+def test_a_london_reminder_goes_out_24_hours_ahead(monkeypatch):
+    monkeypatch.setenv("CLINIC_TZ", "Europe/London")
+    starts = utc(2026, 3, 29, 11, 0)  # Sunday 12:00 BST
+    assert reminders.send_time(starts, utc(2026, 3, 25, 9, 0)) == utc(2026, 3, 28, 11, 0)  # Saturday 11:00 GMT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''        until = now + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
+'''
+new = '''        until = now.astimezone(settings.clinic_tz) + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
+'''
+dead_find = '''        until = now.astimezone(settings.clinic_tz) + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
+'''
+dead = '''        until = (now.astimezone(settings.clinic_tz) + timedelta(minutes=settings.pin_lock_minutes)).replace(fold=1) if failures >= settings.pin_max_attempts else None
+'''
+test = '''
+def test_a_pin_locked_on_the_october_night_opens_after_its_quarter_hour(conn, monkeypatch):
+    monkeypatch.setenv("CLINIC_TZ", "Europe/London")
+    monkeypatch.setenv("CLINIC_PIN_MAX_ATTEMPTS", "1")
+    desk = staff.create(conn, "Bilal Ahmed", role="desk", pin="7391")
+    at = utc(2026, 10, 25, 0, 50)  # 01:50 BST
+    with pytest.raises(Locked):
+        staff.verify(conn, desk["id"], "5555", now=at)
+    assert staff.verify(conn, desk["id"], "7391", now=at + timedelta(minutes=16))["failed_attempts"] == 0
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        late = appointment["starts_at"] - now < window
+'''
+new = '''        tz = scheduling.zone(scheduling.get_doctor(conn, appointment["doctor_id"])["tz"])
+        late = appointment["starts_at"].astimezone(tz) - now.astimezone(tz) < window
+'''
+dead_find = '''        late = appointment["starts_at"].astimezone(tz) - now.astimezone(tz) < window
+'''
+dead = '''        late = (appointment["starts_at"].astimezone(tz) - now.astimezone(tz)).total_seconds() < window.total_seconds()
+'''
+test = '''
+def test_cancelling_23_and_a_half_hours_ahead_is_late(conn, patient):
+    london = london_doctor(conn, 6, time(9), time(13))  # Sundays
+    visit = appointments.book(conn, patient["id"], london["id"], utc(2026, 3, 29, 9, 0), now=NOW)  # 10:00 BST
+    done = appointments.cancel(conn, visit["id"], reason="travelling", now=utc(2026, 3, 28, 9, 30))  # 09:30 GMT
+    assert done["late_cancel"] is True
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        if now < appointment["starts_at"] - CHECK_IN_OPENS:
+'''
+new = '''        tz = scheduling.zone(scheduling.get_doctor(conn, appointment["doctor_id"])["tz"])
+        if now < appointment["starts_at"].astimezone(tz) - CHECK_IN_OPENS:
+'''
+dead_find = '''        if now < appointment["starts_at"].astimezone(tz) - CHECK_IN_OPENS:
+'''
+dead = '''        if now < (appointment["starts_at"].astimezone(tz) - CHECK_IN_OPENS).astimezone(now.tzinfo):
+'''
+test = '''
+def test_check_in_opens_an_hour_ahead_on_the_march_night(conn, patient):
+    london = london_doctor(conn, 6, time(0), time(4))
+    visit = appointments.book(conn, patient["id"], london["id"], utc(2026, 3, 29, 1, 30), now=NOW)  # 02:30 BST
+    assert appointments.check_in(conn, visit["id"], now=utc(2026, 3, 29, 1, 0))["status"] == "checked_in"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        if now < appointment["starts_at"] + timedelta(minutes=grace):
+'''
+new = '''        tz = scheduling.zone(scheduling.get_doctor(conn, appointment["doctor_id"])["tz"])
+        if now < appointment["starts_at"].astimezone(tz) + timedelta(minutes=grace):
+'''
+dead_find = '''        if now < appointment["starts_at"].astimezone(tz) + timedelta(minutes=grace):
+'''
+dead = '''        if now < (appointment["starts_at"].astimezone(tz) + timedelta(minutes=grace)).replace(fold=1):
+'''
+test = '''
+def test_a_no_show_on_the_october_night_needs_only_its_grace_period(conn, patient):
+    london = london_doctor(conn, 6, time(0), time(4))
+    october = utc(2026, 10, 20, 9, 0)
+    visit = appointments.book(conn, patient["id"], london["id"], utc(2026, 10, 25, 0, 45), now=october)  # 01:45 BST
+    assert appointments.mark_no_show(conn, visit["id"], now=utc(2026, 10, 25, 1, 1))["status"] == "no_show"
+'''

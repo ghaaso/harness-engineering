@@ -1,0 +1,15 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -199,7 +199,10 @@
+         return report
+     with conn.transaction():
+         for code, name, price, taxable in new:
+-            billing.create_service(conn, code, name, price_paise=price, taxable=taxable)
++            try:
++                billing.create_service(conn, code, name, price_paise=price, taxable=taxable)
++            except ValidationError as error:
++                report["errors"].append({"line": seen[code], "error": str(error)})
+         for values in changed:
+             conn.execute(
+                 "UPDATE services SET name = %s, price_paise = %s, taxable = %s, active = true WHERE id = %s", values

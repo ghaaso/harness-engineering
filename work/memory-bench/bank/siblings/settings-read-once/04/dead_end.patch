@@ -1,0 +1,23 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -76,13 +76,17 @@
+     quiet_end_hour: int
+ 
+ 
++def get_settings() -> Settings:
++    return _settings_for(env_str("CLINIC_DATABASE_URL", DEFAULT_DATABASE_URL))
++
++
+ @functools.cache
+-def get_settings() -> Settings:
++def _settings_for(database_url: str) -> Settings:
+     country_code = env_str("CLINIC_DEFAULT_COUNTRY_CODE", "92")
+     if not re.fullmatch(r"[1-9]\d{0,2}", country_code):
+         raise ConfigError(f"CLINIC_DEFAULT_COUNTRY_CODE must be 1-3 digits, got {country_code!r}")
+     return Settings(
+-        database_url=env_str("CLINIC_DATABASE_URL", DEFAULT_DATABASE_URL),
++        database_url=database_url,
+         clinic_tz=env_zone("CLINIC_TZ", "Asia/Karachi"),
+         default_country_code=country_code,
+         booking_horizon_days=env_int("CLINIC_BOOKING_HORIZON_DAYS", 60, minimum=1, maximum=366),

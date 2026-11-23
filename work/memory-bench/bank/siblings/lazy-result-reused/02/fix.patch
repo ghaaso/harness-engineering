@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -102,7 +102,7 @@
+                ON a.doctor_id = d.id AND (a.starts_at AT TIME ZONE d.tz)::date BETWEEN %s AND %s
+             GROUP BY d.id ORDER BY d.name, d.id""",
+         (first, last),
+-    )
++    ).fetchall()
+     for row in rows:
+         seen = row["completed"] + row["no_shows"]
+         row["no_show_bps"] = row["no_shows"] * 10_000 // seen if seen else 0

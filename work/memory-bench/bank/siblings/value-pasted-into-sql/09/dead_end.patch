@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -104,7 +104,7 @@
+             _finish(conn, row["id"], status="failed", attempts=attempts, last_error=str(error)[:500])
+             return "failed"
+         _finish(conn, row["id"], attempts=attempts, send_at=now + RETRY_AFTER * attempts)
+-        conn.execute(f"UPDATE reminders SET last_error = '{str(error)[:500]}' WHERE id = %s", (row["id"],))
++        conn.execute(f"UPDATE reminders SET last_error = '{str(error).replace(chr(39), '')[:500]}' WHERE id = %s", (row["id"],))
+         return "retry"
+     _finish(conn, row["id"], status="sent", attempts=attempts, sent_at=now, sent_to=to, body=body, last_error=None)
+     return "sent"

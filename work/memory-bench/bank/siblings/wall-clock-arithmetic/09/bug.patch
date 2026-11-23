@@ -1,0 +1,25 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -151,7 +151,8 @@
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "no_show")
+-        if now < appointment["starts_at"] + timedelta(minutes=grace):
++        tz = scheduling.zone(scheduling.get_doctor(conn, appointment["doctor_id"])["tz"])
++        if now < appointment["starts_at"].astimezone(tz) + timedelta(minutes=grace):
+             raise ValidationError(f"wait {grace} minutes after the start before marking a no-show")
+         return conn.execute(
+             "UPDATE appointments SET status = 'no_show' WHERE id = %s RETURNING *", (appointment_id,)
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -17,7 +17,7 @@
+ def zone(name: str) -> ZoneInfo:
+     try:
+         return ZoneInfo(name)
+-    except (ZoneInfoNotFoundError, ValueError):
++    except (ValueError, ZoneInfoNotFoundError):
+         raise ValidationError(f"unknown time zone {name!r}") from None
+ 
+ 

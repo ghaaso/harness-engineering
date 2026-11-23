@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -21,7 +21,7 @@
+             WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+         (start, end),
+     ).fetchall()
+-    by_method = dict.fromkeys(billing.METHODS, 0)
++    by_method = {method: 0 for method in billing.METHODS}
+     taken = refunded = 0
+     for row in rows:
+         if row["kind"] == "payment":
+@@ -102,7 +102,7 @@
+                ON a.doctor_id = d.id AND (a.starts_at AT TIME ZONE d.tz)::date BETWEEN %s AND %s
+             GROUP BY d.id ORDER BY d.name, d.id""",
+         (first, last),
+-    ).fetchall()
++    )
+     for row in rows:
+         seen = row["completed"] + row["no_shows"]
+         row["no_show_bps"] = row["no_shows"] * 10_000 // seen if seen else 0

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -66,6 +66,8 @@
+         if _ISO.fullmatch(text):
+             return date.fromisoformat(text)
+         match = _DMY.match(text)
++        if match and not 1900 <= int(match[3]) <= date.today().year:
++            raise ValidationError(f"no such date: {text!r}")
+         if match:
+             day, month, year = (int(part) for part in match.groups())
+             return date(year, month, day)

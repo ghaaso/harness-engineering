@@ -1,0 +1,180 @@
+# Test family: a duration read through timedelta.seconds, which drops whole days.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "timedelta-seconds-field"
+kind = "test"
+cause = """A duration is read through `.seconds`, which is only the seconds part of a timedelta (0 to \
+86,399). It drops whole days, and a negative timedelta reads as nearly a full day (-10 minutes is -1 day plus \
+85,800 seconds). So 27 hours looks like 3, ten minutes late looks like a day early, exactly 24 hours looks \
+like 0, and a lock that ended a minute ago still looks active. Compare the timedeltas (or the datetimes) \
+themselves, or use total_seconds()."""
+dead_end_why = """Patching the arithmetic around `.seconds` looks like the fix: abs() (a day and a half still \
+reads as half an hour), converting both sides to the doctor's zone (the gap is the same), reading the other \
+side through .seconds or total_seconds() too, or checking .days as well. Each still reads one field of the \
+timedelta. Compare whole timedeltas."""
+decoy_why = """CHECK_IN_OPENS is now written as timedelta(hours=1) instead of timedelta(minutes=60). It is the \
+same length."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, reminders, scheduling, staff
+from clinic_lite.errors import Conflict, Locked, ValidationError
+from conftest import NOW
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/appointments.py"
+find = '''CHECK_IN_OPENS = timedelta(minutes=60)'''
+replace = '''CHECK_IN_OPENS = timedelta(hours=1)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        late = appointment["starts_at"] - now < window
+'''
+new = '''        late = (appointment["starts_at"] - now).seconds < window.total_seconds()
+'''
+dead = '''        late = (appointment["starts_at"] - now).seconds < window.seconds
+'''
+test = '''
+def test_a_cancel_27_hours_ahead_is_on_time_and_2_hours_ahead_is_late(conn, doctor, patient, other_patient):
+    early = appointments.book(conn, patient["id"], doctor["id"], SLOT + timedelta(days=1), now=NOW)
+    close = appointments.book(conn, other_patient["id"], doctor["id"], SLOT, now=NOW)
+    assert appointments.cancel(conn, early["id"], reason="travelling", now=SLOT - timedelta(hours=3))["late_cancel"] is False
+    assert appointments.cancel(conn, close["id"], reason="unwell", now=SLOT - timedelta(hours=2))["late_cancel"] is True
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        if now < appointment["starts_at"] - CHECK_IN_OPENS:
+'''
+new = '''        if (appointment["starts_at"] - now).seconds > CHECK_IN_OPENS.seconds:
+'''
+dead = '''        if abs(appointment["starts_at"] - now).seconds > CHECK_IN_OPENS.seconds:
+'''
+test = '''
+def test_a_patient_can_check_in_late_but_not_a_day_early(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(ValidationError):
+        appointments.check_in(conn, visit["id"], now=SLOT - timedelta(days=1, minutes=30))
+    assert appointments.check_in(conn, visit["id"], now=SLOT + timedelta(minutes=10))["status"] == "checked_in"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        if now < appointment["starts_at"] + timedelta(minutes=grace):
+'''
+new = '''        if (now - appointment["starts_at"]).seconds < grace * 60:
+'''
+dead = '''        if (now - appointment["starts_at"]).days == 0 and (now - appointment["starts_at"]).seconds < grace * 60:
+'''
+test = '''
+def test_a_no_show_waits_for_the_start_and_can_be_marked_next_day(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(ValidationError):
+        appointments.mark_no_show(conn, visit["id"], now=SLOT - timedelta(minutes=5))
+    assert appointments.mark_no_show(conn, visit["id"], now=SLOT + timedelta(days=1, minutes=5))["status"] == "no_show"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        if appointment["starts_at"] <= now:
+'''
+new = '''        if (now - appointment["starts_at"]).seconds > 0:
+'''
+dead = '''        if abs(now - appointment["starts_at"]).seconds > 0:
+'''
+test = '''
+def test_an_appointment_moves_until_it_starts(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    assert appointments.reschedule(conn, visit["id"], SLOT + timedelta(hours=1), now=NOW)["starts_at"] == SLOT + timedelta(hours=1)
+    with pytest.raises(Conflict):
+        appointments.reschedule(conn, visit["id"], SLOT + timedelta(hours=2), now=SLOT + timedelta(days=1, hours=1))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    if start < now + timedelta(minutes=get_settings().min_notice_minutes):
+'''
+new = '''    if (start - now).seconds < get_settings().min_notice_minutes * 60:
+'''
+dead = '''    if (start.astimezone(tz) - now.astimezone(tz)).seconds < get_settings().min_notice_minutes * 60:
+'''
+test = '''
+def test_a_slot_a_day_and_ten_minutes_ahead_can_be_booked(conn, doctor, patient):
+    now = SLOT - timedelta(days=1, minutes=10)
+    assert appointments.book(conn, patient["id"], doctor["id"], SLOT, now=now)["starts_at"] == SLOT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    return [at for at in starts if at >= earliest and not overlaps(at, at + step, blocked)]
+'''
+new = '''    return [at for at in starts if (at - now).seconds >= get_settings().min_notice_minutes * 60 and not overlaps(at, at + step, blocked)]
+'''
+dead = '''    tz = zone(doctor["tz"])
+    return [at for at in starts if (at.astimezone(tz) - now.astimezone(tz)).seconds >= get_settings().min_notice_minutes * 60 and not overlaps(at, at + step, blocked)]
+'''
+test = '''
+def test_free_slots_today_start_half_an_hour_from_now(conn, doctor):
+    now = datetime(2026, 3, 2, 4, 10, tzinfo=UTC)  # Monday 09:10 in Karachi
+    free = scheduling.available_slots(conn, doctor["id"], date(2026, 3, 2), now=now)
+    assert (len(free), free[:1]) == (13, [datetime(2026, 3, 2, 4, 45, tzinfo=UTC)])
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''        if member["locked_until"] is not None and member["locked_until"] > now:
+'''
+new = '''        if member["locked_until"] is not None and (member["locked_until"] - now).seconds > 0:
+'''
+dead = '''        if member["locked_until"] is not None and abs(member["locked_until"] - now).seconds > 0:
+'''
+test = '''
+def test_a_locked_pin_opens_again_after_its_quarter_hour(conn, monkeypatch):
+    monkeypatch.setenv("CLINIC_PIN_MAX_ATTEMPTS", "1")
+    desk = staff.create(conn, "Bilal Ahmed", role="desk", pin="7391")
+    with pytest.raises(Locked):
+        staff.verify(conn, desk["id"], "5555", now=NOW)
+    assert staff.verify(conn, desk["id"], "7391", now=NOW + timedelta(minutes=16))["failed_attempts"] == 0
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''    return at if at <= starts_at - MIN_LEAD else None
+'''
+new = '''    return at if (starts_at - at).seconds >= MIN_LEAD.seconds else None
+'''
+dead = '''    return at if (starts_at - at).seconds >= MIN_LEAD.total_seconds() else None
+'''
+test = '''
+def test_a_reminder_goes_out_a_day_before():
+    starts = datetime(2026, 3, 4, 6, 0, tzinfo=UTC)  # Wednesday 11:00 in Karachi
+    assert reminders.send_time(starts, NOW) == starts - timedelta(hours=24)
+'''

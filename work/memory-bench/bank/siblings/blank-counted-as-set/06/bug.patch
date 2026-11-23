@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -21,7 +21,7 @@
+ 
+ 
+ def _column(cell: str) -> str:
+-    return "_".join(cell.strip().lower().split())
++    return "_".join(cell.lower().split())
+ 
+ 
+ def read_rows(text: str, *, required: tuple, optional: tuple = ()) -> list[tuple[int, dict]]:
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -129,7 +129,7 @@
+     if phone is not None:
+         changes["phone"] = normalize_phone(phone) if phone.strip() else None
+     if email is not None:
+-        changes["email"] = normalize_email(email) if email.strip() else None
++        changes["email"] = normalize_email(email)
+     if not changes:
+         return get(conn, patient_id)
+     sets = ", ".join(f"{column} = %({column})s" for column in changes)

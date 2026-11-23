@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -64,7 +64,7 @@
+     ).fetchall()
+     made = 0
+     for row in rows:
+-        at = send_time(row["starts_at"], clock.utcnow())
++        at = send_time(row["starts_at"], now)
+         if at is None:
+             continue
+         for channel, to in (("sms", row["phone"]), ("email", row["email"])):

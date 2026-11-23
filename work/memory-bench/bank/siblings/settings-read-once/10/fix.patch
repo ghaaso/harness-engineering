@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -12,7 +12,6 @@
+ from .errors import Conflict, NotFound, ValidationError
+ 
+ MIN_SLOT, MAX_SLOT = 5, 240
+-HORIZON = timedelta(days=get_settings().booking_horizon_days)
+ 
+ 
+ def zone(name: str) -> ZoneInfo:
+@@ -147,7 +146,7 @@
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:
+     today = now.astimezone(tz).date()
+-    return today <= day <= today + HORIZON
++    return today <= day <= today + timedelta(days=get_settings().booking_horizon_days)
+ 
+ 
+ def available_slots(conn, doctor_id: int, day: date, *, now: datetime | None = None) -> list[datetime]:

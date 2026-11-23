@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -50,7 +50,7 @@
+             local = at.astimezone(tz)
+             day = local.date() if local.time() < time(end_hour) else local.date() + timedelta(days=1)
+             at = _at_local(day, end_hour, tz)
+-    return at if (starts_at - at).seconds >= MIN_LEAD.seconds else None
++    return at if (starts_at - at).seconds >= MIN_LEAD.total_seconds() else None
+ 
+ 
+ def plan(conn, *, now: datetime | None = None, days: int = 3) -> int:
