@@ -2,7 +2,10 @@
 
 We are building a **memory of solved problems** for AI coding sessions, stored in **SQLite**, and proving with numbers whether it pays. The AI gets **similar** problems with and without the memory. We count every token, and we check every pass condition and target in Bilal's PDF.
 
-- **Two sources of problems:** planted bugs in a practice project (§5), and the real problems in Eashah's own Claude sessions (§5b). The memory keeps filling from Eashah's everyday work.
+- **Three sources of lessons:**
+  - planted bugs in a practice project (§5);
+  - the real problems in Eashah's own Claude sessions (§5b), so the memory keeps filling from everyday work;
+  - answered questions from Stack Overflow (§5c), so the memory also holds problems other people already solved.
 - **Tokens are what we compare, not a limit.** Runs use Eashah's Claude **Ultra** plan, which has no 5-hour limits. So wall-clock time and the Mac's memory are the real limits.
 - **Sources:**
   - `~/Downloads/memory_and_benchmarks.pdf`. Page 1 has the system map, the key, and memory boxes B1–B5 with all their parts. Page 2 has the pass conditions, the targets and the benchmark.
@@ -66,7 +69,8 @@ The fields of `entries`:
 - the check, and its control pair (a known-bad and a known-good commit);
 - the footprint: the files the entry covers, with their hashes;
 - the status: provisional → verified (or **unverified seed**, which is only ever shown as a candidate) → suspect → retired;
-- the author model, the reviewer, and the verdict.
+- the author model, the reviewer, and the verdict;
+- the source: planted, session or Stack Overflow. A Stack Overflow lesson also keeps its link, its authors and its licence.
 
 ### 3.3 Lookup: `mem lookup "<error>" --trigger <plan|retry|stronger_model|apply_fix>`
 
@@ -110,7 +114,7 @@ Only after all five does the entry become `verified`.
 ### 3.7 Left out on purpose (Bilal's design)
 
 - No vectors or embeddings.
-- No unchecked extraction from chats. Eashah's sessions are mined (§5b), but every mined lesson passes the full write gate.
+- No unchecked extraction from chats. Eashah's sessions (§5b) and Stack Overflow answers (§5c) are mined, but every mined lesson passes the full write gate.
 - No expiry by age.
 - Nothing is pushed into the AI's context: it gets only what it asks for.
 - B4's "combine partial solutions" is still an idea in the PDF, so it's not built.
@@ -204,6 +208,37 @@ The memory also learns from Eashah's real work.
 
 **Mined every week.** `mine.py` and `ingest.py` re-run weekly, so the memory keeps growing with your work (§7, mode C).
 
+## 5c. Lesson source 3: Stack Overflow
+
+Stack Overflow holds millions of solved problems, many on this exact stack. They fill the memory with problems other people already solved, before Eashah ever hits them. They are a source of **lessons**, not of test problems.
+
+**What we take:**
+- questions with this stack's tags, for example `python`, `postgresql`, the psycopg tags, `alembic`, `pytest`, `sqlalchemy`, `datetime`, `decimal` and `csv`. Step S1 fixes the exact list;
+- only questions with an **accepted answer** and an **error quoted in the question** (a traceback or an error line), because lookups search by error;
+- a minimum answer score, set in step S1, so weak answers stay out.
+
+**`so_fetch.py` gets them** (a script, no AI).
+- **Terms first:** it uses the official Stack Exchange API or the official data dump, whichever the current terms allow for this use. Step S1 reads the current terms, then writes the access route, its limits and the licence in STATE.md. **If the terms forbid this use, stop and tell Eashah.**
+- **What it keeps for each question:** the id, link, title, tags, score and dates; the error **word for word**; the accepted answer; and the authors.
+- **Only new questions:** it remembers what it has fetched, so a re-run gets only new ones.
+
+**`so_ingest.py` turns a question into a lesson.**
+- **Drafting:** Sonnet fills the same fixed form as for sessions (§5b). The error is copied, never reworded. The cause and fix come from the accepted answer. Approaches the asker says didn't work become do-not-apply warnings.
+- **Then the normal write gate** (§3.4): scrub, refuse duplicates, review by a model that isn't the author.
+- **No control pair is possible,** because there's no repo to re-run. So a Stack Overflow lesson is stored as an **unverified seed**: it can come back as a candidate, never as a lead.
+- **Promotion to verified:** when a question matches code in `clinic-lite`, Opus writes it as a bug recipe there (§5). If it passes `validate.py`, the control pair runs on that recipe and the lesson becomes verified. This also gives new family ideas.
+
+**Credit and licence.** Stack Overflow content is under CC BY-SA; the version depends on the post's date. Every lesson keeps its link, authors and licence. The store files stay on this Mac and are never committed or shared.
+
+**Keeping the test fair:**
+- **Some answers will match planted families.** A missing `FOR UPDATE` is a classic question. That's realistic, but it must be visible. So every result is shown **with and without** the Stack Overflow lessons, using separate store files `memory-*-so.db`.
+- **The models already learned from Stack Overflow** in training, so a lesson from it may tell the AI nothing new. Measuring that is part of the point: SMx against SM (§6).
+- **`leakscan.py` reports the overlap** between each Stack Overflow fix and the held-out fixes, so the report can show it.
+
+**Also as fillers.** Stack Overflow lessons make realistic distractors for the 300- and 1,000-entry store files. If Bilal agrees, they replace the script-written fillers (§14, questions 7 and 10).
+
+**Tokens.** Drafting each lesson costs Sonnet tokens. That cost is charged to the memory arms (§8.5).
+
 ## 6. The setups (arms)
 
 | Code | Setup | Why it's here |
@@ -216,6 +251,7 @@ The memory also learns from Eashah's real work.
 | SO | **Oracle:** the right entry is given at the start | The ceiling. Splits any loss into "lookup didn't find it" and "the AI didn't use it". This is the PDF's "match rate with a perfect lookup". |
 | SN | **Incumbent:** the same lessons as a plain `NOTES.md` plus `git log`, searched with grep | Does the memory's machinery beat just writing the lessons down? (T1's "more than plain text search of the notes and commit history") |
 | SM-g | SM with the verify gate **off** | Trick problems only. Is the gate worth its cost? |
+| SMx | SM, with the Stack Overflow lessons added to the store (§5c) | What lessons from other people add on top of our own. (Not "SO", which is the oracle.) |
 | L | Ladder: Haiku → Sonnet → Opus → Fable, no memory | Pass condition 1's baseline, and B4's escalation |
 | LM | Ladder + memory (B4 reasoning cache) | T4 and the M12 funnel |
 | OM against F | Opus + memory against Fable | K7, stage 3 |
@@ -241,6 +277,7 @@ Each run is `claude -p --model <id> --output-format json`, with `--allowedTools`
   - **size** (extra distractor entries are added while coverage stays at 100%).
 - **Teaching entries** come from the real B1 path: Opus solves one sibling, then the write gate, the review and the control pair.
 - **Filler entries** to reach 300 and 1,000 are written by script from the solved siblings' specs, at zero tokens. This is a stated deviation for Bilal to confirm.
+- **Stack Overflow versions:** every store file also has a copy with the Stack Overflow lessons added, for example `memory-1000-so.db`, so every curve can be shown with and without them (§5c).
 - **Agent arms** run on one main store file. The size and coverage curves run at lookup level for free. SM is re-run on the 1,000-entry store for T7.
 
 ### B. Growing store (real use and real cost)
@@ -345,7 +382,7 @@ Tier = when it's measured (§9). Tier 0 is free: no AI calls.
 - **Cluster bootstrap over families,** 10,000 resamples, because siblings of one family are related.
 - **3 repeats** per problem per arm. If they disagree, a pre-registered rule adds 2 more in **every** arm.
 - **Spread is reported:** how much a problem's own runs vary.
-- **Every result is split** complex/average and near/far.
+- **Every result is split** complex/average and near/far, and with and without the Stack Overflow lessons wherever the store has them.
 - **Pre-registration:** the measures, margins, exclusions, stop rules and repeat rule go in `prereg.md` **before any tier 1 run**, with its hash in STATE.md. `report.py` is tried on pilot data first. Nothing is re-tuned after the scored runs start, so the memory can't grade itself.
 
 ## 9. Run order: tiers and early stopping
@@ -361,6 +398,7 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
   - the free funnel stages (M12);
   - the size and coverage curves over the 0/100/300/1,000-entry store files (T7);
   - recall and the recurrence rate on real problems from your sessions;
+  - recall with and without the Stack Overflow lessons;
   - threshold tuning.
 
   **If recall fails here, stop:** nothing else is worth spending on.
@@ -368,6 +406,7 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 - **Tier 2, the PDF benchmark:** O, SR and SO on the same problems.
 - **Tier 3, the rest:**
   - SN (the incumbent);
+  - SMx (the store with the Stack Overflow lessons);
   - the 60 tricks end to end in SM and SM-g;
   - L against LM;
   - SM on the 1,000-entry store;
@@ -402,6 +441,9 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 | Real problems that won't replay (missing setup, data or services) | Only clean replays are kept; the report says how many were dropped and why |
 | Private data in sessions | Scrubbed, kept on this Mac, never committed |
 | Saved sessions deleted before they're mined | `cleanupPeriodDays` raised in step 0; mining runs weekly |
+| Stack Overflow already answers some planted families | Every result shown with and without the Stack Overflow lessons; `leakscan.py` reports the overlap |
+| Stack Overflow's terms may not allow this use | Step S1 reads the current terms first, and stops if they forbid it |
+| The models already learned Stack Overflow in training | Measured, not assumed: SMx against SM |
 
 ## 11. How we work: no giant sessions
 
@@ -414,7 +456,7 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 - **Sessions build the tools; scripts do the volume:** `plant.py`, `validate.py`, `leakscan.py`, `build_store.py`, `tier0.py`, `bench.py`, `judge.py` and `report.py`. They run in the background with `nohup`.
 - **Optional:** writing families can fan out to parallel agents through a Workflow, if Eashah asks for one.
 
-## 12. Steps (about 21 sessions, plus script runs)
+## 12. Steps (about 23 sessions, plus script runs)
 
 | # | Step | Done when |
 |---|---|---|
@@ -430,6 +472,8 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 | R2 | `ingest.py`: draft lessons from the finds (Sonnet), write gate, control pair on the real repo, review; unverified seeds when there's no check | Lessons stored; `leakscan.py` is clean |
 | R3 | `replay.py`: real test problems after the cut-off date, kept only if they replay | `bank/real.json` is written, with the drop count |
 | R4 | Recurrence labels: blind judge, plus Eashah's hand check on a sample | `results/recurrence.md` is written |
+| S1 | `so_fetch.py`: read Stack Overflow's current terms and pick the access route; then fetch questions with this stack's tags, an accepted answer and a quoted error, remembering what's been fetched | `so_fetch.py --report` lists counts per tag; STATE.md records the route, its limits and the licence |
+| S2 | `so_ingest.py`: draft lessons (Sonnet), write gate, store as unverified seeds; promote the ones that reproduce in `clinic-lite`; build the `memory-*-so.db` store files | Lessons stored; `leakscan.py` reports the overlap with held-out fixes |
 | 6 | Tier 0: `tier0.py`, with the marks tuned on calibration families and frozen | `results/tier0.md` is written; the `thresholds.json` hash is in STATE.md |
 | 7a | `bench.py`: arms, clean config, teaching-only checkout, hidden tests, lanes and memory floor, pause and resume, `/usage`, `status` | One problem runs end to end in every arm; a killed run resumes |
 | 7b | `judge.py`: the blind Fable reviewer, with double review on 10% | It judges the 7a runs; the arm is hidden from it |
@@ -462,3 +506,4 @@ Places where the PDF is open or ambiguous. The open ones are needed before step 
 7. Can filler entries be written by script, at zero tokens, to reach 300–1,000 entries?
 8. What margin for "no longer per task", given the verify gate adds check time?
 9. T6 says "per weekly token allowance". On Ultra, report it per % of the weekly allowance from `/usage`, or only per million price-weighted tokens?
+10. Is it fine to fill the memory with Stack Overflow answers too (§5c)? And should they replace the script-written fillers for the 300- and 1,000-entry stores (question 7)?

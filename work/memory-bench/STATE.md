@@ -28,6 +28,8 @@ how you checked it, what the next session must know), and commit on branch memor
 - [ ] R2 ingest.py: turn finds into checked lessons
 - [ ] R3 replay.py: real test problems after the cut-off date
 - [ ] R4 Recurrence labels (blind judge plus your hand check)
+- [ ] S1 so_fetch.py: check Stack Overflow's terms, then fetch questions for this stack
+- [ ] S2 so_ingest.py: Stack Overflow lessons as unverified seeds, promote the ones that reproduce, memory-*-so.db
 - [ ] 6 Tier 0 (free) and frozen thresholds
 - [ ] 7a bench.py
 - [ ] 7b judge.py (blind Fable)
@@ -35,7 +37,7 @@ how you checked it, what the next session must know), and commit on branch memor
 - [ ] 9 prereg.md and report.py
 - [ ] 10 Tier 1: S, SM, SS
 - [ ] 11 Tier 2: O, SR, SO
-- [ ] 12 Tier 3: SN, tricks with SM and SM-g, L and LM, SM at 1,000 entries, M11, growing store with 3 orders
+- [ ] 12 Tier 3: SN, SMx, tricks with SM and SM-g, L and LM, SM at 1,000 entries, M11, growing store with 3 orders
 - [ ] 13 REPORT.md: go or stop for stage 2
 
 ## Frozen files (hashes)
@@ -51,7 +53,7 @@ how you checked it, what the next session must know), and commit on branch memor
 
 ## Waiting on
 
-- Bilal: PLAN.md §14, questions 2–9, needed before step 9. (Question 1 is answered: SQLite.)
+- Bilal: PLAN.md §14, questions 2–10, needed before step 9. (Question 1 is answered: SQLite.)
 
 ## Notes
 
@@ -79,3 +81,4 @@ how you checked it, what the next session must know), and commit on branch memor
 - 2026-11-23, step 3b. Built 10 more test families in `bank/families/` (94 siblings: 10 teach, 20 near, 64 far): `clock-ignores-now` 11 (reads the real clock, not the `now` passed in), `settings-read-once` 11 (a setting frozen at import, in a default argument or behind a cache), `blank-counted-as-set` 11, `sql-params-out-of-order` 10, `value-pasted-into-sql` 9, `wall-clock-arithmetic` 9 (London doctors on 29 March and 25 October 2026), `migration-chain-broken` 9, `regex-not-anchored` 8, `timedelta-seconds-field` 8, `lazy-result-reused` 8 (a cursor or generator used twice). Every sibling has its own dead end, a plausible wrong fix. `settings-read-once` uses two `[[bug]]` and two `[[dead_end]]` edits per sibling. `migration-chain-broken` creates a new migration file and needs `[[fix]]` to correct its ids, because the default fix would delete the file.
 - Checked: `scripts/validate.py --all` gives 186 of 186 ok (20 test families). Manifest sibling counts match the sibling folders, no symptom holds a local path, and a grep of the new hidden tests finds no cause words. Each new family passed on its first validate run. One spec mistake was caught before running: `\\n` inside a TOML literal string reaches Python as a backslash. Not run: `--reword` on the 94 new siblings.
 - Next session (3c): 5 calibration and 10 absent families, same shape (plant.py wants one teach sibling per calibration family and none per absent family). Ideas held back for 3d twins: wrong zone (clinic's where the doctor's is needed; twin of `local-day-in-utc`), a count limit off by one (twin of `boundary-off-by-one`), `\d`/`isdigit()` taking non-ASCII digits (twin of `regex-not-anchored`). Facts that cost time: Alembic only warns on a reused revision id and then refuses `upgrade head` ("0006, 0006"); psycopg doesn't parse `%` when a query has no parameters; Python subtracts two datetimes with the same ZoneInfo on the wall clock. All 9 `migration-chain-broken` symptoms are the same setup error, so expect the pilot to label it easy.
+- 2026-11-24, plan change (from the planning session, asked by Eashah). PLAN.md §5c adds Stack Overflow as a third lesson source: steps S1 (`so_fetch.py`, terms checked first) and S2 (`so_ingest.py`, lessons stored as unverified seeds, promoted only if they reproduce in `clinic-lite`), placed after R4. New arm SMx (store with Stack Overflow lessons; not "SO", which is the oracle), store files `memory-*-so.db`, and question 10 for Bilal. Nothing was built.
