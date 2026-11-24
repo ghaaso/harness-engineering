@@ -1,0 +1,15 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -109,7 +109,10 @@
+     """Patients whose name holds every word of `text`, or the one patient with that MRN."""
+     text = text.strip()
+     if _MRN.fullmatch(text.upper()):
+-        return [by_mrn(conn, text)]
++        try:
++            return [by_mrn(conn, text)]
++        except NotFound:
++            return []
+     words = text.split()
+     if not words:
+         return []

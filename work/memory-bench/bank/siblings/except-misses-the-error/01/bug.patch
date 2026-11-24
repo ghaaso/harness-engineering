@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -85,7 +85,7 @@
+ 
+ 
+ def _report(rows: list) -> dict:
+-    return {"rows": len(rows), "created": 0, "updated": 0, "skipped": [], "errors": [], "batch_id": None}
++    return {"rows": len(rows), "errors": [], "skipped": [], "created": 0, "updated": 0, "batch_id": None}
+ 
+ 
+ def _digest(text: str) -> str:
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -99,7 +99,7 @@
+     attempts = row["attempts"] + 1
+     try:
+         send(row["channel"], to, body)
+-    except Exception as error:  # the gateway's errors are its own; any of them means "not sent"
++    except (ConnectionError, TimeoutError) as error:
+         if attempts >= MAX_ATTEMPTS:
+             _finish(conn, row["id"], status="failed", attempts=attempts, last_error=str(error)[:500])
+             return "failed"

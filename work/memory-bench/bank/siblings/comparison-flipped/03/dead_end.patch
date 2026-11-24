@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -62,6 +62,7 @@
+             ORDER BY a.starts_at, a.id""",
+         (now, now + timedelta(days=days)),
+     ).fetchall()
++    rows = list(rows)
+     made = 0
+     for row in rows:
+         at = send_time(row["starts_at"], now)

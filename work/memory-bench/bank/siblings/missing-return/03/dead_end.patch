@@ -1,0 +1,10 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -137,5 +137,5 @@
+              WHERE id = %s RETURNING {PUBLIC}""",
+         (pin_hash, salt, staff_id),
+     ).fetchone()
+-    if row is None:
++    if not row:
+         raise NotFound(f"staff member {staff_id}")

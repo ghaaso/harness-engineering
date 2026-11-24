@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -132,7 +132,7 @@
+         changes["email"] = normalize_email(email) if email.strip() else None
+     if not changes:
+         return get(conn, patient_id)
+-    sets = " ".join(f"{column} = %({column})s" for column in changes)
++    sets = ", ".join(f"{column} = %({column})s" for column in changes)
+     row = conn.execute(
+         f"UPDATE patients SET {sets} WHERE id = %(id)s RETURNING *", dict(changes, id=patient_id)
+     ).fetchone()

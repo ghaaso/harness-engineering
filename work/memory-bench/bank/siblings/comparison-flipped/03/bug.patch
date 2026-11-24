@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -58,7 +58,7 @@
+     now = clock.resolve(now)
+     rows = conn.execute(
+         """SELECT a.id, a.starts_at, p.phone, p.email FROM appointments a JOIN patients p ON p.id = a.patient_id
+-            WHERE a.status = 'booked' AND a.starts_at > %s AND a.starts_at <= %s
++            WHERE a.status = 'booked' AND a.starts_at < %s AND a.starts_at >= %s
+             ORDER BY a.starts_at, a.id""",
+         (now, now + timedelta(days=days)),
+     ).fetchall()
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -65,7 +65,7 @@
+             WHERE i.status = 'issued' AND i.total_paise > i.paid_paise
+             ORDER BY i.due_on, i.id"""
+     ).fetchall()
+-    buckets = dict.fromkeys(("current", "1-30", "31-60", "61+"), 0)
++    buckets = {band: 0 for band in ("current", "1-30", "31-60", "61+")}
+     for row in rows:
+         overdue = (as_of - row["due_on"]).days
+         row["days_overdue"] = max(overdue, 0)

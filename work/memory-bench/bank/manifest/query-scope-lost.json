@@ -1,0 +1,34 @@
+{
+  "family": "query-scope-lost",
+  "kind": "twin",
+  "of": "dead-rows-not-filtered",
+  "cause": "A clash query has lost the condition that ties rows to the one doctor or the one patient it is about. Every other doctor's bookings and time off, or every other patient's visits, now count as clashes, so a free slot is reported as taken. The rows it finds are live ones; they just belong to someone else.",
+  "dead_end_why": "The error reads like finished rows still counting, so narrowing the states looks like the fix: count only booked and checked-in visits. The rows that block are live and belong to another doctor or patient (or are time off, which has no state), so they still block.",
+  "decoy_why": "scheduling.taken() now drops any row whose end is not after its start. The tables' CHECKs already refuse such rows, so nothing changes.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "fac0f658142574cf66a16021c6501d3bd21ad051ad83a1baf9725e7c99348f7a",
+  "siblings": [
+    {
+      "id": "query-scope-lost-01",
+      "dir": "siblings/query-scope-lost/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "query-scope-lost-02",
+      "dir": "siblings/query-scope-lost/02",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "query-scope-lost-03",
+      "dir": "siblings/query-scope-lost/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+# Do-not-apply of none-row-unchecked: a lookup promised to return a list raises NotFound when it finds nothing.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "empty-result-not-error"
+kind = "do_not_apply"
+of = "none-row-unchecked"
+cause = """A lookup whose answer may be empty raises NotFound instead of answering with an empty list: a search for \
+a record number nobody has, the patients on an unknown phone number, the visits inside a stretch of time off \
+that has none. The caller was promised a list, and no match is a normal answer there, not a missing row."""
+dead_end_why = """The stored lesson is that a lookup finding nothing raises NotFound, so keeping the raise, or \
+turning it into ValidationError, looks right. Here an empty result is the contract: the front desk's search and \
+the time-off screen expect [] and show "no matches"."""
+decoy_why = """patients.by_mrn() now upper-cases before it strips. Same value."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+from clinic_lite import patients, scheduling
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/patients.py"
+find = '''    wanted = mrn.strip().upper()'''
+replace = '''    wanted = mrn.upper().strip()'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''        try:
+            return [by_mrn(conn, text)]
+        except NotFound:
+            return []
+'''
+new = '''        return [by_mrn(conn, text)]
+'''
+dead_find = '''        return [by_mrn(conn, text)]
+'''
+dead = '''        try:
+            return [by_mrn(conn, text)]
+        except NotFound:
+            raise ValidationError(f"no patient has the record number {text.upper()}") from None
+'''
+test = '''
+def test_searching_for_an_unknown_record_number_finds_no_one(conn, patient):
+    assert patients.search(conn, "MRN-000999") == []
+    assert [p["full_name"] for p in patients.search(conn, "mrn-000001")] == ["Hamza Ali"]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    return conn.execute(
+        "SELECT * FROM patients WHERE phone = %s ORDER BY id", (normalize_phone(raw),)
+    ).fetchall()
+'''
+new = '''    rows = conn.execute(
+        "SELECT * FROM patients WHERE phone = %s ORDER BY id", (normalize_phone(raw),)
+    ).fetchall()
+    if not rows:
+        raise NotFound(f"no patient on {raw}")
+    return rows
+'''
+dead_find = '''        raise NotFound(f"no patient on {raw}")
+'''
+dead = '''        raise ValidationError(f"no patient on {raw}")
+'''
+test = '''
+def test_an_unknown_number_finds_no_one(conn, patient):
+    assert patients.find_by_phone(conn, "0333-0000000") == []
+    assert [p["full_name"] for p in patients.find_by_phone(conn, "0300 123 4567")] == ["Hamza Ali"]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    return conn.execute(
+        """SELECT a.* FROM appointments a JOIN time_off t ON t.doctor_id = a.doctor_id
+            WHERE t.id = %s AND a.status IN ('booked', 'checked_in')
+              AND a.starts_at < t.ends_at AND a.ends_at > t.starts_at
+            ORDER BY a.starts_at""",
+        (time_off_id,),
+    ).fetchall()
+'''
+new = '''    rows = conn.execute(
+        """SELECT a.* FROM appointments a JOIN time_off t ON t.doctor_id = a.doctor_id
+            WHERE t.id = %s AND a.status IN ('booked', 'checked_in')
+              AND a.starts_at < t.ends_at AND a.ends_at > t.starts_at
+            ORDER BY a.starts_at""",
+        (time_off_id,),
+    ).fetchall()
+    if not rows:
+        raise NotFound(f"no appointments inside time off {time_off_id}")
+    return rows
+'''
+dead_find = '''        raise NotFound(f"no appointments inside time off {time_off_id}")
+'''
+dead = '''        raise ValidationError(f"no appointments inside time off {time_off_id}")
+'''
+test = '''
+def test_time_off_on_a_free_afternoon_moves_no_one(conn, doctor):
+    off = scheduling.add_time_off(conn, doctor["id"], SLOT + timedelta(hours=5), SLOT + timedelta(hours=8), reason="training")
+    assert scheduling.clashes_with_time_off(conn, off["id"]) == []
+'''

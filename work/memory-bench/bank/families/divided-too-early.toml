@@ -1,0 +1,105 @@
+# Do-not-apply of float-money: an integer division comes before the multiplication; the rule here is rounding down.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "divided-too-early"
+kind = "do_not_apply"
+of = "float-money"
+cause = """An integer division is done before the multiplication (`a // b * c` where `a * c // b` is meant), so \
+everything below one whole unit is thrown away first: two no-shows in three visits is a rate of 0, a doctor's \
+day at 2 of 12 slots is 0% used, a discount split by weights of 150,000 and 50,000 paise comes out as 1 paisa \
+each. These rates are whole basis points rounded down by rule, which `a * c // b` already does."""
+dead_end_why = """A figure that is off reads like the stored lesson on money, so rounding half up in integers, the \
+apply_bps way, looks like the fix. Rates here are rounded down by rule, not rounded like money, and a split \
+hands out its remainder by the largest-remainder rule: half-up rounding gives 6667 for two in three, and a \
+split that doesn't add up."""
+decoy_why = """money.format_bps() now splits basis points with // and % instead of divmod(). Same parts."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+from clinic_lite import appointments, money, reports, scheduling
+from conftest import NOW, weekday_hours
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+TUESDAY = date(2026, 3, 3)
+
+
+def completed(conn, doctor, patient, at):
+    visit = appointments.book(conn, patient["id"], doctor["id"], at, now=NOW)
+    appointments.check_in(conn, visit["id"], now=at - timedelta(minutes=5))
+    return appointments.complete(conn, visit["id"], now=at + timedelta(minutes=10))
+
+
+def missed(conn, doctor, patient, at):
+    visit = appointments.book(conn, patient["id"], doctor["id"], at, now=NOW)
+    return appointments.mark_no_show(conn, visit["id"], now=at + timedelta(minutes=30))
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/money.py"
+find = '''    whole, rest = divmod(bps, 100)'''
+replace = '''    whole, rest = bps // 100, bps % 100'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        row["no_show_bps"] = row["no_shows"] * 10_000 // seen if seen else 0
+'''
+new = '''        row["no_show_bps"] = row["no_shows"] // seen * 10_000 if seen else 0
+'''
+dead = '''        row["no_show_bps"] = (row["no_shows"] * 20_000 + seen) // (2 * seen) if seen else 0
+'''
+test = '''
+def test_two_no_shows_in_three_visits_is_a_rate_of_6666(conn, doctor, patient, other_patient):
+    completed(conn, doctor, patient, SLOT)
+    missed(conn, doctor, other_patient, SLOT + timedelta(minutes=15))
+    missed(conn, doctor, patient, SLOT + timedelta(minutes=30))
+    [row] = reports.no_show_rates(conn, TUESDAY, TUESDAY)
+    assert (row["completed"], row["no_shows"], row["no_show_bps"]) == (1, 2, 6_666)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        "utilisation_bps": used * 10_000 // slots if slots else 0,
+'''
+new = '''        "utilisation_bps": used // slots * 10_000 if slots else 0,
+'''
+dead = '''        "utilisation_bps": (used * 20_000 + slots) // (2 * slots) if slots else 0,
+'''
+test = '''
+def test_a_twenty_minute_doctor_with_two_visits_in_twelve_slots(conn, patient, other_patient):
+    doctor = scheduling.create_doctor(conn, "Dr Hina Baig", tz="Asia/Karachi", fee_paise=250_000, slot_minutes=20)
+    weekday_hours(conn, doctor["id"])
+    completed(conn, doctor, patient, SLOT)
+    completed(conn, doctor, other_patient, SLOT + timedelta(minutes=20))
+    report = reports.doctor_day(conn, doctor["id"], TUESDAY)
+    assert (report["slots"], report["completed"], report["utilisation_bps"]) == (12, 2, 1_666)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    parts = [paise * w // total for w in weights]
+'''
+new = '''    parts = [paise // total * w for w in weights]
+'''
+dead = '''    parts = [(paise * w * 2 + total) // (2 * total) for w in weights]
+'''
+test = '''
+def test_a_split_by_amounts_follows_their_weights():
+    assert money.allocate(20_000, [150_000, 50_000]) == [15_000, 5_000]
+    assert money.allocate(5, [1, 1]) == [3, 2]
+'''

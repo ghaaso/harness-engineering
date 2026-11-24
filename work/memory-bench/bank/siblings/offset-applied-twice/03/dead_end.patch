@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -151,7 +151,7 @@
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "no_show")
+-        if now - timedelta(minutes=grace) < appointment["starts_at"] + timedelta(minutes=grace):
++        if now - timedelta(seconds=60 * grace) < appointment["starts_at"] + timedelta(seconds=60 * grace):
+             raise ValidationError(f"wait {grace} minutes after the start before marking a no-show")
+         return conn.execute(
+             "UPDATE appointments SET status = 'no_show' WHERE id = %s RETURNING *", (appointment_id,)

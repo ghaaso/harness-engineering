@@ -1,0 +1,112 @@
+# Do-not-apply of sql-params-out-of-order: one caller passes start and end swapped; the shared query is right.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "call-args-swapped"
+kind = "do_not_apply"
+of = "sql-params-out-of-order"
+cause = """One caller passes two arguments in the wrong order (the end before the start), or unpacks a returned \
+pair the wrong way round. The function and its query are right, and every other caller passes them correctly, \
+so only this path misbehaves: a clash check over the window [end, start) finds nothing, a day's takings between \
+its end and its start are zero."""
+dead_end_why = """Values landing in the wrong places is the stored lesson's shape, and its fix is to reorder the \
+query's parameters. Here the query is shared and right: swapping its parameters (or the pair a helper returns) \
+fixes this caller and breaks every other one."""
+decoy_why = """scheduling.taken() now lists its named parameters in another order. Named parameters don't depend \
+on order."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, reports, scheduling
+from clinic_lite.errors import Conflict
+from conftest import NOW, weekday_hours
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+TUESDAY = date(2026, 3, 3)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/scheduling.py"
+find = '''        {"doctor": doctor_id, "skip": skip_appointment, "start": start, "end": end},'''
+replace = '''        {"start": start, "end": end, "doctor": doctor_id, "skip": skip_appointment},'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    if overlaps(start, end, taken(conn, doctor["id"], start, end, skip_appointment=skip_appointment)):
+'''
+new = '''    if overlaps(start, end, taken(conn, doctor["id"], end, start, skip_appointment=skip_appointment)):
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''        {"start": start, "end": end, "doctor": doctor_id, "skip": skip_appointment},
+'''
+dead = '''        {"start": end, "end": start, "doctor": doctor_id, "skip": skip_appointment},
+'''
+test = '''
+def test_a_held_slot_is_neither_offered_nor_bookable(conn, doctor, patient, other_patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    assert SLOT not in scheduling.available_slots(conn, doctor["id"], TUESDAY, now=NOW)
+    with pytest.raises(Conflict):
+        appointments.book(conn, other_patient["id"], doctor["id"], SLOT, now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+'''
+new = '''    end, start = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''    return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+'''
+dead = '''    return end.astimezone(timezone.utc), start.astimezone(timezone.utc)
+'''
+test = '''
+def test_tuesdays_takings_and_schedule_agree(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Consultation", unit_paise=200_000, taxable=False)
+    bill = billing.issue(conn, draft["id"], now=NOW)
+    billing.record_payment(conn, bill["id"], 200_000, method="cash", now=SLOT)
+    assert [a["id"] for a in appointments.day_schedule(conn, doctor["id"], TUESDAY)] == [visit["id"]]
+    assert reports.daily_takings(conn, TUESDAY)["payments_paise"] == 200_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        _refuse_patient_clash(conn, patient_id, start, end)
+'''
+new = '''        _refuse_patient_clash(conn, patient_id, end, start)
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''        (patient_id, skip, end, start),
+'''
+dead = '''        (patient_id, skip, start, end),
+'''
+test = '''
+def test_a_patient_is_never_booked_in_two_places_at_once(conn, doctor, patient):
+    other = scheduling.create_doctor(conn, "Dr Bilal Shah", tz="Asia/Karachi", fee_paise=150_000)
+    weekday_hours(conn, other["id"])
+    later = appointments.book(conn, patient["id"], other["id"], SLOT + timedelta(minutes=30), now=NOW)
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(Conflict):
+        appointments.reschedule(conn, visit["id"], later["starts_at"], now=NOW)
+    with pytest.raises(Conflict):
+        appointments.book(conn, patient["id"], doctor["id"], later["starts_at"], now=NOW)
+'''

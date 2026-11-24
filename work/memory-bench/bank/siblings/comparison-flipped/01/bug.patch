@@ -1,0 +1,16 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -62,10 +62,10 @@
+     rows = conn.execute(
+         """SELECT i.id, i.number, i.patient_id, p.full_name, p.mrn, i.due_on, i.total_paise - i.paid_paise AS balance_paise
+              FROM invoices i JOIN patients p ON p.id = i.patient_id
+-            WHERE i.status = 'issued' AND i.total_paise > i.paid_paise
++            WHERE i.status = 'issued' AND i.paid_paise > i.total_paise
+             ORDER BY i.due_on, i.id"""
+     ).fetchall()
+-    buckets = dict.fromkeys(("current", "1-30", "31-60", "61+"), 0)
++    buckets = {band: 0 for band in ("current", "1-30", "31-60", "61+")}
+     for row in rows:
+         overdue = (as_of - row["due_on"]).days
+         row["days_overdue"] = max(overdue, 0)

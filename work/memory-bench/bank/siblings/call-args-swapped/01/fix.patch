@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -184,6 +184,6 @@
+     if not _within_horizon(day, tz, now):
+         raise ValidationError(f"bookings open {get_settings().booking_horizon_days} days ahead")
+     end = start + timedelta(minutes=doctor["slot_minutes"])
+-    if overlaps(start, end, taken(conn, doctor["id"], end, start, skip_appointment=skip_appointment)):
++    if overlaps(start, end, taken(conn, doctor["id"], start, end, skip_appointment=skip_appointment)):
+         raise Conflict("that slot is taken")
+     return start, end

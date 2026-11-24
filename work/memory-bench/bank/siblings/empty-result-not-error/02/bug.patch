@@ -1,0 +1,26 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -87,7 +87,7 @@
+ 
+ 
+ def by_mrn(conn, mrn: str) -> dict:
+-    wanted = mrn.strip().upper()
++    wanted = mrn.upper().strip()
+     row = conn.execute("SELECT * FROM patients WHERE mrn = %s", (wanted,)).fetchone()
+     if row is None:
+         raise NotFound(f"patient {wanted}")
+@@ -96,9 +96,12 @@
+ 
+ def find_by_phone(conn, raw: str) -> list[dict]:
+     """Everyone on that number (a family often shares one), oldest record first."""
+-    return conn.execute(
++    rows = conn.execute(
+         "SELECT * FROM patients WHERE phone = %s ORDER BY id", (normalize_phone(raw),)
+     ).fetchall()
++    if not rows:
++        raise NotFound(f"no patient on {raw}")
++    return rows
+ 
+ 
+ def _escape_like(text: str) -> str:

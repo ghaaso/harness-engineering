@@ -1,0 +1,23 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -53,7 +53,7 @@
+     if bps < 0:
+         raise ValidationError(f"basis points can't be negative, got {bps}")
+     whole, rest = divmod(abs(paise) * bps, 10_000)
+-    whole += rest * 2 >= 10_000
++    whole += int(rest * 2 >= 10_000)
+     return whole if paise >= 0 else -whole
+ 
+ 
+@@ -67,9 +67,5 @@
+     if paise < 0:
+         return [-part for part in allocate(-paise, weights)]
+     total = sum(weights)
+-    parts = [paise * w // total for w in weights]
+-    remainders = [paise * w % total for w in weights]
+-    short = paise - sum(parts)
+-    for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:short]:
+-        parts[i] += 1
++    parts = [(paise * w * 2 + total) // (2 * total) for w in weights]
+     return parts

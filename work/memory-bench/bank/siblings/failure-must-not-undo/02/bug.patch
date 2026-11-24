@@ -1,0 +1,23 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -197,16 +197,16 @@
+     """A discount over CLINIC_MAX_DISCOUNT_BPS needs a manager's PIN."""
+     if not 0 <= bps <= 10_000:
+         raise ValidationError(f"a discount is 0 to 10,000 basis points, got {bps}")
+-    cap = get_settings().max_discount_bps
++    cap = int(get_settings().max_discount_bps)
+     approver = None
+     if bps > cap:
+         if approver_id is None:
+             raise Unauthorized(f"a discount over {money.format_bps(cap)} needs a manager's PIN")
+-        # Checked before the transaction opens, so a wrong PIN is counted even though the discount is refused.
+-        approver = staff.require_role(staff.verify(conn, approver_id, approver_pin or "", now=now), "manager")["id"]
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
+         _require_draft(invoice)
++        if bps > cap:
++            approver = staff.require_role(staff.verify(conn, approver_id, approver_pin or "", now=now), "manager")["id"]
+         invoice = conn.execute(
+             "UPDATE invoices SET discount_bps = %s, discount_approved_by = %s WHERE id = %s RETURNING *",
+             (bps, approver, invoice_id),

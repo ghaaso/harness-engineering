@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -50,7 +50,7 @@
+ 
+ 
+ def _lines(conn, invoice_id: int) -> list[dict]:
+-    return conn.execute("SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id", (invoice_id,)).fetchall()
++    return conn.execute("SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id ASC", (invoice_id,)).fetchall()
+ 
+ 
+ def _lock(conn, invoice_id: int) -> dict:
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -139,4 +139,3 @@
+     ).fetchone()
+     if row is None:
+         raise NotFound(f"staff member {staff_id}")
+-    return row

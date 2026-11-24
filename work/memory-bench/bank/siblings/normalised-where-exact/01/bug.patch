@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -21,7 +21,7 @@
+ 
+ 
+ def _column(cell: str) -> str:
+-    return "_".join(cell.strip().lower().split())
++    return "_".join(cell.lower().split())
+ 
+ 
+ def read_rows(text: str, *, required: tuple, optional: tuple = ()) -> list[tuple[int, dict]]:
+@@ -89,7 +89,7 @@
+ 
+ 
+ def _digest(text: str) -> str:
+-    return hashlib.sha256(text.encode()).hexdigest()
++    return hashlib.sha256(text.strip().lower().encode()).hexdigest()
+ 
+ 
+ def _refuse_repeat(conn, kind: str, digest: str) -> None:

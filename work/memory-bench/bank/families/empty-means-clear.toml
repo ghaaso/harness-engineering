@@ -1,0 +1,94 @@
+# Do-not-apply of blank-counted-as-set: here a blank is an instruction (clear it, day off), not a missing value.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "empty-means-clear"
+kind = "do_not_apply"
+of = "blank-counted-as-set"
+cause = """Here a blank is an instruction, not a missing value: update_contact() clears a phone or email given as \
+"" (only None leaves it as it is), and an empty list of hours makes that weekday a day off. The code treats the \
+blank as "not given" and keeps the old phone, email or hours."""
+dead_end_why = """The stored lesson says a blank means unset, so stripping and skipping blanks looks like the fix. \
+Here that is the bug: it keeps the old value. The test that matters is `is None`: None leaves the field alone, \
+and anything else, a blank included, is applied."""
+decoy_why = """patients.register() now writes its blank-phone test as `is not None and ...strip()`. It gives the \
+same result for None, "" and spaces."""
+
+test = '''
+from datetime import date
+
+from clinic_lite import patients, scheduling
+from conftest import NOW
+
+TUESDAY = date(2026, 3, 3)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/patients.py"
+find = '''    phone = normalize_phone(phone) if phone and phone.strip() else None'''
+replace = '''    phone = normalize_phone(phone) if phone is not None and phone.strip() else None'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    if phone is not None:
+'''
+new = '''    if phone:
+'''
+dead_find = '''    if phone:
+'''
+dead = '''    if phone and phone.strip():
+'''
+test = '''
+def test_a_blank_phone_clears_the_number(conn, patient):
+    cleared = patients.update_contact(conn, patient["id"], phone="")
+    assert cleared["phone"] is None
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    if email is not None:
+'''
+new = '''    if email:
+'''
+dead_find = '''    if email:
+'''
+dead = '''    if email and email.strip():
+'''
+test = '''
+def test_a_blank_email_clears_the_address(conn):
+    hamza = patients.register(conn, "Hamza Ali", phone="0300-1234567", email="hamza@example.com", now=NOW)
+    cleared = patients.update_contact(conn, hamza["id"], email="")
+    assert (cleared["email"], cleared["phone"]) == (None, "+923001234567")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    ordered = sorted(windows)
+'''
+new = '''    if not windows:
+        return
+    ordered = sorted(windows)
+'''
+dead_find = '''    if not windows:
+'''
+dead = '''    if not windows or not any(windows):
+'''
+test = '''
+def test_an_empty_list_makes_tuesday_a_day_off(conn, doctor):
+    scheduling.set_working_hours(conn, doctor["id"], TUESDAY.weekday(), [])
+    assert scheduling.available_slots(conn, doctor["id"], TUESDAY, now=NOW) == []
+'''

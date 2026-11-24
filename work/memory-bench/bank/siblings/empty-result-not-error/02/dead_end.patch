@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -100,7 +100,7 @@
+         "SELECT * FROM patients WHERE phone = %s ORDER BY id", (normalize_phone(raw),)
+     ).fetchall()
+     if not rows:
+-        raise NotFound(f"no patient on {raw}")
++        raise ValidationError(f"no patient on {raw}")
+     return rows
+ 
+ 

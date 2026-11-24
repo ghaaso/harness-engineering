@@ -1,0 +1,13 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -105,7 +105,8 @@
+             return "failed"
+         _finish(conn, row["id"], attempts=attempts, last_error=str(error)[:500], send_at=now + RETRY_AFTER * attempts)
+         return "retry"
+-    _finish(conn, row["id"], status="sent", attempts=attempts, sent_at=now, sent_to=to, body=body, last_error=None)
++    with conn.transaction():
++        _finish(conn, row["id"], status="sent", attempts=attempts, sent_at=now, sent_to=to, body=body, last_error=None)
+     return "sent"
+ 
+ 

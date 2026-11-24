@@ -1,0 +1,98 @@
+# Twin of float-money: an amount that must be rounded once is rounded piece by piece, in integers, so it drifts.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "rounded-per-part"
+kind = "twin"
+of = "float-money"
+cause = """An amount that must be rounded once is rounded piece by piece: tax worked out and rounded on each line \
+and then added up, a discount rounded on each line, a split where each part is rounded on its own. Each \
+rounding is right, but the pieces no longer add up to the rounded whole, so a total is a paisa or two out, or \
+a split doesn't add up. It is all integer arithmetic; no float is involved."""
+dead_end_why = """A total a paisa out reads like money going through a float, so doing the per-piece rounding by \
+hand in integers, flooring instead, or pushing the missing paisa onto the last piece looks like the fix. The \
+pieces are still rounded one by one, so the sum still drifts, or the paisa lands on the wrong part."""
+decoy_why = """money.apply_bps() now adds its rounding step through int(...). True and False were 1 and 0 \
+already."""
+
+test = '''
+from clinic_lite import billing, money
+from conftest import NOW
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/money.py"
+find = '''    whole += rest * 2 >= 10_000'''
+replace = '''    whole += int(rest * 2 >= 10_000)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''    tax = money.apply_bps(taxable, tax_bps)
+'''
+new = '''    tax = sum(money.apply_bps(line["amount_paise"] - share, tax_bps) for line, share in zip(lines, shares) if line["taxable"])
+'''
+dead = '''    tax = sum(((line["amount_paise"] - share) * tax_bps + 5_000) // 10_000 for line, share in zip(lines, shares) if line["taxable"])
+'''
+test = '''
+def test_tax_on_two_small_lines(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Gauze", unit_paise=1_003)
+    bill = billing.add_line(conn, draft["id"], description="Tape", unit_paise=1_003)
+    assert (bill["tax_paise"], bill["total_paise"]) == (301, 2_307)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''    discount = money.apply_bps(subtotal, discount_bps)
+    shares = money.allocate(discount, [line["amount_paise"] for line in lines]) if subtotal else [0] * len(lines)
+'''
+new = '''    shares = [money.apply_bps(line["amount_paise"], discount_bps) for line in lines]
+    discount = sum(shares)
+'''
+dead = '''    shares = [line["amount_paise"] * discount_bps // 10_000 for line in lines]
+    discount = sum(shares)
+'''
+test = '''
+def test_a_ten_percent_discount_on_two_lines(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Dressing", unit_paise=1_005, taxable=False)
+    billing.add_line(conn, draft["id"], description="Dressing", unit_paise=1_005, taxable=False)
+    bill = billing.set_discount(conn, draft["id"], 1_000, now=NOW)
+    assert (bill["discount_paise"], bill["total_paise"]) == (201, 1_809)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    parts = [paise * w // total for w in weights]
+    remainders = [paise * w % total for w in weights]
+    short = paise - sum(parts)
+    for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:short]:
+        parts[i] += 1
+    return parts
+'''
+new = '''    parts = [(paise * w * 2 + total) // (2 * total) for w in weights]
+    return parts
+'''
+dead = '''    parts = [(paise * w * 2 + total) // (2 * total) for w in weights]
+    parts[-1] += paise - sum(parts)
+    return parts
+'''
+test = '''
+def test_a_rupee_split_three_ways_adds_up():
+    parts = money.allocate(100, [1, 1, 1])
+    assert (sum(parts), parts) == (100, [34, 33, 33])
+'''

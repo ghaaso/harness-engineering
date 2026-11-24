@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -239,6 +239,8 @@
+                 invoice_id,
+             ),
+         ).fetchone()
++        if row is None:
++            raise NotFound(f"invoice {invoice_id}")
+         row["lines"] = _lines(conn, invoice_id)
+ 
+ 

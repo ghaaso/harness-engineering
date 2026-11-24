@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -58,7 +58,7 @@
+     now = clock.resolve(now)
+     rows = conn.execute(
+         """SELECT a.id, a.starts_at, p.phone, p.email FROM appointments a JOIN patients p ON p.id = a.patient_id
+-            WHERE a.status = 'booked' AND a.starts_at < %s AND a.starts_at >= %s
++            WHERE a.status = 'booked' AND a.starts_at > %s AND a.starts_at <= %s
+             ORDER BY a.starts_at, a.id""",
+         (now, now + timedelta(days=days)),
+     ).fetchall()

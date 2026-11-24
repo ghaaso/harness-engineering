@@ -1,0 +1,110 @@
+# Twin of none-row-unchecked: the row is found and written, but the function has lost its final `return`.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "missing-return"
+kind = "twin"
+of = "none-row-unchecked"
+cause = """A function does its work but has lost its final `return`, so it falls off the end and the caller gets \
+None. The row was found and written; the caller then indexes the None it was handed and fails with \
+"'NoneType' object is not subscriptable", far from the function that forgot to return."""
+dead_end_why = """The error is the TypeError of an unchecked fetchone(), so checking the fetched row for None and \
+raising NotFound looks like the fix. The row is not None; the function never hands it back, so the caller still \
+gets None."""
+decoy_why = """billing._lines() now spells out ORDER BY id ASC, which is the default order."""
+
+test = '''
+from clinic_lite import billing, patients, staff
+from conftest import MANAGER_PIN, NOW
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/billing.py"
+find = '''"SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id"'''
+replace = '''"SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id ASC"'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        row["lines"] = _lines(conn, invoice_id)
+        return row
+'''
+new = '''        row["lines"] = _lines(conn, invoice_id)
+'''
+dead_find = '''        row["lines"] = _lines(conn, invoice_id)
+'''
+dead = '''        if row is None:
+            raise NotFound(f"invoice {invoice_id}")
+        row["lines"] = _lines(conn, invoice_id)
+'''
+test = '''
+def test_an_issued_invoice_gets_its_number(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Dressing", unit_paise=80_000, taxable=False)
+    bill = billing.issue(conn, draft["id"], now=NOW)
+    assert (bill["number"], bill["status"]) == ("INV-2026-00001", "issued")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    ).fetchone()
+    if row is None:
+        raise NotFound(f"patient {patient_id}")
+    return row
+'''
+new = '''    ).fetchone()
+    if row is None:
+        raise NotFound(f"patient {patient_id}")
+'''
+dead_find = '''    ).fetchone()
+    if row is None:
+        raise NotFound(f"patient {patient_id}")
+'''
+dead = '''    ).fetchone()
+    if not row:
+        raise NotFound(f"patient {patient_id}")
+'''
+test = '''
+def test_a_new_email_is_saved_and_shown(conn, patient):
+    updated = patients.update_contact(conn, patient["id"], email="Hamza.Ali@Example.com")
+    assert (updated["email"], updated["phone"]) == ("hamza.ali@example.com", "+923001234567")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''    ).fetchone()
+    if row is None:
+        raise NotFound(f"staff member {staff_id}")
+    return row
+'''
+new = '''    ).fetchone()
+    if row is None:
+        raise NotFound(f"staff member {staff_id}")
+'''
+dead_find = '''    ).fetchone()
+    if row is None:
+        raise NotFound(f"staff member {staff_id}")
+'''
+dead = '''    ).fetchone()
+    if not row:
+        raise NotFound(f"staff member {staff_id}")
+'''
+test = '''
+def test_a_manager_can_give_a_desk_member_a_new_pin(conn, manager):
+    desk = staff.create(conn, "Imran Qureshi", role="desk", pin="7391")
+    fresh = staff.reset_pin(conn, desk["id"], "5820", manager_id=manager["id"], manager_pin=MANAGER_PIN, now=NOW)
+    assert (fresh["name"], fresh["failed_attempts"], fresh["locked_until"]) == ("Imran Qureshi", 0, None)
+'''

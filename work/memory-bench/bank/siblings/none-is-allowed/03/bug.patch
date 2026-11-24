@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -50,7 +50,7 @@
+             local = at.astimezone(tz)
+             day = local.date() if local.time() < time(end_hour) else local.date() + timedelta(days=1)
+             at = _at_local(day, end_hour, tz)
+-    return at if at <= starts_at - MIN_LEAD else None
++    return None if at > starts_at - MIN_LEAD else at
+ 
+ 
+ def plan(conn, *, now: datetime | None = None, days: int = 3) -> int:
+@@ -65,8 +65,6 @@
+     made = 0
+     for row in rows:
+         at = send_time(row["starts_at"], now)
+-        if at is None:
+-            continue
+         for channel, to in (("sms", row["phone"]), ("email", row["email"])):
+             if to:
+                 made += conn.execute(

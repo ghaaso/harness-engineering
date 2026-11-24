@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -15,7 +15,7 @@
+ 
+ 
+ def env_str(name: str, default: str | None = None) -> str | None:
+-    value = os.environ.get(name, "").strip()
++    value = (os.environ.get(name) or "").strip()
+     return value or default
+ 
+ 
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -67,7 +67,7 @@
+             return date.fromisoformat(text)
+         match = _DMY.fullmatch(text)
+         if match:
+-            day, month, year = (int(part) for part in match.groups())
++            day, month, year = (int(part, 0) for part in match.groups())
+             return date(year, month, day)
+     except ValueError:
+         raise ValidationError(f"no such date: {text!r}") from None

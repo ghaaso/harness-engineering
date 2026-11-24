@@ -1,0 +1,26 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -31,8 +31,8 @@
+     if not MIN_SLOT <= slot_minutes <= MAX_SLOT:
+         raise ValidationError(f"slots are {MIN_SLOT}-{MAX_SLOT} minutes, got {slot_minutes}")
+     return conn.execute(
+-        "INSERT INTO doctors (name, tz, fee_paise, slot_minutes) VALUES (%s, %s, %s, %s) RETURNING *",
+-        (name, tz, fee_paise, slot_minutes),
++        "INSERT INTO doctors (name, tz, fee_paise) VALUES (%s, %s, %s) RETURNING *",
++        (name, tz, fee_paise),
+     ).fetchone()
+ 
+ 
+diff --git a/migrations/versions/0004_billing.py b/migrations/versions/0004_billing.py
+--- a/migrations/versions/0004_billing.py
++++ b/migrations/versions/0004_billing.py
+@@ -28,7 +28,7 @@
+         patient_id bigint NOT NULL REFERENCES patients (id),
+         appointment_id bigint REFERENCES appointments (id),
+         status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'issued', 'paid', 'void')),
+-        tax_bps integer NOT NULL CHECK (tax_bps BETWEEN 0 AND 10000),
++        tax_bps integer NOT NULL DEFAULT 1500 CHECK (tax_bps BETWEEN 0 AND 10000),
+         discount_bps integer NOT NULL DEFAULT 0 CHECK (discount_bps BETWEEN 0 AND 10000),
+         discount_approved_by bigint REFERENCES staff (id),
+         subtotal_paise bigint NOT NULL DEFAULT 0,

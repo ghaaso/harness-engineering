@@ -1,0 +1,90 @@
+# Twin of unit-mixup: an offset is applied on both sides of a comparison, so the window is twice as long.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "offset-applied-twice"
+kind = "twin"
+of = "unit-mixup"
+cause = """An offset is applied on both sides of a comparison: the notice period added to `now` and also taken off \
+the slot, the no-show grace added to the start and also taken off `now`. The unit is right and each side looks \
+right on its own; together the window is twice as long, so a slot 45 minutes away is "too soon" under a \
+30-minute rule."""
+dead_end_why = """A window twice too long reads like a number in the wrong unit, so rewriting the minutes as \
+seconds or hours looks like the fix. The unit was right; the offset is still counted twice."""
+decoy_why = """scheduling._within_horizon() now passes the horizon to timedelta() as its first argument, which is \
+days. Same length."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, scheduling
+from clinic_lite.errors import ValidationError
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/scheduling.py"
+find = '''today + timedelta(days=get_settings().booking_horizon_days)'''
+replace = '''today + timedelta(get_settings().booking_horizon_days)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    if start < now + timedelta(minutes=get_settings().min_notice_minutes):
+'''
+new = '''    if start - timedelta(minutes=get_settings().min_notice_minutes) < now + timedelta(minutes=get_settings().min_notice_minutes):
+'''
+dead = '''    if start - timedelta(seconds=60 * get_settings().min_notice_minutes) < now + timedelta(seconds=60 * get_settings().min_notice_minutes):
+'''
+test = '''
+def test_a_slot_45_minutes_away_can_be_booked_but_not_one_10_minutes_away(conn, doctor, patient, other_patient):
+    with pytest.raises(ValidationError):
+        appointments.book(conn, patient["id"], doctor["id"], SLOT, now=SLOT - timedelta(minutes=10))
+    visit = appointments.book(conn, other_patient["id"], doctor["id"], SLOT, now=SLOT - timedelta(minutes=45))
+    assert visit["starts_at"] == SLOT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    return [at for at in starts if at >= earliest and not overlaps(at, at + step, blocked)]
+'''
+new = '''    return [at for at in starts if at - timedelta(minutes=get_settings().min_notice_minutes) >= earliest and not overlaps(at, at + step, blocked)]
+'''
+dead = '''    return [at for at in starts if at - timedelta(hours=get_settings().min_notice_minutes / 60) >= earliest and not overlaps(at, at + step, blocked)]
+'''
+test = '''
+def test_a_slot_45_minutes_away_is_offered(conn, doctor):
+    free = scheduling.available_slots(conn, doctor["id"], date(2026, 3, 3), now=SLOT - timedelta(minutes=45))
+    assert free[:2] == [SLOT, SLOT + timedelta(minutes=15)]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        if now < appointment["starts_at"] + timedelta(minutes=grace):
+'''
+new = '''        if now - timedelta(minutes=grace) < appointment["starts_at"] + timedelta(minutes=grace):
+'''
+dead = '''        if now - timedelta(seconds=60 * grace) < appointment["starts_at"] + timedelta(seconds=60 * grace):
+'''
+test = '''
+def test_a_no_show_can_be_marked_twenty_minutes_after_the_start(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    assert appointments.mark_no_show(conn, visit["id"], now=SLOT + timedelta(minutes=20))["status"] == "no_show"
+'''

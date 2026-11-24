@@ -1,0 +1,81 @@
+# Twin of blank-counted-as-set: a number typed with a leading zero is refused, because int() is given base 0.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "leading-zero-refused"
+kind = "twin"
+of = "blank-counted-as-set"
+cause = """A whole number typed with a leading zero (08 for eight o'clock, 05 paise, 03 for March) is refused, \
+because int() is called with base 0, which reads the text as a Python literal: 08 is not a valid literal, while \
+0x10 would be read as sixteen. The text is a plain decimal and wants int(text), base 10."""
+dead_end_why = """A value refused with "must be a whole number, got ..." reads like a blank taken as given, so \
+stripping the text first, or treating an empty one as unset, looks like the fix. The text is neither blank nor \
+padded; int() is still reading it as a literal."""
+decoy_why = """config.env_str() now reads the variable with `or ""` instead of a default argument. A missing \
+variable still comes back as the default."""
+
+test = '''
+from datetime import date
+
+from clinic_lite import imports, money
+from clinic_lite.config import get_settings
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/config.py"
+find = '''    value = os.environ.get(name, "").strip()'''
+replace = '''    value = (os.environ.get(name) or "").strip()'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/config.py"
+old = '''        value = int(raw)
+'''
+new = '''        value = int(raw, 0)
+'''
+dead = '''        value = int(raw.strip(), 0)
+'''
+test = '''
+def test_quiet_hours_can_end_at_08(monkeypatch):
+    monkeypatch.setenv("CLINIC_QUIET_END_HOUR", "08")
+    assert get_settings().quiet_end_hour == 8
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    return int(rupees) * 100 + int((fraction or "0").ljust(2, "0"))
+'''
+new = '''    return int(rupees, 0) * 100 + int((fraction or "0").ljust(2, "0"), 0)
+'''
+dead = '''    return int(rupees.strip() or "0", 0) * 100 + int((fraction or "0").ljust(2, "0").strip() or "0", 0)
+'''
+test = '''
+def test_twelve_rupees_five_paise_is_read_as_1205():
+    assert money.parse_rupees("Rs 12.05") == 1_205
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''            day, month, year = (int(part) for part in match.groups())
+'''
+new = '''            day, month, year = (int(part, 0) for part in match.groups())
+'''
+dead = '''            day, month, year = (int(part.strip() or "0", 0) for part in match.groups())
+'''
+test = '''
+def test_a_date_with_leading_zeros_is_read_day_first():
+    assert imports.parse_date("03/04/1990") == date(1990, 4, 3)
+'''

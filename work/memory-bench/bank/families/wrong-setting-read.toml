@@ -1,0 +1,105 @@
+# Twin of settings-read-once: the code reads a different setting that happens to share the default.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "wrong-setting-read"
+kind = "twin"
+of = "settings-read-once"
+cause = """The code reads a different setting from the one the rule names, one that happens to share its \
+default: the reminder lead time (24) for the late-cancel window (24), the PIN lock minutes (15) for the \
+no-show grace (15), the late-cancel variable for the reminder hours. With the defaults nothing shows; when the \
+clinic changes one of them, the change has no effect on the rule it was meant for."""
+dead_end_why = """A setting that doesn't take effect reads like a setting frozen at import, so reading it again at \
+call time looks like the fix. It is already read at call time, every time; it is just the wrong field or the \
+wrong variable."""
+decoy_why = """config.get_settings() now passes the country code's name and default by keyword. It is the same \
+call."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, reminders
+from clinic_lite.errors import ValidationError
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/config.py"
+find = '''    country_code = env_str("CLINIC_DEFAULT_COUNTRY_CODE", "92")'''
+replace = '''    country_code = env_str(name="CLINIC_DEFAULT_COUNTRY_CODE", default="92")'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''    window = timedelta(hours=get_settings().late_cancel_hours)
+'''
+new = '''    window = timedelta(hours=get_settings().reminder_hours)
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''    window = timedelta(hours=get_settings().reminder_hours)
+'''
+dead = '''    settings = get_settings()
+    window = timedelta(hours=settings.reminder_hours)
+'''
+test = '''
+def test_a_48_hour_late_cancel_window_is_followed(conn, doctor, patient, monkeypatch):
+    monkeypatch.setenv("CLINIC_LATE_CANCEL_HOURS", "48")
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT + timedelta(days=1), now=NOW)
+    assert appointments.cancel(conn, visit["id"], reason="travelling", now=SLOT - timedelta(hours=6))["late_cancel"] is True
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''    grace = get_settings().no_show_grace_minutes
+'''
+new = '''    grace = get_settings().pin_lock_minutes
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''    grace = get_settings().pin_lock_minutes
+'''
+dead = '''    settings = get_settings()
+    grace = settings.pin_lock_minutes
+'''
+test = '''
+def test_a_30_minute_no_show_grace_is_followed(conn, doctor, patient, monkeypatch):
+    monkeypatch.setenv("CLINIC_NO_SHOW_GRACE_MINUTES", "30")
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(ValidationError):
+        appointments.mark_no_show(conn, visit["id"], now=SLOT + timedelta(minutes=20))
+    assert appointments.mark_no_show(conn, visit["id"], now=SLOT + timedelta(minutes=30))["status"] == "no_show"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/config.py"
+old = '''        reminder_hours=env_int("CLINIC_REMINDER_HOURS", 24, minimum=1),
+'''
+new = '''        reminder_hours=env_int("CLINIC_LATE_CANCEL_HOURS", 24, minimum=1),
+'''
+dead_file = "clinic_lite/reminders.py"
+dead_find = '''    at = starts_at - timedelta(hours=settings.reminder_hours)
+'''
+dead = '''    at = starts_at - timedelta(hours=get_settings().reminder_hours)
+'''
+test = '''
+def test_a_48_hour_reminder_lead_is_followed(monkeypatch):
+    monkeypatch.setenv("CLINIC_REMINDER_HOURS", "48")
+    starts = SLOT + timedelta(days=3)
+    assert reminders.send_time(starts, NOW) == starts - timedelta(hours=48)
+'''

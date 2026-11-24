@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -87,7 +87,7 @@
+ 
+ 
+ def by_mrn(conn, mrn: str) -> dict:
+-    wanted = mrn.strip().upper()
++    wanted = mrn.upper().strip()
+     row = conn.execute("SELECT * FROM patients WHERE mrn = %s", (wanted,)).fetchone()
+     if row is None:
+         raise NotFound(f"patient {wanted}")
+@@ -109,10 +109,7 @@
+     """Patients whose name holds every word of `text`, or the one patient with that MRN."""
+     text = text.strip()
+     if _MRN.fullmatch(text.upper()):
+-        try:
+-            return [by_mrn(conn, text)]
+-        except NotFound:
+-            return []
++        return [by_mrn(conn, text)]
+     words = text.split()
+     if not words:
+         return []

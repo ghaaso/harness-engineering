@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -151,7 +151,7 @@
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "no_show")
+-        if now < appointment["starts_at"] + timedelta(minutes=grace):
++        if now - timedelta(minutes=grace) < appointment["starts_at"] + timedelta(minutes=grace):
+             raise ValidationError(f"wait {grace} minutes after the start before marking a no-show")
+         return conn.execute(
+             "UPDATE appointments SET status = 'no_show' WHERE id = %s RETURNING *", (appointment_id,)
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -146,7 +146,7 @@
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:
+     today = now.astimezone(tz).date()
+-    return today <= day <= today + timedelta(days=get_settings().booking_horizon_days)
++    return today <= day <= today + timedelta(get_settings().booking_horizon_days)
+ 
+ 
+ def available_slots(conn, doctor_id: int, day: date, *, now: datetime | None = None) -> list[datetime]:

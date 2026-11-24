@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -141,7 +141,7 @@
+         except ValidationError as error:
+             report["errors"].append({"line": line, "error": str(error)})
+             continue
+-        key = (name.casefold(), phone, None if phone else born) if phone or born else None
++        key = (name.casefold(), phone, None if phone else born) if phone and born else None
+         if key is not None and key in seen:
+             report["skipped"].append({"line": line, "reason": "repeats an earlier line"})
+             continue

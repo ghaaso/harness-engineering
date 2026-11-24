@@ -1,0 +1,16 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -153,10 +153,10 @@
+     """Free slot starts on the doctor's local `day` that can still be booked at `now`."""
+     now = clock.resolve(now)
+     doctor = get_doctor(conn, doctor_id)
+-    if not doctor["active"] or not _within_horizon(day, zone(doctor["tz"]), now):
++    if not doctor.get("is_active", True) or not _within_horizon(day, zone(doctor["tz"]), now):
+         return []
+     starts = slot_starts(conn, doctor, day)
+-    if not starts:
++    if len(starts) == 0:
+         return []
+     step = timedelta(minutes=doctor["slot_minutes"])
+     earliest = now + timedelta(minutes=get_settings().min_notice_minutes)

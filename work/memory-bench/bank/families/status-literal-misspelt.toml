@@ -1,0 +1,101 @@
+# Twin of dead-rows-not-filtered: a query compares a status with a spelling that is never stored.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "status-literal-misspelt"
+kind = "twin"
+of = "dead-rows-not-filtered"
+cause = """A query compares a status with a value that is never stored: 'canceled' for 'cancelled', 'Issued' for \
+'issued', 'no-show' for 'no_show'. The CHECK on the column allows only the exact spellings, so `= 'Issued'` \
+matches nothing and `<> 'canceled'` matches everything: a cancelled visit still holds its slot, the aged \
+balances list is empty, no-shows count as zero."""
+dead_end_why = """A cancelled visit that still blocks a slot reads like a missing state filter, so naming the \
+states that count looks like the fix. Written with the same spellings ('canceled', 'no-show', 'Issued'), the new \
+filter still never matches the stored values."""
+decoy_why = """billing.bill_appointment() now writes "not void" with != instead of <>. Postgres reads them the \
+same."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+from clinic_lite import appointments, billing, reports
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+
+def issued_invoice(conn, patient, when):
+    draft = billing.open_invoice(conn, patient["id"], now=when)
+    billing.add_line(conn, draft["id"], description="Dressing", unit_paise=80_000, taxable=False)
+    return billing.issue(conn, draft["id"], now=when)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/billing.py"
+find = '''WHERE appointment_id = %s AND status <> 'void'"'''
+replace = '''WHERE appointment_id = %s AND status != 'void'"'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s
+'''
+new = '''            WHERE doctor_id = %(doctor)s AND status <> 'canceled' AND id IS DISTINCT FROM %(skip)s
+'''
+dead = '''            WHERE doctor_id = %(doctor)s AND status NOT IN ('canceled', 'no-show') AND id IS DISTINCT FROM %(skip)s
+'''
+test = '''
+def test_a_cancelled_slot_can_be_booked_again(conn, doctor, patient, other_patient):
+    first = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    appointments.cancel(conn, first["id"], reason="unwell", now=NOW)
+    again = appointments.book(conn, other_patient["id"], doctor["id"], SLOT, now=NOW)
+    assert again["starts_at"] == SLOT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''            WHERE i.status = 'issued' AND i.total_paise > i.paid_paise
+'''
+new = '''            WHERE i.status = 'Issued' AND i.total_paise > i.paid_paise
+'''
+dead = '''            WHERE i.status IN ('Issued', 'Draft') AND i.total_paise > i.paid_paise
+'''
+test = '''
+def test_the_aged_balances_list_each_unpaid_bill(conn, patient):
+    first = issued_invoice(conn, patient, NOW)
+    second = issued_invoice(conn, patient, NOW + timedelta(days=1))
+    report = reports.outstanding(conn, date(2026, 4, 1))
+    assert [row["number"] for row in report["invoices"]] == [first["number"], second["number"]]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''                  count(*) FILTER (WHERE a.status = 'no_show') AS no_shows
+'''
+new = '''                  count(*) FILTER (WHERE a.status = 'no-show') AS no_shows
+'''
+dead = '''                  count(*) FILTER (WHERE a.status IN ('no-show', 'missed')) AS no_shows
+'''
+test = '''
+def test_a_missed_visit_counts_in_the_no_show_rate(conn, doctor, patient, other_patient):
+    seen = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    appointments.check_in(conn, seen["id"], now=SLOT - timedelta(minutes=5))
+    appointments.complete(conn, seen["id"], now=SLOT + timedelta(minutes=10))
+    missed = appointments.book(conn, other_patient["id"], doctor["id"], SLOT + timedelta(minutes=15), now=NOW)
+    appointments.mark_no_show(conn, missed["id"], now=SLOT + timedelta(minutes=45))
+    [row] = reports.no_show_rates(conn, date(2026, 3, 3), date(2026, 3, 3))
+    assert (row["completed"], row["no_shows"], row["no_show_bps"]) == (1, 1, 5_000)
+'''

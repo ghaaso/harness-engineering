@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -318,7 +318,7 @@
+             (invoice["id"], payment["method"], amount_paise, payment_id, reason, now),
+         ).fetchone()
+         conn.execute(
+-            "UPDATE invoices SET paid_paise = %s, status = 'issued' WHERE id = %s AND status = 'issued'",
++            "UPDATE invoices SET paid_paise = %s, status = 'issued' WHERE id = %s",
+             (invoice["paid_paise"] - amount_paise, invoice["id"]),
+         )
+         return row

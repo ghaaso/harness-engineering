@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -224,7 +224,7 @@
+         if not _lines(conn, invoice_id):
+             raise ValidationError(f"invoice {invoice_id} has no lines")
+         serial = conn.execute(
+-            """INSERT INTO invoice_counters (year, last) VALUES (%s, 1) RETURNING last""",
++            """INSERT INTO invoice_counters (last, year) VALUES (1, %s) RETURNING last""",
+             (today.year,),
+         ).fetchone()["last"]
+         row = conn.execute(

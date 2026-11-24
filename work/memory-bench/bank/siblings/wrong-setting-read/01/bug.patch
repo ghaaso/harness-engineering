@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -107,7 +107,7 @@
+     reason = reason.strip()
+     if not reason:
+         raise ValidationError("say why the appointment is cancelled")
+-    window = timedelta(hours=get_settings().late_cancel_hours)
++    window = timedelta(hours=get_settings().reminder_hours)
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "cancelled")
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -76,7 +76,7 @@
+ 
+ 
+ def get_settings() -> Settings:
+-    country_code = env_str("CLINIC_DEFAULT_COUNTRY_CODE", "92")
++    country_code = env_str(name="CLINIC_DEFAULT_COUNTRY_CODE", default="92")
+     if not re.fullmatch(r"[1-9]\d{0,2}", country_code):
+         raise ConfigError(f"CLINIC_DEFAULT_COUNTRY_CODE must be 1-3 digits, got {country_code!r}")
+     return Settings(

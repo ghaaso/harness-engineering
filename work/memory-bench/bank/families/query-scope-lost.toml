@@ -1,0 +1,113 @@
+# Twin of dead-rows-not-filtered: a clash query lost the condition tying rows to one doctor or one patient.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "query-scope-lost"
+kind = "twin"
+of = "dead-rows-not-filtered"
+cause = """A clash query has lost the condition that ties rows to the one doctor or the one patient it is \
+about. Every other doctor's bookings and time off, or every other patient's visits, now count as clashes, so a \
+free slot is reported as taken. The rows it finds are live ones; they just belong to someone else."""
+dead_end_why = """The error reads like finished rows still counting, so narrowing the states looks like the fix: \
+count only booked and checked-in visits. The rows that block are live and belong to another doctor or patient \
+(or are time off, which has no state), so they still block."""
+decoy_why = """scheduling.taken() now drops any row whose end is not after its start. The tables' CHECKs already \
+refuse such rows, so nothing changes."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+from clinic_lite import appointments, scheduling
+from conftest import NOW, weekday_hours
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+
+def second_doctor(conn):
+    row = scheduling.create_doctor(conn, "Dr Bilal Shah", tz="Asia/Karachi", fee_paise=150_000)
+    weekday_hours(conn, row["id"])
+    return row
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/scheduling.py"
+find = '''    return [(row["starts_at"], row["ends_at"]) for row in rows]'''
+replace = '''    return [(row["starts_at"], row["ends_at"]) for row in rows if row["ends_at"] > row["starts_at"]]'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s
+'''
+new = '''            WHERE status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''            WHERE status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s
+'''
+dead = '''            WHERE status IN ('booked', 'checked_in') AND id IS DISTINCT FROM %(skip)s
+'''
+test = '''
+def test_two_doctors_can_each_see_a_patient_at_nine(conn, doctor, patient, other_patient):
+    other = second_doctor(conn)
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    visit = appointments.book(conn, other_patient["id"], other["id"], SLOT, now=NOW)
+    assert visit["starts_at"] == SLOT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''            WHERE doctor_id = %(doctor)s AND starts_at < %(end)s AND ends_at > %(start)s""",
+'''
+new = '''            WHERE starts_at < %(end)s AND ends_at > %(start)s""",
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s
+'''
+dead = '''            WHERE doctor_id = %(doctor)s AND status IN ('booked', 'checked_in') AND id IS DISTINCT FROM %(skip)s
+'''
+test = '''
+def test_one_doctors_morning_off_leaves_the_others_free(conn, doctor, patient):
+    other = second_doctor(conn)
+    scheduling.add_time_off(conn, other["id"], SLOT - timedelta(hours=1), SLOT + timedelta(hours=4), reason="conference")
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    assert visit["starts_at"] == SLOT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''            WHERE patient_id = %s AND status <> 'cancelled' AND id IS DISTINCT FROM %s
+              AND starts_at < %s AND ends_at > %s
+            LIMIT 1""",
+        (patient_id, skip, end, start),
+'''
+new = '''            WHERE status <> 'cancelled' AND id IS DISTINCT FROM %s
+              AND starts_at < %s AND ends_at > %s
+            LIMIT 1""",
+        (skip, end, start),
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''            WHERE status <> 'cancelled' AND id IS DISTINCT FROM %s
+'''
+dead = '''            WHERE status IN ('booked', 'checked_in') AND id IS DISTINCT FROM %s
+'''
+test = '''
+def test_two_patients_can_be_seen_at_nine_by_different_doctors(conn, doctor, patient, other_patient):
+    other = second_doctor(conn)
+    appointments.book(conn, other_patient["id"], other["id"], SLOT, now=NOW)
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    assert visit["doctor_id"] == doctor["id"]
+'''

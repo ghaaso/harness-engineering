@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -134,7 +134,7 @@
+         return get(conn, patient_id)
+     sets = ", ".join(f"{column} = %({column})s" for column in changes)
+     row = conn.execute(
+-        f"UPDATE patients SET {sets} WHERE id = %(id)s RETURNING *", {**changes, "id": patient_id}
++        f"UPDATE patients SET {sets} WHERE id = %(id)s RETURNING *", dict(changes, id=patient_id)
+     ).fetchone()
+     if row is None:
+         raise NotFound(f"patient {patient_id}")
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -86,7 +86,7 @@
+ 
+ 
+ def _finish(conn, reminder_id: int, **fields) -> None:
+-    sets = ", ".join(f"{name} = %({name})s" for name in fields)
++    sets = " ".join(f"{name} = %({name})s" for name in fields)
+     conn.execute(f"UPDATE reminders SET {sets} WHERE id = %(id)s", {**fields, "id": reminder_id})
+ 
+ 

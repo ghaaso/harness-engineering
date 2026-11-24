@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -85,7 +85,7 @@
+     with conn.transaction():
+         doctor = _lock_doctor(conn, get(conn, appointment_id)["doctor_id"])
+         appointment = _lock_appointment(conn, appointment_id)
+-        if appointment["status"] != "booked":
++        if appointment["status"] != "booked" or appointment["reschedule_count"] > limit:
+             raise Conflict(f"appointment {appointment_id} is {appointment['status']}; only a booked one can move")
+         if appointment["starts_at"] <= now:
+             raise Conflict(f"appointment {appointment_id} has already started")

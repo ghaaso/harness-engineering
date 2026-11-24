@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -65,6 +65,8 @@
+     made = 0
+     for row in rows:
+         at = send_time(row["starts_at"], now)
++        if at is None:
++            continue
+         for channel, to in (("sms", row["phone"]), ("email", row["email"])):
+             if to:
+                 made += conn.execute(

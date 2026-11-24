@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -96,7 +96,7 @@
+     rows = conn.execute(
+         """SELECT d.id AS doctor_id, d.name,
+                   count(*) FILTER (WHERE a.status = 'completed') AS completed,
+-                  count(*) FILTER (WHERE a.status = 'no-show') AS no_shows
++                  count(*) FILTER (WHERE a.status = 'no_show') AS no_shows
+              FROM doctors d
+              LEFT JOIN appointments a
+                ON a.doctor_id = d.id AND (a.starts_at AT TIME ZONE d.tz)::date BETWEEN %s AND %s

@@ -1,0 +1,80 @@
+# Twin of unnormalized-lookup: the ILIKE pattern for a name search is built wrong, so a known patient isn't found.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "like-pattern-built-wrong"
+kind = "twin"
+of = "unnormalized-lookup"
+cause = """The ILIKE pattern for a name search is built wrong: the leading % is missing (so only names that start \
+with the word match), the whole text goes in as one pattern (so words typed in another order don't match), or \
+the wildcards are escaped along with the text (so % matches only a percent sign). ILIKE is already case-blind; \
+the pattern, not the case, is what fails."""
+dead_end_why = """A search that finds nothing reads like a lookup that skips the normaliser, so lower() on both \
+sides, or collapsing the spaces, looks like the fix. Case and spacing were never the problem, so the pattern \
+still misses the patient."""
+decoy_why = """patients.search() now spells out ASC in its ORDER BY, which is the default."""
+
+test = '''
+from clinic_lite import patients
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/patients.py"
+find = '''ORDER BY full_name, id LIMIT %s'''
+replace = '''ORDER BY full_name ASC, id ASC LIMIT %s'''
+
+[[bug]]
+file = "clinic_lite/patients.py"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "clinic_lite/patients.py"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+old = '''        [f"%{_escape_like(w)}%" for w in words] + [limit],
+'''
+new = '''        [f"{_escape_like(w)}%" for w in words] + [limit],
+'''
+dead_find = '''    where = " AND ".join(["full_name ILIKE %s ESCAPE '\\'"] * len(words))
+'''
+dead = '''    where = " AND ".join(["lower(full_name) LIKE lower(%s) ESCAPE '\\'"] * len(words))
+'''
+test = '''
+def test_a_surname_alone_finds_the_patient(conn, patient, other_patient):
+    assert [p["full_name"] for p in patients.search(conn, "Ali")] == ["Hamza Ali"]
+'''
+
+[[sibling]]
+[sibling.slots]
+old = '''    words = text.split()
+'''
+new = '''    words = [text]
+'''
+dead_find = '''    words = [text]
+'''
+dead = '''    words = [" ".join(text.split())]
+'''
+test = '''
+def test_a_name_typed_surname_first_finds_the_patient(conn, patient, other_patient):
+    assert [p["full_name"] for p in patients.search(conn, "ali hamza")] == ["Hamza Ali"]
+'''
+
+[[sibling]]
+[sibling.slots]
+old = '''        [f"%{_escape_like(w)}%" for w in words] + [limit],
+'''
+new = '''        [_escape_like(f"%{w}%") for w in words] + [limit],
+'''
+dead_find = '''        [_escape_like(f"%{w}%") for w in words] + [limit],
+'''
+dead = '''        [_escape_like(f"%{w.lower()}%") for w in words] + [limit],
+'''
+test = '''
+def test_part_of_a_first_name_finds_the_patient(conn, patient, other_patient):
+    assert [p["full_name"] for p in patients.search(conn, "amz")] == ["Hamza Ali"]
+'''

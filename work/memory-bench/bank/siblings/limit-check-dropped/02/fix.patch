@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -310,6 +310,8 @@
+             "SELECT coalesce(sum(amount_paise), 0)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
+         ).fetchone()["total"]
+         left = payment["amount_paise"] - refunded
++        if amount_paise > left:
++            raise Conflict(f"only {money.format_paise(left)} of payment {payment_id} is left to refund")
+         row = conn.execute(
+             """INSERT INTO payments (invoice_id, kind, method, amount_paise, refund_of, note, received_at)
+                VALUES (%s, 'refund', %s, %s, %s, %s, %s) RETURNING *""",

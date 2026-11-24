@@ -1,0 +1,26 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -105,8 +105,8 @@
+     now = clock.resolve(now)
+     patients.get(conn, patient_id)
+     row = conn.execute(
+-        "INSERT INTO invoices (patient_id, tax_bps, created_at) VALUES (%s, %s, %s) RETURNING *",
+-        (patient_id, get_settings().tax_bps, now),
++        "INSERT INTO invoices (patient_id, created_at) VALUES (%s, %s) RETURNING *",
++        (patient_id, now),
+     ).fetchone()
+     row["lines"] = []
+     return row
+diff --git a/migrations/versions/0004_billing.py b/migrations/versions/0004_billing.py
+--- a/migrations/versions/0004_billing.py
++++ b/migrations/versions/0004_billing.py
+@@ -28,7 +28,7 @@
+         patient_id bigint NOT NULL REFERENCES patients (id),
+         appointment_id bigint REFERENCES appointments (id),
+         status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'issued', 'paid', 'void')),
+-        tax_bps integer NOT NULL CHECK (tax_bps BETWEEN 0 AND 10000),
++        tax_bps integer NOT NULL DEFAULT 1500 CHECK (tax_bps BETWEEN 0 AND 10000),
+         discount_bps integer NOT NULL DEFAULT 0 CHECK (discount_bps BETWEEN 0 AND 10000),
+         discount_approved_by bigint REFERENCES staff (id),
+         subtotal_paise bigint NOT NULL DEFAULT 0,

@@ -1,0 +1,10 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -136,5 +136,5 @@
+     row = conn.execute(
+         f"UPDATE patients SET {sets} WHERE id = %(id)s RETURNING *", {**changes, "id": patient_id}
+     ).fetchone()
+-    if row is None:
++    if not row:
+         raise NotFound(f"patient {patient_id}")

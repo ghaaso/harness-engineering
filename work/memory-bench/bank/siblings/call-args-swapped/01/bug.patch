@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -135,7 +135,7 @@
+            UNION ALL
+            SELECT starts_at, ends_at FROM time_off
+             WHERE doctor_id = %(doctor)s AND starts_at < %(end)s AND ends_at > %(start)s""",
+-        {"doctor": doctor_id, "skip": skip_appointment, "start": start, "end": end},
++        {"start": start, "end": end, "doctor": doctor_id, "skip": skip_appointment},
+     ).fetchall()
+     return [(row["starts_at"], row["ends_at"]) for row in rows]
+ 
+@@ -184,6 +184,6 @@
+     if not _within_horizon(day, tz, now):
+         raise ValidationError(f"bookings open {get_settings().booking_horizon_days} days ahead")
+     end = start + timedelta(minutes=doctor["slot_minutes"])
+-    if overlaps(start, end, taken(conn, doctor["id"], start, end, skip_appointment=skip_appointment)):
++    if overlaps(start, end, taken(conn, doctor["id"], end, start, skip_appointment=skip_appointment)):
+         raise Conflict("that slot is taken")
+     return start, end

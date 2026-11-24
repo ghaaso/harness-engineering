@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -86,7 +86,7 @@
+ 
+ 
+ def _finish(conn, reminder_id: int, **fields) -> None:
+-    sets = " ".join(f"{name} = %({name})s" for name in fields)
++    sets = " ".join(f"{name} = %({name})s" for name in fields if fields[name] is not None)
+     conn.execute(f"UPDATE reminders SET {sets} WHERE id = %(id)s", {**fields, "id": reminder_id})
+ 
+ 

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -37,7 +37,7 @@
+ 
+ def _new_hash(pin: str) -> tuple[bytes, bytes]:
+     salt = os.urandom(16)
+-    return _hash(check_pin(pin), salt), salt
++    return _hash(check_pin(pin.strip()), salt), salt
+ 
+ 
+ def create(conn, name: str, *, role: str, pin: str) -> dict:

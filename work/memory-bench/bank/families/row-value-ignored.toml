@@ -1,0 +1,106 @@
+# Twin of wall-clock-arithmetic: a value the row carries is replaced by a constant or by today's setting.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "row-value-ignored"
+kind = "twin"
+of = "wall-clock-arithmetic"
+cause = """A value the row carries is replaced by a constant or by the current setting: 15 minutes for the \
+doctor's own slot length, today's CLINIC_TAX_BPS for the rate the invoice was opened with. Rows that use the \
+default look right; a 20-minute doctor gets 15-minute slots and visits, and an open draft changes its tax when \
+the setting changes."""
+dead_end_why = """A slot count that is off reads like arithmetic across a clock change, so stepping in UTC or \
+converting the result looks like the fix; for the tax, so does writing today's rate onto the invoice. The \
+arithmetic was right; the length or the rate it uses is not the row's."""
+decoy_why = """scheduling's MIN_SLOT, MAX_SLOT are now assigned from a bracketed tuple. Same values."""
+
+test = '''
+from datetime import date, datetime, timezone
+
+from clinic_lite import appointments, billing, scheduling
+from conftest import NOW, weekday_hours
+
+
+def utc(*parts):
+    return datetime(*parts, tzinfo=timezone.utc)
+
+
+def twenty_minute_doctor(conn):
+    row = scheduling.create_doctor(conn, "Dr Hina Baig", tz="Asia/Karachi", fee_paise=250_000, slot_minutes=20)
+    weekday_hours(conn, row["id"])
+    return row
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/scheduling.py"
+find = '''MIN_SLOT, MAX_SLOT = 5, 240'''
+replace = '''MIN_SLOT, MAX_SLOT = (5, 240)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    tz = zone(doctor["tz"])
+    step = timedelta(minutes=doctor["slot_minutes"])
+'''
+new = '''    tz = zone(doctor["tz"])
+    step = timedelta(minutes=15)
+'''
+dead_find = '''            at += step
+'''
+dead = '''            at = (at + step).astimezone(timezone.utc)
+'''
+test = '''
+def test_a_twenty_minute_doctors_tuesday_has_twelve_slots(conn):
+    doctor = twenty_minute_doctor(conn)
+    slots = scheduling.slot_starts(conn, doctor, date(2026, 3, 3))
+    assert (len(slots), len(set(slots)), slots[-1]) == (12, 12, utc(2026, 3, 3, 7, 40))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    end = start + timedelta(minutes=doctor["slot_minutes"])
+'''
+new = '''    end = start + timedelta(minutes=15)
+'''
+dead_find = '''    end = start + timedelta(minutes=15)
+'''
+dead = '''    end = (start + timedelta(minutes=15)).astimezone(timezone.utc)
+'''
+test = '''
+def test_a_twenty_minute_doctors_visit_ends_twenty_minutes_later(conn, patient):
+    doctor = twenty_minute_doctor(conn)
+    visit = appointments.book(conn, patient["id"], doctor["id"], utc(2026, 3, 3, 4, 20), now=NOW)
+    assert (visit["starts_at"], visit["ends_at"]) == (utc(2026, 3, 3, 4, 20), utc(2026, 3, 3, 4, 40))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], invoice["tax_bps"])
+'''
+new = '''    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], get_settings().tax_bps)
+'''
+dead_find = '''    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], get_settings().tax_bps)
+'''
+dead = '''    invoice["tax_bps"] = get_settings().tax_bps
+    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], invoice["tax_bps"])
+'''
+test = '''
+def test_an_open_draft_keeps_the_tax_rate_it_was_opened_with(conn, patient, monkeypatch):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    monkeypatch.setenv("CLINIC_TAX_BPS", "1000")
+    bill = billing.add_line(conn, draft["id"], description="Dressing", unit_paise=100_000)
+    assert (bill["tax_bps"], bill["tax_paise"], bill["total_paise"]) == (1_500, 15_000, 115_000)
+'''

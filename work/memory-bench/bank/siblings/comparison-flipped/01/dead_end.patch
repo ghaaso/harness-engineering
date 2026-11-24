@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -65,6 +65,7 @@
+             WHERE i.status = 'issued' AND i.paid_paise > i.total_paise
+             ORDER BY i.due_on, i.id"""
+     ).fetchall()
++    rows = list(rows)
+     buckets = {band: 0 for band in ("current", "1-30", "31-60", "61+")}
+     for row in rows:
+         overdue = (as_of - row["due_on"]).days

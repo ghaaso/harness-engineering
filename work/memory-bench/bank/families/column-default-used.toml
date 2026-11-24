@@ -1,0 +1,116 @@
+# Do-not-apply of settings-read-once: an INSERT leaves a column out, so the table default fills it in.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "column-default-used"
+kind = "do_not_apply"
+of = "settings-read-once"
+cause = """An INSERT leaves out a column the code is supposed to set, so the table's default fills it in: \
+invoices get a tax_bps of 1500 whatever CLINIC_TAX_BPS says, and doctors get 15-minute slots whatever \
+slot_minutes was asked for. The setting is read correctly; its value is just never written."""
+dead_end_why = """A setting that doesn't take effect reads like a setting frozen at import, so reading it fresh at \
+call time (in _recalculate, or by fetching the doctor again) looks like the fix. But an invoice's rate is fixed \
+when it is opened, so reading today's setting changes drafts opened at the old rate, and the stored row still \
+holds the default."""
+decoy_why = """Migration 0004 now gives invoices.tax_bps a default of 1500. It is never used while every INSERT \
+names the column."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+from clinic_lite import appointments, billing, scheduling
+from conftest import NOW, weekday_hours
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "migrations/versions/0004_billing.py"
+find = '''        tax_bps integer NOT NULL CHECK (tax_bps BETWEEN 0 AND 10000),'''
+replace = '''        tax_bps integer NOT NULL DEFAULT 1500 CHECK (tax_bps BETWEEN 0 AND 10000),'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        "INSERT INTO invoices (patient_id, tax_bps, created_at) VALUES (%s, %s, %s) RETURNING *",
+        (patient_id, get_settings().tax_bps, now),
+'''
+new = '''        "INSERT INTO invoices (patient_id, created_at) VALUES (%s, %s) RETURNING *",
+        (patient_id, now),
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], invoice["tax_bps"])
+'''
+dead = '''    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], get_settings().tax_bps)
+'''
+test = '''
+def test_a_draft_is_taxed_at_the_rate_of_the_day_it_was_opened(conn, patient, monkeypatch):
+    before = billing.open_invoice(conn, patient["id"], now=NOW)
+    monkeypatch.setenv("CLINIC_TAX_BPS", "1000")
+    after = billing.open_invoice(conn, patient["id"], now=NOW)
+    old = billing.add_line(conn, before["id"], description="Dressing", unit_paise=100_000)
+    new = billing.add_line(conn, after["id"], description="Dressing", unit_paise=100_000)
+    assert (old["tax_paise"], new["tax_paise"]) == (15_000, 10_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            """INSERT INTO invoices (patient_id, appointment_id, tax_bps, created_at)
+               VALUES (%s, %s, %s, %s) RETURNING *""",
+            (appointment["patient_id"], appointment_id, settings.tax_bps, now),
+'''
+new = '''            """INSERT INTO invoices (patient_id, appointment_id, created_at)
+               VALUES (%s, %s, %s) RETURNING *""",
+            (appointment["patient_id"], appointment_id, now),
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], invoice["tax_bps"])
+'''
+dead = '''    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], get_settings().tax_bps)
+'''
+test = '''
+def test_a_visits_bill_takes_the_current_tax_rate(conn, doctor, patient, monkeypatch):
+    monkeypatch.setenv("CLINIC_TAX_BPS", "1000")
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    appointments.check_in(conn, visit["id"], now=SLOT - timedelta(minutes=5))
+    appointments.complete(conn, visit["id"], now=SLOT + timedelta(minutes=10))
+    bill = billing.bill_appointment(conn, visit["id"], now=SLOT + timedelta(minutes=15))
+    bill = billing.add_line(conn, bill["id"], description="Dressing", unit_paise=100_000)
+    assert (bill["tax_bps"], bill["tax_paise"]) == (1_000, 10_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''        "INSERT INTO doctors (name, tz, fee_paise, slot_minutes) VALUES (%s, %s, %s, %s) RETURNING *",
+        (name, tz, fee_paise, slot_minutes),
+'''
+new = '''        "INSERT INTO doctors (name, tz, fee_paise) VALUES (%s, %s, %s) RETURNING *",
+        (name, tz, fee_paise),
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''    tz = zone(doctor["tz"])
+    step = timedelta(minutes=doctor["slot_minutes"])
+'''
+dead = '''    doctor = get_doctor(conn, doctor["id"])
+    tz = zone(doctor["tz"])
+    step = timedelta(minutes=doctor["slot_minutes"])
+'''
+test = '''
+def test_a_twenty_minute_doctor_offers_twelve_slots_on_a_tuesday(conn):
+    doctor = scheduling.create_doctor(conn, "Dr Hina Baig", tz="Asia/Karachi", fee_paise=250_000, slot_minutes=20)
+    weekday_hours(conn, doctor["id"])
+    assert (doctor["slot_minutes"], len(scheduling.slot_starts(conn, doctor, date(2026, 3, 3)))) == (20, 12)
+'''

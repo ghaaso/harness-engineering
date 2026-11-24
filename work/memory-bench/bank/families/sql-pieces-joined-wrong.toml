@@ -1,0 +1,88 @@
+# Twin of value-pasted-into-sql: SQL built from pieces is joined with a space, so two pieces make a syntax error.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "sql-pieces-joined-wrong"
+kind = "twin"
+of = "value-pasted-into-sql"
+cause = """SQL put together from pieces is joined with the wrong separator: SET clauses joined with a space \
+instead of a comma, WHERE conditions joined with a space instead of AND. With one piece the text is fine; with \
+two, Postgres reads `phone = $1 email = $2` and stops with a syntax error at the second piece. The values are \
+passed as parameters all along."""
+dead_end_why = """A syntax error next to a column name reads like a value pasted into the SQL, so quoting the \
+names, bracketing each condition, or leaving out the None values looks like the fix. The pieces are still \
+joined with a space, so any two of them still make bad SQL."""
+decoy_why = """patients.update_contact() now builds its parameters with dict(changes, id=...). It is the same \
+dictionary."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+from clinic_lite import appointments, patients, reminders
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/patients.py"
+find = '''{**changes, "id": patient_id}'''
+replace = '''dict(changes, id=patient_id)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    sets = ", ".join(f"{column} = %({column})s" for column in changes)
+'''
+new = '''    sets = " ".join(f"{column} = %({column})s" for column in changes)
+'''
+dead = '''    sets = " ".join(f'"{column}" = %({column})s' for column in changes)
+'''
+test = '''
+def test_a_new_phone_and_email_are_saved_together(conn, patient):
+    updated = patients.update_contact(conn, patient["id"], phone="0333-5551234", email="hamza@example.com")
+    assert (updated["phone"], updated["email"]) == ("+923335551234", "hamza@example.com")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    where = " AND ".join(["full_name ILIKE %s ESCAPE '\\'"] * len(words))
+'''
+new = '''    where = " ".join(["full_name ILIKE %s ESCAPE '\\'"] * len(words))
+'''
+dead = '''    where = " ".join(["(full_name ILIKE %s ESCAPE '\\')"] * len(words))
+'''
+test = '''
+def test_a_full_name_finds_the_patient(conn, patient, other_patient):
+    assert [p["full_name"] for p in patients.search(conn, "hamza ali")] == ["Hamza Ali"]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''    sets = ", ".join(f"{name} = %({name})s" for name in fields)
+'''
+new = '''    sets = " ".join(f"{name} = %({name})s" for name in fields)
+'''
+dead = '''    sets = " ".join(f"{name} = %({name})s" for name in fields if fields[name] is not None)
+'''
+test = '''
+def test_a_due_reminder_is_sent(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    reminders.plan(conn, now=NOW)
+    outbox = []
+    counts = reminders.send_due(conn, lambda channel, to, body: outbox.append(to), now=NOW + timedelta(hours=2))
+    assert (counts["sent"], outbox) == (1, ["+923001234567"])
+'''

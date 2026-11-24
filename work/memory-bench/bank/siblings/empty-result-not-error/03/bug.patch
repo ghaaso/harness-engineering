@@ -1,0 +1,33 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -87,7 +87,7 @@
+ 
+ 
+ def by_mrn(conn, mrn: str) -> dict:
+-    wanted = mrn.strip().upper()
++    wanted = mrn.upper().strip()
+     row = conn.execute("SELECT * FROM patients WHERE mrn = %s", (wanted,)).fetchone()
+     if row is None:
+         raise NotFound(f"patient {wanted}")
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -91,13 +91,16 @@
+ 
+ def clashes_with_time_off(conn, time_off_id: int) -> list[dict]:
+     """Live appointments inside a stretch of time off, so the front desk can move them."""
+-    return conn.execute(
++    rows = conn.execute(
+         """SELECT a.* FROM appointments a JOIN time_off t ON t.doctor_id = a.doctor_id
+             WHERE t.id = %s AND a.status IN ('booked', 'checked_in')
+               AND a.starts_at < t.ends_at AND a.ends_at > t.starts_at
+             ORDER BY a.starts_at""",
+         (time_off_id,),
+     ).fetchall()
++    if not rows:
++        raise NotFound(f"no appointments inside time off {time_off_id}")
++    return rows
+ 
+ 
+ def local_day_bounds(day: date, tz: ZoneInfo) -> tuple[datetime, datetime]:

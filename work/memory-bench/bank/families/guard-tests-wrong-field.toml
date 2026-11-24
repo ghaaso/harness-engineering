@@ -1,0 +1,103 @@
+# Twin of state-guard-missing: the guard is there, but it tests a different field from the one the rule is about.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "guard-tests-wrong-field"
+kind = "twin"
+of = "state-guard-missing"
+cause = """A guard is there and runs under the row lock, but it tests a different field from the one the rule is \
+about: the invoice's status where the rule is about money already paid, the visit's end where the rule is about \
+its start, the invoice total where the rule is about what is left to pay. So the action goes through, or the \
+status is set, in exactly the cases the guard exists for."""
+dead_end_why = """The stored lesson is to name the states an action may start from, so tightening the status \
+check looks like the fix: refuse paid and void invoices, refuse checked-in visits, or test the status as well. \
+The state is not what the rule is about, so the cases the test checks still get through."""
+decoy_why = """billing._require_draft() now writes its test as `not ... == "draft"`. It is the same test."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing
+from clinic_lite.errors import Conflict
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+
+def issued(conn, patient, amount):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW)
+
+
+def count(conn, table):
+    return conn.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"]
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/billing.py"
+find = '''    if invoice["status"] != "draft":'''
+replace = '''    if not invoice["status"] == "draft":'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        if appointment["starts_at"] <= now:
+'''
+new = '''        if appointment["ends_at"] <= now:
+'''
+dead = '''        if appointment["checked_in_at"] is not None or appointment["ends_at"] <= now:
+'''
+test = '''
+def test_a_visit_that_has_begun_cannot_be_moved(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(Conflict):
+        appointments.reschedule(conn, visit["id"], SLOT + timedelta(days=1), now=SLOT + timedelta(minutes=5))
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        if invoice["paid_paise"] != 0:
+'''
+new = '''        if invoice["status"] == "paid":
+'''
+dead = '''        if invoice["status"] in ("paid", "void"):
+'''
+test = '''
+def test_an_invoice_with_money_on_it_cannot_be_void(conn, patient):
+    bill = issued(conn, patient, 300_000)
+    billing.record_payment(conn, bill["id"], 100_000, method="cash", now=NOW)
+    with pytest.raises(Conflict):
+        billing.void(conn, bill["id"], reason="entered twice", now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            (invoice["paid_paise"] + amount_paise, "paid" if amount_paise == balance else "issued", invoice_id),
+'''
+new = '''            (invoice["paid_paise"] + amount_paise, "paid" if amount_paise == invoice["total_paise"] else "issued", invoice_id),
+'''
+dead = '''            (invoice["paid_paise"] + amount_paise, "paid" if amount_paise == invoice["total_paise"] or invoice["status"] == "paid" else "issued", invoice_id),
+'''
+test = '''
+def test_an_invoice_paid_in_two_parts_is_paid(conn, patient):
+    bill = issued(conn, patient, 300_000)
+    billing.record_payment(conn, bill["id"], 100_000, method="cash", now=NOW)
+    billing.record_payment(conn, bill["id"], 200_000, method="cash", now=NOW)
+    assert (billing.get(conn, bill["id"])["status"], count(conn, "payments")) == ("paid", 2)
+'''

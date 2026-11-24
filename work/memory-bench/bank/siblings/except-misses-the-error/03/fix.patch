@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -183,7 +183,7 @@
+                 raise ValidationError("the service name is empty")
+             price = money.parse_rupees(row["price"])
+             taxable = parse_yes_no(row.get("taxable", ""), True)
+-        except ValueError as error:
++        except ValidationError as error:
+             report["errors"].append({"line": line, "error": str(error)})
+             continue
+         seen[code] = line

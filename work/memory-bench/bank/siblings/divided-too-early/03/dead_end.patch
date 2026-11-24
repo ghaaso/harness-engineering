@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -67,7 +67,7 @@
+     if paise < 0:
+         return [-part for part in allocate(-paise, weights)]
+     total = sum(weights)
+-    parts = [paise // total * w for w in weights]
++    parts = [(paise * w * 2 + total) // (2 * total) for w in weights]
+     remainders = [paise * w % total for w in weights]
+     short = paise - sum(parts)
+     for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:short]:

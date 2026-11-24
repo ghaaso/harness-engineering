@@ -1,0 +1,17 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -106,9 +106,10 @@
+             "UPDATE staff SET failed_attempts = %s, locked_until = %s WHERE id = %s",
+             (0 if until else failures, until, staff_id),
+         )
+-        if until:
+-            raise Locked(f"too many wrong PINs; try again after {_clinic_time(until)}")
+-        raise Unauthorized(f"wrong PIN; {settings.pin_max_attempts - failures} tries left")
++    # Raised after the commit, so the wrong PIN stays counted.
++    if until:
++        raise Locked(f"too many wrong PINs; try again after {_clinic_time(until)}")
++    raise Unauthorized(f"wrong PIN; {settings.pin_max_attempts - failures} tries left")
+ 
+ 
+ def change_pin(conn, staff_id: int, old_pin: str, new_pin: str, *, now: datetime | None = None) -> dict:

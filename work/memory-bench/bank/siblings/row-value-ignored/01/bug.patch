@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -11,7 +11,7 @@
+ from .config import get_settings
+ from .errors import Conflict, NotFound, ValidationError
+ 
+-MIN_SLOT, MAX_SLOT = 5, 240
++MIN_SLOT, MAX_SLOT = (5, 240)
+ 
+ 
+ def zone(name: str) -> ZoneInfo:
+@@ -110,7 +110,7 @@
+ def slot_starts(conn, doctor: dict, day: date) -> list[datetime]:
+     """Every slot start in the doctor's working hours on their local `day`, in UTC, earliest first."""
+     tz = zone(doctor["tz"])
+-    step = timedelta(minutes=doctor["slot_minutes"])
++    step = timedelta(minutes=15)
+     windows = conn.execute(
+         "SELECT start_local, end_local FROM working_hours WHERE doctor_id = %s AND weekday = %s ORDER BY start_local",
+         (doctor["id"], day.weekday()),

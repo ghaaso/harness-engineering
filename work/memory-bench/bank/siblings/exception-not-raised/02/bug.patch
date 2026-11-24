@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -62,7 +62,7 @@
+         (patient_id, skip, end, start),
+     ).fetchone()
+     if clash is not None:
+-        raise Conflict(f"patient {patient_id} already has appointment {clash['id']} at that time")
++        Conflict(f"patient {patient_id} already has appointment {clash['id']} at that time")
+ 
+ 
+ def book(conn, patient_id: int, doctor_id: int, starts_at: datetime, *, now: datetime | None = None) -> dict:
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -183,7 +183,7 @@
+         raise ValidationError("that slot is too soon to book")
+     if not _within_horizon(day, tz, now):
+         raise ValidationError(f"bookings open {get_settings().booking_horizon_days} days ahead")
+-    end = start + timedelta(minutes=doctor["slot_minutes"])
++    end = start + timedelta(minutes=int(doctor["slot_minutes"]))
+     if overlaps(start, end, taken(conn, doctor["id"], start, end, skip_appointment=skip_appointment)):
+         raise Conflict("that slot is taken")
+     return start, end

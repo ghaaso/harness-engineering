@@ -1,0 +1,93 @@
+# Twin of clock-ignores-now: a gap is worked out as a - b where b - a is meant, so it comes out negative.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "subtraction-reversed"
+kind = "twin"
+of = "clock-ignores-now"
+cause = """A gap is worked out as `a - b` where `b - a` is meant, so it comes out negative: the time left before \
+a visit, the days an invoice is overdue, a patient's age. A negative gap is smaller than any limit, so a \
+cancellation two days ahead counts as late, an overdue bill counts as current (and one not yet due as \
+overdue), and an age is negative."""
+dead_end_why = """Making sure the time passed in is the one used looks like the fix, and so does abs() around the \
+gap. The right `now` (or date) is already there, and abs() turns a bill that is not yet due into an overdue one \
+and still gets the age wrong."""
+decoy_why = """clock.resolve() now tests `now is not None` first. It returns the same thing."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+from clinic_lite import appointments, billing, patients, reports
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+
+def issued_invoice(conn, patient, when):
+    draft = billing.open_invoice(conn, patient["id"], now=when)
+    billing.add_line(conn, draft["id"], description="Dressing", unit_paise=80_000, taxable=False)
+    return billing.issue(conn, draft["id"], now=when)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/clock.py"
+find = '''    return utcnow() if now is None else require_aware(now, "now")'''
+replace = '''    return require_aware(now, "now") if now is not None else utcnow()'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        late = appointment["starts_at"] - now < window
+'''
+new = '''        late = now - appointment["starts_at"] < window
+'''
+dead = '''        late = clock.resolve(now) - appointment["starts_at"] < window
+'''
+test = '''
+def test_a_cancellation_two_days_ahead_is_not_late(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT + timedelta(days=2), now=NOW)
+    assert appointments.cancel(conn, visit["id"], reason="travelling", now=NOW)["late_cancel"] is False
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        overdue = (as_of - row["due_on"]).days
+'''
+new = '''        overdue = (row["due_on"] - as_of).days
+'''
+dead = '''        overdue = abs((row["due_on"] - as_of).days)
+'''
+test = '''
+def test_a_bill_sixteen_days_past_due_is_in_the_first_age_band(conn, patient):
+    old = issued_invoice(conn, patient, NOW)  # due 16 March
+    new = issued_invoice(conn, patient, datetime(2026, 3, 25, 6, 0, tzinfo=timezone.utc))  # due 8 April
+    report = reports.outstanding(conn, date(2026, 4, 1))
+    assert [(row["number"], row["days_overdue"], row["bucket"]) for row in report["invoices"]] == [
+        (old["number"], 16, "1-30"), (new["number"], 0, "current")]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    return day.year - date_of_birth.year - ((day.month, day.day) < (date_of_birth.month, date_of_birth.day))
+'''
+new = '''    return date_of_birth.year - day.year - ((day.month, day.day) < (date_of_birth.month, date_of_birth.day))
+'''
+dead = '''    return abs(date_of_birth.year - day.year - ((day.month, day.day) < (date_of_birth.month, date_of_birth.day)))
+'''
+test = '''
+def test_a_patient_born_in_april_1990_is_35_in_march_2026():
+    assert patients.age_on(date(1990, 4, 3), date(2026, 3, 2)) == 35
+'''

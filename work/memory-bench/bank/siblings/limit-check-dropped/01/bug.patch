@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -61,7 +61,7 @@
+ 
+ 
+ def _require_draft(invoice: dict) -> None:
+-    if invoice["status"] != "draft":
++    if invoice["status"] not in ("draft",):
+         raise Conflict(f"invoice {invoice['id']} is {invoice['status']}; only a draft can change")
+ 
+ 
+@@ -334,8 +334,6 @@
+         invoice = _lock(conn, invoice_id)
+         if invoice["status"] not in ("draft", "issued"):
+             raise Conflict(f"invoice {invoice_id} is {invoice['status']}; it can't be void")
+-        if invoice["paid_paise"] != 0:
+-            raise Conflict(f"invoice {invoice_id} has {money.format_paise(invoice['paid_paise'])} paid; refund it first")
+         return conn.execute(
+             "UPDATE invoices SET status = 'void', voided_at = %s, void_reason = %s WHERE id = %s RETURNING *",
+             (now, reason, invoice_id),

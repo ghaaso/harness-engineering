@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -116,7 +116,7 @@
+     words = text.split()
+     if not words:
+         return []
+-    where = " AND ".join(["full_name ILIKE %s ESCAPE '\\'"] * len(words))
++    where = " AND ".join(["lower(full_name) LIKE lower(%s) ESCAPE '\\'"] * len(words))
+     return conn.execute(
+         f"SELECT * FROM patients WHERE {where} ORDER BY full_name ASC, id ASC LIMIT %s",
+         [f"{_escape_like(w)}%" for w in words] + [limit],

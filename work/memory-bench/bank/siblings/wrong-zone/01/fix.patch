@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -175,7 +175,7 @@
+     start = clock.require_aware(starts_at, "starts_at").astimezone(timezone.utc)
+     if not doctor["active"]:
+         raise Conflict(f"doctor {doctor['id']} is not taking appointments")
+-    tz = get_settings().clinic_tz
++    tz = zone(doctor["tz"])
+     day = start.astimezone(tz).date()
+     if start not in slot_starts(conn, doctor, day):
+         raise ValidationError(f"{start.astimezone(tz):%a %d %b %H:%M} is not one of the doctor's slots")

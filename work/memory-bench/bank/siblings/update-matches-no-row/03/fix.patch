@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -87,7 +87,7 @@
+ 
+ def _finish(conn, reminder_id: int, **fields) -> None:
+     sets = ", ".join(f"{name} = %({name})s" for name in fields)
+-    conn.execute(f"UPDATE reminders SET {sets} WHERE id = %(id)s AND status = 'sent'", {**fields, "id": reminder_id})
++    conn.execute(f"UPDATE reminders SET {sets} WHERE id = %(id)s", {**fields, "id": reminder_id})
+ 
+ 
+ def _deliver(conn, row: dict, send, now: datetime) -> str:

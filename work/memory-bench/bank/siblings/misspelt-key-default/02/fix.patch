@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -124,7 +124,7 @@
+             description, amount = "Consultation", fee
+         elif appointment["status"] == "no_show":
+             description, amount = "Missed appointment fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+-        elif appointment["status"] == "cancelled" and appointment.get("late_cancelled", False):
++        elif appointment["status"] == "cancelled" and appointment["late_cancel"]:
+             description, amount = "Late cancellation fee", money.apply_bps(fee, settings.late_cancel_fee_bps)
+         else:
+             raise Conflict(f"appointment {appointment_id} is {appointment['status']}; there is nothing to bill")

@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -85,7 +85,7 @@
+ 
+ 
+ def _report(rows: list) -> dict:
+-    return {"rows": len(rows), "created": 0, "updated": 0, "skipped": [], "errors": [], "batch_id": None}
++    return {"rows": len(rows), "errors": [], "skipped": [], "created": 0, "updated": 0, "batch_id": None}
+ 
+ 
+ def _digest(text: str) -> str:
+@@ -183,7 +183,7 @@
+                 raise ValidationError("the service name is empty")
+             price = money.parse_rupees(row["price"])
+             taxable = parse_yes_no(row.get("taxable", ""), True)
+-        except ValidationError as error:
++        except ValueError as error:
+             report["errors"].append({"line": line, "error": str(error)})
+             continue
+         seen[code] = line

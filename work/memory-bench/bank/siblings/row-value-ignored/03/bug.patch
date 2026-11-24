@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -81,7 +81,7 @@
+ 
+ def _recalculate(conn, invoice: dict) -> dict:
+     """Rewrites the totals from the lines. The caller holds the invoice lock."""
+-    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], invoice["tax_bps"])
++    figures = totals(_lines(conn, invoice["id"]), invoice["discount_bps"], get_settings().tax_bps)
+     row = conn.execute(
+         """UPDATE invoices SET subtotal_paise = %(subtotal_paise)s, discount_paise = %(discount_paise)s,
+                   tax_paise = %(tax_paise)s, total_paise = %(total_paise)s
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -11,7 +11,7 @@
+ from .config import get_settings
+ from .errors import Conflict, NotFound, ValidationError
+ 
+-MIN_SLOT, MAX_SLOT = 5, 240
++MIN_SLOT, MAX_SLOT = (5, 240)
+ 
+ 
+ def zone(name: str) -> ZoneInfo:

@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -44,7 +44,7 @@
+ 
+ def format_bps(bps: int) -> str:
+     """1500 -> '15%', 1250 -> '12.5%', 5 -> '0.05%'."""
+-    whole, rest = divmod(bps, 100)
++    whole, rest = bps // 100, bps % 100
+     return f"{whole}.{rest:02d}".rstrip("0").rstrip(".") + "%"
+ 
+ 
+@@ -67,7 +67,7 @@
+     if paise < 0:
+         return [-part for part in allocate(-paise, weights)]
+     total = sum(weights)
+-    parts = [paise * w // total for w in weights]
++    parts = [paise // total * w for w in weights]
+     remainders = [paise * w % total for w in weights]
+     short = paise - sum(parts)
+     for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:short]:

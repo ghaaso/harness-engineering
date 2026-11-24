@@ -1,0 +1,110 @@
+# Twin of lazy-result-reused: a comparison in a filter points the wrong way, so a list comes back empty.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "comparison-flipped"
+kind = "twin"
+of = "lazy-result-reused"
+cause = """A comparison in a filter points the wrong way: `paid > total` for `total > paid`, `starts_at <= now` \
+for `>= now`, a window written from its far end. The query is valid and runs, but it keeps the rows that should \
+go and drops the ones that should stay, so a list comes back empty: no unpaid bills, no upcoming visits, no \
+reminders to plan."""
+dead_end_why = """An empty list reads like a cursor walked twice, so wrapping the result in list() or calling \
+fetchall() earlier looks like the fix. The rows were never there to walk; the filter drops them in the \
+database."""
+decoy_why = """reports.outstanding() now builds its empty bands with a dict comprehension. Same keys, same order."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+from clinic_lite import appointments, billing, reminders, reports
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+
+def issued_invoice(conn, patient, when):
+    draft = billing.open_invoice(conn, patient["id"], now=when)
+    billing.add_line(conn, draft["id"], description="Dressing", unit_paise=80_000, taxable=False)
+    return billing.issue(conn, draft["id"], now=when)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/reports.py"
+find = '''    buckets = dict.fromkeys(("current", "1-30", "31-60", "61+"), 0)'''
+replace = '''    buckets = {band: 0 for band in ("current", "1-30", "31-60", "61+")}'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''            WHERE i.status = 'issued' AND i.total_paise > i.paid_paise
+'''
+new = '''            WHERE i.status = 'issued' AND i.paid_paise > i.total_paise
+'''
+dead_find = '''            ORDER BY i.due_on, i.id"""
+    ).fetchall()
+'''
+dead = '''            ORDER BY i.due_on, i.id"""
+    ).fetchall()
+    rows = list(rows)
+'''
+test = '''
+def test_the_aged_balances_list_each_unpaid_bill(conn, patient):
+    first = issued_invoice(conn, patient, NOW)
+    second = issued_invoice(conn, patient, NOW + timedelta(days=1))
+    report = reports.outstanding(conn, date(2026, 4, 1))
+    assert [row["number"] for row in report["invoices"]] == [first["number"], second["number"]]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''            WHERE a.patient_id = %s AND a.status = 'booked' AND a.starts_at >= %s
+'''
+new = '''            WHERE a.patient_id = %s AND a.status = 'booked' AND a.starts_at <= %s
+'''
+dead_find = '''        (patient_id, now),
+    ).fetchall()
+'''
+dead = '''        (patient_id, now),
+    ).fetchall()[:]
+'''
+test = '''
+def test_a_patients_upcoming_visits_are_listed(conn, doctor, patient):
+    first = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    second = appointments.book(conn, patient["id"], doctor["id"], SLOT + timedelta(days=1), now=NOW)
+    upcoming = appointments.upcoming_for_patient(conn, patient["id"], now=NOW)
+    assert [a["id"] for a in upcoming] == [first["id"], second["id"]]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''            WHERE a.status = 'booked' AND a.starts_at > %s AND a.starts_at <= %s
+'''
+new = '''            WHERE a.status = 'booked' AND a.starts_at < %s AND a.starts_at >= %s
+'''
+dead_find = '''    ).fetchall()
+    made = 0
+'''
+dead = '''    ).fetchall()
+    rows = list(rows)
+    made = 0
+'''
+test = '''
+def test_reminders_are_planned_for_the_next_days_visits(conn, doctor, patient, other_patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    appointments.book(conn, other_patient["id"], doctor["id"], SLOT + timedelta(days=1), now=NOW)
+    assert reminders.plan(conn, now=NOW) == 2
+'''

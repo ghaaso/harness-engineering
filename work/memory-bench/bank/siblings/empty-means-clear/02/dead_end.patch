@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -128,7 +128,7 @@
+     changes = {}
+     if phone is not None:
+         changes["phone"] = normalize_phone(phone) if phone.strip() else None
+-    if email:
++    if email and email.strip():
+         changes["email"] = normalize_email(email) if email.strip() else None
+     if not changes:
+         return get(conn, patient_id)

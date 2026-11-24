@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -129,7 +129,7 @@
+         else:
+             raise Conflict(f"appointment {appointment_id} is {appointment['status']}; there is nothing to bill")
+         live = conn.execute(
+-            "SELECT id FROM invoices WHERE appointment_id = %s AND status <> 'void'", (appointment_id,)
++            "SELECT id FROM invoices WHERE appointment_id = %s AND status != 'void'", (appointment_id,)
+         ).fetchone()
+         if live is not None:
+             raise Conflict(f"appointment {appointment_id} already has invoice {live['id']}")
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -96,7 +96,7 @@
+     rows = conn.execute(
+         """SELECT d.id AS doctor_id, d.name,
+                   count(*) FILTER (WHERE a.status = 'completed') AS completed,
+-                  count(*) FILTER (WHERE a.status = 'no_show') AS no_shows
++                  count(*) FILTER (WHERE a.status = 'no-show') AS no_shows
+              FROM doctors d
+              LEFT JOIN appointments a
+                ON a.doctor_id = d.id AND (a.starts_at AT TIME ZONE d.tz)::date BETWEEN %s AND %s

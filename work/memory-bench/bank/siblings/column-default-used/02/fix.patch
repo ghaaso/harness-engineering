@@ -1,0 +1,16 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -134,9 +134,9 @@
+         if live is not None:
+             raise Conflict(f"appointment {appointment_id} already has invoice {live['id']}")
+         invoice = conn.execute(
+-            """INSERT INTO invoices (patient_id, appointment_id, created_at)
+-               VALUES (%s, %s, %s) RETURNING *""",
+-            (appointment["patient_id"], appointment_id, now),
++            """INSERT INTO invoices (patient_id, appointment_id, tax_bps, created_at)
++               VALUES (%s, %s, %s, %s) RETURNING *""",
++            (appointment["patient_id"], appointment_id, settings.tax_bps, now),
+         ).fetchone()
+         # Medical consultations carry no sales tax, and nor do fees charged in their place.
+         _insert_line(conn, invoice["id"], description, 1, amount, False)

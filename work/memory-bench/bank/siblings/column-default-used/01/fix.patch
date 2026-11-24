@@ -1,0 +1,14 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -105,8 +105,8 @@
+     now = clock.resolve(now)
+     patients.get(conn, patient_id)
+     row = conn.execute(
+-        "INSERT INTO invoices (patient_id, created_at) VALUES (%s, %s) RETURNING *",
+-        (patient_id, now),
++        "INSERT INTO invoices (patient_id, tax_bps, created_at) VALUES (%s, %s, %s) RETURNING *",
++        (patient_id, get_settings().tax_bps, now),
+     ).fetchone()
+     row["lines"] = []
+     return row

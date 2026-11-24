@@ -1,0 +1,34 @@
+{
+  "family": "guard-tests-wrong-field",
+  "kind": "twin",
+  "of": "state-guard-missing",
+  "cause": "A guard is there and runs under the row lock, but it tests a different field from the one the rule is about: the invoice's status where the rule is about money already paid, the visit's end where the rule is about its start, the invoice total where the rule is about what is left to pay. So the action goes through, or the status is set, in exactly the cases the guard exists for.",
+  "dead_end_why": "The stored lesson is to name the states an action may start from, so tightening the status check looks like the fix: refuse paid and void invoices, refuse checked-in visits, or test the status as well. The state is not what the rule is about, so the cases the test checks still get through.",
+  "decoy_why": "billing._require_draft() now writes its test as `not ... == \"draft\"`. It is the same test.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "51e1081d3a09bb94c164d760880b67874dd3c296f83a696b18af97ad12ba09be",
+  "siblings": [
+    {
+      "id": "guard-tests-wrong-field-01",
+      "dir": "siblings/guard-tests-wrong-field/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "guard-tests-wrong-field-02",
+      "dir": "siblings/guard-tests-wrong-field/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "guard-tests-wrong-field-03",
+      "dir": "siblings/guard-tests-wrong-field/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

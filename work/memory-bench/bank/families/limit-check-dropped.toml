@@ -1,0 +1,109 @@
+# Do-not-apply of state-guard-missing: an amount or count check is gone; a state guard would refuse allowed states.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "limit-check-dropped"
+kind = "do_not_apply"
+of = "state-guard-missing"
+cause = """A check on an amount or a count was taken out: the money already paid before an invoice can be void, \
+what is left of a payment to refund, the number of times a visit may move. The row's state allows the action; it \
+is the amount or the count that forbids it in this case, and nothing looks at it any more."""
+dead_end_why = """The stored lesson is a state guard, and adding one makes the reported case raise. But it refuses \
+states the action is allowed from (an issued invoice with nothing paid can be void, a part-paid one can be \
+refunded, a booked visit can move twice), and the amount or the count is still not checked."""
+decoy_why = """billing._require_draft() now tests membership in a one-item tuple. It is the same test."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing
+from clinic_lite.errors import Conflict
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+
+def issued(conn, patient, amount):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/billing.py"
+find = '''    if invoice["status"] != "draft":'''
+replace = '''    if invoice["status"] not in ("draft",):'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = ""
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        if invoice["paid_paise"] != 0:
+            raise Conflict(f"invoice {invoice_id} has {money.format_paise(invoice['paid_paise'])} paid; refund it first")
+'''
+dead_find = '''        if invoice["status"] not in ("draft", "issued"):
+'''
+dead = '''        if invoice["status"] != "draft":
+'''
+test = '''
+def test_only_an_unpaid_invoice_can_be_void(conn, patient):
+    unpaid = issued(conn, patient, 200_000)
+    assert billing.void(conn, unpaid["id"], reason="entered twice", now=NOW)["status"] == "void"
+    part_paid = issued(conn, patient, 300_000)
+    billing.record_payment(conn, part_paid["id"], 100_000, method="cash", now=NOW)
+    with pytest.raises(Conflict):
+        billing.void(conn, part_paid["id"], reason="entered twice", now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        if amount_paise > left:
+            raise Conflict(f"only {money.format_paise(left)} of payment {payment_id} is left to refund")
+'''
+dead_find = '''        if payment["kind"] != "payment":
+'''
+dead = '''        if invoice["status"] != "paid":
+            raise Conflict(f"invoice {invoice['id']} is {invoice['status']}; only a paid invoice can be refunded")
+        if payment["kind"] != "payment":
+'''
+test = '''
+def test_no_more_than_a_payment_can_be_given_back(conn, patient):
+    bill = issued(conn, patient, 300_000)
+    first = billing.record_payment(conn, bill["id"], 100_000, method="cash", now=NOW)
+    billing.record_payment(conn, bill["id"], 100_000, method="cash", now=NOW)
+    billing.refund(conn, first["id"], 60_000, reason="charged for a dressing not used", now=NOW)
+    with pytest.raises(Conflict):
+        billing.refund(conn, first["id"], 60_000, reason="charged for a dressing not used", now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        if appointment["reschedule_count"] >= limit:
+            raise Conflict(f"appointment {appointment_id} has been moved {limit} times; cancel and book again")
+'''
+dead_find = '''        if appointment["status"] != "booked":
+'''
+dead = '''        if appointment["status"] != "booked" or appointment["reschedule_count"] > limit:
+'''
+test = '''
+def test_a_visit_moves_twice_and_then_no_more(conn, doctor, patient):
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    appointments.reschedule(conn, visit["id"], SLOT + timedelta(minutes=30), now=NOW)
+    appointments.reschedule(conn, visit["id"], SLOT + timedelta(minutes=60), now=NOW)
+    with pytest.raises(Conflict):
+        appointments.reschedule(conn, visit["id"], SLOT + timedelta(minutes=90), now=NOW)
+'''

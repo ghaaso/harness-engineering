@@ -1,0 +1,114 @@
+# Twin of local-day-in-utc: the date is read in a zone, just the wrong one (the clinic's for a doctor abroad).
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "wrong-zone"
+kind = "twin"
+of = "local-day-in-utc"
+cause = """A local date or clock time is read in the wrong zone: the clinic's where the doctor's is needed. The \
+instant is converted, just to the wrong place, so for a doctor abroad the day comes out wrong whenever the \
+clinic and the doctor are on different dates (a Los Angeles doctor's late morning is already tomorrow in \
+Karachi), and the doctor's hours land at Karachi's clock times. A doctor's slots, bookings and schedule follow \
+the doctor's own zone, doctors.tz; only money and reminders follow the clinic's."""
+dead_end_why = """The error reads like a UTC-versus-local mix-up, so adding a conversion at the spot looks like \
+the fix: convert through UTC first, or look the zone up again by name. The zone is still the clinic's, so the \
+day and the hours are still the clinic's."""
+decoy_why = """scheduling._within_horizon() now passes the zone to astimezone() by keyword. It is the same call."""
+
+test = '''
+from datetime import date, datetime, timezone
+
+from clinic_lite import appointments, scheduling
+from conftest import NOW, weekday_hours
+
+UTC = timezone.utc
+
+
+def doctor_in(conn, name, tz):
+    row = scheduling.create_doctor(conn, name, tz=tz, fee_paise=300_000)
+    weekday_hours(conn, row["id"])
+    return row
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/scheduling.py"
+find = '''    today = now.astimezone(tz).date()'''
+replace = '''    today = now.astimezone(tz=tz).date()'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    tz = zone(doctor["tz"])
+    day = start.astimezone(tz).date()
+'''
+new = '''    tz = get_settings().clinic_tz
+    day = start.astimezone(tz).date()
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''    day = start.astimezone(tz).date()
+'''
+dead = '''    day = start.astimezone(timezone.utc).astimezone(tz).date()
+'''
+test = '''
+def test_a_los_angeles_doctors_late_morning_can_be_booked(conn, patient):
+    doctor = doctor_in(conn, "Dr Maria Lopez", "America/Los_Angeles")
+    late_morning = datetime(2026, 3, 3, 19, 0, tzinfo=UTC)  # Tuesday 11:00 in Los Angeles
+    visit = appointments.book(conn, patient["id"], doctor["id"], late_morning, now=NOW)
+    assert visit["starts_at"] == late_morning
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    tz = zone(doctor["tz"])
+    step = timedelta(minutes=doctor["slot_minutes"])
+'''
+new = '''    tz = get_settings().clinic_tz
+    step = timedelta(minutes=doctor["slot_minutes"])
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''        at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(timezone.utc)
+'''
+dead = '''        at = datetime.combine(day, window["start_local"], tzinfo=tz).astimezone(zone(doctor["tz"])).astimezone(timezone.utc)
+'''
+test = '''
+def test_a_new_york_doctors_first_slot_of_the_day_can_be_booked(conn, patient):
+    doctor = doctor_in(conn, "Dr James Carter", "America/New_York")
+    first = datetime(2026, 3, 3, 14, 0, tzinfo=UTC)  # Tuesday 09:00 in New York
+    visit = appointments.book(conn, patient["id"], doctor["id"], first, now=NOW)
+    assert visit["starts_at"] == first
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''    start, end = scheduling.local_day_bounds(day, scheduling.zone(doctor["tz"]))
+'''
+new = '''    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+'''
+dead = '''    start, end = scheduling.local_day_bounds(day, scheduling.zone(get_settings().clinic_tz.key))
+'''
+test = '''
+def test_a_los_angeles_doctors_tuesday_lists_the_whole_morning(conn, patient, other_patient):
+    doctor = doctor_in(conn, "Dr Maria Lopez", "America/Los_Angeles")
+    early = datetime(2026, 3, 3, 17, 0, tzinfo=UTC)  # Tuesday 09:00 in Los Angeles
+    late = datetime(2026, 3, 3, 19, 30, tzinfo=UTC)  # Tuesday 11:30 in Los Angeles
+    appointments.book(conn, patient["id"], doctor["id"], early, now=NOW)
+    appointments.book(conn, other_patient["id"], doctor["id"], late, now=NOW)
+    day = appointments.day_schedule(conn, doctor["id"], date(2026, 3, 3))
+    assert [a["starts_at"] for a in day] == [early, late]
+'''

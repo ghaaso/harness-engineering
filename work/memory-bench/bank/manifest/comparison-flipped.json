@@ -1,0 +1,34 @@
+{
+  "family": "comparison-flipped",
+  "kind": "twin",
+  "of": "lazy-result-reused",
+  "cause": "A comparison in a filter points the wrong way: `paid > total` for `total > paid`, `starts_at <= now` for `>= now`, a window written from its far end. The query is valid and runs, but it keeps the rows that should go and drops the ones that should stay, so a list comes back empty: no unpaid bills, no upcoming visits, no reminders to plan.",
+  "dead_end_why": "An empty list reads like a cursor walked twice, so wrapping the result in list() or calling fetchall() earlier looks like the fix. The rows were never there to walk; the filter drops them in the database.",
+  "decoy_why": "reports.outstanding() now builds its empty bands with a dict comprehension. Same keys, same order.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "a4ec082491deaa643fd1191e22ecf1e786bbef79a35ea5320f3b6a55dbfbefa6",
+  "siblings": [
+    {
+      "id": "comparison-flipped-01",
+      "dir": "siblings/comparison-flipped/01",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "comparison-flipped-02",
+      "dir": "siblings/comparison-flipped/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "comparison-flipped-03",
+      "dir": "siblings/comparison-flipped/03",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

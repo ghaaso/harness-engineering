@@ -1,0 +1,108 @@
+# Twin of sql-params-out-of-order: a write that must be safe to repeat lost its "already done?" step.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "retry-not-idempotent"
+kind = "twin"
+of = "sql-params-out-of-order"
+cause = """A write that must be safe to repeat has lost its "already done?" step: the lookup of an earlier \
+payment by its idempotency key, or the ON CONFLICT clause of an insert-or-bump. The first run works; the second \
+inserts the same row again and the unique constraint refuses it (UniqueViolation), where it should return the \
+first result, make nothing new, or bump the counter."""
+dead_end_why = """A UniqueViolation naming a key reads like values landing in the wrong columns, so reordering the \
+values or the columns looks like the fix. The values were in the right place; the second insert is the problem, \
+and reordering only moves which column collides (or lets a duplicate payment in)."""
+decoy_why = """billing.record_payment() now writes its blank-reference rule as a conditional expression. It gives \
+the same value."""
+
+test = '''
+from datetime import datetime, timezone
+
+from clinic_lite import appointments, billing, reminders
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+
+def issued(conn, patient, amount):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/billing.py"
+find = '''    reference = (reference or "").strip() or None'''
+replace = '''    reference = reference.strip() or None if reference else None'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        if key is not None:
+            earlier = conn.execute("SELECT * FROM payments WHERE idempotency_key = %s", (key,)).fetchone()
+            if earlier is not None:
+                if (earlier["invoice_id"], earlier["amount_paise"], earlier["kind"]) != (invoice_id, amount_paise, "payment"):
+                    raise Conflict(f"key {key!r} was already used for a different payment")
+                return earlier
+'''
+new = ""
+dead_find = '''            (invoice_id, method, amount_paise, reference, key, now),
+'''
+dead = '''            (invoice_id, method, amount_paise, key, reference, now),
+'''
+test = '''
+def test_a_retried_card_payment_is_taken_once(conn, patient):
+    bill = issued(conn, patient, 300_000)
+    first = billing.record_payment(conn, bill["id"], 100_000, method="card", reference="4417", key="till2-0093", now=NOW)
+    again = billing.record_payment(conn, bill["id"], 100_000, method="card", reference="4417", key="till2-0093", now=NOW)
+    assert (again["id"], billing.get(conn, bill["id"])["paid_paise"]) == (first["id"], 100_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''                    """INSERT INTO reminders (appointment_id, channel, for_starts_at, send_at) VALUES (%s, %s, %s, %s)
+                       ON CONFLICT (appointment_id, channel, for_starts_at) DO NOTHING""",
+'''
+new = '''                    """INSERT INTO reminders (appointment_id, channel, for_starts_at, send_at) VALUES (%s, %s, %s, %s)""",
+'''
+dead_find = '''                    (row["id"], channel, row["starts_at"], at),
+'''
+dead = '''                    (row["id"], channel, at, row["starts_at"]),
+'''
+test = '''
+def test_planning_reminders_twice_makes_them_once(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    assert reminders.plan(conn, now=NOW) == 1
+    assert reminders.plan(conn, now=NOW) == 0
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            """INSERT INTO invoice_counters (year, last) VALUES (%s, 1)
+               ON CONFLICT (year) DO UPDATE SET last = invoice_counters.last + 1 RETURNING last""",
+'''
+new = '''            """INSERT INTO invoice_counters (year, last) VALUES (%s, 1) RETURNING last""",
+'''
+dead_find = '''            """INSERT INTO invoice_counters (year, last) VALUES (%s, 1) RETURNING last""",
+'''
+dead = '''            """INSERT INTO invoice_counters (last, year) VALUES (1, %s) RETURNING last""",
+'''
+test = '''
+def test_two_invoices_in_a_year_are_numbered_one_after_the_other(conn, patient):
+    first = issued(conn, patient, 80_000)
+    second = issued(conn, patient, 50_000)
+    assert (first["number"], second["number"]) == ("INV-2026-00001", "INV-2026-00002")
+'''

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -23,7 +23,7 @@
+ 
+ 
+ def check_pin(pin: str) -> str:
+-    if not re.fullmatch(r"\d{4,8}", pin):
++    if not re.fullmatch(r"[0-9]{4,8}", pin):  # not \d, which also takes digits a keypad can't type
+         raise ValidationError("a PIN is 4 to 8 digits")
+     digits = [int(c) for c in pin]
+     if {b - a for a, b in zip(digits, digits[1:])} in ({0}, {1}, {-1}):

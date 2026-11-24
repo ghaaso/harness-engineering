@@ -1,0 +1,29 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -197,7 +197,7 @@
+     """A discount over CLINIC_MAX_DISCOUNT_BPS needs a manager's PIN."""
+     if not 0 <= bps <= 10_000:
+         raise ValidationError(f"a discount is 0 to 10,000 basis points, got {bps}")
+-    cap = get_settings().max_discount_bps
++    cap = int(get_settings().max_discount_bps)
+     approver = None
+     if bps > cap:
+         if approver_id is None:
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -106,10 +106,9 @@
+             "UPDATE staff SET failed_attempts = %s, locked_until = %s WHERE id = %s",
+             (0 if until else failures, until, staff_id),
+         )
+-    # Raised after the commit, so the wrong PIN stays counted.
+-    if until:
+-        raise Locked(f"too many wrong PINs; try again after {_clinic_time(until)}")
+-    raise Unauthorized(f"wrong PIN; {settings.pin_max_attempts - failures} tries left")
++        if until:
++            raise Locked(f"too many wrong PINs; try again after {_clinic_time(until)}")
++        raise Unauthorized(f"wrong PIN; {settings.pin_max_attempts - failures} tries left")
+ 
+ 
+ def change_pin(conn, staff_id: int, old_pin: str, new_pin: str, *, now: datetime | None = None) -> dict:

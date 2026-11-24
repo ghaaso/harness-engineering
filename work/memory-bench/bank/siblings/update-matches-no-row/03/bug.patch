@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/db.py b/clinic_lite/db.py
+--- a/clinic_lite/db.py
++++ b/clinic_lite/db.py
+@@ -14,7 +14,7 @@
+     """
+     return psycopg.connect(
+         url or get_settings().database_url,
++        row_factory=dict_row,
+         autocommit=True,
+-        row_factory=dict_row,
+         options="-c TimeZone=UTC",
+     )
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -87,7 +87,7 @@
+ 
+ def _finish(conn, reminder_id: int, **fields) -> None:
+     sets = ", ".join(f"{name} = %({name})s" for name in fields)
+-    conn.execute(f"UPDATE reminders SET {sets} WHERE id = %(id)s", {**fields, "id": reminder_id})
++    conn.execute(f"UPDATE reminders SET {sets} WHERE id = %(id)s AND status = 'sent'", {**fields, "id": reminder_id})
+ 
+ 
+ def _deliver(conn, row: dict, send, now: datetime) -> str:

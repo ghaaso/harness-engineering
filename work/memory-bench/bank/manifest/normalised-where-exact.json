@@ -1,0 +1,34 @@
+{
+  "family": "normalised-where-exact",
+  "kind": "do_not_apply",
+  "of": "unnormalized-lookup",
+  "cause": "A value that has to match exactly, byte for byte, is normalised before it is compared: a file's digest is taken of its stripped, lower-cased text, an idempotency key is matched case-blind, a PIN is stripped before it is hashed. Two different values then count as the same: a corrected file is refused as already imported, a second payment returns the first, a PIN with stray characters is let in.",
+  "dead_end_why": "The stored lesson is to normalise both sides of a lookup, so normalising the other side too, or more thoroughly, looks like the fix. These values are identities, not text a person typed two ways: any normalising merges values that are different.",
+  "decoy_why": "imports._column() no longer strips a header cell before splitting it. split() drops the outer spaces anyway.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "0974cd4e007bae7e6e1f22906be7f468691974572fd34c34b388782bf312d8a4",
+  "siblings": [
+    {
+      "id": "normalised-where-exact-01",
+      "dir": "siblings/normalised-where-exact/01",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "normalised-where-exact-02",
+      "dir": "siblings/normalised-where-exact/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "normalised-where-exact-03",
+      "dir": "siblings/normalised-where-exact/03",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

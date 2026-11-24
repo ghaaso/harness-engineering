@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -130,7 +130,7 @@
+     """(start, end) of everything that blocks the doctor inside [start, end): live appointments and time off."""
+     rows = conn.execute(
+         """SELECT starts_at, ends_at FROM appointments
+-            WHERE status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s
++            WHERE status IN ('booked', 'checked_in') AND id IS DISTINCT FROM %(skip)s
+               AND starts_at < %(end)s AND ends_at > %(start)s
+            UNION ALL
+            SELECT starts_at, ends_at FROM time_off

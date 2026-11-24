@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -56,7 +56,7 @@
+ def _refuse_patient_clash(conn, patient_id: int, start: datetime, end: datetime, skip: int | None = None) -> None:
+     clash = conn.execute(
+         """SELECT id FROM appointments
+-            WHERE patient_id = %s AND status <> 'cancelled' AND id IS DISTINCT FROM %s
++            WHERE patient_id = %s AND status <> 'cancelled' AND coalesce(id <> %s, true)
+               AND starts_at < %s AND ends_at > %s
+             LIMIT 1""",
+         (patient_id, skip, end, start),

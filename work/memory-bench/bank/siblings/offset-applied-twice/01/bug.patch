@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -146,7 +146,7 @@
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:
+     today = now.astimezone(tz).date()
+-    return today <= day <= today + timedelta(days=get_settings().booking_horizon_days)
++    return today <= day <= today + timedelta(get_settings().booking_horizon_days)
+ 
+ 
+ def available_slots(conn, doctor_id: int, day: date, *, now: datetime | None = None) -> list[datetime]:
+@@ -179,7 +179,7 @@
+     day = start.astimezone(tz).date()
+     if start not in slot_starts(conn, doctor, day):
+         raise ValidationError(f"{start.astimezone(tz):%a %d %b %H:%M} is not one of the doctor's slots")
+-    if start < now + timedelta(minutes=get_settings().min_notice_minutes):
++    if start - timedelta(minutes=get_settings().min_notice_minutes) < now + timedelta(minutes=get_settings().min_notice_minutes):
+         raise ValidationError("that slot is too soon to book")
+     if not _within_horizon(day, tz, now):
+         raise ValidationError(f"bookings open {get_settings().booking_horizon_days} days ahead")

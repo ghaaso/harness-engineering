@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -83,8 +83,6 @@
+     Must run outside any transaction: inside one, the caller's rollback would undo the count.
+     """
+     now = clock.resolve(now)
+-    if conn.info.transaction_status != TransactionStatus.IDLE:
+-        raise RuntimeError("staff.verify runs outside a transaction, or a rollback would forget a wrong PIN")
+     settings = get_settings()
+     with conn.transaction():
+         # Locked, so two desks typing wrong PINs at once both count.

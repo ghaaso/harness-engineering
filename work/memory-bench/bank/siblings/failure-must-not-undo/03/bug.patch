@@ -1,0 +1,58 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -197,7 +197,7 @@
+     """A discount over CLINIC_MAX_DISCOUNT_BPS needs a manager's PIN."""
+     if not 0 <= bps <= 10_000:
+         raise ValidationError(f"a discount is 0 to 10,000 basis points, got {bps}")
+-    cap = get_settings().max_discount_bps
++    cap = int(get_settings().max_discount_bps)
+     approver = None
+     if bps > cap:
+         if approver_id is None:
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -119,23 +119,23 @@
+     counts = {"sent": 0, "skipped": 0, "retry": 0, "failed": 0}
+     if in_quiet_hours(now, settings.clinic_tz, settings.quiet_start_hour, settings.quiet_end_hour):
+         return counts
+-    for _ in range(limit):
+-        # One reminder per transaction: its row stays locked while the message goes out.
+-        with conn.transaction():
+-            row = conn.execute(
+-                """SELECT r.*, a.status AS appointment_status, a.starts_at, p.full_name AS patient_name,
+-                          p.phone, p.email, d.name AS doctor_name
+-                     FROM reminders r
+-                     JOIN appointments a ON a.id = r.appointment_id
+-                     JOIN patients p ON p.id = a.patient_id
+-                     JOIN doctors d ON d.id = a.doctor_id
+-                    WHERE r.status = 'pending' AND r.send_at <= %s
+-                    ORDER BY r.send_at, r.id
+-                    LIMIT 1
+-                    FOR UPDATE OF r SKIP LOCKED""",
+-                (now,),
+-            ).fetchone()
+-            if row is None:
+-                break
+-            counts[_deliver(conn, row, send, now)] += 1
++    with conn.transaction():
++        for _ in range(limit):
++            with conn.transaction():
++                row = conn.execute(
++                    """SELECT r.*, a.status AS appointment_status, a.starts_at, p.full_name AS patient_name,
++                              p.phone, p.email, d.name AS doctor_name
++                         FROM reminders r
++                         JOIN appointments a ON a.id = r.appointment_id
++                         JOIN patients p ON p.id = a.patient_id
++                         JOIN doctors d ON d.id = a.doctor_id
++                        WHERE r.status = 'pending' AND r.send_at <= %s
++                        ORDER BY r.send_at, r.id
++                        LIMIT 1
++                        FOR UPDATE OF r SKIP LOCKED""",
++                    (now,),
++                ).fetchone()
++                if row is None:
++                    break
++                counts[_deliver(conn, row, send, now)] += 1
+     return counts

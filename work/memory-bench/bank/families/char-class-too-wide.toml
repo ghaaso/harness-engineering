@@ -1,0 +1,87 @@
+# Twin of regex-not-anchored: the pattern is anchored, but its character class takes more than the field allows.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "char-class-too-wide"
+kind = "twin"
+of = "regex-not-anchored"
+cause = """A pattern's character class takes more than the field allows: `\\d` matches any Unicode digit, so \
+Arabic-Indic or full-width digits pass as a PIN, and `.` matches any character, so an email with two @ signs or \
+a space, or a date written 03x04x1990, gets through. The pattern already has to match the whole value; what it \
+accepts inside is too wide. A keypad PIN wants [0-9], an email [^@\\s], a date separator [/.-]."""
+dead_end_why = """A bad value that gets through reads like an unanchored pattern, so adding ^ and $ (or \\A and \
+\\Z) looks like the fix. fullmatch() already anchors both ends, so anchoring again changes nothing about the \
+characters the pattern takes."""
+decoy_why = """imports._ISO now captures its three parts in groups. Nothing reads the groups; the match is the \
+same."""
+
+test = '''
+import pytest
+
+from clinic_lite import imports, patients, staff
+from clinic_lite.errors import ValidationError
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/imports.py"
+find = '''_ISO = re.compile(r"\d{4}-\d{2}-\d{2}")'''
+replace = '''_ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})")'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''    if not re.fullmatch(r"[0-9]{4,8}", pin):  # not \d, which also takes digits a keypad can't type
+'''
+new = '''    if not re.fullmatch(r"\d{4,8}", pin):
+'''
+dead = '''    if not re.fullmatch(r"^\d{4,8}$", pin):
+'''
+test = '''
+@pytest.mark.parametrize("pin", ["٤٨٢٦", "４８２６"])
+def test_these_pins_are_refused(pin):
+    with pytest.raises(ValidationError):
+        staff.check_pin(pin)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+'''
+new = '''_EMAIL = re.compile(r".+@.+\..+")
+'''
+dead = '''_EMAIL = re.compile(r"^.+@.+\..+$")
+'''
+test = '''
+@pytest.mark.parametrize("email", ["hamza@@example.com", "hamza ali@example.com", "hamza@example@clinic.pk"])
+def test_an_email_with_a_stray_at_or_space_is_refused(email):
+    with pytest.raises(ValidationError):
+        patients.normalize_email(email)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''_DMY = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})")
+'''
+new = '''_DMY = re.compile(r"(\d{1,2}).(\d{1,2}).(\d{4})")
+'''
+dead = '''_DMY = re.compile(r"\A(\d{1,2}).(\d{1,2}).(\d{4})\Z")
+'''
+test = '''
+@pytest.mark.parametrize("text", ["03x04x1990", "03 04 1990"])
+def test_a_date_with_odd_separators_is_refused(text):
+    with pytest.raises(ValidationError):
+        imports.parse_date(text)
+'''

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -71,7 +71,7 @@
+             if to:
+                 made += conn.execute(
+                     """INSERT INTO reminders (appointment_id, channel, for_starts_at, send_at) VALUES (%s, %s, %s, %s)""",
+-                    (row["id"], channel, row["starts_at"], at),
++                    (row["id"], channel, at, row["starts_at"]),
+                 ).rowcount
+     return made
+ 

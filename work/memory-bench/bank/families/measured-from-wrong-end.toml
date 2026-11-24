@@ -1,0 +1,86 @@
+# Twin of boundary-off-by-one: a window is measured from the wrong end of the visit, so it is a whole slot off.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "measured-from-wrong-end"
+kind = "twin"
+of = "boundary-off-by-one"
+cause = """A window is measured from the wrong end of the visit: check-in opening counted back from the slot's \
+end instead of its start, the no-show grace counted on from the end instead of the start, check-in closing at the \
+start instead of the end. The comparison and the length are right; the instant they are measured from is not, so \
+the window is shifted by a whole slot."""
+dead_end_why = """The error comes at the edge of a window, so changing < to <= (or > to >=) looks like the fix. \
+The edge is a whole slot, 15 minutes, away from where it should be, so moving it by an instant changes nothing \
+the test can see."""
+decoy_why = """CHECK_IN_OPENS is now written as 3,600 seconds instead of 60 minutes. It is the same length."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+from clinic_lite import appointments
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+
+def booked(conn, doctor, patient):
+    return appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/appointments.py"
+find = '''CHECK_IN_OPENS = timedelta(minutes=60)'''
+replace = '''CHECK_IN_OPENS = timedelta(seconds=3600)'''
+
+[[bug]]
+file = "clinic_lite/appointments.py"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "clinic_lite/appointments.py"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+old = '''        if now < appointment["starts_at"] - CHECK_IN_OPENS:
+'''
+new = '''        if now < appointment["ends_at"] - CHECK_IN_OPENS:
+'''
+dead = '''        if now <= appointment["ends_at"] - CHECK_IN_OPENS:
+'''
+test = '''
+def test_a_patient_fifty_minutes_early_can_check_in(conn, doctor, patient):
+    visit = booked(conn, doctor, patient)
+    assert appointments.check_in(conn, visit["id"], now=SLOT - timedelta(minutes=50))["status"] == "checked_in"
+'''
+
+[[sibling]]
+[sibling.slots]
+old = '''        if now < appointment["starts_at"] + timedelta(minutes=grace):
+'''
+new = '''        if now < appointment["ends_at"] + timedelta(minutes=grace):
+'''
+dead = '''        if now <= appointment["ends_at"] + timedelta(minutes=grace):
+'''
+test = '''
+def test_a_no_show_can_be_marked_twenty_minutes_after_the_start(conn, doctor, patient):
+    visit = booked(conn, doctor, patient)
+    assert appointments.mark_no_show(conn, visit["id"], now=SLOT + timedelta(minutes=20))["status"] == "no_show"
+'''
+
+[[sibling]]
+[sibling.slots]
+old = '''        if now >= appointment["ends_at"]:
+'''
+new = '''        if now >= appointment["starts_at"]:
+'''
+dead = '''        if now > appointment["starts_at"]:
+'''
+test = '''
+def test_a_patient_five_minutes_late_can_still_check_in(conn, doctor, patient):
+    visit = booked(conn, doctor, patient)
+    assert appointments.check_in(conn, visit["id"], now=SLOT + timedelta(minutes=5))["status"] == "checked_in"
+'''

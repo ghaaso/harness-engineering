@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -50,7 +50,7 @@
+ 
+ 
+ def _lines(conn, invoice_id: int) -> list[dict]:
+-    return conn.execute("SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id", (invoice_id,)).fetchall()
++    return conn.execute("SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id ASC", (invoice_id,)).fetchall()
+ 
+ 
+ def _lock(conn, invoice_id: int) -> dict:
+@@ -240,7 +240,6 @@
+             ),
+         ).fetchone()
+         row["lines"] = _lines(conn, invoice_id)
+-        return row
+ 
+ 
+ def record_payment(

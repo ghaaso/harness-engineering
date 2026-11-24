@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -119,7 +119,7 @@
+     where = " AND ".join(["full_name ILIKE %s ESCAPE '\\'"] * len(words))
+     return conn.execute(
+         f"SELECT * FROM patients WHERE {where} ORDER BY full_name ASC, id ASC LIMIT %s",
+-        [f"{_escape_like(w)}%" for w in words] + [limit],
++        [f"%{_escape_like(w)}%" for w in words] + [limit],
+     ).fetchall()
+ 
+ 

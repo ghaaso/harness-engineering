@@ -1,0 +1,34 @@
+{
+  "family": "like-pattern-built-wrong",
+  "kind": "twin",
+  "of": "unnormalized-lookup",
+  "cause": "The ILIKE pattern for a name search is built wrong: the leading % is missing (so only names that start with the word match), the whole text goes in as one pattern (so words typed in another order don't match), or the wildcards are escaped along with the text (so % matches only a percent sign). ILIKE is already case-blind; the pattern, not the case, is what fails.",
+  "dead_end_why": "A search that finds nothing reads like a lookup that skips the normaliser, so lower() on both sides, or collapsing the spaces, looks like the fix. Case and spacing were never the problem, so the pattern still misses the patient.",
+  "decoy_why": "patients.search() now spells out ASC in its ORDER BY, which is the default.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "b5e42e3286c2149359dccca70e119a81082395ec003310aea558c9dd26b628f9",
+  "siblings": [
+    {
+      "id": "like-pattern-built-wrong-01",
+      "dir": "siblings/like-pattern-built-wrong/01",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "like-pattern-built-wrong-02",
+      "dir": "siblings/like-pattern-built-wrong/02",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "like-pattern-built-wrong-03",
+      "dir": "siblings/like-pattern-built-wrong/03",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

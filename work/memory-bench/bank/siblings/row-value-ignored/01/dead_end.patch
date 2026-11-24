@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -122,7 +122,7 @@
+         end = datetime.combine(day, window["end_local"], tzinfo=tz).astimezone(timezone.utc)
+         while at + step <= end:
+             slots.append(at)
+-            at += step
++            at = (at + step).astimezone(timezone.utc)
+     return slots
+ 
+ 

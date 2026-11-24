@@ -1,0 +1,100 @@
+# Twin of sql-null-comparison: the check finds the clash, but the error is built and never raised.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "exception-not-raised"
+kind = "twin"
+of = "sql-null-comparison"
+cause = """An error is built but never raised: `Conflict("that slot is taken")` stands on a line of its own, \
+without `raise`. The check runs and finds the clash, then the exception object is thrown away and the code \
+carries on, so a held slot is booked twice, a patient is in two places at once, a void invoice is voided \
+again."""
+dead_end_why = """A clash that is never refused reads like a comparison with NULL that is never true, so rewriting \
+the query's comparison with coalesce() looks like the fix. The query already finds the clash; nothing raises \
+it."""
+decoy_why = """scheduling.check_bookable() now passes the slot length through int(). It was an int already."""
+
+test = '''
+from datetime import datetime, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, scheduling
+from clinic_lite.errors import Conflict
+from conftest import NOW, weekday_hours
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/scheduling.py"
+find = '''    end = start + timedelta(minutes=doctor["slot_minutes"])'''
+replace = '''    end = start + timedelta(minutes=int(doctor["slot_minutes"]))'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''        raise Conflict("that slot is taken")
+'''
+new = '''        Conflict("that slot is taken")
+'''
+dead_find = '''AND id IS DISTINCT FROM %(skip)s
+'''
+dead = '''AND coalesce(id <> %(skip)s, true)
+'''
+test = '''
+def test_a_slot_someone_holds_cannot_be_booked_by_another_patient(conn, doctor, patient, other_patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(Conflict):
+        appointments.book(conn, other_patient["id"], doctor["id"], SLOT, now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''        raise Conflict(f"patient {patient_id} already has appointment {clash['id']} at that time")
+'''
+new = '''        Conflict(f"patient {patient_id} already has appointment {clash['id']} at that time")
+'''
+dead_find = '''AND id IS DISTINCT FROM %s
+'''
+dead = '''AND coalesce(id <> %s, true)
+'''
+test = '''
+def test_a_patient_cannot_see_two_doctors_at_once(conn, doctor, patient):
+    other = scheduling.create_doctor(conn, "Dr Bilal Shah", tz="Asia/Karachi", fee_paise=150_000)
+    weekday_hours(conn, other["id"])
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(Conflict):
+        appointments.book(conn, patient["id"], other["id"], SLOT, now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            raise Conflict(f"invoice {invoice_id} is {invoice['status']}; it can't be void")
+'''
+new = '''            Conflict(f"invoice {invoice_id} is {invoice['status']}; it can't be void")
+'''
+dead_find = '''        if invoice["paid_paise"] != 0:
+'''
+dead = '''        if (invoice["paid_paise"] or 0) != 0:
+'''
+test = '''
+def test_a_void_invoice_cannot_be_voided_again(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.void(conn, draft["id"], reason="opened by mistake", now=NOW)
+    with pytest.raises(Conflict):
+        billing.void(conn, draft["id"], reason="opened by mistake", now=NOW)
+'''

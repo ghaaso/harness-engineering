@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -17,7 +17,7 @@
+     "cancelled": set(),
+     "no_show": set(),
+ }
+-CHECK_IN_OPENS = timedelta(minutes=60)
++CHECK_IN_OPENS = timedelta(seconds=3600)
+ 
+ 
+ def get(conn, appointment_id: int) -> dict:
+@@ -124,7 +124,7 @@
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "checked_in")
+-        if now < appointment["starts_at"] - CHECK_IN_OPENS:
++        if now < appointment["ends_at"] - CHECK_IN_OPENS:
+             raise ValidationError("check-in opens 60 minutes before the appointment")
+         if now >= appointment["ends_at"]:
+             raise ValidationError("the appointment time has passed; mark it as a no-show instead")

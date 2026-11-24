@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -62,7 +62,7 @@
+         (patient_id, skip, end, start),
+     ).fetchone()
+     if clash is not None:
+-        Conflict(f"patient {patient_id} already has appointment {clash['id']} at that time")
++        raise Conflict(f"patient {patient_id} already has appointment {clash['id']} at that time")
+ 
+ 
+ def book(conn, patient_id: int, doctor_id: int, starts_at: datetime, *, now: datetime | None = None) -> dict:

@@ -1,0 +1,100 @@
+# Do-not-apply of none-row-unchecked: None is a valid answer here, so the step must be skipped, not raise NotFound.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "none-is-allowed"
+kind = "do_not_apply"
+of = "none-row-unchecked"
+cause = """A value that may rightly be None goes into a comparison or an insert without its None case: a patient \
+with no date of birth, a staff member who isn't locked (locked_until is NULL), a visit too close for a reminder \
+(send_time() returns None). None here means "nothing to check" or "nothing to do", so that step has to be \
+skipped for it; instead the comparison fails with TypeError and the insert with a NOT NULL violation."""
+dead_end_why = """A None that reaches a later line is the stored lesson's shape, and its fix is to raise NotFound \
+(or ValidationError) where the None appears. Here None is a valid answer, not a missing row: raising turns an \
+optional date of birth, an unlocked account or a reminder that is simply not needed into an error."""
+decoy_why = """reminders.send_time() now writes its last line as `None if ... else at`. It returns the same."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+from clinic_lite import appointments, imports, reminders, staff
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/reminders.py"
+find = '''    return at if at <= starts_at - MIN_LEAD else None'''
+replace = '''    return None if at > starts_at - MIN_LEAD else at'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''            if born is not None and born > today:
+'''
+new = '''            if born > today:
+'''
+dead_find = '''            if born > today:
+'''
+dead = '''            if born is None:
+                raise ValidationError("the date of birth is missing")
+            if born > today:
+'''
+test = '''
+def test_a_patient_without_a_date_of_birth_is_imported(conn):
+    report = imports.import_patients(conn, "name,phone\nZainab Bibi,0300-1112233\n", filename="old.csv", now=NOW)
+    assert (report["created"], report["errors"]) == (1, [])
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''        if member["locked_until"] is not None and member["locked_until"] > now:
+'''
+new = '''        if member["locked_until"] > now:
+'''
+dead_find = '''        if member["locked_until"] > now:
+'''
+dead = '''        if member["locked_until"] is None:
+            raise NotFound(f"staff member {staff_id}")
+        if member["locked_until"] > now:
+'''
+test = '''
+def test_the_right_pin_lets_a_desk_member_in(conn):
+    desk = staff.create(conn, "Imran Qureshi", role="desk", pin="7391")
+    assert staff.verify(conn, desk["id"], "7391", now=NOW)["name"] == "Imran Qureshi"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''        if at is None:
+            continue
+'''
+new = ""
+dead_find = '''        at = send_time(row["starts_at"], now)
+'''
+dead = '''        at = send_time(row["starts_at"], now)
+        if at is None:
+            from .errors import NotFound
+            raise NotFound(f"no reminder time for appointment {row['id']}")
+'''
+test = '''
+def test_a_visit_too_close_for_a_reminder_is_left_out(conn, doctor, patient, other_patient):
+    soon = SLOT - timedelta(minutes=30)
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=soon)
+    appointments.book(conn, other_patient["id"], doctor["id"], SLOT + timedelta(days=1), now=soon)
+    assert reminders.plan(conn, now=soon) == 1
+'''

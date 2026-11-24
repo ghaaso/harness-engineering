@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -268,7 +268,7 @@
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
+         if key is not None:
+-            earlier = conn.execute("SELECT * FROM payments WHERE lower(idempotency_key) = lower(%s)", (key,)).fetchone()
++            earlier = conn.execute("SELECT * FROM payments WHERE idempotency_key = %s", (key,)).fetchone()
+             if earlier is not None:
+                 if (earlier["invoice_id"], earlier["amount_paise"], earlier["kind"]) != (invoice_id, amount_paise, "payment"):
+                     raise Conflict(f"key {key!r} was already used for a different payment")

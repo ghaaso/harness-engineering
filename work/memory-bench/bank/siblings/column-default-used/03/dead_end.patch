@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -109,6 +109,7 @@
+ 
+ def slot_starts(conn, doctor: dict, day: date) -> list[datetime]:
+     """Every slot start in the doctor's working hours on their local `day`, in UTC, earliest first."""
++    doctor = get_doctor(conn, doctor["id"])
+     tz = zone(doctor["tz"])
+     step = timedelta(minutes=doctor["slot_minutes"])
+     windows = conn.execute(

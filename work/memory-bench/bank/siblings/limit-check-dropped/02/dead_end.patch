@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -304,6 +304,8 @@
+             raise NotFound(f"payment {payment_id}")
+         invoice = _lock(conn, found["invoice_id"])
+         payment = conn.execute("SELECT * FROM payments WHERE id = %s FOR UPDATE", (payment_id,)).fetchone()
++        if invoice["status"] != "paid":
++            raise Conflict(f"invoice {invoice['id']} is {invoice['status']}; only a paid invoice can be refunded")
+         if payment["kind"] != "payment":
+             raise ValidationError(f"{payment_id} is a refund; only a payment can be refunded")
+         refunded = conn.execute(

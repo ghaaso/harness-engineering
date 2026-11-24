@@ -1,0 +1,17 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -96,12 +96,9 @@
+ 
+ def find_by_phone(conn, raw: str) -> list[dict]:
+     """Everyone on that number (a family often shares one), oldest record first."""
+-    rows = conn.execute(
++    return conn.execute(
+         "SELECT * FROM patients WHERE phone = %s ORDER BY id", (normalize_phone(raw),)
+     ).fetchall()
+-    if not rows:
+-        raise NotFound(f"no patient on {raw}")
+-    return rows
+ 
+ 
+ def _escape_like(text: str) -> str:

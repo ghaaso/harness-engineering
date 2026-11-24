@@ -1,0 +1,34 @@
+{
+  "family": "sql-pieces-joined-wrong",
+  "kind": "twin",
+  "of": "value-pasted-into-sql",
+  "cause": "SQL put together from pieces is joined with the wrong separator: SET clauses joined with a space instead of a comma, WHERE conditions joined with a space instead of AND. With one piece the text is fine; with two, Postgres reads `phone = $1 email = $2` and stops with a syntax error at the second piece. The values are passed as parameters all along.",
+  "dead_end_why": "A syntax error next to a column name reads like a value pasted into the SQL, so quoting the names, bracketing each condition, or leaving out the None values looks like the fix. The pieces are still joined with a space, so any two of them still make bad SQL.",
+  "decoy_why": "patients.update_contact() now builds its parameters with dict(changes, id=...). It is the same dictionary.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "a920c46d77381c24942c75e96c921a55da23f1417cf0704ed056bbe885fd4a49",
+  "siblings": [
+    {
+      "id": "sql-pieces-joined-wrong-01",
+      "dir": "siblings/sql-pieces-joined-wrong/01",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "sql-pieces-joined-wrong-02",
+      "dir": "siblings/sql-pieces-joined-wrong/02",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "sql-pieces-joined-wrong-03",
+      "dir": "siblings/sql-pieces-joined-wrong/03",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -89,8 +89,6 @@
+             raise Conflict(f"appointment {appointment_id} is {appointment['status']}; only a booked one can move")
+         if appointment["starts_at"] <= now:
+             raise Conflict(f"appointment {appointment_id} has already started")
+-        if appointment["reschedule_count"] >= limit:
+-            raise Conflict(f"appointment {appointment_id} has been moved {limit} times; cancel and book again")
+         _lock_patient(conn, appointment["patient_id"])
+         start, end = scheduling.check_bookable(conn, doctor, starts_at, now=now, skip_appointment=appointment_id)
+         _refuse_patient_clash(conn, appointment["patient_id"], start, end, skip=appointment_id)
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -61,7 +61,7 @@
+ 
+ 
+ def _require_draft(invoice: dict) -> None:
+-    if invoice["status"] != "draft":
++    if invoice["status"] not in ("draft",):
+         raise Conflict(f"invoice {invoice['id']} is {invoice['status']}; only a draft can change")
+ 
+ 

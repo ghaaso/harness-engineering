@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -333,7 +333,7 @@
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)
+         if invoice["status"] not in ("draft", "issued"):
+-            raise Conflict(f"invoice {invoice_id} is {invoice['status']}; it can't be void")
++            Conflict(f"invoice {invoice_id} is {invoice['status']}; it can't be void")
+         if invoice["paid_paise"] != 0:
+             raise Conflict(f"invoice {invoice_id} has {money.format_paise(invoice['paid_paise'])} paid; refund it first")
+         return conn.execute(
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -183,7 +183,7 @@
+         raise ValidationError("that slot is too soon to book")
+     if not _within_horizon(day, tz, now):
+         raise ValidationError(f"bookings open {get_settings().booking_horizon_days} days ahead")
+-    end = start + timedelta(minutes=doctor["slot_minutes"])
++    end = start + timedelta(minutes=int(doctor["slot_minutes"]))
+     if overlaps(start, end, taken(conn, doctor["id"], start, end, skip_appointment=skip_appointment)):
+         raise Conflict("that slot is taken")
+     return start, end

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -87,7 +87,7 @@
+         "slots": slots,
+         **{status: counts[status] for status in appointments.NEXT},
+         "late_cancels": sum(1 for a in schedule if a["late_cancel"]),
+-        "utilisation_bps": used // slots * 10_000 if slots else 0,
++        "utilisation_bps": used * 10_000 // slots if slots else 0,
+     }
+ 
+ 

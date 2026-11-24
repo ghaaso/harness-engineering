@@ -1,0 +1,102 @@
+# Twin of boolean-operator-swapped: a field is read with .get() under a name the row never has, so the default wins.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "misspelt-key-default"
+kind = "twin"
+of = "boolean-operator-swapped"
+cause = """A field is read with .get() under a name the row or form never has ('is_active' for 'active', \
+'late_cancelled' for 'late_cancel', 'dob' for 'date_of_birth'), so the default always comes back and the real \
+value is never looked at: an inactive doctor still offers slots, a late cancellation is never billed, an \
+imported date of birth is dropped. No KeyError warns, because .get() never raises."""
+dead_end_why = """A guard that lets the wrong case through reads like `and` and `or` swapped, so swapping the \
+operator looks like the fix. The operator was right; the value it tests is a default that never changes, so \
+the swap only lets other cases through as well."""
+decoy_why = """scheduling.available_slots() now tests for no slots with len(...) == 0. It is the same test."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, imports, patients, scheduling
+from clinic_lite.errors import Conflict
+from conftest import NOW
+
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=timezone.utc)  # Tuesday 09:00 in Karachi
+TUESDAY = date(2026, 3, 3)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/scheduling.py"
+find = '''    if not starts:'''
+replace = '''    if len(starts) == 0:'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    if not doctor["active"] or not _within_horizon(day, zone(doctor["tz"]), now):
+'''
+new = '''    if not doctor.get("is_active", True) or not _within_horizon(day, zone(doctor["tz"]), now):
+'''
+dead_find = '''    if not doctor.get("is_active", True) or not _within_horizon(day, zone(doctor["tz"]), now):
+'''
+dead = '''    if not doctor.get("is_active", True) and not _within_horizon(day, zone(doctor["tz"]), now):
+'''
+test = '''
+def test_a_doctor_who_has_stopped_seeing_patients_offers_no_slots(conn, doctor):
+    scheduling.set_active(conn, doctor["id"], False)
+    assert scheduling.available_slots(conn, doctor["id"], TUESDAY, now=NOW) == []
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        elif appointment["status"] == "cancelled" and appointment["late_cancel"]:
+'''
+new = '''        elif appointment["status"] == "cancelled" and appointment.get("late_cancelled", False):
+'''
+dead_find = '''        elif appointment["status"] == "cancelled" and appointment.get("late_cancelled", False):
+'''
+dead = '''        elif appointment["status"] == "cancelled" or appointment.get("late_cancelled", False):
+'''
+test = '''
+def test_only_a_late_cancellation_is_billed(conn, doctor, patient, other_patient):
+    late = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    early = appointments.book(conn, other_patient["id"], doctor["id"], SLOT + timedelta(days=3), now=NOW)
+    appointments.cancel(conn, late["id"], reason="unwell", now=SLOT - timedelta(hours=2))
+    appointments.cancel(conn, early["id"], reason="travelling", now=SLOT - timedelta(hours=2))
+    bill = billing.bill_appointment(conn, late["id"], now=SLOT)
+    assert [(line["description"], line["amount_paise"]) for line in bill["lines"]] == [("Late cancellation fee", 100_000)]
+    with pytest.raises(Conflict):
+        billing.bill_appointment(conn, early["id"], now=SLOT)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''            born = parse_date(row.get("date_of_birth", ""))
+'''
+new = '''            born = parse_date(row.get("dob", ""))
+'''
+dead_find = '''        key = (name.casefold(), phone, None if phone else born) if phone or born else None
+'''
+dead = '''        key = (name.casefold(), phone, None if phone else born) if phone and born else None
+'''
+test = '''
+def test_an_imported_date_of_birth_is_kept(conn):
+    imports.import_patients(conn, "name,phone,date_of_birth\nZainab Bibi,0300-1112233,01/06/1950\n", filename="old.csv", now=NOW)
+    [zainab] = patients.search(conn, "Zainab")
+    assert zainab["date_of_birth"] == date(1950, 6, 1)
+'''

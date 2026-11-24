@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -21,7 +21,7 @@
+ 
+ 
+ def _column(cell: str) -> str:
+-    return "_".join(cell.strip().lower().split())
++    return "_".join(cell.lower().split())
+ 
+ 
+ def read_rows(text: str, *, required: tuple, optional: tuple = ()) -> list[tuple[int, dict]]:
+diff --git a/clinic_lite/staff.py b/clinic_lite/staff.py
+--- a/clinic_lite/staff.py
++++ b/clinic_lite/staff.py
+@@ -95,7 +95,7 @@
+             raise Unauthorized(f"{member['name']} is no longer active")
+         if member["locked_until"] is not None and member["locked_until"] > now:
+             raise Locked(f"too many wrong PINs; try again after {_clinic_time(member['locked_until'])}")
+-        if hmac.compare_digest(_hash(pin, member["pin_salt"]), member["pin_hash"]):
++        if hmac.compare_digest(_hash(pin.strip(), member["pin_salt"]), member["pin_hash"]):
+             return conn.execute(
+                 f"UPDATE staff SET failed_attempts = 0, locked_until = NULL WHERE id = %s RETURNING {PUBLIC}",
+                 (staff_id,),

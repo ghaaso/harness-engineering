@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -135,7 +135,7 @@
+            UNION ALL
+            SELECT starts_at, ends_at FROM time_off
+             WHERE doctor_id = %(doctor)s AND starts_at < %(end)s AND ends_at > %(start)s""",
+-        {"start": start, "end": end, "doctor": doctor_id, "skip": skip_appointment},
++        {"start": end, "end": start, "doctor": doctor_id, "skip": skip_appointment},
+     ).fetchall()
+     return [(row["starts_at"], row["ends_at"]) for row in rows]
+ 

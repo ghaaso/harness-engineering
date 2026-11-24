@@ -1,0 +1,9 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -68,4 +68,5 @@
+         return [-part for part in allocate(-paise, weights)]
+     total = sum(weights)
+     parts = [(paise * w * 2 + total) // (2 * total) for w in weights]
++    parts[-1] += paise - sum(parts)
+     return parts

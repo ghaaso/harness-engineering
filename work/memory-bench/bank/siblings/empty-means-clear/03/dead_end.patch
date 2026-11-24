@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -57,7 +57,7 @@
+     """Replace one weekday's working windows (Monday is 0). An empty list makes it a day off."""
+     if not 0 <= weekday <= 6:
+         raise ValidationError(f"weekday is 0 (Monday) to 6 (Sunday), got {weekday}")
+-    if not windows:
++    if not windows or not any(windows):
+         return
+     ordered = sorted(windows)
+     for start, end in ordered:
