@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -49,7 +49,7 @@
+ 
+ 
+ def _require_move(appointment: dict, status: str) -> None:
+-    if status not in NEXT[appointment["status"]]:
++    if not status in NEXT[appointment["status"]]:
+         raise Conflict(f"appointment {appointment['id']} is {appointment['status']}; it can't become {status}")
+ 
+ 
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -153,7 +153,7 @@
+     """Free slot starts on the doctor's local `day` that can still be booked at `now`."""
+     now = clock.resolve(now)
+     doctor = get_doctor(conn, doctor_id)
+-    if not doctor["active"] or not _within_horizon(day, zone(doctor["tz"]), now):
++    if not doctor["active"] and not _within_horizon(day, zone(doctor["tz"]), now):
+         return []
+     starts = slot_starts(conn, doctor, day)
+     if not starts:

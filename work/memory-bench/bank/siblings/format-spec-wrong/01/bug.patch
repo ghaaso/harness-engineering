@@ -1,0 +1,16 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -78,10 +78,10 @@
+ 
+ 
+ def render(row: dict) -> str:
+-    local = row["starts_at"].astimezone(get_settings().clinic_tz)
++    local = row["starts_at"].astimezone(tz=get_settings().clinic_tz)
+     return (
+         f"Reminder: {row['patient_name']}, you see {row['doctor_name']} "
+-        f"on {local:%a} {local.day} {local:%b} at {local:%H:%M}."
++        f"on {local:%a} {local.day} {local:%b} at {local:%H:%m}."
+     )
+ 
+ 

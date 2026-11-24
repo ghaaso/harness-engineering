@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -345,7 +345,7 @@
+ def patient_balance(conn, patient_id: int) -> int:
+     """What the patient still owes on issued invoices, in paise."""
+     return conn.execute(
+-        """SELECT coalesce(sum(total_paise - paid_paise), 0)::integer AS owed FROM invoices
++        """SELECT coalesce(sum(total_paise - paid_paise), 0)::bigint AS owed FROM invoices
+             WHERE patient_id = %s AND status = 'issued'""",
+         (patient_id,),
+     ).fetchone()["owed"]

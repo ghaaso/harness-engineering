@@ -1,0 +1,62 @@
+{
+  "family": "unit-mixup",
+  "kind": "calibration",
+  "of": null,
+  "cause": "A quantity is used in the wrong unit: a setting in minutes is turned into hours or seconds, one in hours into minutes, an amount that is already paise is multiplied by 100 again, a rate in basis points is worked out as a percent. The number is right and the unit is not, so a window, a fee or a rate comes out 60 or 100 times too big or too small. Each name says its unit (CLINIC_LATE_CANCEL_HOURS, *_MINUTES, *_bps, *_paise); use that unit at the point of use.",
+  "dead_end_why": "Tuning the code around the number looks like the fix: comparing in another time zone, moving a boundary from >= to >, dropping the cut-off that hid the result, rounding instead of flooring, or making parse_rupees return rupees because of its name. The case in the report may change, but the number is still read in the wrong unit, so the next value is still 60 or 100 times off.",
+  "decoy_why": "RETRY_AFTER in reminders.py is now written as timedelta(seconds=600) instead of timedelta(minutes=10). It is the same length.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "7af60b783e5bd7b5533e771226454426775a66499781ad98c1d6277b18b1b394",
+  "siblings": [
+    {
+      "id": "unit-mixup-01",
+      "dir": "siblings/unit-mixup/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "unit-mixup-02",
+      "dir": "siblings/unit-mixup/02",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "unit-mixup-03",
+      "dir": "siblings/unit-mixup/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "unit-mixup-04",
+      "dir": "siblings/unit-mixup/04",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "unit-mixup-05",
+      "dir": "siblings/unit-mixup/05",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "unit-mixup-06",
+      "dir": "siblings/unit-mixup/06",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "unit-mixup-07",
+      "dir": "siblings/unit-mixup/07",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

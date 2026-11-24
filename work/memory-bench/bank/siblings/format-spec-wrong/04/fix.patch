@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -39,7 +39,7 @@
+     """123450 -> '1234.50': no symbol or commas, so a spreadsheet reads it as a number."""
+     sign = "-" if paise < 0 else ""
+     rupees, rest = divmod(abs(paise), 100)
+-    return f"{sign}{rupees}.{rest}"
++    return f"{sign}{rupees}.{rest:02d}"
+ 
+ 
+ def format_bps(bps: int) -> str:

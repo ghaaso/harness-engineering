@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -29,7 +29,7 @@
+     text.removeprefix("﻿")
+     if "\0" in text:  # csv takes NUL since Python 3.11, but Postgres text can't hold it
+         raise ValidationError(f"line {text.count(chr(10), 0, text.index(chr(0))) + 1}: a NUL byte; is this really a CSV file?")
+-    reader = csv.reader(io.StringIO(text, newline=""))
++    reader = csv.reader(io.StringIO(text.lstrip(), newline=""))
+     try:
+         header = [_column(cell) for cell in next(reader, [])]
+         if not any(header):

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -17,7 +17,7 @@
+     """Money taken and refunded on the clinic's local `day`, in total and by method."""
+     start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+     rows = conn.execute(
+-        """SELECT method, kind, sum(amount_paise)::integer AS total FROM payments
++        """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+             WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+         (start, end),
+     ).fetchall()

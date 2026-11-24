@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -263,7 +263,7 @@
+     if amount_paise <= 0:
+         raise ValidationError(f"a payment must be more than zero, got {amount_paise}")
+     reference = (reference or "").strip() or None
+-    if method != "cash" or reference is None:
++    if method == "card" and reference is None:
+         raise ValidationError(f"a {method} payment needs its reference number")
+     with conn.transaction():
+         invoice = _lock(conn, invoice_id)

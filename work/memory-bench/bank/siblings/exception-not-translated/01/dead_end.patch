@@ -1,0 +1,14 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -25,8 +25,8 @@
+         return default
+     try:
+         value = int(raw)
+-    except TypeError:
+-        raise ConfigError(f"{name} must be a whole number, got {raw!r}") from None
++    except (TypeError, ValueError):
++        return default
+     if minimum is not None and value < minimum:
+         raise ConfigError(f"{name} must be at least {minimum}, got {value}")
+     if maximum is not None and value > maximum:

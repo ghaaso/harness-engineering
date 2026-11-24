@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -69,7 +69,7 @@
+             continue
+         for channel, to in (("sms", row["phone"]), ("email", row["email"])):
+             if to:
+-                made += conn.execute(
++                made = conn.execute(
+                     """INSERT INTO reminders (appointment_id, channel, for_starts_at, send_at) VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (appointment_id, channel, for_starts_at) DO NOTHING""",
+                     (row["id"], channel, row["starts_at"], at),
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -43,7 +43,7 @@
+         t = daily_takings(conn, day)
+         amounts = [t["payments_paise"], t["refunds_paise"], t["net_paise"], *t["by_method"].values()]
+         writer.writerow([day.isoformat(), *map(money.plain_rupees, amounts)])
+-        day += timedelta(days=1)
++        day = day + timedelta(days=1)
+     return out.getvalue()
+ 
+ 

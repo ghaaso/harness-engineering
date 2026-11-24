@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -65,7 +65,7 @@
+     if not weights or any(w < 0 for w in weights) or sum(weights) == 0:
+         raise ValidationError(f"weights must be non-negative with a positive total, got {weights}")
+     total = sum(weights)
+-    parts = [paise * w // total for w in weights]
++    parts = [int(paise * w / total) for w in weights]
+     remainders = [paise * w % total for w in weights]
+     short = paise - sum(parts)
+     for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:short]:

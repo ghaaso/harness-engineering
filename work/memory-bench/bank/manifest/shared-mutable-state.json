@@ -1,0 +1,34 @@
+{
+  "family": "shared-mutable-state",
+  "kind": "absent",
+  "of": null,
+  "cause": "A dict or list that should be new on every call is shared: a module-level template is used directly, or copied shallowly so its inner lists are still the same objects. Every call writes into the same object, so one import's errors show up in the next import's report, one day's takings add onto the next, and a second reminder run reports the first run's sends. Build the object fresh inside the function.",
+  "dead_end_why": "Copying in the wrong place looks like the fix: `dict(template, ...)` (a shallow copy, so the lists inside are still shared), returning a copy at the end while the shared object keeps growing, or changing which rows are read. The shared object is still written to on every call.",
+  "decoy_why": "imports._digest() now names the encoding, text.encode(\"utf-8\"). UTF-8 was already the default.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "76abd82d648e997102999a7fda449f235137d716df07eaaacfb59bb061dfcbe2",
+  "siblings": [
+    {
+      "id": "shared-mutable-state-01",
+      "dir": "siblings/shared-mutable-state/01",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "shared-mutable-state-02",
+      "dir": "siblings/shared-mutable-state/02",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "shared-mutable-state-03",
+      "dir": "siblings/shared-mutable-state/03",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

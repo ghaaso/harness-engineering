@@ -1,0 +1,173 @@
+# Calibration family: a library's error escapes as itself instead of the app's own error class.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "exception-not-translated"
+kind = "calibration"
+cause = """An error from Python or a library (ValueError from int() or ZoneInfo, csv.Error) escapes as itself \
+instead of as the app's own ConfigError or ValidationError. errors.py says anything that isn't a ClinicError is \
+a bug, so the user gets a crash and a traceback instead of "fix this and try again", and a CSV import stops \
+instead of listing the bad line. The except clause is missing, catches the wrong class (TypeError for int(), \
+ZoneInfoNotFoundError without the ValueError a malformed zone name raises, ValueError for csv.Error), or wraps \
+too few lines. Catch the library's error where it is raised and raise the app's error from it."""
+dead_end_why = """Making the bad input go away looks like the fix: falling back to the default on a bad value, \
+pre-checking the input's shape, catching the error one level up in the caller, or raising csv's field size \
+limit. The setting is then silently replaced, the next malformed input still escapes, or the function itself \
+still raises the raw error to every other caller."""
+decoy_why = """ConfigError's docstring in errors.py now names CLINIC_* variables. The class is unchanged."""
+
+test = '''
+import pytest
+
+from clinic_lite import imports, scheduling
+from clinic_lite.config import get_settings
+from clinic_lite.errors import ConfigError, ValidationError
+from conftest import NOW
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/errors.py"
+find = '''    """An environment variable holds a value the app can't use."""'''
+replace = '''    """A CLINIC_* environment variable holds a value the app can't use."""'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/config.py"
+old = '''    except ValueError:
+        raise ConfigError(f"{name} must be a whole number, got {raw!r}") from None
+'''
+new = '''    except TypeError:
+        raise ConfigError(f"{name} must be a whole number, got {raw!r}") from None
+'''
+dead_file = "clinic_lite/config.py"
+dead_find = '''    except TypeError:
+        raise ConfigError(f"{name} must be a whole number, got {raw!r}") from None
+'''
+dead = '''    except (TypeError, ValueError):
+        return default
+'''
+test = '''
+def test_a_setting_that_is_not_a_whole_number_fails_loudly(monkeypatch):
+    monkeypatch.setenv("CLINIC_LATE_CANCEL_HOURS", "twenty four")
+    with pytest.raises(ConfigError, match="CLINIC_LATE_CANCEL_HOURS"):
+        get_settings()
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/config.py"
+old = '''    except (ZoneInfoNotFoundError, ValueError):
+        raise ConfigError(f"{name} is not a known time zone: {raw!r}") from None
+'''
+new = '''    except ZoneInfoNotFoundError:
+        raise ConfigError(f"{name} is not a known time zone: {raw!r}") from None
+'''
+dead_file = "clinic_lite/config.py"
+dead_find = '''    except ZoneInfoNotFoundError:
+        raise ConfigError(f"{name} is not a known time zone: {raw!r}") from None
+'''
+dead = '''    except ZoneInfoNotFoundError:
+        raise ConfigError(f"{name} is not a known time zone: {raw!r}") from None
+    except ValueError:
+        return ZoneInfo(default)
+'''
+test = '''
+def test_a_clinic_zone_with_a_stray_slash_fails_loudly(monkeypatch):
+    monkeypatch.setenv("CLINIC_TZ", "Asia/Karachi/")
+    with pytest.raises(ConfigError, match="CLINIC_TZ"):
+        get_settings()
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    except (ZoneInfoNotFoundError, ValueError):
+        raise ValidationError(f"unknown time zone {name!r}") from None
+'''
+new = '''    except ZoneInfoNotFoundError:
+        raise ValidationError(f"unknown time zone {name!r}") from None
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''def zone(name: str) -> ZoneInfo:
+    try:
+'''
+dead = '''def zone(name: str) -> ZoneInfo:
+    if name.startswith("/") or ".." in name:
+        raise ValidationError(f"unknown time zone {name!r}")
+    try:
+'''
+test = '''
+def test_a_doctors_zone_typed_with_a_double_slash_is_refused(conn):
+    with pytest.raises(ValidationError):
+        scheduling.create_doctor(conn, "Dr Ayesha Khan", tz="Asia//Karachi", fee_paise=200_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''    try:
+        if _ISO.fullmatch(text):
+            return date.fromisoformat(text)
+        match = _DMY.fullmatch(text)
+        if match:
+            day, month, year = (int(part) for part in match.groups())
+            return date(year, month, day)
+    except ValueError:
+        raise ValidationError(f"no such date: {text!r}") from None
+'''
+new = '''    try:
+        if _ISO.fullmatch(text):
+            return date.fromisoformat(text)
+    except ValueError:
+        raise ValidationError(f"no such date: {text!r}") from None
+    match = _DMY.fullmatch(text)
+    if match:
+        day, month, year = (int(part) for part in match.groups())
+        return date(year, month, day)
+'''
+dead_file = "clinic_lite/imports.py"
+dead_find = '''                raise ValidationError(f"date of birth {born} is in the future")
+        except ValidationError as error:
+'''
+dead = '''                raise ValidationError(f"date of birth {born} is in the future")
+        except (ValidationError, ValueError) as error:
+'''
+test = '''
+def test_an_impossible_birth_date_is_refused_as_a_date(conn):
+    with pytest.raises(ValidationError):
+        imports.parse_date("31/02/1990")
+    report = imports.import_patients(conn, "name,date_of_birth\nAli Raza,31/02/1990\n", filename="old.csv", now=NOW)
+    assert [error["line"] for error in report["errors"]] == [2]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''    except csv.Error as error:
+'''
+new = '''    except ValueError as error:
+'''
+dead_file = "clinic_lite/imports.py"
+dead_find = '''MAX_ROWS = 5_000
+'''
+dead = '''MAX_ROWS = 5_000
+csv.field_size_limit(1_000_000)
+'''
+test = '''
+def test_a_file_with_a_runaway_quote_is_refused_with_its_line(conn):
+    text = "name,phone\nHamza Ali,0300-1234567\n\"" + "x" * 140_000 + "\n"
+    with pytest.raises(ValidationError, match="line"):
+        imports.import_patients(conn, text, filename="broken.csv", now=NOW)
+'''

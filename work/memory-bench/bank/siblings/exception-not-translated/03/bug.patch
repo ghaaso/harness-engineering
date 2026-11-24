@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/errors.py b/clinic_lite/errors.py
+--- a/clinic_lite/errors.py
++++ b/clinic_lite/errors.py
+@@ -6,7 +6,7 @@
+ 
+ 
+ class ConfigError(ClinicError):
+-    """An environment variable holds a value the app can't use."""
++    """A CLINIC_* environment variable holds a value the app can't use."""
+ 
+ 
+ class ValidationError(ClinicError):
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -17,7 +17,7 @@
+ def zone(name: str) -> ZoneInfo:
+     try:
+         return ZoneInfo(name)
+-    except (ZoneInfoNotFoundError, ValueError):
++    except ZoneInfoNotFoundError:
+         raise ValidationError(f"unknown time zone {name!r}") from None
+ 
+ 

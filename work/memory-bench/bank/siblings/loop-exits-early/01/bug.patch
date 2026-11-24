@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -67,7 +67,7 @@
+         at = send_time(row["starts_at"], now)
+         if at is None:
+             continue
+-        for channel, to in (("sms", row["phone"]), ("email", row["email"])):
++        for channel, to in [("sms", row["phone"]), ("email", row["email"])]:
+             if to:
+                 made += conn.execute(
+                     """INSERT INTO reminders (appointment_id, channel, for_starts_at, send_at) VALUES (%s, %s, %s, %s)
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -123,7 +123,7 @@
+         while at + step <= end:
+             slots.append(at)
+             at += step
+-    return slots
++        return slots
+ 
+ 
+ def taken(conn, doctor_id: int, start: datetime, end: datetime, *, skip_appointment: int | None = None) -> list[tuple]:

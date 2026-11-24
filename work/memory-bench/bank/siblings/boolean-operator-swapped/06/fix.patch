@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -92,7 +92,7 @@
+ 
+ def _deliver(conn, row: dict, send, now: datetime) -> str:
+     to = row["phone"] if row["channel"] == "sms" else row["email"]
+-    if row["appointment_status"] != "booked" and row["starts_at"] != row["for_starts_at"] or row["starts_at"] <= now or not to:
++    if row["appointment_status"] != "booked" or row["starts_at"] != row["for_starts_at"] or row["starts_at"] <= now or not to:
+         _finish(conn, row["id"], status="skipped")
+         return "skipped"
+     body = render(row)

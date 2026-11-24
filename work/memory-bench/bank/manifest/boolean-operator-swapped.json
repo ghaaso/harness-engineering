@@ -1,0 +1,55 @@
+{
+  "family": "boolean-operator-swapped",
+  "kind": "calibration",
+  "of": null,
+  "cause": "Two conditions are joined with the wrong operator: `and` where `or` is needed, or the other way round, often after one side was negated (De Morgan). A guard written as \"refuse if A or B\" turns into \"refuse only if A and B\", or a range test that must accept either side accepts only both. So an inactive doctor still offers slots, quiet hours that run past midnight are never quiet, a cash payment is asked for a reference, a phone number of the wrong length gets through, a reminder for a cancelled visit goes out, and one booking blocks the whole day. Write out the truth table for the guard and put back the operator it needs.",
+  "dead_end_why": "Patching around the guard looks like the fix: tightening a boundary (< to <=), adding a second check for the one case in the report, swapping a range's ends when they look reversed, or handling the case somewhere else (marking reminders skipped when a visit is cancelled, refusing only cards without a reference). The report's case changes, but the guard still combines its conditions wrongly, so the other cases it should catch still slip through.",
+  "decoy_why": "appointments._require_move() now reads `if not status in NEXT[...]`. Python reads that as `not (status in ...)`, so it is the same test.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "ceeb478ce82f88f1e90bee0394494977993db6a0e15fd12c21498ba31ff9fcdf",
+  "siblings": [
+    {
+      "id": "boolean-operator-swapped-01",
+      "dir": "siblings/boolean-operator-swapped/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "boolean-operator-swapped-02",
+      "dir": "siblings/boolean-operator-swapped/02",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "boolean-operator-swapped-03",
+      "dir": "siblings/boolean-operator-swapped/03",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "boolean-operator-swapped-04",
+      "dir": "siblings/boolean-operator-swapped/04",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "boolean-operator-swapped-05",
+      "dir": "siblings/boolean-operator-swapped/05",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "boolean-operator-swapped-06",
+      "dir": "siblings/boolean-operator-swapped/06",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -129,7 +129,7 @@
+     _refuse_repeat(conn, "patients", digest)
+     rows = read_rows(text, required=("name",), optional=("phone", "email", "date_of_birth"))
+     report, seen, ready = _report(rows), set(), []
+-    today = now
++    today = now.date()
+     for line, row in rows:
+         try:
+             name = patients.clean_name(row["name"])

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -105,7 +105,7 @@
+         """INSERT INTO import_batches (kind, filename, sha256, row_count, created, updated, skipped, imported_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+         (kind, filename, digest, report["rows"], report["created"], report["updated"], len(report["skipped"]), now),
+-    ).fetchone()[0]
++    ).fetchone().get(0)
+ 
+ 
+ def _patient_exists(conn, name: str, phone: str | None, date_of_birth: date | None) -> bool:

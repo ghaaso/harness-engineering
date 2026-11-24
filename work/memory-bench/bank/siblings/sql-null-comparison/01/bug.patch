@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -130,7 +130,7 @@
+     """(start, end) of everything that blocks the doctor inside [start, end): live appointments and time off."""
+     rows = conn.execute(
+         """SELECT starts_at, ends_at FROM appointments
+-            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s
++            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id <> %(skip)s
+               AND starts_at < %(end)s AND ends_at > %(start)s
+            UNION ALL
+            SELECT starts_at, ends_at FROM time_off
+@@ -141,7 +141,7 @@
+ 
+ 
+ def overlaps(start: datetime, end: datetime, intervals: list[tuple]) -> bool:
+-    return any(other_start < end and start < other_end for other_start, other_end in intervals)
++    return any(start < other_end and other_start < end for other_start, other_end in intervals)
+ 
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:

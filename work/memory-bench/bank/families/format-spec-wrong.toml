@@ -1,0 +1,161 @@
+# Calibration family: a format code is wrong (%m for %M, %I for %H, a width without its zero), so the text is wrong.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "format-spec-wrong"
+kind = "calibration"
+cause = """A format code is wrong: %m (the month) where %M (minutes) is meant, %I (a 12-hour clock with no \
+AM/PM) where %H is meant, a width without its zero (:5d pads with spaces, :2d prints " 5"), or the zero padding \
+dropped altogether. The value underneath is right; the text made from it is not. So a reminder says 10:03 for a \
+10:30 visit, a lock message says 02:15 for 14:15, an amount reads "Rs 12. 5", a spreadsheet gets 1234.5 for \
+Rs 1,234.05, and invoice numbers come out "INV-2026-    1". Fix the code in the format spec itself."""
+dead_end_why = """Cleaning up the text after it is made looks like the fix: .strip() or str().strip() on the \
+padded part, adding %p to a 12-hour time, converting the time to another zone or trimming its seconds, or \
+padding on the wrong side (:<02d turns 5 paise into 50). The output changes, but the wrong code is still in the \
+format, so the value printed is still not the value held."""
+decoy_why = """reminders.render() now passes the zone to astimezone() by keyword (tz=...). It converts the \
+same way."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import billing, imports, money, reminders, staff
+from clinic_lite.errors import Conflict, Locked, Unauthorized
+from conftest import NOW
+
+UTC = timezone.utc
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/reminders.py"
+find = '''    local = row["starts_at"].astimezone(get_settings().clinic_tz)'''
+replace = '''    local = row["starts_at"].astimezone(tz=get_settings().clinic_tz)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''        f"on {local:%a} {local.day} {local:%b} at {local:%H:%M}."
+'''
+new = '''        f"on {local:%a} {local.day} {local:%b} at {local:%H:%m}."
+'''
+dead_file = "clinic_lite/reminders.py"
+dead_find = '''    local = row["starts_at"].astimezone(tz=get_settings().clinic_tz)
+'''
+dead = '''    local = row["starts_at"].astimezone(tz=get_settings().clinic_tz).replace(second=0, microsecond=0)
+'''
+test = '''
+def test_the_reminder_gives_the_time_of_the_visit():
+    row = {"patient_name": "Hamza Ali", "doctor_name": "Dr Ayesha Khan", "starts_at": datetime(2026, 3, 3, 5, 30, tzinfo=UTC)}
+    assert reminders.render(row) == "Reminder: Hamza Ali, you see Dr Ayesha Khan on Tue 3 Mar at 10:30."
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''    return f"{at.astimezone(get_settings().clinic_tz):%H:%M}"
+'''
+new = '''    return f"{at.astimezone(get_settings().clinic_tz):%I:%M}"
+'''
+dead_file = "clinic_lite/staff.py"
+dead_find = '''    return f"{at.astimezone(get_settings().clinic_tz):%I:%M}"
+'''
+dead = '''    return f"{at.astimezone(get_settings().clinic_tz):%I:%M %p}"
+'''
+test = '''
+def test_a_locked_account_says_when_to_try_again(conn, manager):
+    two_pm = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)  # 14:00 in Karachi
+    for _ in range(4):
+        with pytest.raises(Unauthorized):
+            staff.verify(conn, manager["id"], "1357", now=two_pm)
+    with pytest.raises(Locked, match="after 14:15"):
+        staff.verify(conn, manager["id"], "1357", now=two_pm)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    return f"{sign}Rs {rupees:,}.{rest:02d}"
+'''
+new = '''    return f"{sign}Rs {rupees:,}.{rest:2d}"
+'''
+dead_file = "clinic_lite/money.py"
+dead_find = '''    return f"{sign}Rs {rupees:,}.{rest:2d}"
+'''
+dead = '''    return f"{sign}Rs {rupees:,}.{str(rest).strip()}"
+'''
+test = '''
+@pytest.mark.parametrize("paise, text", [(1205, "Rs 12.05"), (-5, "-Rs 0.05"), (12_345_600, "Rs 123,456.00")])
+def test_amounts_print_as_on_a_bill(paise, text):
+    assert money.format_paise(paise) == text
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    return f"{sign}{rupees}.{rest:02d}"
+'''
+new = '''    return f"{sign}{rupees}.{rest}"
+'''
+dead_file = "clinic_lite/money.py"
+dead_find = '''    return f"{sign}{rupees}.{rest}"
+'''
+dead = '''    return f"{sign}{rupees}.{rest:<02d}"
+'''
+test = '''
+@pytest.mark.parametrize("paise, text", [(123_405, "1234.05"), (-150, "-1.50"), (100_000, "1000.00")])
+def test_spreadsheet_amounts_keep_their_value(paise, text):
+    assert money.plain_rupees(paise) == text
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''                f"INV-{today.year}-{serial:05d}",
+'''
+new = '''                f"INV-{today.year}-{serial:5d}",
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''                f"INV-{today.year}-{serial:5d}",
+'''
+dead = '''                f"INV-{today.year}-{serial:5d}".strip(),
+'''
+test = '''
+def test_the_first_invoice_of_the_year_is_numbered_00001(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Dressing", unit_paise=50_000, taxable=False)
+    assert billing.issue(conn, draft["id"], now=NOW)["number"] == "INV-2026-00001"
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''        raise Conflict(f"this file was imported already, as batch {earlier['id']} on {earlier['imported_at']:%Y-%m-%d}")
+'''
+new = '''        raise Conflict(f"this file was imported already, as batch {earlier['id']} on {earlier['imported_at']:%Y-%M-%d}")
+'''
+dead_file = "clinic_lite/imports.py"
+dead_find = '''        raise Conflict(f"this file was imported already, as batch {earlier['id']} on {earlier['imported_at']:%Y-%M-%d}")
+'''
+dead = '''        raise Conflict(f"this file was imported already, as batch {earlier['id']} on {patients.clinic_today(earlier['imported_at']):%Y-%M-%d}")
+'''
+test = '''
+def test_a_repeat_import_names_the_day_of_the_first(conn):
+    text = "name,phone\nHamza Ali,0300-1234567\n"
+    imports.import_patients(conn, text, filename="march.csv", now=NOW)
+    with pytest.raises(Conflict, match="on 2026-03-02"):
+        imports.import_patients(conn, text, filename="march-again.csv", now=NOW + timedelta(days=3))
+'''

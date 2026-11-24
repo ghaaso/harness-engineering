@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -49,7 +49,7 @@
+ 
+ 
+ def _require_move(appointment: dict, status: str) -> None:
+-    if status not in NEXT[appointment["status"]]:
++    if not status in NEXT[appointment["status"]]:
+         raise Conflict(f"appointment {appointment['id']} is {appointment['status']}; it can't become {status}")
+ 
+ 
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -28,7 +28,7 @@
+         number = (country_code or get_settings().default_country_code) + number[1:]
+     else:
+         raise ValidationError(f"write the phone number as 0300... or +92300..., got {raw!r}")
+-    if not number.isdigit() or not 8 <= len(number) <= 15:
++    if not number.isdigit() and not 8 <= len(number) <= 15:
+         raise ValidationError(f"not a phone number: {raw!r}")
+     return "+" + number
+ 

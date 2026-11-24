@@ -1,0 +1,14 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -21,8 +21,8 @@
+     start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+     rows = conn.execute(
+         """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+-            WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+-        (start, end),
++            WHERE received_at::date = %s GROUP BY method, kind""",
++        (day,),
+     ).fetchall()
+     by_method = _NO_TAKINGS
+     taken = refunded = 0

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -39,7 +39,7 @@
+     writer = csv.writer(out, lineterminator="\n")
+     writer.writerow(["day", "payments", "refunds", "net", *billing.METHODS])
+     day = first
+-    while day <= last:
++    while day < last + timedelta(days=1):
+         t = daily_takings(conn, day)
+         amounts = [t["payments_paise"], t["refunds_paise"], t["net_paise"], *t["by_method"].values()]
+         writer.writerow([day.isoformat(), *map(money.plain_rupees, amounts)])

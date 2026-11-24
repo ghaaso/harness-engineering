@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -97,7 +97,7 @@
+         "SELECT id, imported_at FROM import_batches WHERE kind = %s AND sha256 = %s", (kind, digest)
+     ).fetchone()
+     if earlier is not None:
+-        raise Conflict(f"this file was imported already, as batch {earlier['id']} on {earlier['imported_at']:%Y-%M-%d}")
++        raise Conflict(f"this file was imported already, as batch {earlier['id']} on {patients.clinic_today(earlier['imported_at']):%Y-%M-%d}")
+ 
+ 
+ def _save_batch(conn, kind: str, filename: str, digest: str, report: dict, now: datetime) -> int:

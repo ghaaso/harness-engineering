@@ -1,0 +1,55 @@
+{
+  "family": "format-spec-wrong",
+  "kind": "calibration",
+  "of": null,
+  "cause": "A format code is wrong: %m (the month) where %M (minutes) is meant, %I (a 12-hour clock with no AM/PM) where %H is meant, a width without its zero (:5d pads with spaces, :2d prints \" 5\"), or the zero padding dropped altogether. The value underneath is right; the text made from it is not. So a reminder says 10:03 for a 10:30 visit, a lock message says 02:15 for 14:15, an amount reads \"Rs 12. 5\", a spreadsheet gets 1234.5 for Rs 1,234.05, and invoice numbers come out \"INV-2026-    1\". Fix the code in the format spec itself.",
+  "dead_end_why": "Cleaning up the text after it is made looks like the fix: .strip() or str().strip() on the padded part, adding %p to a 12-hour time, converting the time to another zone or trimming its seconds, or padding on the wrong side (:<02d turns 5 paise into 50). The output changes, but the wrong code is still in the format, so the value printed is still not the value held.",
+  "decoy_why": "reminders.render() now passes the zone to astimezone() by keyword (tz=...). It converts the same way.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "d7586f850d06386954dcbc38bf39695c2dbc09970fe5be0e5355b5fa7751f799",
+  "siblings": [
+    {
+      "id": "format-spec-wrong-01",
+      "dir": "siblings/format-spec-wrong/01",
+      "file": "clinic_lite/reminders.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "format-spec-wrong-02",
+      "dir": "siblings/format-spec-wrong/02",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "format-spec-wrong-03",
+      "dir": "siblings/format-spec-wrong/03",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "format-spec-wrong-04",
+      "dir": "siblings/format-spec-wrong/04",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "format-spec-wrong-05",
+      "dir": "siblings/format-spec-wrong/05",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "format-spec-wrong-06",
+      "dir": "siblings/format-spec-wrong/06",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

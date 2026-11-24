@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -68,7 +68,7 @@
+ def totals(lines: list[dict], discount_bps: int, tax_bps: int) -> dict:
+     subtotal = sum(line["amount_paise"] for line in lines)
+     discount = money.apply_bps(subtotal, discount_bps)
+-    shares = money.allocate(discount, [line["amount_paise"] for line in lines]) if subtotal else [0] * len(lines)
++    shares = money.allocate(discount, [line["amount_paise"] for line in lines])
+     taxable = sum(line["amount_paise"] - share for line, share in zip(lines, shares) if line["taxable"])
+     tax = money.apply_bps(taxable, tax_bps)
+     return {
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -80,7 +80,7 @@
+     slots = len(scheduling.slot_starts(conn, doctor, day))
+     schedule = appointments.day_schedule(conn, doctor_id, day)
+     counts = Counter(a["status"] for a in schedule)
+-    used = sum(n for status, n in counts.items() if status != "cancelled")
++    used = sum(counts.values()) - counts["cancelled"]
+     return {
+         "doctor_id": doctor_id,
+         "day": day,

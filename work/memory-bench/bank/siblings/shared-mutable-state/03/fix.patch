@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -109,9 +109,6 @@
+     return "sent"
+ 
+ 
+-_NOTHING_YET = {"sent": 0, "skipped": 0, "retry": 0, "failed": 0}
+-
+-
+ def send_due(conn, send, *, now: datetime | None = None, limit: int = 100) -> dict:
+     """Sends up to `limit` reminders that are due. `send(channel, to, body)` raises if it fails.
+ 
+@@ -119,7 +116,7 @@
+     """
+     now = clock.resolve(now)
+     settings = get_settings()
+-    counts = _NOTHING_YET
++    counts = {"sent": 0, "skipped": 0, "retry": 0, "failed": 0}
+     if in_quiet_hours(now, settings.clinic_tz, settings.quiet_start_hour, settings.quiet_end_hour):
+         return counts
+     for _ in range(limit):

@@ -1,0 +1,12 @@
+diff --git a/migrations/versions/0004_billing.py b/migrations/versions/0004_billing.py
+--- a/migrations/versions/0004_billing.py
++++ b/migrations/versions/0004_billing.py
+@@ -54,7 +54,7 @@
+         quantity integer NOT NULL CHECK (quantity > 0),
+         unit_paise bigint NOT NULL CHECK (unit_paise >= 0),
+         taxable boolean NOT NULL,
+-        amount_paise integer NOT NULL CHECK (amount_paise = quantity * unit_paise)
++        amount_paise bigint NOT NULL CHECK (amount_paise = quantity * unit_paise)
+     )""",
+     "CREATE INDEX invoice_lines_invoice_idx ON invoice_lines (invoice_id)",
+     """CREATE TABLE payments (

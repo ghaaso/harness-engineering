@@ -1,0 +1,34 @@
+{
+  "family": "date-datetime-mixed",
+  "kind": "absent",
+  "of": null,
+  "cause": "A datetime is compared with a date, because a `.date()` was dropped or `now` was passed where today's date was meant. datetime is a subclass of date, but Python refuses to order the two (\"can't compare datetime.datetime to datetime.date\"), so registering a patient with a birth date, listing a doctor's free slots, or importing a birth date all fail with a TypeError. Turn the instant into the clinic's (or the doctor's) local date first, then compare dates with dates.",
+  "dead_end_why": "Adding `.date()` straight onto the instant looks like the fix and stops the TypeError. But the instant is in UTC, so for five hours of every night its date is still yesterday in Karachi: a baby born today is refused as born in the future, and the last bookable day comes a day early. Convert to the local zone before taking the date.",
+  "decoy_why": "patients.clinic_today() now converts to the clinic's zone on one line and takes the date on the next. It returns the same date.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "c002c2f976e89a939cb2dd981de3476f0295a4f913285269b05a287f4dbce4ea",
+  "siblings": [
+    {
+      "id": "date-datetime-mixed-01",
+      "dir": "siblings/date-datetime-mixed/01",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "date-datetime-mixed-02",
+      "dir": "siblings/date-datetime-mixed/02",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "date-datetime-mixed-03",
+      "dir": "siblings/date-datetime-mixed/03",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

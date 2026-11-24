@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -17,7 +17,7 @@
+ def zone(name: str) -> ZoneInfo:
+     try:
+         return ZoneInfo(name)
+-    except ZoneInfoNotFoundError:
++    except (ZoneInfoNotFoundError, ValueError):
+         raise ValidationError(f"unknown time zone {name!r}") from None
+ 
+ 

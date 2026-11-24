@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -52,6 +52,8 @@
+         return ZoneInfo(raw)
+     except ZoneInfoNotFoundError:
+         raise ConfigError(f"{name} is not a known time zone: {raw!r}") from None
++    except ValueError:
++        return ZoneInfo(default)
+ 
+ 
+ @dataclass(frozen=True)

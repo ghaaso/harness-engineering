@@ -1,0 +1,151 @@
+# Calibration family: SQL NULL compared with = or <>, or a sum over no rows left as NULL.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "sql-null-comparison"
+kind = "calibration"
+cause = """SQL's NULL is not a value. `col <> NULL` and `col = NULL` are never true, so a filter that compares \
+with = or <> against a parameter that may be None (no appointment to skip yet, a patient with no phone) quietly \
+drops every row: a clash check finds nothing and a slot is booked twice, a duplicate check never matches. And \
+sum() over no rows is NULL, not 0, so a total comes back None. Compare with IS DISTINCT FROM or IS NULL, and \
+wrap an aggregate in coalesce(..., 0)."""
+dead_end_why = """Rewriting the comparison without leaving = and <> looks like the fix: `NOT id = %s`, \
+`id <> coalesce(%s, id)`, a case-blind name match, a narrower kind or status filter. Each still compares with \
+NULL, which is never true, so the rows still vanish or the sum is still None."""
+decoy_why = """scheduling.overlaps() now writes its two comparisons the other way round. It is the same test."""
+
+test = '''
+from datetime import date, datetime, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, imports, patients, scheduling
+from clinic_lite.errors import Conflict
+from conftest import NOW, weekday_hours
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+
+def invoice(conn, patient, amount):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/scheduling.py"
+find = '''    return any(other_start < end and start < other_end for other_start, other_end in intervals)'''
+replace = '''    return any(start < other_end and other_start < end for other_start, other_end in intervals)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s
+'''
+new = '''            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id <> %(skip)s
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id <> %(skip)s
+'''
+dead = '''            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id <> coalesce(%(skip)s, id)
+'''
+test = '''
+def test_a_slot_someone_holds_cannot_be_booked_by_another_patient(conn, doctor, patient, other_patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(Conflict):
+        appointments.book(conn, other_patient["id"], doctor["id"], SLOT, now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''            WHERE patient_id = %s AND status <> 'cancelled' AND id IS DISTINCT FROM %s
+'''
+new = '''            WHERE patient_id = %s AND status <> 'cancelled' AND id <> %s
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''            WHERE patient_id = %s AND status <> 'cancelled' AND id <> %s
+'''
+dead = '''            WHERE patient_id = %s AND status <> 'cancelled' AND NOT id = %s
+'''
+test = '''
+def test_a_patient_cannot_be_with_two_doctors_at_once(conn, doctor, patient):
+    other = scheduling.create_doctor(conn, "Dr Bilal Shah", tz="Asia/Karachi", fee_paise=150_000)
+    weekday_hours(conn, other["id"])
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(Conflict):
+        appointments.book(conn, patient["id"], other["id"], SLOT, now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''        query, values = "phone IS NULL AND date_of_birth = %s", (date_of_birth,)
+'''
+new = '''        query, values = "phone = %s AND date_of_birth = %s", (phone, date_of_birth)
+'''
+dead_file = "clinic_lite/imports.py"
+dead_find = '''        f"SELECT 1 FROM patients WHERE {query} AND lower(full_name) = lower(%s) LIMIT 1", (*values, name)
+'''
+dead = '''        f"SELECT 1 FROM patients WHERE {query} AND full_name ILIKE %s LIMIT 1", (*values, name)
+'''
+test = '''
+def test_a_patient_with_no_phone_is_not_imported_twice(conn):
+    patients.register(conn, "Zainab Bibi", date_of_birth=date(1950, 6, 1), now=NOW)
+    report = imports.import_patients(conn, "name,date_of_birth\nZainab Bibi,01/06/1950\n", filename="old.csv", now=NOW)
+    assert (report["created"], [s["reason"] for s in report["skipped"]]) == (0, ["already registered"])
+    assert conn.execute("SELECT count(*) AS n FROM patients").fetchone()["n"] == 1
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            "SELECT coalesce(sum(amount_paise), 0)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
+'''
+new = '''            "SELECT sum(amount_paise)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''            "SELECT sum(amount_paise)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
+'''
+dead = '''            "SELECT sum(amount_paise)::bigint AS total FROM payments WHERE refund_of = %s AND kind = 'refund'", (payment_id,)
+'''
+test = '''
+def test_part_of_a_payment_can_be_given_back(conn, patient):
+    bill = invoice(conn, patient, 300_000)
+    paid = billing.record_payment(conn, bill["id"], 300_000, method="cash", now=NOW)
+    back = billing.refund(conn, paid["id"], 100_000, reason="charged twice for the dressing", now=NOW)
+    assert back["amount_paise"] == 100_000
+    assert billing.get(conn, bill["id"])["paid_paise"] == 200_000
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        """SELECT coalesce(sum(total_paise - paid_paise), 0)::bigint AS owed FROM invoices
+'''
+new = '''        """SELECT sum(total_paise - paid_paise)::bigint AS owed FROM invoices
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''            WHERE patient_id = %s AND status = 'issued'""",
+'''
+dead = '''            WHERE patient_id = %s AND status IN ('issued', 'paid')""",
+'''
+test = '''
+def test_a_patient_who_owes_nothing_has_a_balance_of_zero(conn, patient, other_patient):
+    invoice(conn, other_patient, 250_000)
+    assert billing.patient_balance(conn, patient["id"]) == 0
+    assert billing.patient_balance(conn, other_patient["id"]) == 250_000
+'''

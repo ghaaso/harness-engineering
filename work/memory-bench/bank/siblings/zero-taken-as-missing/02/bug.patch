@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -81,7 +81,7 @@
+ 
+ def reschedule(conn, appointment_id: int, starts_at: datetime, *, now: datetime | None = None) -> dict:
+     now = clock.resolve(now)
+-    limit = get_settings().max_reschedules
++    limit = get_settings().max_reschedules or 2
+     with conn.transaction():
+         doctor = _lock_doctor(conn, get(conn, appointment_id)["doctor_id"])
+         appointment = _lock_appointment(conn, appointment_id)
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -15,7 +15,7 @@
+ 
+ 
+ def env_str(name: str, default: str | None = None) -> str | None:
+-    value = os.environ.get(name, "").strip()
++    value = os.getenv(name, "").strip()
+     return value or default
+ 
+ 

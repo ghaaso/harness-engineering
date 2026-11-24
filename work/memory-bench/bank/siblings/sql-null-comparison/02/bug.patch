@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -56,7 +56,7 @@
+ def _refuse_patient_clash(conn, patient_id: int, start: datetime, end: datetime, skip: int | None = None) -> None:
+     clash = conn.execute(
+         """SELECT id FROM appointments
+-            WHERE patient_id = %s AND status <> 'cancelled' AND id IS DISTINCT FROM %s
++            WHERE patient_id = %s AND status <> 'cancelled' AND id <> %s
+               AND starts_at < %s AND ends_at > %s
+             LIMIT 1""",
+         (patient_id, skip, end, start),
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -141,7 +141,7 @@
+ 
+ 
+ def overlaps(start: datetime, end: datetime, intervals: list[tuple]) -> bool:
+-    return any(other_start < end and start < other_end for other_start, other_end in intervals)
++    return any(start < other_end and other_start < end for other_start, other_end in intervals)
+ 
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:

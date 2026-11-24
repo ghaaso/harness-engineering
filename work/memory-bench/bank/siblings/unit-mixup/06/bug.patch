@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -13,7 +13,7 @@
+ 
+ MIN_LEAD = timedelta(hours=1)
+ JUST_BEFORE = timedelta(minutes=1)
+-RETRY_AFTER = timedelta(minutes=10)
++RETRY_AFTER = timedelta(seconds=600)
+ MAX_ATTEMPTS = 3
+ 
+ 
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -105,5 +105,5 @@
+     ).fetchall()
+     for row in rows:
+         seen = row["completed"] + row["no_shows"]
+-        row["no_show_bps"] = row["no_shows"] * 10_000 // seen if seen else 0
++        row["no_show_bps"] = row["no_shows"] * 100 // seen if seen else 0
+     return rows

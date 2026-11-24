@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -31,7 +31,7 @@
+ def format_paise(paise: int) -> str:
+     """123450 -> 'Rs 1,234.50'; -5 -> '-Rs 0.05'."""
+     sign = "-" if paise < 0 else ""
+-    rupees, rest = divmod(paise, 100)
++    rupees, rest = divmod(abs(paise), 100)
+     return f"{sign}Rs {rupees:,}.{rest:02d}"
+ 
+ 

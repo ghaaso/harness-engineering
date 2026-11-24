@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -112,7 +112,7 @@
+     tz = zone(doctor["tz"])
+     step = timedelta(minutes=doctor["slot_minutes"])
+     windows = conn.execute(
+-        "SELECT start_local, end_local FROM working_hours WHERE doctor_id = %s AND weekday = %s ORDER BY start_local",
++        "SELECT start_local, end_local FROM working_hours WHERE doctor_id = %s AND weekday = %s ORDER BY start_local DESC",
+         (doctor["id"], day.weekday()),
+     ).fetchall()
+     slots = []

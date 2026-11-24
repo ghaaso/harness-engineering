@@ -1,0 +1,94 @@
+# Absent family: // and divmod on a negative amount round toward minus infinity, so credits split and print wrong.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "floor-division-of-negatives"
+kind = "absent"
+cause = """Python's // and divmod() round toward minus infinity, not toward zero, so on a negative amount \
+they don't give the rupees and paise you expect: divmod(-5, 100) is (-1, 95), not (0, -5). A refund or credit \
+(a negative paise value) then prints as "-Rs -1.95" for -5 paise, a spreadsheet gets "--1235.50" for \
+-Rs 1,234.50, and a negative amount split three ways is a paisa off the split of its positive. Work on abs() and \
+put the sign back afterwards, as the rest of money.py does."""
+dead_end_why = """Fixing the sign in the output looks like the fix: abs() on the rupees part, or dropping the \
+extra minus. The parts still come from flooring a negative number, so the rupees are one too many and the paise \
+are 100 minus the right ones; truncating with int(x / n) instead moves the error into the remainders."""
+decoy_why = """money.apply_bps() now wraps the round-up comparison in int(). bool already adds as 0 or 1."""
+
+test = '''
+import pytest
+
+from clinic_lite import money
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/money.py"
+find = '''    whole += rest * 2 >= 10_000'''
+replace = '''    whole += int(rest * 2 >= 10_000)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    rupees, rest = divmod(abs(paise), 100)
+    return f"{sign}Rs {rupees:,}.{rest:02d}"
+'''
+new = '''    rupees, rest = divmod(paise, 100)
+    return f"{sign}Rs {rupees:,}.{rest:02d}"
+'''
+dead_find = '''    return f"{sign}Rs {rupees:,}.{rest:02d}"
+'''
+dead = '''    return f"{sign}Rs {abs(rupees):,}.{rest:02d}"
+'''
+test = '''
+@pytest.mark.parametrize("paise, text", [(-5, "-Rs 0.05"), (-150_050, "-Rs 1,500.50"), (150_050, "Rs 1,500.50")])
+def test_credits_print_like_charges_with_a_minus(paise, text):
+    assert money.format_paise(paise) == text
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    rupees, rest = divmod(abs(paise), 100)
+    return f"{sign}{rupees}.{rest:02d}"
+'''
+new = '''    rupees, rest = divmod(paise, 100)
+    return f"{sign}{rupees}.{rest:02d}"
+'''
+dead_find = '''    return f"{sign}{rupees}.{rest:02d}"
+'''
+dead = '''    return f"{rupees}.{rest:02d}"
+'''
+test = '''
+@pytest.mark.parametrize("paise, text", [(-123_450, "-1234.50"), (-5, "-0.05"), (123_450, "1234.50")])
+def test_refunds_in_a_spreadsheet_keep_their_value(paise, text):
+    assert money.plain_rupees(paise) == text
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''    if paise < 0:
+        return [-part for part in allocate(-paise, weights)]
+    total = sum(weights)
+'''
+new = '''    total = sum(weights)
+'''
+dead_find = '''    parts = [paise * w // total for w in weights]
+'''
+dead = '''    parts = [int(paise * w / total) for w in weights]
+'''
+test = '''
+def test_a_refund_splits_like_the_charge_it_reverses():
+    assert money.allocate(100, [1, 1, 1]) == [34, 33, 33]
+    assert money.allocate(-100, [1, 1, 1]) == [-34, -33, -33]
+'''

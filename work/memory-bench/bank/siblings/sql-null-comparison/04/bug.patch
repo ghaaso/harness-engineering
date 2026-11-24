@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -307,7 +307,7 @@
+         if payment["kind"] != "payment":
+             raise ValidationError(f"{payment_id} is a refund; only a payment can be refunded")
+         refunded = conn.execute(
+-            "SELECT coalesce(sum(amount_paise), 0)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
++            "SELECT sum(amount_paise)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
+         ).fetchone()["total"]
+         left = payment["amount_paise"] - refunded
+         if amount_paise > left:
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -141,7 +141,7 @@
+ 
+ 
+ def overlaps(start: datetime, end: datetime, intervals: list[tuple]) -> bool:
+-    return any(other_start < end and start < other_end for other_start, other_end in intervals)
++    return any(start < other_end and other_start < end for other_start, other_end in intervals)
+ 
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:

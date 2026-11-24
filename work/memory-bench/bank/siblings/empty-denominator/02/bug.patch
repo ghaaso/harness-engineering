@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -80,14 +80,14 @@
+     slots = len(scheduling.slot_starts(conn, doctor, day))
+     schedule = appointments.day_schedule(conn, doctor_id, day)
+     counts = Counter(a["status"] for a in schedule)
+-    used = sum(n for status, n in counts.items() if status != "cancelled")
++    used = sum(counts.values()) - counts["cancelled"]
+     return {
+         "doctor_id": doctor_id,
+         "day": day,
+         "slots": slots,
+         **{status: counts[status] for status in appointments.NEXT},
+         "late_cancels": sum(1 for a in schedule if a["late_cancel"]),
+-        "utilisation_bps": used * 10_000 // slots if slots else 0,
++        "utilisation_bps": used * 10_000 // slots,
+     }
+ 
+ 

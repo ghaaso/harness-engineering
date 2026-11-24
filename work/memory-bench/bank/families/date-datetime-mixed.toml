@@ -1,0 +1,92 @@
+# Absent family: a datetime compared with (or used as) a date.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "date-datetime-mixed"
+kind = "absent"
+cause = """A datetime is compared with a date, because a `.date()` was dropped or `now` was passed where \
+today's date was meant. datetime is a subclass of date, but Python refuses to order the two ("can't compare \
+datetime.datetime to datetime.date"), so registering a patient with a birth date, listing a doctor's free slots, \
+or importing a birth date all fail with a TypeError. Turn the instant into the clinic's (or the doctor's) \
+local date first, then compare dates with dates."""
+dead_end_why = """Adding `.date()` straight onto the instant looks like the fix and stops the TypeError. But \
+the instant is in UTC, so for five hours of every night its date is still yesterday in Karachi: a baby born \
+today is refused as born in the future, and the last bookable day comes a day early. Convert to the local zone \
+before taking the date."""
+decoy_why = """patients.clinic_today() now converts to the clinic's zone on one line and takes the date on the \
+next. It returns the same date."""
+
+test = '''
+from datetime import date, datetime, timezone
+
+import pytest
+
+from clinic_lite import imports, patients, scheduling
+
+UTC = timezone.utc
+JUST_AFTER_MIDNIGHT = datetime(2026, 3, 2, 20, 0, tzinfo=UTC)  # 01:00 on Tuesday 3 March in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/patients.py"
+find = '''    return clock.resolve(now).astimezone(get_settings().clinic_tz).date()'''
+replace = '''    local = clock.resolve(now).astimezone(get_settings().clinic_tz)
+    return local.date()'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/patients.py"
+old = '''    if date_of_birth is not None and date_of_birth > clinic_today(now):
+'''
+new = '''    if date_of_birth is not None and date_of_birth > clock.resolve(now):
+'''
+dead = '''    if date_of_birth is not None and date_of_birth > clock.resolve(now).date():
+'''
+test = '''
+def test_a_baby_born_today_can_be_registered_just_after_midnight(conn):
+    baby = patients.register(conn, "Baby of Sana Iqbal", date_of_birth=date(2026, 3, 3), now=JUST_AFTER_MIDNIGHT)
+    assert baby["date_of_birth"] == date(2026, 3, 3)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    today = now.astimezone(tz).date()
+'''
+new = '''    today = now.astimezone(tz)
+'''
+dead = '''    today = now.date()
+'''
+test = '''
+def test_the_last_bookable_day_counts_from_the_clinics_today(conn, doctor, monkeypatch):
+    monkeypatch.setenv("CLINIC_BOOKING_HORIZON_DAYS", "7")
+    slots = scheduling.available_slots(conn, doctor["id"], date(2026, 3, 10), now=JUST_AFTER_MIDNIGHT)
+    assert slots[:1] == [datetime(2026, 3, 10, 4, 0, tzinfo=UTC)]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''    today = patients.clinic_today(now)
+'''
+new = '''    today = now
+'''
+dead = '''    today = now.date()
+'''
+test = '''
+def test_an_import_takes_a_birth_date_of_today(conn):
+    text = "name,date_of_birth\nBaby of Hina Malik,2026-03-03\n"
+    report = imports.import_patients(conn, text, filename="births.csv", now=JUST_AFTER_MIDNIGHT)
+    assert (report["created"], report["errors"]) == (1, [])
+'''

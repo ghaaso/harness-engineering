@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -64,6 +64,8 @@
+     """
+     if not weights or any(w < 0 for w in weights) or sum(weights) == 0:
+         raise ValidationError(f"weights must be non-negative with a positive total, got {weights}")
++    if paise < 0:
++        return [-part for part in allocate(-paise, weights)]
+     total = sum(weights)
+     parts = [paise * w // total for w in weights]
+     remainders = [paise * w % total for w in weights]

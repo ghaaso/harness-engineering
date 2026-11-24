@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -16,7 +16,7 @@
+ 
+ def env_str(name: str, default: str | None = None) -> str | None:
+     value = os.getenv(name, "").strip()
+-    return value or default
++    return value if value is not None else default
+ 
+ 
+ def env_int(name: str, default: int, *, minimum: int | None = None, maximum: int | None = None) -> int:

@@ -1,0 +1,13 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -112,6 +112,9 @@
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "cancelled")
+         late = appointment["starts_at"] - now < window
++        conn.execute(
++            "UPDATE reminders SET status = 'skipped' WHERE appointment_id = %s AND status = 'pending'", (appointment_id,)
++        )
+         return conn.execute(
+             """UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s
+                 WHERE id = %s RETURNING *""",

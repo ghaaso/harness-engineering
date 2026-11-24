@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -81,7 +81,7 @@
+ 
+ def reschedule(conn, appointment_id: int, starts_at: datetime, *, now: datetime | None = None) -> dict:
+     now = clock.resolve(now)
+-    limit = get_settings().max_reschedules or 2
++    limit = get_settings().max_reschedules
+     with conn.transaction():
+         doctor = _lock_doctor(conn, get(conn, appointment_id)["doctor_id"])
+         appointment = _lock_appointment(conn, appointment_id)

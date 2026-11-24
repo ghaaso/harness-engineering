@@ -1,0 +1,25 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -51,7 +51,8 @@
+ 
+ def clinic_today(now: datetime | None = None) -> date:
+     """Today's date at the clinic, which is not the UTC date for part of every day."""
+-    return clock.resolve(now).astimezone(get_settings().clinic_tz).date()
++    local = clock.resolve(now).astimezone(get_settings().clinic_tz)
++    return local.date()
+ 
+ 
+ def age_on(date_of_birth: date, day: date) -> int:
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -145,7 +145,7 @@
+ 
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:
+-    today = now.astimezone(tz).date()
++    today = now.astimezone(tz)
+     return today <= day <= today + timedelta(days=get_settings().booking_horizon_days)
+ 
+ 

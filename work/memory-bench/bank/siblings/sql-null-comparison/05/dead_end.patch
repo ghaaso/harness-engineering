@@ -1,0 +1,11 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -346,6 +346,6 @@
+     """What the patient still owes on issued invoices, in paise."""
+     return conn.execute(
+         """SELECT sum(total_paise - paid_paise)::bigint AS owed FROM invoices
+-            WHERE patient_id = %s AND status = 'issued'""",
++            WHERE patient_id = %s AND status IN ('issued', 'paid')""",
+         (patient_id,),
+     ).fetchone()["owed"]

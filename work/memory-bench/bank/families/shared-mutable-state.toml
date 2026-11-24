@@ -1,0 +1,155 @@
+# Absent family: a dict or list that should be fresh on every call is shared between calls.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "shared-mutable-state"
+kind = "absent"
+cause = """A dict or list that should be new on every call is shared: a module-level template is used \
+directly, or copied shallowly so its inner lists are still the same objects. Every call writes into the same \
+object, so one import's errors show up in the next import's report, one day's takings add onto the next, and a \
+second reminder run reports the first run's sends. Build the object fresh inside the function."""
+dead_end_why = """Copying in the wrong place looks like the fix: `dict(template, ...)` (a shallow copy, so the \
+lists inside are still shared), returning a copy at the end while the shared object keeps growing, or changing \
+which rows are read. The shared object is still written to on every call."""
+decoy_why = """imports._digest() now names the encoding, text.encode("utf-8"). UTF-8 was already the default."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, imports, reminders, reports
+from conftest import NOW
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+
+def invoice(conn, patient, amount):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/imports.py"
+find = '''    return hashlib.sha256(text.encode()).hexdigest()'''
+replace = '''    return hashlib.sha256(text.encode("utf-8")).hexdigest()'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''def _report(rows: list) -> dict:
+    return {"rows": len(rows), "created": 0, "updated": 0, "skipped": [], "errors": [], "batch_id": None}
+'''
+new = '''_EMPTY_REPORT = {"created": 0, "updated": 0, "skipped": [], "errors": [], "batch_id": None}
+
+
+def _report(rows: list) -> dict:
+    return {**_EMPTY_REPORT, "rows": len(rows)}
+'''
+dead_file = "clinic_lite/imports.py"
+dead_find = '''    return {**_EMPTY_REPORT, "rows": len(rows)}
+'''
+dead = '''    return dict(_EMPTY_REPORT, rows=len(rows))
+'''
+test = '''
+def test_one_files_mistakes_do_not_follow_into_the_next(conn):
+    bad = imports.import_patients(conn, "name,phone\nHamza Ali,12345\n", filename="bad.csv", now=NOW)
+    assert [error["line"] for error in bad["errors"]] == [2]
+    good = imports.import_patients(conn, "name,phone\nSana Iqbal,0321-7654321\n", filename="good.csv", now=NOW)
+    assert (good["errors"], good["created"]) == ([], 1)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''def daily_takings(conn, day: date) -> dict:
+    """Money taken and refunded on the clinic's local `day`, in total and by method."""
+    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+    rows = conn.execute(
+        """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+            WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+        (start, end),
+    ).fetchall()
+    by_method = dict.fromkeys(billing.METHODS, 0)
+'''
+new = '''_NO_TAKINGS = dict.fromkeys(billing.METHODS, 0)
+
+
+def daily_takings(conn, day: date) -> dict:
+    """Money taken and refunded on the clinic's local `day`, in total and by method."""
+    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)
+    rows = conn.execute(
+        """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+            WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+        (start, end),
+    ).fetchall()
+    by_method = _NO_TAKINGS
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''            WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+        (start, end),
+'''
+dead = '''            WHERE received_at::date = %s GROUP BY method, kind""",
+        (day,),
+'''
+test = '''
+def test_each_days_takings_stand_alone(conn, patient):
+    bill = invoice(conn, patient, 500_000)
+    billing.record_payment(conn, bill["id"], 100_000, method="cash", now=NOW)
+    billing.record_payment(conn, bill["id"], 200_000, method="card", reference="AUTH 9", now=NOW + timedelta(days=1))
+    assert reports.daily_takings(conn, date(2026, 3, 2))["by_method"] == {"cash": 100_000, "card": 0, "bank": 0}
+    assert reports.daily_takings(conn, date(2026, 3, 3))["by_method"] == {"cash": 0, "card": 200_000, "bank": 0}
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''def send_due(conn, send, *, now: datetime | None = None, limit: int = 100) -> dict:
+    """Sends up to `limit` reminders that are due. `send(channel, to, body)` raises if it fails.
+
+    Returns how many were sent, skipped, put back for a retry, or given up on.
+    """
+    now = clock.resolve(now)
+    settings = get_settings()
+    counts = {"sent": 0, "skipped": 0, "retry": 0, "failed": 0}
+'''
+new = '''_NOTHING_YET = {"sent": 0, "skipped": 0, "retry": 0, "failed": 0}
+
+
+def send_due(conn, send, *, now: datetime | None = None, limit: int = 100) -> dict:
+    """Sends up to `limit` reminders that are due. `send(channel, to, body)` raises if it fails.
+
+    Returns how many were sent, skipped, put back for a retry, or given up on.
+    """
+    now = clock.resolve(now)
+    settings = get_settings()
+    counts = _NOTHING_YET
+'''
+dead_file = "clinic_lite/reminders.py"
+dead_find = '''            counts[_deliver(conn, row, send, now)] += 1
+    return counts
+'''
+dead = '''            counts[_deliver(conn, row, send, now)] += 1
+    return dict(counts)
+'''
+test = '''
+def test_a_second_run_with_nothing_due_reports_nothing(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    reminders.plan(conn, now=NOW)
+    later = NOW + timedelta(hours=2)  # Monday 10:00 in Karachi
+    assert reminders.send_due(conn, lambda *message: None, now=later)["sent"] == 1
+    assert reminders.send_due(conn, lambda *message: None, now=later) == {"sent": 0, "skipped": 0, "retry": 0, "failed": 0}
+'''

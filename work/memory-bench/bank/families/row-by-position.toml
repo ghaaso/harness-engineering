@@ -1,0 +1,90 @@
+# Absent family: a dict row read by position (row[0]), which raises KeyError: 0.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "row-by-position"
+kind = "absent"
+cause = """A query result is read by position, `fetchone()[0]`, but db.connect() makes every row a dict \
+(row_factory=dict_row), so the lookup fails with `KeyError: 0`. Issuing an invoice, saving an import batch and \
+reading a patient's balance all stop there. Read the column by the name the query gives it, as the rest of the \
+code does."""
+dead_end_why = """Dodging the KeyError looks like the fix: `.get(0)`, `.get(0, 0)` or a fallback default. A \
+dict row has no key 0, so the lookup now quietly returns the default: every invoice gets serial 1, the batch id \
+is None, and every balance reads 0."""
+decoy_why = """billing._lines() now spells its sort as ORDER BY id ASC. The order is the same."""
+
+test = '''
+import pytest
+
+from clinic_lite import billing, imports
+from conftest import NOW
+
+
+def invoice(conn, patient, amount):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/billing.py"
+find = '''"SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id"'''
+replace = '''"SELECT * FROM invoice_lines WHERE invoice_id = %s ORDER BY id ASC"'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${file}"
+find = '''${new}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        ).fetchone()["last"]
+'''
+new = '''        ).fetchone()[0]
+'''
+dead = '''        ).fetchone().get(0, 1)
+'''
+test = '''
+def test_invoices_are_numbered_in_order(conn, patient):
+    first, second = invoice(conn, patient, 100_000), invoice(conn, patient, 200_000)
+    assert (first["number"], second["number"]) == ("INV-2026-00001", "INV-2026-00002")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''    ).fetchone()["id"]
+'''
+new = '''    ).fetchone()[0]
+'''
+dead = '''    ).fetchone().get(0)
+'''
+test = '''
+def test_an_import_records_its_batch(conn):
+    report = imports.import_patients(conn, "name,phone\nHamza Ali,0300-1234567\n", filename="march.csv", now=NOW)
+    batch = conn.execute("SELECT id, filename, row_count FROM import_batches").fetchone()
+    assert (report["batch_id"], batch["filename"], batch["row_count"]) == (batch["id"], "march.csv", 1)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''    ).fetchone()["owed"]
+'''
+new = '''    ).fetchone()[0]
+'''
+dead = '''    ).fetchone().get(0, 0)
+'''
+test = '''
+def test_a_patients_balance_is_what_they_still_owe(conn, patient):
+    bill = invoice(conn, patient, 300_000)
+    billing.record_payment(conn, bill["id"], 100_000, method="cash", now=NOW)
+    assert billing.patient_balance(conn, patient["id"]) == 200_000
+'''

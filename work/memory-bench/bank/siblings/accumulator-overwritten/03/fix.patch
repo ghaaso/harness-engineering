@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -70,7 +70,7 @@
+         overdue = (as_of - row["due_on"]).days
+         row["days_overdue"] = max(overdue, 0)
+         row["bucket"] = _age_bucket(overdue)
+-        buckets[row["bucket"]] = row["balance_paise"]
++        buckets[row["bucket"]] += row["balance_paise"]
+     return {"as_of": as_of, "invoices": rows, "buckets": buckets, "total_paise": sum(buckets.values())}
+ 
+ 

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -69,7 +69,7 @@
+             continue
+         for channel, to in (("sms", row["phone"]), ("email", row["email"])):
+             if to:
+-                made = conn.execute(
++                made += conn.execute(
+                     """INSERT INTO reminders (appointment_id, channel, for_starts_at, send_at) VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (appointment_id, channel, for_starts_at) DO NOTHING""",
+                     (row["id"], channel, row["starts_at"], at),

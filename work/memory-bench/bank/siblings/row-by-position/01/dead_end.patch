@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -227,7 +227,7 @@
+             """INSERT INTO invoice_counters (year, last) VALUES (%s, 1)
+                ON CONFLICT (year) DO UPDATE SET last = invoice_counters.last + 1 RETURNING last""",
+             (today.year,),
+-        ).fetchone()[0]
++        ).fetchone().get(0, 1)
+         row = conn.execute(
+             """UPDATE invoices SET status = %s, number = %s, issued_at = %s, due_on = %s
+                 WHERE id = %s RETURNING *""",

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -20,7 +20,7 @@
+     if "," in cleaned:
+         if not _GROUPED.fullmatch(cleaned):
+             raise ValidationError(f"not an amount: {text!r}")
+-        cleaned.replace(",", "")
++        cleaned = cleaned.replace(",", "")
+     match = _AMOUNT.fullmatch(cleaned)
+     if not match:
+         raise ValidationError(f"not an amount: {text!r}")

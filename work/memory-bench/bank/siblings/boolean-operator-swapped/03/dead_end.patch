@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -22,6 +22,8 @@
+     start, end = time(start_hour), time(end_hour)
+     if start == end:
+         return False
++    if start > end:
++        start, end = end, start
+     if start < end:
+         return start <= local < end
+     return local >= start and local < end

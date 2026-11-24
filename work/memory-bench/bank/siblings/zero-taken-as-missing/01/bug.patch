@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -166,7 +166,7 @@
+             )
+         else:
+             description = " ".join((description or "").split())
+-            if not description or unit_paise is None:
++            if not description or not unit_paise:
+                 raise ValidationError("a line needs a service code, or a description and a price")
+             if unit_paise < 0:
+                 raise ValidationError(f"a price can't be negative, got {unit_paise}")
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -15,7 +15,7 @@
+ 
+ 
+ def env_str(name: str, default: str | None = None) -> str | None:
+-    value = os.environ.get(name, "").strip()
++    value = os.getenv(name, "").strip()
+     return value or default
+ 
+ 

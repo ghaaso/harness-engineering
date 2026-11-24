@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -49,7 +49,7 @@
+ 
+ 
+ def _require_move(appointment: dict, status: str) -> None:
+-    if status not in NEXT[appointment["status"]]:
++    if not status in NEXT[appointment["status"]]:
+         raise Conflict(f"appointment {appointment['id']} is {appointment['status']}; it can't become {status}")
+ 
+ 
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -24,7 +24,7 @@
+         return False
+     if start < end:
+         return start <= local < end
+-    return local >= start or local < end
++    return local >= start and local < end
+ 
+ 
+ def _at_local(day: date, hour: int, tz) -> datetime:

@@ -1,0 +1,34 @@
+{
+  "family": "zero-taken-as-missing",
+  "kind": "absent",
+  "of": null,
+  "cause": "A value of 0 is treated as missing: `x or default` and `if not x` can't tell 0 from None. So a setting of 0 (quiet hours that end at midnight, no rescheduling allowed) falls back to its default, and a free line of Rs 0 is refused as having no price. Test for None explicitly (`x is None`) wherever 0 is a valid value.",
+  "dead_end_why": "Moving the default around looks like the fix: giving the argument a default of 0 instead of None, raising the setting's minimum so 0 is refused, or reworking the blank-means-unset rule in env_str(). The `or` (or `not`) that swallows 0 is still there, so 0 is still read as \"not given\".",
+  "decoy_why": "config.env_str() now reads the variable with os.getenv() instead of os.environ.get(). They behave the same.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "58dfada9ae596e21e958ec7c21614b3af4a8863eba7517e2bdc8d755821cbb55",
+  "siblings": [
+    {
+      "id": "zero-taken-as-missing-01",
+      "dir": "siblings/zero-taken-as-missing/01",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "zero-taken-as-missing-02",
+      "dir": "siblings/zero-taken-as-missing/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "zero-taken-as-missing-03",
+      "dir": "siblings/zero-taken-as-missing/03",
+      "file": "clinic_lite/config.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

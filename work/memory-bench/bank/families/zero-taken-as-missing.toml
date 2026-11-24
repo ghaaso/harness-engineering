@@ -1,0 +1,108 @@
+# Absent family: a legitimate 0 is treated as "not given" by `x or default` or `if not x`.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "zero-taken-as-missing"
+kind = "absent"
+cause = """A value of 0 is treated as missing: `x or default` and `if not x` can't tell 0 from None. So a \
+setting of 0 (quiet hours that end at midnight, no rescheduling allowed) falls back to its default, and a free \
+line of Rs 0 is refused as having no price. Test for None explicitly (`x is None`) wherever 0 is a valid \
+value."""
+dead_end_why = """Moving the default around looks like the fix: giving the argument a default of 0 instead of \
+None, raising the setting's minimum so 0 is refused, or reworking the blank-means-unset rule in env_str(). The \
+`or` (or `not`) that swallows 0 is still there, so 0 is still read as "not given"."""
+decoy_why = """config.env_str() now reads the variable with os.getenv() instead of os.environ.get(). They \
+behave the same."""
+
+test = '''
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing
+from clinic_lite.config import get_settings
+from clinic_lite.errors import Conflict
+from conftest import NOW
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/config.py"
+find = '''    value = os.environ.get(name, "").strip()'''
+replace = '''    value = os.getenv(name, "").strip()'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''            if not description or unit_paise is None:
+'''
+new = '''            if not description or not unit_paise:
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''    unit_paise: int | None = None,
+'''
+dead = '''    unit_paise: int | None = 0,
+'''
+test = '''
+def test_a_free_line_can_go_on_a_bill(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Consultation", unit_paise=200_000, taxable=False)
+    bill = billing.add_line(conn, draft["id"], description="Follow-up visit, no charge", unit_paise=0, taxable=False)
+    assert [(line["description"], line["amount_paise"]) for line in bill["lines"]] == [
+        ("Consultation", 200_000), ("Follow-up visit, no charge", 0)]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''    limit = get_settings().max_reschedules
+'''
+new = '''    limit = get_settings().max_reschedules or 2
+'''
+dead_file = "clinic_lite/config.py"
+dead_find = '''        max_reschedules=env_int("CLINIC_MAX_RESCHEDULES", 2, minimum=0),
+'''
+dead = '''        max_reschedules=env_int("CLINIC_MAX_RESCHEDULES", 2, minimum=1),
+'''
+test = '''
+def test_a_clinic_can_turn_off_rescheduling(conn, doctor, patient, monkeypatch):
+    monkeypatch.setenv("CLINIC_MAX_RESCHEDULES", "0")
+    visit = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    with pytest.raises(Conflict):
+        appointments.reschedule(conn, visit["id"], SLOT + timedelta(minutes=30), now=NOW)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/config.py"
+old = '''        raise ConfigError(f"{name} must be at most {maximum}, got {value}")
+    return value
+'''
+new = '''        raise ConfigError(f"{name} must be at most {maximum}, got {value}")
+    return value or default
+'''
+dead_file = "clinic_lite/config.py"
+dead_find = '''    value = os.getenv(name, "").strip()
+    return value or default
+'''
+dead = '''    value = os.getenv(name, "").strip()
+    return value if value is not None else default
+'''
+test = '''
+def test_quiet_hours_can_end_at_midnight(monkeypatch):
+    monkeypatch.setenv("CLINIC_QUIET_END_HOUR", "0")
+    assert get_settings().quiet_end_hour == 0
+'''

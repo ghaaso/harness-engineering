@@ -1,0 +1,195 @@
+# Calibration family: a number used in the wrong unit (minutes as hours, paise as rupees, basis points as a percent).
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "unit-mixup"
+kind = "calibration"
+cause = """A quantity is used in the wrong unit: a setting in minutes is turned into hours or seconds, one in \
+hours into minutes, an amount that is already paise is multiplied by 100 again, a rate in basis points is worked \
+out as a percent. The number is right and the unit is not, so a window, a fee or a rate comes out 60 or 100 \
+times too big or too small. Each name says its unit (CLINIC_LATE_CANCEL_HOURS, *_MINUTES, *_bps, *_paise); use \
+that unit at the point of use."""
+dead_end_why = """Tuning the code around the number looks like the fix: comparing in another time zone, moving \
+a boundary from >= to >, dropping the cut-off that hid the result, rounding instead of flooring, or making \
+parse_rupees return rupees because of its name. The case in the report may change, but the number is still read \
+in the wrong unit, so the next value is still 60 or 100 times off."""
+decoy_why = """RETRY_AFTER in reminders.py is now written as timedelta(seconds=600) instead of \
+timedelta(minutes=10). It is the same length."""
+
+test = '''
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, imports, patients, reminders, reports, scheduling, staff
+from clinic_lite.errors import Locked, Unauthorized, ValidationError
+from conftest import MANAGER_PIN, NOW
+
+UTC = timezone.utc
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+MONDAY = date(2026, 3, 2)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/reminders.py"
+find = '''RETRY_AFTER = timedelta(minutes=10)'''
+replace = '''RETRY_AFTER = timedelta(seconds=600)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+teach = true
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    if start < now + timedelta(minutes=get_settings().min_notice_minutes):
+'''
+new = '''    if start < now + timedelta(hours=get_settings().min_notice_minutes):
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''    if start < now + timedelta(hours=get_settings().min_notice_minutes):
+'''
+dead = '''    if start.astimezone(tz) < (now + timedelta(hours=get_settings().min_notice_minutes)).astimezone(tz):
+'''
+test = '''
+def test_a_slot_45_minutes_away_can_be_booked_but_not_one_10_minutes_away(conn, doctor, patient, other_patient):
+    with pytest.raises(ValidationError):
+        appointments.book(conn, patient["id"], doctor["id"], SLOT, now=SLOT - timedelta(minutes=10))
+    visit = appointments.book(conn, other_patient["id"], doctor["id"], SLOT, now=SLOT - timedelta(minutes=45))
+    assert visit["starts_at"] == SLOT
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    earliest = now + timedelta(minutes=get_settings().min_notice_minutes)
+'''
+new = '''    earliest = now + timedelta(seconds=get_settings().min_notice_minutes)
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''    return [at for at in starts if at >= earliest and not overlaps(at, at + step, blocked)]
+'''
+dead = '''    return [at for at in starts if at > earliest and not overlaps(at, at + step, blocked)]
+'''
+test = '''
+def test_the_first_free_slot_leaves_time_to_get_there(conn, doctor):
+    twenty_to_nine = NOW + timedelta(minutes=40)  # 08:40 on Monday in Karachi
+    slots = scheduling.available_slots(conn, doctor["id"], MONDAY, now=twenty_to_nine)
+    assert slots[:2] == [datetime(2026, 3, 2, 4, 15, tzinfo=UTC), datetime(2026, 3, 2, 4, 30, tzinfo=UTC)]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/appointments.py"
+old = '''    window = timedelta(hours=get_settings().late_cancel_hours)
+'''
+new = '''    window = timedelta(minutes=get_settings().late_cancel_hours)
+'''
+dead_file = "clinic_lite/appointments.py"
+dead_find = '''        late = appointment["starts_at"] - now < window
+'''
+dead = '''        late = appointment["starts_at"] - now > window
+'''
+test = '''
+def test_a_cancel_two_hours_ahead_is_late_and_27_hours_ahead_is_not(conn, doctor, patient, other_patient):
+    soon = appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    later = appointments.book(conn, other_patient["id"], doctor["id"], SLOT + timedelta(days=1), now=NOW)
+    assert appointments.cancel(conn, soon["id"], reason="unwell", now=SLOT - timedelta(hours=2))["late_cancel"] is True
+    assert appointments.cancel(conn, later["id"], reason="travelling", now=SLOT - timedelta(hours=3))["late_cancel"] is False
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/staff.py"
+old = '''        until = now + timedelta(minutes=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
+'''
+new = '''        until = now + timedelta(seconds=settings.pin_lock_minutes) if failures >= settings.pin_max_attempts else None
+'''
+dead_file = "clinic_lite/staff.py"
+dead_find = '''        if member["locked_until"] is not None and member["locked_until"] > now:
+'''
+dead = '''        if member["locked_until"] is not None and member["locked_until"] >= now:
+'''
+test = '''
+def test_after_five_wrong_pins_even_the_right_one_waits_a_quarter_hour(conn, manager):
+    for _ in range(4):
+        with pytest.raises(Unauthorized):
+            staff.verify(conn, manager["id"], "1357", now=NOW)
+    with pytest.raises(Locked):
+        staff.verify(conn, manager["id"], "1357", now=NOW)
+    with pytest.raises(Locked):
+        staff.verify(conn, manager["id"], MANAGER_PIN, now=NOW + timedelta(minutes=1))
+    assert staff.verify(conn, manager["id"], MANAGER_PIN, now=NOW + timedelta(minutes=16))["failed_attempts"] == 0
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''    at = starts_at - timedelta(hours=settings.reminder_hours)
+'''
+new = '''    at = starts_at - timedelta(minutes=settings.reminder_hours)
+'''
+dead_file = "clinic_lite/reminders.py"
+dead_find = '''    return at if at <= starts_at - MIN_LEAD else None
+'''
+dead = '''    return at
+'''
+test = '''
+def test_a_reminder_goes_out_as_many_hours_ahead_as_set(monkeypatch):
+    monkeypatch.setenv("CLINIC_REMINDER_HOURS", "3")
+    afternoon = SLOT + timedelta(hours=6)  # Tuesday 15:00 in Karachi
+    assert reminders.send_time(afternoon, NOW) == afternoon - timedelta(hours=3)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        row["no_show_bps"] = row["no_shows"] * 10_000 // seen if seen else 0
+'''
+new = '''        row["no_show_bps"] = row["no_shows"] * 100 // seen if seen else 0
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''        row["no_show_bps"] = row["no_shows"] * 100 // seen if seen else 0
+'''
+dead = '''        row["no_show_bps"] = round(row["no_shows"] * 100 / seen) if seen else 0
+'''
+test = '''
+def test_one_no_show_in_three_visits_is_a_third(conn, doctor, patient, other_patient):
+    third = patients.register(conn, "Bilal Ahmed", phone="0333-5550101", now=NOW)
+    visits = [appointments.book(conn, who["id"], doctor["id"], SLOT + timedelta(minutes=15 * n), now=NOW)
+              for n, who in enumerate((patient, other_patient, third))]
+    for visit in visits[:2]:
+        appointments.check_in(conn, visit["id"], now=visit["starts_at"])
+        appointments.complete(conn, visit["id"], now=visit["starts_at"] + timedelta(minutes=10))
+    appointments.mark_no_show(conn, visits[2]["id"], now=visits[2]["starts_at"] + timedelta(minutes=20))
+    [row] = reports.no_show_rates(conn, date(2026, 3, 3), date(2026, 3, 3))
+    assert (row["completed"], row["no_shows"], row["no_show_bps"]) == (2, 1, 3333)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = '''            price = money.parse_rupees(row["price"])
+'''
+new = '''            price = money.parse_rupees(row["price"]) * 100
+'''
+dead_file = "clinic_lite/money.py"
+dead_find = '''    return int(rupees) * 100 + int((fraction or "0").ljust(2, "0"))
+'''
+dead = '''    return int(rupees) + int((fraction or "0").ljust(2, "0")) // 100
+'''
+test = '''
+def test_imported_prices_keep_their_rupees_and_paise(conn):
+    text = "code,name,price\nCBC,Blood count,\"Rs 1,200\"\nECG,Heart tracing,Rs 450.50\n"
+    imports.import_services(conn, text, filename="prices.csv", now=NOW)
+    prices = conn.execute("SELECT code, price_paise FROM services ORDER BY code").fetchall()
+    assert [(p["code"], p["price_paise"]) for p in prices] == [("CBC", 120_000), ("ECG", 45_050)]
+'''

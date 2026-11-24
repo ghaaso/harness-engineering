@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -107,7 +107,7 @@
+     reason = reason.strip()
+     if not reason:
+         raise ValidationError("say why the appointment is cancelled")
+-    window = timedelta(hours=get_settings().late_cancel_hours)
++    window = timedelta(minutes=get_settings().late_cancel_hours)
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "cancelled")
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -13,7 +13,7 @@
+ 
+ MIN_LEAD = timedelta(hours=1)
+ JUST_BEFORE = timedelta(minutes=1)
+-RETRY_AFTER = timedelta(minutes=10)
++RETRY_AFTER = timedelta(seconds=600)
+ MAX_ATTEMPTS = 3
+ 
+ 

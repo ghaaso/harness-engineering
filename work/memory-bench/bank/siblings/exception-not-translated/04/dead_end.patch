@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -138,7 +138,7 @@
+             born = parse_date(row.get("date_of_birth", ""))
+             if born is not None and born > today:
+                 raise ValidationError(f"date of birth {born} is in the future")
+-        except ValidationError as error:
++        except (ValidationError, ValueError) as error:
+             report["errors"].append({"line": line, "error": str(error)})
+             continue
+         key = (name.casefold(), phone, None if phone else born) if phone or born else None

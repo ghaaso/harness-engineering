@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -53,7 +53,7 @@
+                 if len(rows) > MAX_ROWS:
+                     raise ValidationError(f"a file holds at most {MAX_ROWS} rows")
+             start = reader.line_num + 1
+-    except ValueError as error:
++    except csv.Error as error:
+         raise ValidationError(f"line {reader.line_num}: {error}") from None
+     return rows
+ 

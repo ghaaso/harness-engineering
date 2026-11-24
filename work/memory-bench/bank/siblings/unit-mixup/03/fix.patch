@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -107,7 +107,7 @@
+     reason = reason.strip()
+     if not reason:
+         raise ValidationError("say why the appointment is cancelled")
+-    window = timedelta(minutes=get_settings().late_cancel_hours)
++    window = timedelta(hours=get_settings().late_cancel_hours)
+     with conn.transaction():
+         appointment = _lock_appointment(conn, appointment_id)
+         _require_move(appointment, "cancelled")

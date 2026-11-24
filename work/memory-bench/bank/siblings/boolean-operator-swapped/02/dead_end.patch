@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -141,7 +141,7 @@
+ 
+ 
+ def overlaps(start: datetime, end: datetime, intervals: list[tuple]) -> bool:
+-    return any(other_start < end or start < other_end for other_start, other_end in intervals)
++    return any(other_start <= end or start <= other_end for other_start, other_end in intervals)
+ 
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:

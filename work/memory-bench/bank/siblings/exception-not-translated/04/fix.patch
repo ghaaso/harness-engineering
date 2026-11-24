@@ -1,0 +1,20 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -65,12 +65,12 @@
+     try:
+         if _ISO.fullmatch(text):
+             return date.fromisoformat(text)
++        match = _DMY.fullmatch(text)
++        if match:
++            day, month, year = (int(part) for part in match.groups())
++            return date(year, month, day)
+     except ValueError:
+         raise ValidationError(f"no such date: {text!r}") from None
+-    match = _DMY.fullmatch(text)
+-    if match:
+-        day, month, year = (int(part) for part in match.groups())
+-        return date(year, month, day)
+     raise ValidationError(f"write dates as 1990-04-03 or 03/04/1990, got {text!r}")
+ 
+ 

@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -307,7 +307,7 @@
+         if payment["kind"] != "payment":
+             raise ValidationError(f"{payment_id} is a refund; only a payment can be refunded")
+         refunded = conn.execute(
+-            "SELECT sum(amount_paise)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
++            "SELECT coalesce(sum(amount_paise), 0)::bigint AS total FROM payments WHERE refund_of = %s", (payment_id,)
+         ).fetchone()["total"]
+         left = payment["amount_paise"] - refunded
+         if amount_paise > left:

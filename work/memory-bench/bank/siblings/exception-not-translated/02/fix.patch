@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -50,7 +50,7 @@
+     raw = env_str(name, default)
+     try:
+         return ZoneInfo(raw)
+-    except ZoneInfoNotFoundError:
++    except (ZoneInfoNotFoundError, ValueError):
+         raise ConfigError(f"{name} is not a known time zone: {raw!r}") from None
+ 
+ 

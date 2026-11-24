@@ -1,0 +1,100 @@
+# Absent family: a string method's result is thrown away, as if it had changed the string in place.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+# The first sibling's find holds a raw U+FEFF, so its strings are TOML basic strings with a ﻿ escape.
+
+id = "result-discarded"
+kind = "absent"
+cause = """A method that returns a new value is called on a line of its own, as if it changed the value in \
+place: `text.removeprefix(...)`, `cleaned.replace(",", "")`, `" ".join(name.split())`. Strings are immutable, so \
+the result is thrown away and the old value goes on: a CSV saved with a byte-order mark loses its first column, \
+"Rs 1,500" is refused as not an amount, a doctor's name is saved with its stray spaces and a blank one gets \
+through. Assign the result back."""
+dead_end_why = """Working around the value that came through looks like the fix: lstrip() (a byte-order mark \
+is not whitespace), letting the pattern accept commas (int() still can't read "1,500"), or adding a check for an \
+all-blank name. The result of the cleaning call is still thrown away."""
+decoy_why = """money._PREFIXES is now written without brackets. It is the same tuple."""
+
+test = '''
+import pytest
+
+from clinic_lite import imports, money, scheduling
+from clinic_lite.errors import ValidationError
+from conftest import NOW
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/money.py"
+find = '''_PREFIXES = ("pkr", "rs.", "rs")'''
+replace = '''_PREFIXES = "pkr", "rs.", "rs"'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/imports.py"
+old = "    text = text.removeprefix(\"﻿\")\n"
+new = "    text.removeprefix(\"﻿\")\n"
+dead_file = "clinic_lite/imports.py"
+dead_find = '''    reader = csv.reader(io.StringIO(text, newline=""))
+'''
+dead = '''    reader = csv.reader(io.StringIO(text.lstrip(), newline=""))
+'''
+test = '''
+def test_a_file_saved_by_excel_with_a_byte_order_mark_imports(conn):
+    report = imports.import_patients(conn, "﻿name,phone\nHamza Ali,0300-1234567\n", filename="excel.csv", now=NOW)
+    assert (report["errors"], report["created"]) == ([], 1)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/money.py"
+old = '''        cleaned = cleaned.replace(",", "")
+'''
+new = '''        cleaned.replace(",", "")
+'''
+dead_file = "clinic_lite/money.py"
+dead_find = '''_AMOUNT = re.compile(r"(\d+)(?:\.(\d{1,2}))?")
+'''
+dead = '''_AMOUNT = re.compile(r"(\d[\d,]*)(?:\.(\d{1,2}))?")
+'''
+test = '''
+@pytest.mark.parametrize("text, paise", [("Rs 1,500", 150_000), ("1,23,456.50", 12_345_650)])
+def test_amounts_with_thousands_separators_are_read(text, paise):
+    assert money.parse_rupees(text) == paise
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''    name = " ".join(name.split())
+    if not name:
+        raise ValidationError("the doctor's name is empty")
+'''
+new = '''    " ".join(name.split())
+    if not name:
+        raise ValidationError("the doctor's name is empty")
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''    if not name:
+        raise ValidationError("the doctor's name is empty")
+'''
+dead = '''    if not name or name.isspace():
+        raise ValidationError("the doctor's name is empty")
+'''
+test = '''
+def test_a_doctors_name_is_saved_tidy_and_a_blank_one_refused(conn):
+    with pytest.raises(ValidationError):
+        scheduling.create_doctor(conn, "   ", tz="Asia/Karachi", fee_paise=200_000)
+    doctor = scheduling.create_doctor(conn, "  Dr  Ayesha   Khan ", tz="Asia/Karachi", fee_paise=200_000)
+    assert doctor["name"] == "Dr Ayesha Khan"
+'''

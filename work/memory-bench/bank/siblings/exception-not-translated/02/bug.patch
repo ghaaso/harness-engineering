@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/config.py b/clinic_lite/config.py
+--- a/clinic_lite/config.py
++++ b/clinic_lite/config.py
+@@ -50,7 +50,7 @@
+     raw = env_str(name, default)
+     try:
+         return ZoneInfo(raw)
+-    except (ZoneInfoNotFoundError, ValueError):
++    except ZoneInfoNotFoundError:
+         raise ConfigError(f"{name} is not a known time zone: {raw!r}") from None
+ 
+ 
+diff --git a/clinic_lite/errors.py b/clinic_lite/errors.py
+--- a/clinic_lite/errors.py
++++ b/clinic_lite/errors.py
+@@ -6,7 +6,7 @@
+ 
+ 
+ class ConfigError(ClinicError):
+-    """An environment variable holds a value the app can't use."""
++    """A CLINIC_* environment variable holds a value the app can't use."""
+ 
+ 
+ class ValidationError(ClinicError):

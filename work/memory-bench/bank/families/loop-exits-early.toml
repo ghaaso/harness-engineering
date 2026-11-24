@@ -1,0 +1,110 @@
+# Absent family: a return sits inside the loop, one indent too deep, so the loop stops after its first item.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "loop-exits-early"
+kind = "absent"
+cause = """A `return` sits one indent too deep, inside the loop instead of after it, so the function returns \
+at the end of the first pass: a doctor with a split day offers only the morning's slots, the reminder planner \
+handles the first appointment and stops, a takings export has one day. With nothing to loop over it returns \
+None. Move the return back out to the function's own level."""
+dead_end_why = """Changing what the first pass sees looks like the fix: ordering the rows the other way, \
+widening the loop's condition, or including the boundary row. The loop still stops after one pass, so a \
+different single item comes back, or the same one."""
+decoy_why = """reminders.plan() now loops over a list of (channel, address) pairs instead of a tuple. It loops \
+the same way."""
+
+test = '''
+from datetime import date, datetime, time, timedelta, timezone
+
+import pytest
+
+from clinic_lite import appointments, reminders, reports, scheduling
+from conftest import NOW
+
+UTC = timezone.utc
+TUESDAY = date(2026, 3, 3)
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/reminders.py"
+find = '''        for channel, to in (("sms", row["phone"]), ("email", row["email"])):'''
+replace = '''        for channel, to in [("sms", row["phone"]), ("email", row["email"])]:'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/scheduling.py"
+old = '''            slots.append(at)
+            at += step
+    return slots
+'''
+new = '''            slots.append(at)
+            at += step
+        return slots
+'''
+dead_file = "clinic_lite/scheduling.py"
+dead_find = '''        "SELECT start_local, end_local FROM working_hours WHERE doctor_id = %s AND weekday = %s ORDER BY start_local",
+'''
+dead = '''        "SELECT start_local, end_local FROM working_hours WHERE doctor_id = %s AND weekday = %s ORDER BY start_local DESC",
+'''
+test = '''
+def test_a_doctor_with_a_split_day_offers_the_afternoon_too(conn, doctor):
+    scheduling.set_working_hours(conn, doctor["id"], 1, [(time(9), time(10)), (time(15), time(16))])
+    slots = scheduling.available_slots(conn, doctor["id"], TUESDAY, now=NOW)
+    assert len(slots) == 8
+    assert slots[4] == datetime(2026, 3, 3, 10, 0, tzinfo=UTC)  # 15:00 in Karachi
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''                ).rowcount
+    return made
+'''
+new = '''                ).rowcount
+        return made
+'''
+dead_file = "clinic_lite/reminders.py"
+dead_find = '''            WHERE a.status = 'booked' AND a.starts_at > %s AND a.starts_at <= %s
+'''
+dead = '''            WHERE a.status = 'booked' AND a.starts_at >= %s AND a.starts_at <= %s
+'''
+test = '''
+def test_planning_covers_every_booked_visit(conn, doctor, patient, other_patient):
+    for who, at in ((patient, SLOT), (other_patient, SLOT + timedelta(minutes=15))):
+        appointments.book(conn, who["id"], doctor["id"], at, now=NOW)
+    assert reminders.plan(conn, now=NOW) == 2
+    assert conn.execute("SELECT count(DISTINCT appointment_id) AS n FROM reminders").fetchone()["n"] == 2
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        day += timedelta(days=1)
+    return out.getvalue()
+'''
+new = '''        day += timedelta(days=1)
+        return out.getvalue()
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''    while day <= last:
+'''
+dead = '''    while day < last + timedelta(days=1):
+'''
+test = '''
+def test_a_takings_export_has_a_row_for_every_day(conn):
+    text = reports.takings_csv(conn, date(2026, 3, 1), date(2026, 3, 3))
+    assert [line.split(",")[0] for line in text.splitlines()] == ["day", "2026-03-01", "2026-03-02", "2026-03-03"]
+'''

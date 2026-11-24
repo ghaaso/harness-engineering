@@ -1,0 +1,22 @@
+diff --git a/clinic_lite/patients.py b/clinic_lite/patients.py
+--- a/clinic_lite/patients.py
++++ b/clinic_lite/patients.py
+@@ -51,7 +51,8 @@
+ 
+ def clinic_today(now: datetime | None = None) -> date:
+     """Today's date at the clinic, which is not the UTC date for part of every day."""
+-    return clock.resolve(now).astimezone(get_settings().clinic_tz).date()
++    local = clock.resolve(now).astimezone(get_settings().clinic_tz)
++    return local.date()
+ 
+ 
+ def age_on(date_of_birth: date, day: date) -> int:
+@@ -71,7 +72,7 @@
+     name = clean_name(full_name)
+     phone = normalize_phone(phone) if phone and phone.strip() else None
+     email = normalize_email(email) if email and email.strip() else None
+-    if date_of_birth is not None and date_of_birth > clinic_today(now):
++    if date_of_birth is not None and date_of_birth > clock.resolve(now):
+         raise ValidationError(f"date of birth {date_of_birth} is in the future")
+     return conn.execute(
+         "INSERT INTO patients (full_name, phone, email, date_of_birth) VALUES (%s, %s, %s, %s) RETURNING *",

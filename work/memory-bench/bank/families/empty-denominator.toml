@@ -1,0 +1,103 @@
+# Absent family: a rate divided by a count that can be zero, with its guard dropped.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "empty-denominator"
+kind = "absent"
+cause = """A share is divided by a count that can be zero, and the guard for zero was dropped: a doctor \
+with no visits in the range, a day turned into a day off after it was booked, a bill whose lines are all free. \
+The report stops with ZeroDivisionError, or money.allocate() refuses weights that add up to 0, where the answer \
+should be a rate of 0 or a share of nothing. Guard on the count you divide by: `x // n if n else 0`."""
+dead_end_why = """Guarding something nearby looks like the fix: testing the numerator instead of the \
+denominator, leaving out the rows that have nothing to count (an inner JOIN), or letting allocate() accept a \
+zero total. The division by zero is still reachable, or the empty rows the report must show disappear."""
+decoy_why = """reports.doctor_day() now works out `used` as all appointments minus the cancelled ones. It is \
+the same number."""
+
+test = '''
+from datetime import date, datetime, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, reports, scheduling
+from conftest import NOW
+
+UTC = timezone.utc
+TUESDAY = date(2026, 3, 3)
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/reports.py"
+find = '''    used = sum(n for status, n in counts.items() if status != "cancelled")'''
+replace = '''    used = sum(counts.values()) - counts["cancelled"]'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        row["no_show_bps"] = row["no_shows"] * 10_000 // seen if seen else 0
+'''
+new = '''        row["no_show_bps"] = row["no_shows"] * 10_000 // seen
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''             LEFT JOIN appointments a
+'''
+dead = '''             JOIN appointments a
+'''
+test = '''
+def test_a_doctor_with_no_visits_has_a_no_show_rate_of_zero(conn, doctor):
+    scheduling.create_doctor(conn, "Dr Imran Malik", tz="Asia/Karachi", fee_paise=150_000)
+    rows = reports.no_show_rates(conn, TUESDAY, TUESDAY)
+    assert [(row["name"], row["no_show_bps"]) for row in rows] == [("Dr Ayesha Khan", 0), ("Dr Imran Malik", 0)]
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        "utilisation_bps": used * 10_000 // slots if slots else 0,
+'''
+new = '''        "utilisation_bps": used * 10_000 // slots,
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''        "utilisation_bps": used * 10_000 // slots,
+'''
+dead = '''        "utilisation_bps": used * 10_000 // slots if used else 0,
+'''
+test = '''
+def test_a_day_off_set_after_a_booking_shows_no_use(conn, doctor, patient):
+    appointments.book(conn, patient["id"], doctor["id"], SLOT, now=NOW)
+    scheduling.set_working_hours(conn, doctor["id"], 1, [])
+    day = reports.doctor_day(conn, doctor["id"], TUESDAY)
+    assert (day["slots"], day["booked"], day["utilisation_bps"]) == (0, 1, 0)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''    shares = money.allocate(discount, [line["amount_paise"] for line in lines]) if subtotal else [0] * len(lines)
+'''
+new = '''    shares = money.allocate(discount, [line["amount_paise"] for line in lines])
+'''
+dead_file = "clinic_lite/money.py"
+dead_find = '''    if not weights or any(w < 0 for w in weights) or sum(weights) == 0:
+'''
+dead = '''    if not weights or any(w < 0 for w in weights):
+'''
+test = '''
+def test_a_bill_of_free_items_comes_to_nothing(conn, patient):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    bill = billing.add_line(conn, draft["id"], description="Follow-up visit, no charge", unit_paise=0, taxable=False)
+    assert bill["total_paise"] == 0
+    assert billing.issue(conn, draft["id"], now=NOW)["status"] == "paid"
+'''

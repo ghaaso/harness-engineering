@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -13,7 +13,7 @@
+ 
+ MIN_LEAD = timedelta(hours=1)
+ JUST_BEFORE = timedelta(minutes=1)
+-RETRY_AFTER = timedelta(minutes=10)
++RETRY_AFTER = timedelta(seconds=600)
+ MAX_ATTEMPTS = 3
+ 
+ 
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -179,7 +179,7 @@
+     day = start.astimezone(tz).date()
+     if start not in slot_starts(conn, doctor, day):
+         raise ValidationError(f"{start.astimezone(tz):%a %d %b %H:%M} is not one of the doctor's slots")
+-    if start < now + timedelta(minutes=get_settings().min_notice_minutes):
++    if start < now + timedelta(hours=get_settings().min_notice_minutes):
+         raise ValidationError("that slot is too soon to book")
+     if not _within_horizon(day, tz, now):
+         raise ValidationError(f"bookings open {get_settings().booking_horizon_days} days ahead")

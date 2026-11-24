@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -181,7 +181,7 @@
+             name = " ".join(row["name"].split())
+             if not name:
+                 raise ValidationError("the service name is empty")
+-            price = money.parse_rupees(row["price"])
++            price = money.parse_rupees(row["price"]) * 100
+             taxable = parse_yes_no(row.get("taxable", ""), True)
+         except ValidationError as error:
+             report["errors"].append({"line": line, "error": str(error)})
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -13,7 +13,7 @@
+ 
+ MIN_LEAD = timedelta(hours=1)
+ JUST_BEFORE = timedelta(minutes=1)
+-RETRY_AFTER = timedelta(minutes=10)
++RETRY_AFTER = timedelta(seconds=600)
+ MAX_ATTEMPTS = 3
+ 
+ 

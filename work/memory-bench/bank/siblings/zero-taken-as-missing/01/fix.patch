@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -166,7 +166,7 @@
+             )
+         else:
+             description = " ".join((description or "").split())
+-            if not description or not unit_paise:
++            if not description or unit_paise is None:
+                 raise ValidationError("a line needs a service code, or a description and a price")
+             if unit_paise < 0:
+                 raise ValidationError(f"a price can't be negative, got {unit_paise}")

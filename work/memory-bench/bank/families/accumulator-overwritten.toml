@@ -1,0 +1,111 @@
+# Absent family: a running total is assigned (=) where it should be added to (+=).
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "accumulator-overwritten"
+kind = "absent"
+cause = """A running total is assigned with `=` where it should be added to with `+=`, so each item replaces \
+the total instead of adding to it and only the last one counts. A day's takings show just one method's \
+payments, the reminder planner reports one reminder when it made two, and an age band of unpaid bills holds only \
+its last invoice."""
+dead_end_why = """Changing what comes last, or summing somewhere else, looks like the fix: ordering the rows, \
+counting the appointments instead of the reminders, or working the grand total out from the rows. The total \
+that was wrong is still overwritten on each pass."""
+decoy_why = """takings_csv() now writes `day = day + timedelta(days=1)` instead of `day += ...`. For a date it \
+is the same."""
+
+test = '''
+from datetime import date, datetime, timezone
+
+import pytest
+
+from clinic_lite import appointments, billing, patients, reminders, reports
+from conftest import NOW
+
+UTC = timezone.utc
+MONDAY = date(2026, 3, 2)
+SLOT = datetime(2026, 3, 3, 4, 0, tzinfo=UTC)  # Tuesday 09:00 in Karachi
+
+
+def invoice(conn, patient, amount):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Procedure", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/reports.py"
+find = '''        day += timedelta(days=1)'''
+replace = '''        day = day + timedelta(days=1)'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''            taken += row["total"]
+'''
+new = '''            taken = row["total"]
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''            WHERE received_at >= %s AND received_at < %s GROUP BY method, kind""",
+'''
+dead = '''            WHERE received_at >= %s AND received_at < %s GROUP BY method, kind ORDER BY method, kind""",
+'''
+test = '''
+def test_a_days_takings_count_every_payment(conn, patient):
+    bill = invoice(conn, patient, 500_000)
+    billing.record_payment(conn, bill["id"], 100_000, method="cash", now=NOW)
+    billing.record_payment(conn, bill["id"], 300_000, method="card", reference="AUTH 7", now=NOW)
+    takings = reports.daily_takings(conn, MONDAY)
+    assert (takings["payments_paise"], takings["by_method"]["cash"], takings["by_method"]["card"]) == (400_000, 100_000, 300_000)
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reminders.py"
+old = '''                made += conn.execute(
+'''
+new = '''                made = conn.execute(
+'''
+dead_file = "clinic_lite/reminders.py"
+dead_find = '''    return made
+'''
+dead = '''    return len(rows)
+'''
+test = '''
+def test_planning_counts_a_reminder_for_each_channel(conn, doctor):
+    both = patients.register(conn, "Sana Iqbal", phone="0321-7654321", email="sana@example.com", now=NOW)
+    appointments.book(conn, both["id"], doctor["id"], SLOT, now=NOW)
+    assert reminders.plan(conn, now=NOW) == 2
+    assert conn.execute("SELECT count(*) AS n FROM reminders").fetchone()["n"] == 2
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        buckets[row["bucket"]] += row["balance_paise"]
+'''
+new = '''        buckets[row["bucket"]] = row["balance_paise"]
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''    return {"as_of": as_of, "invoices": rows, "buckets": buckets, "total_paise": sum(buckets.values())}
+'''
+dead = '''    return {"as_of": as_of, "invoices": rows, "buckets": buckets, "total_paise": sum(row["balance_paise"] for row in rows)}
+'''
+test = '''
+def test_unpaid_bills_add_up_in_their_age_band(conn, patient, other_patient):
+    invoice(conn, patient, 150_000)
+    invoice(conn, other_patient, 250_000)
+    report = reports.outstanding(conn, date(2026, 3, 10))
+    assert (report["buckets"]["current"], report["total_paise"]) == (400_000, 400_000)
+'''

@@ -1,0 +1,110 @@
+# Absent family: an amount kept in a 32-bit integer column or cast where bigint is needed.
+# Format: scripts/plant.py. Each sibling has its own dead end, so it has its own dead_* slots.
+
+id = "int32-overflow"
+kind = "absent"
+cause = """An amount in paise is stored in or cast to a 32-bit `integer` (a column declared integer, or a \
+::integer cast on a sum) where bigint is needed. Paise outgrow it at Rs 21,474,836.47 (2,147,483,647 paise), so \
+a large surgery package, a big day's takings or a large unpaid balance fails with "integer out of range". Keep \
+paise in bigint everywhere, columns and casts alike."""
+dead_end_why = """Making the large number go away looks like the fix: refusing amounts over Rs 2.1 crore in \
+Python, dropping the cast (sum() of bigint then comes back as a Decimal, not an int), or casting each row \
+instead of the total. The limit is still 32 bits, or the value now has the wrong type."""
+decoy_why = """billing._insert_line() now multiplies unit_paise by quantity instead of quantity by \
+unit_paise. The product is the same."""
+
+test = '''
+from datetime import date
+
+import pytest
+
+from clinic_lite import billing, reports
+from conftest import NOW
+
+MONDAY = date(2026, 3, 2)
+
+
+def invoice(conn, patient, amount):
+    draft = billing.open_invoice(conn, patient["id"], now=NOW)
+    billing.add_line(conn, draft["id"], description="Surgery package", unit_paise=amount, taxable=False)
+    return billing.issue(conn, draft["id"], now=NOW)
+
+${test}
+'''
+
+[[decoy]]
+file = "clinic_lite/billing.py"
+find = '''        (invoice_id, service_id, description, quantity, unit_paise, taxable, quantity * unit_paise),'''
+replace = '''        (invoice_id, service_id, description, quantity, unit_paise, taxable, unit_paise * quantity),'''
+
+[[bug]]
+file = "${file}"
+find = '''${old}'''
+replace = '''${new}'''
+
+[[dead_end]]
+file = "${dead_file}"
+find = '''${dead_find}'''
+replace = '''${dead}'''
+
+[[sibling]]
+[sibling.slots]
+file = "migrations/versions/0004_billing.py"
+old = '''        amount_paise bigint NOT NULL CHECK (amount_paise = quantity * unit_paise)
+'''
+new = '''        amount_paise integer NOT NULL CHECK (amount_paise = quantity * unit_paise)
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''            if unit_paise < 0:
+                raise ValidationError(f"a price can't be negative, got {unit_paise}")
+'''
+dead = '''            if unit_paise < 0:
+                raise ValidationError(f"a price can't be negative, got {unit_paise}")
+            if quantity * unit_paise > 2_147_483_647:
+                raise ValidationError(f"a line can't be over {money.format_paise(2_147_483_647)}")
+'''
+test = '''
+def test_a_large_package_can_be_billed(conn, patient):
+    bill = invoice(conn, patient, 2_500_000_000)
+    assert (bill["total_paise"], bill["status"]) == (2_500_000_000, "issued")
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/reports.py"
+old = '''        """SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments
+'''
+new = '''        """SELECT method, kind, sum(amount_paise)::integer AS total FROM payments
+'''
+dead_file = "clinic_lite/reports.py"
+dead_find = '''        """SELECT method, kind, sum(amount_paise)::integer AS total FROM payments
+'''
+dead = '''        """SELECT method, kind, sum(amount_paise) AS total FROM payments
+'''
+test = '''
+def test_a_big_days_takings_add_up(conn, patient):
+    bill = invoice(conn, patient, 3_000_000_000)
+    for n in range(3):
+        billing.record_payment(conn, bill["id"], 1_000_000_000, method="bank", reference=f"TT-{n}", now=NOW)
+    takings = reports.daily_takings(conn, MONDAY)
+    assert takings["payments_paise"] == 3_000_000_000
+    assert type(takings["payments_paise"]) is int
+'''
+
+[[sibling]]
+[sibling.slots]
+file = "clinic_lite/billing.py"
+old = '''        """SELECT coalesce(sum(total_paise - paid_paise), 0)::bigint AS owed FROM invoices
+'''
+new = '''        """SELECT coalesce(sum(total_paise - paid_paise), 0)::integer AS owed FROM invoices
+'''
+dead_file = "clinic_lite/billing.py"
+dead_find = '''        """SELECT coalesce(sum(total_paise - paid_paise), 0)::integer AS owed FROM invoices
+'''
+dead = '''        """SELECT coalesce(sum((total_paise - paid_paise)::integer), 0) AS owed FROM invoices
+'''
+test = '''
+def test_a_large_unpaid_bill_shows_in_the_balance(conn, patient):
+    invoice(conn, patient, 2_500_000_000)
+    assert billing.patient_balance(conn, patient["id"]) == 2_500_000_000
+'''

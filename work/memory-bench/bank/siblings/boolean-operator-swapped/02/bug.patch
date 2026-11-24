@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py
+--- a/clinic_lite/appointments.py
++++ b/clinic_lite/appointments.py
+@@ -49,7 +49,7 @@
+ 
+ 
+ def _require_move(appointment: dict, status: str) -> None:
+-    if status not in NEXT[appointment["status"]]:
++    if not status in NEXT[appointment["status"]]:
+         raise Conflict(f"appointment {appointment['id']} is {appointment['status']}; it can't become {status}")
+ 
+ 
+diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py
+--- a/clinic_lite/scheduling.py
++++ b/clinic_lite/scheduling.py
+@@ -141,7 +141,7 @@
+ 
+ 
+ def overlaps(start: datetime, end: datetime, intervals: list[tuple]) -> bool:
+-    return any(other_start < end and start < other_end for other_start, other_end in intervals)
++    return any(other_start < end or start < other_end for other_start, other_end in intervals)
+ 
+ 
+ def _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:

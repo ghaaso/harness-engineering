@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -68,7 +68,7 @@
+ def totals(lines: list[dict], discount_bps: int, tax_bps: int) -> dict:
+     subtotal = sum(line["amount_paise"] for line in lines)
+     discount = money.apply_bps(subtotal, discount_bps)
+-    shares = money.allocate(discount, [line["amount_paise"] for line in lines])
++    shares = money.allocate(discount, [line["amount_paise"] for line in lines]) if subtotal else [0] * len(lines)
+     taxable = sum(line["amount_paise"] - share for line, share in zip(lines, shares) if line["taxable"])
+     tax = money.apply_bps(taxable, tax_bps)
+     return {

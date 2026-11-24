@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py
+--- a/clinic_lite/reports.py
++++ b/clinic_lite/reports.py
+@@ -25,7 +25,7 @@
+     taken = refunded = 0
+     for row in rows:
+         if row["kind"] == "payment":
+-            taken += row["total"]
++            taken = row["total"]
+             by_method[row["method"]] += row["total"]
+         else:
+             refunded += row["total"]
+@@ -43,7 +43,7 @@
+         t = daily_takings(conn, day)
+         amounts = [t["payments_paise"], t["refunds_paise"], t["net_paise"], *t["by_method"].values()]
+         writer.writerow([day.isoformat(), *map(money.plain_rupees, amounts)])
+-        day += timedelta(days=1)
++        day = day + timedelta(days=1)
+     return out.getvalue()
+ 
+ 

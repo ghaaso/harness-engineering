@@ -1,0 +1,12 @@
+diff --git a/clinic_lite/billing.py b/clinic_lite/billing.py
+--- a/clinic_lite/billing.py
++++ b/clinic_lite/billing.py
+@@ -233,7 +233,7 @@
+                 WHERE id = %s RETURNING *""",
+             (
+                 "paid" if invoice["total_paise"] == 0 else "issued",
+-                f"INV-{today.year}-{serial:5d}",
++                f"INV-{today.year}-{serial:05d}",
+                 now,
+                 today + timedelta(days=get_settings().invoice_due_days),
+                 invoice_id,

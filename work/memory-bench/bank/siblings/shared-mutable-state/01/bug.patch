@@ -1,0 +1,21 @@
+diff --git a/clinic_lite/imports.py b/clinic_lite/imports.py
+--- a/clinic_lite/imports.py
++++ b/clinic_lite/imports.py
+@@ -84,12 +84,15 @@
+     raise ValidationError(f"write yes or no, got {text!r}")
+ 
+ 
++_EMPTY_REPORT = {"created": 0, "updated": 0, "skipped": [], "errors": [], "batch_id": None}
++
++
+ def _report(rows: list) -> dict:
+-    return {"rows": len(rows), "created": 0, "updated": 0, "skipped": [], "errors": [], "batch_id": None}
++    return {**_EMPTY_REPORT, "rows": len(rows)}
+ 
+ 
+ def _digest(text: str) -> str:
+-    return hashlib.sha256(text.encode()).hexdigest()
++    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+ 
+ 
+ def _refuse_repeat(conn, kind: str, digest: str) -> None:

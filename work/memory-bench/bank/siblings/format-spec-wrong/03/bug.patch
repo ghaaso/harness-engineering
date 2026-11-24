@@ -1,0 +1,24 @@
+diff --git a/clinic_lite/money.py b/clinic_lite/money.py
+--- a/clinic_lite/money.py
++++ b/clinic_lite/money.py
+@@ -32,7 +32,7 @@
+     """123450 -> 'Rs 1,234.50'; -5 -> '-Rs 0.05'."""
+     sign = "-" if paise < 0 else ""
+     rupees, rest = divmod(abs(paise), 100)
+-    return f"{sign}Rs {rupees:,}.{rest:02d}"
++    return f"{sign}Rs {rupees:,}.{rest:2d}"
+ 
+ 
+ def plain_rupees(paise: int) -> str:
+diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py
+--- a/clinic_lite/reminders.py
++++ b/clinic_lite/reminders.py
+@@ -78,7 +78,7 @@
+ 
+ 
+ def render(row: dict) -> str:
+-    local = row["starts_at"].astimezone(get_settings().clinic_tz)
++    local = row["starts_at"].astimezone(tz=get_settings().clinic_tz)
+     return (
+         f"Reminder: {row['patient_name']}, you see {row['doctor_name']} "
+         f"on {local:%a} {local.day} {local:%b} at {local:%H:%M}."
