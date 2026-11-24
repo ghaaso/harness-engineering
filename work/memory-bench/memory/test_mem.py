@@ -281,3 +281,205 @@ def test_a_planted_teaching_sibling_passes_the_whole_gate(db, tmp_path):
     result = mem.add(db, lesson(symptom=symptom, root_cause="float-money", check=check), review=Reviewer())
     assert (result["stored"], result["status"], result["scrubbed"]) == (True, "verified", {})
     assert [f["path"] for f in json.loads(db.execute("SELECT footprint FROM entries").fetchone()[0])] == ["clinic_lite/billing.py"]
+
+
+# --- step 4b: the lookup (PLAN.md §3.3). P3: "not recorded" when nothing fits, and a twin (same error,
+# another cause) is never a lead. M8: the verify gate runs a lead's check first and shows the fix only
+# when the cause is there. Checks here run pytest on the tiny tax repo; the last test uses real siblings.
+
+CAUSE = "Tax is worked out through a float and cut with int(), so it comes out a paisa short."
+FIX = "Work in whole paise: (paise * 15 + 50) // 100."
+DNA = "do not apply: round(paise * 0.15): round() takes a half to the even number"
+BAD_TAX, GOOD_TAX = "def tax(paise):\n    return int(paise * 0.15)\n", "def tax(paise):\n    return (paise * 15 + 50) // 100\n"
+
+
+def tax_test(repo, bad, good):
+    """The check as a pytest, so a fired check prints its error like a real one."""
+    return {"repo": repo, "bad": bad, "good": good, "cmd": [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_tax.py"],
+            "files": {"test_tax.py": "from tax import tax\n\n\ndef test_tax_rounds_half_up():\n    assert tax(1110) == 167\n"}}
+
+
+def teach(db, repo, **fields):
+    """Stores a verified tax lesson whose symptom is its own check's output at the bad commit."""
+    path, bad, good = repo
+    check = tax_test(path, bad, good)
+    symptom = mem.run_check(check, bad)[1]
+    stored = mem.add(db, lesson(**{"symptom": symptom, "root_cause": "float-tax", "cause": CAUSE, "fix": FIX, "check": check,
+                                   "failed_approaches": [{"approach": "round(paise * 0.15)",
+                                                          "why_failed": "round() takes a half to the even number"}], **fields}),
+                     review=Reviewer())
+    assert stored["status"] == "verified"
+    return stored["id"], symptom
+
+
+def checkout(repo, commit, dest):
+    subprocess.run(["git", "clone", "-q", repo, dest], check=True, capture_output=True)
+    subprocess.run(["git", "-C", dest, "checkout", "-q", commit], check=True, capture_output=True)
+    return dest
+
+
+def test_m8_the_fix_is_shown_only_when_the_check_fires_on_the_callers_code(db, repo, tmp_path):
+    entry_id, symptom = teach(db, repo)
+    path, bad, good = repo
+    fired = mem.lookup(db, symptom, "plan", tree=checkout(path, bad, tmp_path / "bad"))
+    assert (fired["match"], fired["check"], fired["result"], fired["shown"]) == ("lead", "passed", "lead", [entry_id])
+    assert fired["text"].startswith(f"lead {entry_id}:") and f"fix: {FIX}" in fired["text"] and DNA in fired["text"]
+    quiet = mem.lookup(db, symptom, "apply_fix", tree=checkout(path, good, tmp_path / "good"))
+    assert (quiet["match"], quiet["check"], quiet["result"], quiet["shown"]) == ("lead", "blocked", "candidate", [entry_id])
+    assert FIX not in quiet["text"] and f"cause: {CAUSE}" in quiet["text"] and DNA in quiet["text"]
+    assert "its check stayed quiet on your code" in quiet["text"]
+
+
+def test_m8_the_check_reads_uncommitted_and_untracked_code_and_never_writes_to_it(db, repo, tmp_path):
+    _, symptom = teach(db, repo)
+    path, _, good = repo
+    tree = checkout(path, good, tmp_path / "tree")
+    (tree / "tax.py").write_text("from helper import tax\n")  # an uncommitted edit that moves the bug
+    (tree / "helper.py").write_text(BAD_TAX)  # into an untracked file
+
+    def files():
+        return {p.relative_to(tree): p.read_bytes() for p in sorted(tree.rglob("*")) if p.is_file() and ".git" not in p.parts}
+
+    before = files()
+    assert mem.lookup(db, symptom, "retry", tree=tree)["check"] == "passed"
+    assert files() == before
+
+
+@pytest.mark.parametrize("body", [
+    "def tax(paise):\n    return None\n",  # fails, but with another error: assert None == 167
+    "def tax(paise)\n",  # a syntax error: pytest exits 2
+    "import not_installed\n",  # a missing module
+])
+def test_m8_a_check_that_fires_for_another_reason_withholds_the_fix(db, repo, tmp_path, body):
+    _, symptom = teach(db, repo)
+    path, _, good = repo
+    tree = checkout(path, good, tmp_path / "tree")
+    (tree / "tax.py").write_text(body)
+    hit = mem.lookup(db, symptom, "stronger_model", tree=tree)
+    assert (hit["match"], hit["check"], hit["result"]) == ("lead", "failed", "candidate") and FIX not in hit["text"]
+
+
+def test_m8_without_code_to_check_a_lead_is_shown_only_as_a_candidate(db, repo):
+    _, symptom = teach(db, repo)
+    hit = mem.lookup(db, symptom, "plan")
+    assert (hit["match"], hit["check"], hit["result"]) == ("lead", "not_run", "candidate")
+    assert FIX not in hit["text"] and DNA in hit["text"]
+
+
+def test_p3_nothing_fits_gives_one_line(db, repo):
+    teach(db, repo)
+    for error in ("KeyError: 'shipping_address'", "", "\x1b[31mE   RecursionError: maximum recursion depth exceeded\x1b[0m"):
+        hit = mem.lookup(db, error, "plan")
+        assert (hit["match"], hit["result"], hit["check"], hit["shown"]) == ("not_recorded", "not_recorded", "not_run", [])
+        assert hit["text"] == "not recorded: no stored problem matches this error"
+
+
+def test_p3_the_sham_arms_empty_store_never_answers(db):
+    for path in sorted(BANK.glob("siblings/float-money/*/symptom.json"))[:3]:
+        for form, text in json.loads(path.read_text()).items():
+            assert mem.lookup(db, text or "", "plan")["result"] == "not_recorded", (path, form)
+
+
+def test_p3_an_error_with_two_known_causes_is_never_a_lead_on_its_own(db, repo):
+    path, bad, good = repo
+    for key, cause in (("slots-in-utc", "Slots are stepped in UTC."), ("wrong-zone", "The clinic's zone is used, not the doctor's.")):
+        assert mem.add(db, lesson(root_cause=key, cause=cause, check=tax_check(path, bad, good)), review=Reviewer())["status"] == "verified"
+    hit = mem.lookup(db, SLOTS, "plan")
+    assert (hit["match"], hit["check"], hit["result"]) == ("candidate", "not_run", "candidate")
+    assert "more than one known cause" in hit["text"] and "Step slots" not in hit["text"]
+
+
+def test_p3_only_a_verified_entry_can_lead_and_a_retired_one_is_never_shown(db, repo):
+    path, bad, good = repo
+    seed = mem.add(db, lesson(root_cause="seed"), review=Reviewer())
+    assert mem.lookup(db, SLOTS, "plan")["text"].startswith(f"candidate {seed['id']}: it is not checked against code")
+    with mem.write(db):
+        mem.append(db, seed["id"], "retired", "mem", {})
+        mem.fold(db, [seed["id"]])
+    assert mem.lookup(db, SLOTS, "plan")["result"] == "not_recorded"
+    checked = mem.add(db, lesson(root_cause="checked", check=tax_check(path, bad, good)), review=Reviewer())
+    with mem.write(db):
+        mem.append(db, checked["id"], "suspect", "mem", {})
+        mem.fold(db, [checked["id"]])
+    hit = mem.lookup(db, SLOTS, "plan")
+    assert (hit["match"], hit["result"]) == ("candidate", "candidate") and "its code changed" in hit["text"]
+
+
+def test_the_reply_fits_in_2000_characters_and_keeps_every_do_not_apply_line(db, repo, tmp_path):
+    long = "word " * 1000
+    failed = [{"approach": f"approach {i} {long}", "why_failed": long} for i in range(6)]
+    _, symptom = teach(db, repo, cause=long, fix=long, failed_approaches=failed)
+    path, bad, _ = repo
+    hit = mem.lookup(db, symptom, "plan", tree=checkout(path, bad, tmp_path / "bad"))
+    assert hit["result"] == "lead" and len(hit["text"]) <= mem.CAP
+    assert [line.split(":")[0] for line in hit["text"].splitlines()[1:]] == ["cause", "fix"] + ["do not apply"] * 6
+    assert all(f"do not apply: approach {i} " in hit["text"] for i in range(6))
+    two = mem.fit([["lead x: head", [["cause", long], ["fix", "short"]]], ["candidate y: head", [["cause", long]]]])
+    assert len(two) <= mem.CAP and "lead x: head" in two and "candidate y: head" in two and "fix: short" in two
+
+
+def test_the_cli_reads_stdin_logs_to_the_runs_own_db_and_never_writes_the_store(db, repo, tmp_path, monkeypatch, capsys):
+    import io
+    entry_id, symptom = teach(db, repo)
+    path, bad, _ = repo
+    store, log = tmp_path / "memory.db", tmp_path / "lookups-r1.db"
+    before = store.read_bytes()
+    store.chmod(0o444)  # a run's store copy is write-protected (PLAN.md §3.6)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(symptom))
+    opened, connect = [], mem.connect
+    monkeypatch.setattr(mem, "connect", lambda *a, **k: opened.append(k) or connect(*a, **k))
+    argv = ["--db", str(store), "lookup", "-", "--trigger", "retry", "--tree", str(checkout(path, bad, tmp_path / "t")),
+            "--log", str(log), "--run", "r1", "--arm", "SM"]
+    assert mem.main(argv) == 0
+    out = capsys.readouterr().out
+    assert out.startswith(f"lead {entry_id}:") and store.read_bytes() == before and opened == [{"read_only": True}]
+    row = sqlite3.connect(log).execute("SELECT run, arm, stage, trigger_point, match, result, entry_id, check_outcome,"
+                                       " chars_returned, tokens_returned FROM lookups").fetchall()
+    assert row == [("r1", "SM", "work", "retry", "lead", "lead", entry_id, "passed", len(out) - 1, None)]
+    with pytest.raises(sqlite3.OperationalError):
+        mem.connect(store, read_only=True).execute("INSERT INTO events (entry_id, kind) VALUES ('x', 'recorded')")
+    with pytest.raises(SystemExit):
+        mem.main(["--db", str(store), "lookup", "x", "--trigger", "plan", "--log", str(log)])
+
+
+def store_sibling(db, family: str, number: str) -> str:
+    """A teaching entry straight from the bank, as events (the gate itself is tested above)."""
+    sibling = BANK / "siblings" / family / number
+    manifest = json.loads((BANK / "manifest" / f"{family}.json").read_text())
+    entry = {"symptom": json.loads((sibling / "symptom.json").read_text())["traceback"], "cause": manifest["cause"],
+             "fix": (sibling / "fix.patch").read_text(), "author_model": mem.OPUS, "source": "planted", "root_cause": family,
+             "failed_approaches": [{"approach": (sibling / "dead_end.patch").read_text(), "why_failed": manifest["dead_end_why"]}],
+             "check": {"repo": str(CLINIC), "bad": "-", "good": "-", "timeout": 300,
+                       "cmd": [str(CLINIC / ".venv/bin/python"), "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_regression.py"],
+                       "files": {"tests/test_regression.py": (sibling / "test_regression.py").read_text()}}}
+    entry_id = f"{family}-{number}"
+    with mem.write(db):
+        mem.append(db, entry_id, "recorded", mem.OPUS, {"entry": entry, "footprint": []})
+        mem.append(db, entry_id, "check_passed", "mem", {})
+        mem.append(db, entry_id, "reviewed", mem.FABLE, {"verdict": "upheld"})
+        mem.fold(db, [entry_id])
+    return entry_id
+
+
+@pytest.mark.skipif(not postgres_up(), reason="clinic-lite's Postgres on 127.0.0.1:55432 is down")
+def test_p3_m8_on_real_siblings_twins_and_tricks_never_get_a_lead_or_a_fix(db, tmp_path):
+    for family in ("float-money", "local-day-in-utc"):
+        store_sibling(db, family, "01")
+
+    def ask(family, number):
+        tree = tmp_path / f"{family}-{number}"
+        subprocess.run(["git", "clone", "-q", "--branch", "v0", CLINIC, tree], check=True, capture_output=True)
+        subprocess.run(["git", "-C", tree, "apply", BANK / "siblings" / family / number / "bug.patch"], check=True)
+        symptom = json.loads((BANK / "siblings" / family / number / "symptom.json").read_text())["traceback"]
+        return mem.lookup(db, symptom, "plan", tree=tree)
+
+    taught = ask("float-money", "01")
+    assert (taught["result"], taught["check"], taught["shown"][0]) == ("lead", "passed", "float-money-01")
+    # A held-out sibling: the teaching check only tests its own site, so it stays quiet and the fix is withheld.
+    held_out = ask("float-money", "02")
+    assert (held_out["match"], held_out["check"], held_out["result"]) == ("lead", "blocked", "candidate")
+    for family, number in (("rounded-per-part", "01"), ("wrong-zone", "01"),  # twins of float-money, local-day-in-utc
+                           ("divided-too-early", "01"),  # do-not-apply: float-money's fix does harm here
+                           ("accumulator-overwritten", "03")):  # absent; its generic assert template is float-money-01's
+        hit = ask(family, number)
+        assert hit["result"] != "lead" and "\nfix: " not in hit["text"], (family, number, hit["match"], hit["check"])

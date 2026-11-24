@@ -9,6 +9,10 @@
                   [--found ID,ID]                 2 bad entry, 3 the review got no verdict
                                                   --found: the entries this solve's lookups returned
     memory/mem.py --db STORE rebuild            re-make `entries` and its index from `events`
+    memory/mem.py --db STORE lookup ERROR --trigger plan|retry|stronger_model|apply_fix
+                  [--tree DIR] [--marks FILE]   answer from the store, read-only; ERROR "-" reads stdin
+                  [--log FILE --run ID --arm A  --tree: the code to verify a lead on (default: here)
+                   [--stage S]]                   --log: append the lookup to a per-run lookups db
 
 ENTRY.json
     symptom            the error as it first appeared (a traceback, a CI log)
@@ -36,13 +40,31 @@ The write gate (PLAN.md §3.4), in this order. A refused entry gets a `refused` 
     4. control pair: the check must fire at `bad` and stay quiet at `good`
     5. review: a strong model that isn't the author tries to refute it
 With a check it becomes verified; without one, an unverified seed (only ever a candidate).
+
+The lookup (PLAN.md §3.3, Bilal's §4.1), on a read-only connection:
+    1. the error is scrubbed and masked into its template
+    2. two tiers find entries: (a) the same template hash, (b) FTS5 trigram over template, symptom and
+       cause, ranked by BM25, depth 20. BM25 only orders; the answer comes from three other signals:
+       exact (same template, not ambiguous), coverage (the IDF-weighted share of the query's words the
+       entry holds; words no entry holds count at the highest IDF) and margin (coverage over the runner-up)
+    3. lead: exact, or coverage >= marks.lead with margin >= marks.margin; and the entry is verified.
+       candidate: lead-shaped on an entry that isn't verified, any exact template, or coverage >=
+       marks.candidate. Anything else: not recorded. Retired entries are never shown.
+    4. verify gate: a lead's check runs on a copy of --tree (tracked and untracked files, so uncommitted
+       edits count). It passes only on exit 1 with the entry's own template in the output; then the
+       fix is shown. Quiet (exit 0) blocks the fix, anything else fails it; either way the lead is
+       shown as a candidate. A candidate's fix is never shown.
+    5. the reply holds at most one lead and one candidate: cause, fix (lead only) and each failed
+       approach as a "do not apply" line, never withheld. At most 2,000 characters in all.
 """
 
 import argparse
 import hashlib
 import json
 import os
+import math
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -53,6 +75,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCHEMA = (HERE / "schema.sql").read_text()
+LOOKUPS = (HERE / "lookups.sql").read_text()
+TRIGGERS = ("plan", "retry", "stronger_model", "apply_fix")
+# Bilal's starting values (§4.2), in coverage units. Step 6 tunes them on the calibration families
+# only and freezes them in thresholds.json, which runs pass as --marks.
+MARKS = {"lead": 0.5, "candidate": 0.3, "margin": 0.2}
+DEPTH, CAP = 20, 2000
+WORD = re.compile(r"[a-z][a-z_]{2,}")  # query terms; the trigram index can't match under 3 characters
 CONFIG = HERE.parent / "claude-config"
 OPUS, FABLE = "claude-opus-5-5", "claude-fable-5-2"
 KINDS = {"recorded", "check_passed", "reviewed", "refuted", "suspect", "retired", "refused", "missed_existing"}
@@ -124,8 +153,12 @@ def scrub_all(value, found: Counter, env_values: dict[str, str]):
     return value
 
 
+def canonical(text: str) -> str:
+    return "\n".join(CI_STAMP.sub("", ANSI.sub("", line)).rstrip() for line in text.splitlines())
+
+
 def error_line(text: str) -> str:
-    lines = [CI_STAMP.sub("", ANSI.sub("", line)).rstrip() for line in text.splitlines()]
+    lines = canonical(text).splitlines()
     pytest_e = [line[1:].strip() for line in lines if line.startswith("E ")]
     for line in pytest_e:
         if ERROR_LINE.match(line):
@@ -195,13 +228,24 @@ def git(repo: str, *args: str) -> str:
     return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=True).stdout
 
 
-def run_check(check: dict, commit: str) -> tuple[int | None, str]:
-    """Runs the check on a fresh export of `commit`. Returns its exit code (None if it couldn't run) and output tail."""
+def run_check(check: dict, commit: str | None = None, tree: str | Path | None = None) -> tuple[int | None, str]:
+    """Runs the check on a fresh export of `commit` in check["repo"], or on a copy of the working
+    tree `tree` (its tracked and untracked, non-ignored files), which is never written to.
+    Returns its exit code (None if it couldn't run) and its output."""
     with tempfile.TemporaryDirectory(prefix="mem-check-") as tmp:
-        tree = subprocess.run(["git", "-C", check["repo"], "archive", commit], capture_output=True)
-        if tree.returncode:
-            return None, tree.stderr.decode(errors="replace").strip()
-        subprocess.run(["tar", "-x", "-C", tmp], input=tree.stdout, check=True)
+        if tree is None:
+            archive = subprocess.run(["git", "-C", check["repo"], "archive", commit], capture_output=True)
+            if archive.returncode:
+                return None, archive.stderr.decode(errors="replace").strip()
+            subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
+        else:
+            listed = subprocess.run(["git", "-C", tree, "ls-files", "-z", "-co", "--exclude-standard"], capture_output=True)
+            if listed.returncode:
+                return None, listed.stderr.decode(errors="replace").strip()
+            for rel in filter(None, os.fsdecode(listed.stdout).split("\0")):
+                if Path(tree, rel).is_file():  # a tracked file deleted in the tree is listed too
+                    Path(tmp, rel).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(Path(tree, rel), Path(tmp, rel))
         for rel, text in check.get("files", {}).items():
             path = Path(tmp, rel)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -213,7 +257,7 @@ def run_check(check: dict, commit: str) -> tuple[int | None, str]:
             return None, f"ran over {check.get('timeout', 600)} s"
         except OSError as error:
             return None, str(error)
-    return done.returncode, (done.stdout + done.stderr)[-1500:]
+    return done.returncode, done.stdout + done.stderr
 
 
 REVIEW = """You review a lesson before it is stored in a memory of solved coding problems. Another \
@@ -263,10 +307,11 @@ def review(entry: dict, diff: str, model: str) -> dict:
     return {"verdict": verdict, "reason": reason, "model": model, "usage": reply.get("usage")}
 
 
-def connect(path: Path, create: bool = False) -> sqlite3.Connection:
-    """Opens a store for writing. Only `create` may make the file, so a wrong path fails loudly."""
-    db = sqlite3.connect(Path(path).resolve().as_uri() + ("?mode=rwc" if create else "?mode=rw"),
-                         uri=True, isolation_level=None, timeout=30)
+def connect(path: Path, create: bool = False, read_only: bool = False) -> sqlite3.Connection:
+    """Opens a store for writing, or read-only for lookups. Only `create` may make the file, so a
+    wrong path fails loudly."""
+    mode = "rwc" if create else "ro" if read_only else "rw"
+    db = sqlite3.connect(Path(path).resolve().as_uri() + f"?mode={mode}", uri=True, isolation_level=None, timeout=30)
     if create:
         db.executescript(SCHEMA)
     return db
@@ -427,6 +472,129 @@ def add(db: sqlite3.Connection, raw: dict, found: set[str] = frozenset(), review
     return {**result, "stored": True, "status": status}
 
 
+def idf(db: sqlite3.Connection, words: list[str]) -> dict[str, float]:
+    """BM25's IDF of each query word over the store's entries; a word no entry holds gets the highest."""
+    n = db.execute("SELECT count(*) FROM entries").fetchone()[0]
+    weights = {}
+    for word in words:
+        df = db.execute("SELECT count(*) FROM entries_fts WHERE entries_fts MATCH ?", (f'"{word}"',)).fetchone()[0]
+        weights[word] = math.log((n - df + 0.5) / (df + 0.5) + 1)
+    return weights
+
+
+def gate(hit: dict, tree) -> str:
+    """Step 4: passed (the cause is in `tree`), blocked (it isn't), failed (the check can't tell), not_run."""
+    if tree is None or not hit["check"]:
+        return "not_run"
+    code, out = run_check(hit["check"], tree=tree)
+    # Exit 1 alone can be a crash (a missing module also exits 1), so the output must show this error.
+    if code == 1 and template(out) == hit["template"]:
+        return "passed"
+    return "blocked" if code == 0 else "failed"
+
+
+def render(blocks: list) -> str:
+    return "\n\n".join("\n".join([head] + [f"{label}: {text}" for label, text in fields]) for head, fields in blocks)
+
+
+def fit(blocks: list, cap: int = CAP) -> str:
+    """Cuts the longest fields to one even share until the reply fits in `cap` characters, so every
+    do-not-apply line keeps its start; headers are never cut."""
+    fields = [f for _, fs in blocks for f in fs]
+    left = cap - len(render(blocks)) + sum(len(f[1]) for f in fields)
+    lengths = sorted(len(f[1]) for f in fields)
+    for i, n in enumerate(lengths):
+        if n * (len(lengths) - i) > left:  # these fields can't all stay whole
+            share = max(1, left // (len(lengths) - i))
+            for f in fields:
+                if len(f[1]) > share:
+                    f[1] = f[1][:share - 1].rstrip() + "…"
+            break
+        left -= n
+    return render(blocks)
+
+
+def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: dict = MARKS) -> dict:
+    """PLAN.md §3.3. Returns {query, template, match, result, check, shown, coverage, ranked, text}:
+    match is the class before the verify gate (M7), check the gate's outcome (M8), result what was shown."""
+    if trigger not in TRIGGERS:
+        raise ValueError(f"trigger must be one of {TRIGGERS}")
+    query = scrub(error, Counter(), secret_env())
+    tmpl = template(query)
+    words = sorted(set(WORD.findall(canonical(query).casefold())))
+    weights = idf(db, words)
+    total = sum(weights.values())
+
+    cols = "e.id, e.template_hash, e.ambiguous, e.status, e.template, e.symptom, e.cause, e.fix, e.failed_approaches, e.check_spec"
+    rows = {r[0]: r for r in db.execute(
+        f"SELECT {cols}, NULL FROM entries e WHERE template_hash = ? AND status != 'retired'", (sha(tmpl),))}
+    if words:
+        rows |= {r[0]: r for r in db.execute(
+            f"SELECT {cols}, bm25(entries_fts, 3, 2, 1) AS r FROM entries_fts JOIN entries e ON e.rowid = entries_fts.rowid"
+            " WHERE entries_fts MATCH ? AND e.status != 'retired' ORDER BY r LIMIT ?",
+            (" OR ".join(f'"{w}"' for w in words), DEPTH))}
+    hits = []
+    for entry_id, tmpl_hash, ambiguous, status, etmpl, symptom, cause, fix, failed, spec, rank in rows.values():
+        text = f"{etmpl}\n{symptom}\n{cause}".casefold()
+        exact = tmpl_hash == sha(tmpl)
+        hits.append({"id": entry_id, "exact": exact, "strong": exact and not ambiguous, "status": status,
+                     "coverage": sum(weights[w] for w in words if w in text) / total if total else 0.0,
+                     "rank": math.inf if rank is None else rank, "template": etmpl, "cause": cause, "fix": fix,
+                     "failed": json.loads(failed), "check": json.loads(spec) if spec else None})
+    # Bilal's order: strong exact hits, other exact hits, coverage, then BM25, then id (ties are common).
+    hits.sort(key=lambda h: (not h["strong"], not h["exact"], -h["coverage"], h["rank"], h["id"]))
+
+    top, runner_up = (hits + [None, None])[:2]
+    match = "not_recorded"
+    if top:
+        margin = top["coverage"] - (runner_up["coverage"] if runner_up else 0.0)
+        lead_shaped = top["strong"] or (top["coverage"] >= marks["lead"] and margin >= marks["margin"])
+        if lead_shaped and top["status"] == "verified":
+            match = "lead"
+        elif lead_shaped or top["exact"] or top["coverage"] >= marks["candidate"]:
+            match = "candidate"
+    check = gate(top, tree) if match == "lead" else "not_run"
+
+    def block(hit: dict, head: str, with_fix: bool) -> list:
+        fields = [["cause", hit["cause"]]] + [["fix", hit["fix"]]] * with_fix
+        return [head, fields + [["do not apply", f"{a['approach']}: {a['why_failed']}"] for a in hit["failed"]]]
+
+    if match == "lead" and check == "passed":
+        result = "lead"
+        shown = [top] + [runner_up] * bool(runner_up and (runner_up["exact"] or runner_up["coverage"] >= marks["candidate"]))
+        blocks = [block(top, f"lead {top['id']}: its check fired on your code, so this cause is here", True)]
+        blocks += [block(h, f"candidate {h['id']}: a weaker match; its fix is withheld", False) for h in shown[1:]]
+    elif match != "not_recorded":
+        result = "candidate"
+        why = {"blocked": "its check stayed quiet on your code, so this cause may not be here",
+               "failed": "its check could not tell on your code", "not_run": "its check was not run"}[check]
+        if match == "candidate":
+            why = ("it is not checked against code" if top["status"] == "unverified_seed"
+                   else "its code changed since it was checked" if top["status"] == "suspect"
+                   else "it is not verified yet" if top["status"] != "verified"
+                   else "same error, but it has more than one known cause" if top["exact"] and not top["strong"]
+                   else "same error, but not a sure match" if top["exact"] else "similar text only")
+        shown, blocks = [top], [block(top, f"candidate {top['id']}: {why}; its fix is withheld", False)]
+    else:
+        result, shown, blocks = "not_recorded", [], [["not recorded: no stored problem matches this error", []]]
+    return {"query": query, "template": tmpl, "match": match, "result": result, "check": check,
+            "shown": [h["id"] for h in shown],
+            "coverage": top["coverage"] if top else None,
+            "ranked": [(h["id"], h["exact"], round(h["coverage"], 4)) for h in hits], "text": fit(blocks)}
+
+
+def log_lookup(path: Path, run: str, arm: str, stage: str, trigger: str, answer: dict) -> None:
+    """Appends one row to the run's own lookups-<run>.db (PLAN.md §3.2); the store stays read-only."""
+    db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=rwc", uri=True, isolation_level=None, timeout=30)
+    db.executescript(LOOKUPS)
+    shown = answer["shown"] + [None, None]
+    db.execute("INSERT INTO lookups (run, arm, stage, trigger_point, raw_error, template, match, result, entry_id,"
+               " second_entry_id, score, check_outcome, chars_returned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+               (run, arm, stage, trigger, answer["query"], answer["template"], answer["match"], answer["result"],
+                shown[0], shown[1], answer["coverage"], answer["check"], len(answer["text"])))
+    db.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--db", type=Path, required=True)
@@ -436,16 +604,39 @@ def main(argv: list[str] | None = None) -> int:
     add_cmd.add_argument("entry", type=Path)
     add_cmd.add_argument("--found", default="", help="comma-separated entry ids this solve's lookups returned")
     sub.add_parser("rebuild")
+    look = sub.add_parser("lookup")
+    look.add_argument("error", help='the error as it appeared; "-" reads it from stdin')
+    look.add_argument("--trigger", required=True, choices=TRIGGERS)
+    look.add_argument("--tree", default=".", help="the code a lead's check is verified on (default: here)")
+    look.add_argument("--marks", type=Path, help="a JSON file with lead, candidate and margin (thresholds.json)")
+    look.add_argument("--log", type=Path, help="the run's lookups db; needs --run and --arm")
+    look.add_argument("--run")
+    look.add_argument("--arm")
+    look.add_argument("--stage", choices=("plan", "admit", "work", "check", "learn"),
+                      help="default: plan for the plan trigger, else work")
     args = parser.parse_args(argv)
+    if args.command == "lookup" and args.log and not (args.run and args.arm):
+        parser.error("--log needs --run and --arm")
 
     if args.command == "init":
         connect(args.db, create=True)
         print(f"made {args.db}")
         return 0
     try:
-        db = connect(args.db)
+        db = connect(args.db, read_only=args.command == "lookup")
     except sqlite3.OperationalError as error:
         sys.exit(f"{args.db}: {error}. Make a store with init first.")
+    if args.command == "lookup":
+        marks = MARKS
+        if args.marks:
+            data = json.loads(args.marks.read_text())
+            marks = {k: float(data[k]) for k in MARKS}
+        answer = lookup(db, sys.stdin.read() if args.error == "-" else args.error, args.trigger, args.tree, marks)
+        if args.log:
+            log_lookup(args.log, args.run, args.arm, args.stage or ("plan" if args.trigger == "plan" else "work"),
+                       args.trigger, answer)
+        print(answer["text"])
+        return 0
     if args.command == "rebuild":
         n = rebuild(db)
         print(f"rebuilt {n} entries from {db.execute('SELECT count(*) FROM events').fetchone()[0]} events")
