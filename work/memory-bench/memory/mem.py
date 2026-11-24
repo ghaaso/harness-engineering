@@ -335,12 +335,13 @@ Reply with one line: UPHELD, or REFUTED: and the reason.
 """
 
 
-def ask(model: str, prompt: str) -> dict:
+def ask(model: str, prompt: str, schema: dict | None = None) -> dict:
     # Run from a temp folder with the clean config, so no AGENTS.md, memory or MCP server steers the reply.
     with tempfile.TemporaryDirectory(prefix="mem-review-") as cwd:
         done = subprocess.run(
             ["claude", "-p", "--model", model, "--output-format", "json", "--tools", "",
-             "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"],
+             "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"]
+            + (["--json-schema", json.dumps(schema)] if schema else []),
             input=prompt, cwd=cwd, env={**os.environ, "CLAUDE_CONFIG_DIR": str(CONFIG)},
             capture_output=True, text=True, timeout=900,
         )
