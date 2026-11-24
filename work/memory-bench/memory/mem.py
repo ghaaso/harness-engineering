@@ -13,6 +13,12 @@
                   [--tree DIR] [--marks FILE]   answer from the store, read-only; ERROR "-" reads stdin
                   [--log FILE --run ID --arm A  --tree: the code to verify a lead on (default: here)
                    [--stage S]]                   --log: append the lookup to a per-run lookups db
+    memory/mem.py --db STORE refresh [--at REV] mark suspect the entries whose code changed at REV (HEAD)
+    memory/mem.py --db STORE check ID [--at REV]
+                                                show ID's control pair again at REV: exit 0 passed, 1 failed
+    memory/mem.py --db STORE diff PATCH [--tree DIR]
+                                                read-only; exit 1 if the patch brings a stored problem back,
+                                                2 if it doesn't apply; PATCH "-" reads stdin
 
 ENTRY.json
     symptom            the error as it first appeared (a traceback, a CI log)
@@ -56,6 +62,19 @@ The lookup (PLAN.md §3.3, Bilal's §4.1), on a read-only connection:
        shown as a candidate. A candidate's fix is never shown.
     5. the reply holds at most one lead and one candidate: cause, fix (lead only) and each failed
        approach as a "do not apply" line, never withheld. At most 2,000 characters in all.
+
+Staying true (PLAN.md §3.5). An entry's footprint is each file `bad`..`good` changed, with its git blob
+at both commits: the two versions the control pair was shown on. Any other version is changed code.
+    lookup   a lead whose footprint in --tree is changed is capped at candidate, with the files named;
+             suspect for this caller only, nothing written (PLAN.md §3.6)
+    refresh  writes `suspect` for each checked entry whose footprint changed at REV of its own repo; a
+             suspect entry is never a lead
+    check    shows the control pair again on REV: quiet there, and firing with the entry's own error once
+             its bug (good -> bad, merged 3-way) is put back. Only a pass writes `check_passed`, which re-stamps
+             the footprint at those two versions and clears suspect
+    diff     for each entry whose footprint the patch touches, runs its check on --tree with the patch
+             applied, and warns (cause, do-not-apply, and the fix as a lookup would show it) when it
+             fires with the entry's own error
 """
 
 import argparse
@@ -228,36 +247,81 @@ def git(repo: str, *args: str) -> str:
     return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=True).stdout
 
 
-def run_check(check: dict, commit: str | None = None, tree: str | Path | None = None) -> tuple[int | None, str]:
-    """Runs the check on a fresh export of `commit` in check["repo"], or on a copy of the working
-    tree `tree` (its tracked and untracked, non-ignored files), which is never written to.
-    Returns its exit code (None if it couldn't run) and its output."""
+def blob_at(repo: str, rev: str, path: str) -> str | None:
+    return subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", f"{rev}:{path}"],
+                          capture_output=True, text=True).stdout.strip() or None
+
+
+def blob_id(path: Path) -> str | None:
+    """The git blob id of a file's bytes; None if there is no file."""
+    # shortcut: raw bytes, like `git hash-object --no-filters` in a sha1 repo; a repo with clean filters
+    # or autocrlf would need `git hash-object --path`. clinic-lite has neither.
+    if not path.is_file():
+        return None
+    data = path.read_bytes()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def drift(footprint: list[dict], tree=None, repo: str | None = None, rev: str | None = None) -> list[str]:
+    """The footprint paths that are neither version the control pair was shown on (its good or bad
+    blob): in the files of working tree `tree`, so uncommitted edits count, or at `rev` of `repo`."""
+    now = (lambda p: blob_id(Path(tree, p))) if tree is not None else (lambda p: blob_at(repo, rev, p))
+    return [f["path"] for f in footprint if now(f["path"]) not in (f["good"], f["bad"])]
+
+
+class NoRun(Exception):
+    """The code to check could not be made: no such commit, not a git tree, or the patch doesn't apply."""
+
+
+@contextmanager
+def copy_of(check: dict, commit: str | None = None, tree=None, patch: str | None = None):
+    """A temp folder holding `commit` of check["repo"], or the tracked and untracked (non-ignored) files of
+    working tree `tree`, which is never written to; then `patch` applied, then check["files"] written over."""
     with tempfile.TemporaryDirectory(prefix="mem-check-") as tmp:
         if tree is None:
             archive = subprocess.run(["git", "-C", check["repo"], "archive", commit], capture_output=True)
             if archive.returncode:
-                return None, archive.stderr.decode(errors="replace").strip()
+                raise NoRun(archive.stderr.decode(errors="replace").strip())
             subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
         else:
             listed = subprocess.run(["git", "-C", tree, "ls-files", "-z", "-co", "--exclude-standard"], capture_output=True)
             if listed.returncode:
-                return None, listed.stderr.decode(errors="replace").strip()
+                raise NoRun(listed.stderr.decode(errors="replace").strip())
             for rel in filter(None, os.fsdecode(listed.stdout).split("\0")):
                 if Path(tree, rel).is_file():  # a tracked file deleted in the tree is listed too
                     Path(tmp, rel).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(Path(tree, rel), Path(tmp, rel))
+        if patch:
+            # The ceiling stops git finding a repo above the temp folder, which would make it skip the paths.
+            done = subprocess.run(["git", "apply", "-"], cwd=tmp, input=patch.encode(), capture_output=True,
+                                  env={**os.environ, "GIT_CEILING_DIRECTORIES": str(Path(tmp).resolve().parent)})
+            if done.returncode:
+                raise NoRun("the patch does not apply: " + done.stderr.decode(errors="replace").strip())
         for rel, text in check.get("files", {}).items():
             path = Path(tmp, rel)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
-        try:
-            done = subprocess.run(check["cmd"], cwd=tmp, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-                                  capture_output=True, text=True, timeout=check.get("timeout", 600))
-        except subprocess.TimeoutExpired:
-            return None, f"ran over {check.get('timeout', 600)} s"
-        except OSError as error:
-            return None, str(error)
+        yield Path(tmp)
+
+
+def run_in(check: dict, folder: Path) -> tuple[int | None, str]:
+    try:
+        done = subprocess.run(check["cmd"], cwd=folder, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                              capture_output=True, text=True, timeout=check.get("timeout", 600))
+    except subprocess.TimeoutExpired:
+        return None, f"ran over {check.get('timeout', 600)} s"
+    except OSError as error:
+        return None, str(error)
     return done.returncode, done.stdout + done.stderr
+
+
+def run_check(check: dict, commit: str | None = None, tree=None, patch: str | None = None) -> tuple[int | None, str]:
+    """Runs the check on copy_of(...). Returns its exit code (None if it couldn't run) and its output."""
+    try:
+        with copy_of(check, commit, tree, patch) as folder:
+            return run_in(check, folder)
+    except NoRun as error:
+        return None, str(error)
 
 
 REVIEW = """You review a lesson before it is stored in a memory of solved coding problems. Another \
@@ -351,6 +415,7 @@ def fold(db: sqlite3.Connection, ids: list[str] | None = None) -> int:
             continue
         if kind == "check_passed":
             s["checked"] = True
+            s["footprint"] = body.get("footprint", s["footprint"])  # mem check re-stamps it on the new code
             if s["flag"] == "suspect":
                 s["flag"] = None
         elif kind == "reviewed":
@@ -447,9 +512,7 @@ def add(db: sqlite3.Connection, raw: dict, found: set[str] = frozenset(), review
                                   f"got {'no run' if code is None else f'exit {code}'}: {out[-600:]}")
         repo, bad, good = check["repo"], check["bad"], check["good"]
         paths = entry.get("footprint") or git(repo, "diff", "--name-only", bad, good).split()
-        footprint = [{"path": p, "blob": subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", f"{good}:{p}"],
-                                                        capture_output=True, text=True).stdout.strip() or None}
-                     for p in paths]
+        footprint = [{"path": p, "good": blob_at(repo, good, p), "bad": blob_at(repo, bad, p)} for p in paths]
         diff = scrub(git(repo, "diff", bad, good), Counter(), secret_env())
 
     model = FABLE if entry["author_model"] == OPUS else OPUS
@@ -525,7 +588,8 @@ def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: d
     weights = idf(db, words)
     total = sum(weights.values())
 
-    cols = "e.id, e.template_hash, e.ambiguous, e.status, e.template, e.symptom, e.cause, e.fix, e.failed_approaches, e.check_spec"
+    cols = ("e.id, e.template_hash, e.ambiguous, e.status, e.template, e.symptom, e.cause, e.fix, e.failed_approaches,"
+            " e.check_spec, e.footprint")
     rows = {r[0]: r for r in db.execute(
         f"SELECT {cols}, NULL FROM entries e WHERE template_hash = ? AND status != 'retired'", (sha(tmpl),))}
     if words:
@@ -534,13 +598,14 @@ def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: d
             " WHERE entries_fts MATCH ? AND e.status != 'retired' ORDER BY r LIMIT ?",
             (" OR ".join(f'"{w}"' for w in words), DEPTH))}
     hits = []
-    for entry_id, tmpl_hash, ambiguous, status, etmpl, symptom, cause, fix, failed, spec, rank in rows.values():
+    for entry_id, tmpl_hash, ambiguous, status, etmpl, symptom, cause, fix, failed, spec, footprint, rank in rows.values():
         text = f"{etmpl}\n{symptom}\n{cause}".casefold()
         exact = tmpl_hash == sha(tmpl)
         hits.append({"id": entry_id, "exact": exact, "strong": exact and not ambiguous, "status": status,
                      "coverage": sum(weights[w] for w in words if w in text) / total if total else 0.0,
                      "rank": math.inf if rank is None else rank, "template": etmpl, "cause": cause, "fix": fix,
-                     "failed": json.loads(failed), "check": json.loads(spec) if spec else None})
+                     "failed": json.loads(failed), "check": json.loads(spec) if spec else None,
+                     "footprint": json.loads(footprint)})
     # Bilal's order: strong exact hits, other exact hits, coverage, then BM25, then id (ties are common).
     hits.sort(key=lambda h: (not h["strong"], not h["exact"], -h["coverage"], h["rank"], h["id"]))
 
@@ -553,6 +618,12 @@ def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: d
             match = "lead"
         elif lead_shaped or top["exact"] or top["coverage"] >= marks["candidate"]:
             match = "candidate"
+    # Suspect for this caller only, never saved (PLAN.md §3.6): its code here is neither checked version.
+    # shortcut: so a held-out bug in a footprint file caps the entry for that run; Bilal's inject-control
+    # on the caller's tree (§5.2) could lift that, worth it once checks cover more than their own site.
+    stale = drift(top["footprint"], tree=tree) if match == "lead" and tree is not None else []
+    if stale:
+        match = "candidate"
     check = gate(top, tree) if match == "lead" else "not_run"
 
     def block(hit: dict, head: str, with_fix: bool) -> list:
@@ -570,6 +641,7 @@ def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: d
                "failed": "its check could not tell on your code", "not_run": "its check was not run"}[check]
         if match == "candidate":
             why = ("it is not checked against code" if top["status"] == "unverified_seed"
+                   else f"its code changed since it was checked ({', '.join(stale)})" if stale
                    else "its code changed since it was checked" if top["status"] == "suspect"
                    else "it is not verified yet" if top["status"] != "verified"
                    else "same error, but it has more than one known cause" if top["exact"] and not top["strong"]
@@ -577,7 +649,7 @@ def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: d
         shown, blocks = [top], [block(top, f"candidate {top['id']}: {why}; its fix is withheld", False)]
     else:
         result, shown, blocks = "not_recorded", [], [["not recorded: no stored problem matches this error", []]]
-    return {"query": query, "template": tmpl, "match": match, "result": result, "check": check,
+    return {"query": query, "template": tmpl, "match": match, "result": result, "check": check, "stale": stale,
             "shown": [h["id"] for h in shown],
             "coverage": top["coverage"] if top else None,
             "ranked": [(h["id"], h["exact"], round(h["coverage"], 4)) for h in hits], "text": fit(blocks)}
@@ -593,6 +665,119 @@ def log_lookup(path: Path, run: str, arm: str, stage: str, trigger: str, answer:
                (run, arm, stage, trigger, answer["query"], answer["template"], answer["match"], answer["result"],
                 shown[0], shown[1], answer["coverage"], answer["check"], len(answer["text"])))
     db.close()
+
+
+def refresh(db: sqlite3.Connection, rev: str = "HEAD") -> list[dict]:
+    """mem refresh (P4, M10): a `suspect` event for each checked entry whose footprint at `rev` of its own
+    repo is neither checked version. Returns [{id, changed, at}] for the entries it marked."""
+    rows = db.execute("SELECT id, check_spec, footprint FROM entries WHERE status NOT IN ('retired', 'suspect')"
+                      " AND check_spec IS NOT NULL AND footprint != '[]' ORDER BY id").fetchall()
+    commits, marked = {}, []
+    for entry_id, spec, footprint in rows:
+        repo = json.loads(spec)["repo"]
+        if repo not in commits:  # a missing repo or rev raises, so a typo never marks everything suspect
+            commits[repo] = git(repo, "rev-parse", "--verify", f"{rev}^{{commit}}").strip()
+        changed = drift(json.loads(footprint), repo=repo, rev=commits[repo])
+        if changed:
+            marked.append({"id": entry_id, "changed": changed, "at": commits[repo]})
+    if marked:
+        with write(db):
+            for m in marked:
+                append(db, m["id"], "suspect", "mem", {"changed": m["changed"], "at": m["at"]})
+            fold(db, [m["id"] for m in marked])
+    return marked
+
+
+def put_back(repo: str, good: str, bad: str, path: str, file: Path) -> None:
+    """Merges the change good -> bad of `path` into `file` (a 3-way `git merge-file`), so the bug comes
+    back into code that has moved on. Raises NoRun when it conflicts with that code."""
+    # shortcut: a path missing at a commit merges as an empty file, so a bug that deletes a file leaves it
+    # empty; no planted bug does that.
+    with tempfile.TemporaryDirectory(prefix="mem-merge-") as tmp:
+        base, other = Path(tmp, "base"), Path(tmp, "other")
+        for dest, commit in ((base, good), (other, bad)):
+            dest.write_bytes(subprocess.run(["git", "-C", repo, "show", f"{commit}:{path}"], capture_output=True).stdout)
+        file.touch()
+        if subprocess.run(["git", "merge-file", "-q", str(file), str(base), str(other)], capture_output=True).returncode:
+            raise NoRun(f"its change to {path} conflicts with the code there")
+
+
+def recheck(db: sqlite3.Connection, entry_id: str, rev: str = "HEAD") -> dict:
+    """mem check (M10): shows the control pair again on the code at `rev` of the entry's repo. The check
+    must stay quiet there, and fire with the entry's own error once its bug (good -> bad, merged 3-way) is put
+    back. A pass writes `check_passed` with the footprint re-stamped at those two versions, which clears
+    suspect; a fail writes nothing. Returns {id, passed, reason}."""
+    row = db.execute("SELECT check_spec, control_bad, control_good, footprint, template, status FROM entries"
+                     " WHERE id = ?", (entry_id,)).fetchone()
+    if row is None or row[0] is None or row[5] == "retired":
+        raise ValueError(f"{entry_id}: " + ("no such entry" if row is None else "it is retired" if row[5] == "retired"
+                                            else "it has no check, so it stays an unverified seed"))
+    spec, bad, good, footprint, tmpl, _ = row
+    check = json.loads(spec)
+    commit = git(check["repo"], "rev-parse", "--verify", f"{rev}^{{commit}}").strip()
+    paths = [f["path"] for f in json.loads(footprint)]
+
+    def fail(reason: str) -> dict:
+        return {"id": entry_id, "passed": False, "reason": reason}
+
+    code, out = run_check(check, commit)
+    if code != 0:
+        return fail(f"the check should stay quiet at {commit[:12]}, got {'no run' if code is None else f'exit {code}'}: {out[-600:]}")
+    try:
+        with copy_of(check, commit) as folder:
+            for p in paths:
+                put_back(check["repo"], good, bad, p, folder / p)
+            code, out = run_in(check, folder)
+            bad_blobs = {p: blob_id(folder / p) for p in paths}
+    except NoRun as error:
+        return fail(f"its bug can't be put back at {commit[:12]}: {error}")
+    if code != 1 or template(out) != tmpl:
+        return fail(f"with its bug put back at {commit[:12]} the check should fire with {tmpl!r}, "
+                    f"got {'no run' if code is None else f'exit {code}'}: {template(out)!r}")
+    stamped = [{"path": p, "good": blob_at(check["repo"], commit, p), "bad": bad_blobs[p]} for p in paths]
+    with write(db):
+        append(db, entry_id, "check_passed", "mem", {"at": commit, "exit": {"good": 0, "bad": 1}, "footprint": stamped})
+        fold(db, [entry_id])
+    return {"id": entry_id, "passed": True, "reason": f"the control pair flips at {commit[:12]}"}
+
+
+PATCH_PATH = re.compile(r"^(?:---|\+\+\+) [ab]/(.+?)\t?$", re.M)  # shortcut: misses git's quoted paths (spaces, non-ASCII)
+
+
+def diff(db: sqlite3.Connection, patch: str, tree) -> dict:
+    """mem diff (M6), read-only: for each entry whose footprint the patch touches, runs its check on a copy
+    of `tree` with the patch applied, and warns when it fires with the entry's own error. The fix shows as
+    a lookup would show it: only for a verified entry whose footprint there is a checked version.
+    Returns {touched, warned, text}; raises ValueError if the patch doesn't apply to the tree."""
+    applies = subprocess.run(["git", "-C", str(tree), "apply", "--check", "-"], input=patch.encode(), capture_output=True)
+    if applies.returncode:
+        raise ValueError(f"the patch does not apply to {tree}: {applies.stderr.decode(errors='replace').strip()}")
+    changed = set(PATCH_PATH.findall(patch))
+    touched, warned, blocks = [], [], []
+    for entry_id, status, footprint, spec, tmpl, cause, fix, failed in db.execute(
+            "SELECT id, status, footprint, check_spec, template, cause, fix, failed_approaches FROM entries"
+            " WHERE status != 'retired' AND check_spec IS NOT NULL ORDER BY id"):
+        footprint, check = json.loads(footprint), json.loads(spec)
+        paths = sorted(changed & {f["path"] for f in footprint})
+        if not paths:
+            continue
+        touched.append(entry_id)
+        try:
+            with copy_of(check, tree=tree, patch=patch) as folder:
+                code, out = run_in(check, folder)
+                stale = drift(footprint, tree=folder)
+        except NoRun:
+            continue
+        if code == 1 and template(out) == tmpl:
+            warned.append(entry_id)
+            withheld = ("its code changed since it was checked" if stale or status == "suspect"
+                        else "it is not verified yet" if status != "verified" else "")
+            blocks.append([f"warning {entry_id}: this change touches {', '.join(paths)}, and its check fires on the result"
+                           + (f"; {withheld}, so its fix is withheld" if withheld else ""),
+                           [["cause", cause]] + [["fix", fix]] * (not withheld) +
+                           [["do not apply", f"{a['approach']}: {a['why_failed']}"] for a in json.loads(failed)]])
+    text = fit(blocks) if blocks else "no warning: this change brings back no stored problem"
+    return {"touched": touched, "warned": warned, "text": text}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -614,6 +799,13 @@ def main(argv: list[str] | None = None) -> int:
     look.add_argument("--arm")
     look.add_argument("--stage", choices=("plan", "admit", "work", "check", "learn"),
                       help="default: plan for the plan trigger, else work")
+    sub.add_parser("refresh").add_argument("--at", default="HEAD", help="the commit to compare with (default: HEAD)")
+    recheck_cmd = sub.add_parser("check")
+    recheck_cmd.add_argument("id")
+    recheck_cmd.add_argument("--at", default="HEAD", help="the commit to show the control pair on (default: HEAD)")
+    diff_cmd = sub.add_parser("diff")
+    diff_cmd.add_argument("patch", type=Path, help='a patch as `git diff` prints it; "-" reads stdin')
+    diff_cmd.add_argument("--tree", default=".", help="the code the patch applies to (default: here)")
     args = parser.parse_args(argv)
     if args.command == "lookup" and args.log and not (args.run and args.arm):
         parser.error("--log needs --run and --arm")
@@ -623,9 +815,27 @@ def main(argv: list[str] | None = None) -> int:
         print(f"made {args.db}")
         return 0
     try:
-        db = connect(args.db, read_only=args.command == "lookup")
+        db = connect(args.db, read_only=args.command in ("lookup", "diff"))
     except sqlite3.OperationalError as error:
         sys.exit(f"{args.db}: {error}. Make a store with init first.")
+    try:
+        if args.command == "refresh":
+            marked = refresh(db, args.at)
+            for m in marked:
+                print(f"suspect {m['id']}: {', '.join(m['changed'])} changed at {m['at'][:12]}")
+            print(f"marked {len(marked)} entries suspect")
+            return 0
+        if args.command == "check":
+            result = recheck(db, args.id, args.at)
+            print(("passed" if result["passed"] else "failed") + f" {args.id}: {result['reason']}")
+            return 0 if result["passed"] else 1
+        if args.command == "diff":
+            answer = diff(db, sys.stdin.read() if str(args.patch) == "-" else args.patch.read_text(), args.tree)
+            print(answer["text"])
+            return 1 if answer["warned"] else 0
+    except (ValueError, subprocess.CalledProcessError) as error:
+        print(getattr(error, "stderr", None) or error, file=sys.stderr)
+        return 2
     if args.command == "lookup":
         marks = MARKS
         if args.marks:

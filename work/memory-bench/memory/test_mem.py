@@ -160,10 +160,11 @@ def test_a_check_that_flips_makes_a_verified_entry_with_its_footprint(db, repo):
     reviewer = Reviewer()
     result = mem.add(db, lesson(check=tax_check(path, bad, good)), review=reviewer)
     assert (result["stored"], result["status"]) == (True, "verified")
-    blob = subprocess.run(["git", "-C", path, "rev-parse", f"{good}:tax.py"], capture_output=True, text=True).stdout.strip()
+    blobs = {side: subprocess.run(["git", "-C", path, "rev-parse", f"{commit}:tax.py"], capture_output=True, text=True).stdout.strip()
+             for side, commit in (("good", good), ("bad", bad))}
     footprint, control_bad, control_good, spec = db.execute(
         "SELECT footprint, control_bad, control_good, check_spec FROM entries").fetchone()
-    assert json.loads(footprint) == [{"path": "tax.py", "blob": blob}]
+    assert json.loads(footprint) == [{"path": "tax.py", **blobs}] and blobs["good"] != blobs["bad"]
     assert (control_bad, control_good) == (bad, good) and "bad" not in json.loads(spec)
     assert "(paise * 15 + 50) // 100" in reviewer.calls[0]["diff"]
     assert kinds(db) == ["recorded", "check_passed", "reviewed"]
@@ -291,6 +292,7 @@ CAUSE = "Tax is worked out through a float and cut with int(), so it comes out a
 FIX = "Work in whole paise: (paise * 15 + 50) // 100."
 DNA = "do not apply: round(paise * 0.15): round() takes a half to the even number"
 BAD_TAX, GOOD_TAX = "def tax(paise):\n    return int(paise * 0.15)\n", "def tax(paise):\n    return (paise * 15 + 50) // 100\n"
+UNTRACKED_BUG = "import tax\ntax.tax = lambda paise: int(paise * 0.15)\n"  # a conftest.py: loaded before the test imports tax
 
 
 def tax_test(repo, bad, good):
@@ -334,27 +336,29 @@ def test_m8_the_check_reads_uncommitted_and_untracked_code_and_never_writes_to_i
     _, symptom = teach(db, repo)
     path, _, good = repo
     tree = checkout(path, good, tmp_path / "tree")
-    (tree / "tax.py").write_text("from helper import tax\n")  # an uncommitted edit that moves the bug
-    (tree / "helper.py").write_text(BAD_TAX)  # into an untracked file
 
     def files():
         return {p.relative_to(tree): p.read_bytes() for p in sorted(tree.rglob("*")) if p.is_file() and ".git" not in p.parts}
 
+    (tree / "conftest.py").write_text(UNTRACKED_BUG)  # an untracked file brings the bug back
     before = files()
     assert mem.lookup(db, symptom, "retry", tree=tree)["check"] == "passed"
     assert files() == before
+    (tree / "conftest.py").unlink()
+    (tree / "tax.py").write_text(BAD_TAX)  # an uncommitted edit brings it back
+    assert mem.lookup(db, symptom, "retry", tree=tree)["check"] == "passed"
 
 
 @pytest.mark.parametrize("body", [
-    "def tax(paise):\n    return None\n",  # fails, but with another error: assert None == 167
-    "def tax(paise)\n",  # a syntax error: pytest exits 2
+    "import tax\ntax.tax = lambda paise: None\n",  # fails, but with another error: assert None == 167
+    "def tax(paise)\n",  # a syntax error
     "import not_installed\n",  # a missing module
 ])
 def test_m8_a_check_that_fires_for_another_reason_withholds_the_fix(db, repo, tmp_path, body):
     _, symptom = teach(db, repo)
     path, _, good = repo
     tree = checkout(path, good, tmp_path / "tree")
-    (tree / "tax.py").write_text(body)
+    (tree / "conftest.py").write_text(body)  # untracked, so tax.py is still the checked good version
     hit = mem.lookup(db, symptom, "stronger_model", tree=tree)
     assert (hit["match"], hit["check"], hit["result"]) == ("lead", "failed", "candidate") and FIX not in hit["text"]
 
@@ -483,3 +487,197 @@ def test_p3_m8_on_real_siblings_twins_and_tricks_never_get_a_lead_or_a_fix(db, t
                            ("accumulator-overwritten", "03")):  # absent; its generic assert template is float-money-01's
         hit = ask(family, number)
         assert hit["result"] != "lead" and "\nfix: " not in hit["text"], (family, number, hit["match"], hit["check"])
+
+
+# --- step 4c: staying true (PLAN.md §3.5). P4 and M10: a change under an entry's footprint makes it suspect,
+# never a lead, until its control pair is shown again on the new code. M6: `mem diff` warns on every planted
+# change that brings a stored cause back, and on at most 1 in 10 unrelated changes.
+
+COMMENT = "# Tax is 15%, rounded half up.\n"
+
+
+def commit_to(path, files: dict) -> str:
+    for rel, text in files.items():
+        Path(path, rel).write_text(text)
+    for args in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "change"]):
+        subprocess.run(["git", "-C", path, *args], check=True, capture_output=True)
+    return subprocess.run(["git", "-C", path, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_p4_m10_a_changed_entry_is_suspect_until_its_control_pair_is_shown_again(db, repo, tmp_path):
+    entry_id, symptom = teach(db, repo)
+    path, _, _ = repo
+    changed = commit_to(path, {"tax.py": COMMENT + GOOD_TAX})  # a harmless change on top of the fix
+    tree = checkout(path, changed, tmp_path / "tree")
+    (tree / "tax.py").write_text(COMMENT + BAD_TAX)  # and the cause is back, so the gate alone would pass
+    before = kinds(db)
+    # Lazily, for this caller only: capped at candidate, check not run, fix withheld, nothing written.
+    hit = mem.lookup(db, symptom, "plan", tree=tree)
+    assert (hit["match"], hit["check"], hit["result"], hit["stale"]) == ("candidate", "not_run", "candidate", ["tax.py"])
+    assert "its code changed since it was checked (tax.py)" in hit["text"] and FIX not in hit["text"] and DNA in hit["text"]
+    assert kinds(db) == before
+    # refresh writes it down once; a suspect entry is still no lead
+    assert [(m["id"], m["changed"], m["at"]) for m in mem.refresh(db)] == [(entry_id, ["tax.py"], changed)]
+    assert mem.refresh(db) == [] and entries(db) == [(entry_id, "suspect", 0)]
+    assert mem.lookup(db, symptom, "plan", tree=tree)["result"] == "candidate"
+    # check: quiet at the new commit, firing once the bug is put back; that re-stamps the footprint
+    assert mem.recheck(db, entry_id)["passed"] and entries(db) == [(entry_id, "verified", 0)]
+    assert kinds(db, entry_id)[-2:] == ["suspect", "check_passed"]
+    hit = mem.lookup(db, symptom, "plan", tree=tree)
+    assert (hit["result"], hit["check"], hit["stale"]) == ("lead", "passed", []) and f"fix: {FIX}" in hit["text"]
+
+
+def test_m10_refresh_leaves_the_checked_versions_and_other_files_alone(db, repo):
+    entry_id, _ = teach(db, repo)
+    path, bad, _ = repo
+    assert mem.refresh(db) == [] and mem.refresh(db, bad) == []  # the fix, and the bug itself, were both checked
+    commit_to(path, {"README.md": "tax\n"})  # outside the footprint
+    assert mem.refresh(db) == [] and kinds(db, entry_id) == ["recorded", "check_passed", "reviewed"]
+    with pytest.raises(subprocess.CalledProcessError):  # a wrong rev marks nothing
+        mem.refresh(db, "no-such-branch")
+    assert entries(db) == [(entry_id, "verified", 0)]
+
+
+@pytest.mark.parametrize("files, said", [
+    ({"tax.py": COMMENT + BAD_TAX}, "should stay quiet"),  # the cause is back at the new commit
+    ({"tax.py": "def tax(paise):\n    whole = paise * 15 + 50\n    return whole // 100\n"},
+     "can't be put back"),  # rewritten, so the bug's change conflicts with it
+    ({"tax.py": COMMENT + GOOD_TAX, "conftest.py": "import tax\ntax.tax = lambda paise: (paise * 15 + 50) // 100\n"},
+     "should fire with"),  # the check no longer reaches the code the bug is in
+    ({"tax.py": COMMENT + GOOD_TAX, "conftest.py": "import tax\n_tax = tax.tax\ntax.tax = lambda p: _tax(p) if _tax(p) == 167 else None\n"},
+     "should fire with"),  # with the bug back it fires, but with another error (assert None == 167)
+])
+def test_p4_m10_a_recheck_that_cannot_show_the_control_pair_leaves_it_suspect(db, repo, files, said):
+    entry_id, _ = teach(db, repo)
+    path, _, _ = repo
+    commit_to(path, files)
+    assert [m["id"] for m in mem.refresh(db)] == [entry_id]
+    before = kinds(db)
+    result = mem.recheck(db, entry_id)
+    assert not result["passed"] and said in result["reason"], result["reason"]
+    assert kinds(db) == before and entries(db) == [(entry_id, "suspect", 0)]
+
+
+def test_recheck_refuses_a_seed_and_an_unknown_id(db):
+    seed = mem.add(db, lesson(root_cause="seed"), review=Reviewer())
+    for entry_id in (seed["id"], "no-such-entry"):
+        with pytest.raises(ValueError):
+            mem.recheck(db, entry_id)
+
+
+def patch_of(repo, commit, files: dict, dest) -> str:
+    """The patch that writes `files` over `commit`, as `git diff` prints it, made in a scratch clone."""
+    checkout(repo, commit, dest)
+    for rel, text in files.items():
+        Path(dest, rel).write_text(text)
+    subprocess.run(["git", "-C", dest, "add", "-N", "."], check=True)
+    return subprocess.run(["git", "-C", dest, "diff"], capture_output=True, text=True, check=True).stdout
+
+
+PLANTED = [  # each brings the stored cause back: tax worked out through a float, then cut
+    BAD_TAX,
+    "def tax(paise):\n    return int(paise * 15 / 100)\n",
+    "import math\n\n\ndef tax(paise):\n    return math.floor(paise * 0.15)\n",
+    "def tax(paise):\n    return round(paise * 0.15)\n",
+]
+UNRELATED = [  # ten changes that keep tax right; the first seven touch tax.py, so its check runs
+    {"tax.py": COMMENT + GOOD_TAX},
+    {"tax.py": 'def tax(paise):\n    """Tax at 15%, half up."""\n    return (paise * 15 + 50) // 100\n'},
+    {"tax.py": "def tax(amount):\n    return (amount * 15 + 50) // 100\n"},
+    {"tax.py": "def tax(paise: int) -> int:\n    return (paise * 15 + 50) // 100\n"},
+    {"tax.py": "def tax(paise):\n    q, r = divmod(paise * 15, 100)\n    return q + (r >= 50)\n"},
+    {"tax.py": GOOD_TAX + "\n\ndef total(paise):\n    return paise + tax(paise)\n"},
+    {"tax.py": "RATE_BPS = 1500\n\n\ndef tax(paise):\n    return (paise * RATE_BPS + 5000) // 10000\n"},
+    {"README.md": "Tax is worked out in whole paise.\n"},
+    {"discount.py": "def discount(paise):\n    return int(paise * 0.1)\n"},  # a float, but not in the footprint
+    {"test_other.py": "def test_nothing():\n    assert True\n"},
+]
+
+
+def test_m6_diff_warns_on_every_planted_change_and_not_on_unrelated_ones(db, repo, tmp_path):
+    entry_id, _ = teach(db, repo)
+    path, _, good = repo
+    tree = checkout(path, good, tmp_path / "tree")
+    for i, body in enumerate(PLANTED):
+        answer = mem.diff(db, patch_of(path, good, {"tax.py": body}, tmp_path / f"p{i}"), tree)
+        assert (answer["touched"], answer["warned"]) == ([entry_id], [entry_id]), body
+        assert answer["text"].startswith(f"warning {entry_id}: this change touches tax.py") and DNA in answer["text"]
+        # The fix shows only on a checked version of tax.py: the stored bug itself, not a new way to get it wrong.
+        assert (f"fix: {FIX}" in answer["text"], "its fix is withheld" in answer["text"]) == ((True, False) if i == 0 else (False, True))
+    false_warnings, checked = 0, 0
+    for i, files in enumerate(UNRELATED):
+        answer = mem.diff(db, patch_of(path, good, files, tmp_path / f"u{i}"), tree)
+        false_warnings += len(answer["warned"])
+        checked += len(answer["touched"])
+    assert (false_warnings, checked) == (0, 7)
+    assert answer["text"] == "no warning: this change brings back no stored problem"
+    # A change that breaks tax another way fires the check, but with another error: not this cause.
+    other = mem.diff(db, patch_of(path, good, {"tax.py": "def tax(paise):\n    return None\n"}, tmp_path / "o"), tree)
+    assert (other["touched"], other["warned"]) == ([entry_id], [])
+
+
+def test_m6_diff_reads_the_tree_and_never_writes_it_or_the_store(db, repo, tmp_path, monkeypatch, capsys):
+    import io
+    teach(db, repo)
+    path, _, good = repo
+    tree = checkout(path, good, tmp_path / "tree")
+    patch = patch_of(path, good, {"tax.py": BAD_TAX}, tmp_path / "p")
+    store = tmp_path / "memory.db"
+    before = (store.read_bytes(), (tree / "tax.py").read_bytes())
+    store.chmod(0o444)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(patch))
+    opened, connect = [], mem.connect  # SQLite quietly opens a write-protected file read-only, so check the mode
+    monkeypatch.setattr(mem, "connect", lambda *a, **k: opened.append(k) or connect(*a, **k))
+    assert mem.main(["--db", str(store), "diff", "-", "--tree", str(tree)]) == 1
+    assert capsys.readouterr().out.startswith("warning ") and opened == [{"read_only": True}]
+    assert (store.read_bytes(), (tree / "tax.py").read_bytes()) == before
+    (tree / "tax.py").write_text(COMMENT + GOOD_TAX)  # the tree moved on, so the patch no longer applies
+    (tmp_path / "patch.diff").write_text(patch)
+    assert mem.main(["--db", str(store), "diff", str(tmp_path / "patch.diff"), "--tree", str(tree)]) == 2
+
+
+def test_the_cli_refreshes_and_rechecks(db, repo, tmp_path, capsys):
+    entry_id, _ = teach(db, repo)
+    path, _, _ = repo
+    store = str(tmp_path / "memory.db")
+    commit_to(path, {"tax.py": COMMENT + GOOD_TAX})
+    assert mem.main(["--db", store, "refresh"]) == 0
+    assert capsys.readouterr().out.startswith(f"suspect {entry_id}: tax.py changed at ")
+    assert mem.main(["--db", store, "check", entry_id]) == 0
+    assert mem.main(["--db", store, "check", "no-such-entry"]) == 2
+    assert mem.main(["--db", store, "refresh", "--at", "no-such-branch"]) == 2
+
+
+@pytest.mark.skipif(not postgres_up(), reason="clinic-lite's Postgres on 127.0.0.1:55432 is down")
+def test_p4_m6_m10_on_a_real_teaching_entry(db, tmp_path):
+    """float-money-01 through the whole gate, then a planted change, refresh, check and diff on clinic-lite."""
+    sibling = BANK / "siblings/float-money/01"
+    clone = tmp_path / "clinic"
+    subprocess.run(["git", "clone", "-q", "--branch", "v0", CLINIC, clone], check=True, capture_output=True)
+
+    def commit(patch):
+        subprocess.run(["git", "-C", clone, "apply", patch], check=True)
+        return commit_to(clone, {})
+
+    bad, good = commit(sibling / "bug.patch"), commit(sibling / "fix.patch")
+    check = {"repo": str(clone), "bad": bad, "good": good,
+             "cmd": [str(CLINIC / ".venv/bin/python"), "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_regression.py"],
+             "files": {"tests/test_regression.py": (sibling / "test_regression.py").read_text()}}
+    symptom = mem.run_check(check, bad)[1]  # the check's own error, so the gate can match it
+    entry_id = mem.add(db, lesson(symptom=symptom, root_cause="float-money", check=check), review=Reviewer())["id"]
+
+    tree = checkout(str(clone), "v0", tmp_path / "tree")  # good's billing.py is v0's; its db.py keeps the decoy
+    planted = mem.diff(db, (sibling / "bug.patch").read_text(), tree)
+    assert planted["warned"] == [entry_id]
+    # float-money-02 is the same cause at another site in billing.py: the teaching check can't see it.
+    near = mem.diff(db, (BANK / "siblings/float-money/02/bug.patch").read_text(), tree)
+    assert (near["touched"], near["warned"]) == ([entry_id], [])
+    far = mem.diff(db, (BANK / "siblings/local-day-in-utc/01/bug.patch").read_text(), tree)
+    assert far["touched"] == []
+
+    billing = clone / "clinic_lite/billing.py"
+    commit_to(clone, {"clinic_lite/billing.py": "# Amounts are whole paise.\n" + billing.read_text()})
+    assert [m["id"] for m in mem.refresh(db)] == [entry_id]
+    suspect = mem.diff(db, (sibling / "bug.patch").read_text(), tree)  # still warns, but withholds the fix
+    assert suspect["warned"] == [entry_id] and "its code changed since it was checked, so its fix is withheld" in suspect["text"]
+    assert mem.recheck(db, entry_id)["passed"] and entries(db)[0][1] == "verified"

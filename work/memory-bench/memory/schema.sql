@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS entries (
   check_spec        TEXT CHECK (check_spec IS NULL OR json_valid(check_spec)),       -- {repo, cmd, files, timeout}; NULL for a seed
   control_bad       TEXT,                                 -- commit where the check must fire
   control_good      TEXT,                                 -- commit where it must stay quiet
-  footprint         TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(footprint)),         -- [{path, blob}], git blob ids at control_good
+  footprint         TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(footprint)),         -- [{path, good, bad}]: blob ids the control pair was shown on
   status            TEXT NOT NULL DEFAULT 'provisional'
                     CHECK (status IN ('provisional', 'verified', 'unverified_seed', 'suspect', 'retired')),
   source            TEXT CHECK (source IN ('planted', 'session', 'stackoverflow')),
