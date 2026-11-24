@@ -1,0 +1,86 @@
+{
+ "id": "format-spec-wrong-01",
+ "attempts": [
+  {
+   "minutes": 0.6,
+   "session_id": "aa72773b-9d9c-4ef3-8b35-1c26d6e35987",
+   "is_error": false,
+   "num_turns": 6,
+   "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 2888,
+    "cache_read_input_tokens": 32390,
+    "output_tokens": 1061,
+    "output_tokens_details": {
+     "thinking_tokens": 32
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 2888,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 678,
+      "cache_read_input_tokens": 9062,
+      "cache_creation_input_tokens": 349,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 349
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "model_usage": {
+    "claude-opus-5-5": {
+     "inputTokens": 8,
+     "outputTokens": 1061,
+     "cacheReadInputTokens": 32390,
+     "cacheCreationInputTokens": 2888,
+     "webSearchRequests": 0,
+     "costUSD": 0.050834,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 32,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 2888,
+     "canonicalModel": "claude-opus-5-5",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "cost_usd": 0.050834,
+   "lesson": {
+    "cause": "In clinic_lite/reminders.py, render() formatted the visit time as f\"{local:%H:%m}\". In strftime, %m is the month number, not the minutes (%M). So the reminder printed hour:month, and a 10:30 visit in March came out as \"10:03\". The timezone conversion was correct; only the format code was wrong.",
+    "fix": "Changed the format code in render() from %H:%m to %H:%M, so the text now shows hours and minutes. This matches the other time formats in the code (scheduling.py, staff.py). The full suite passes: 242 tests.",
+    "failed_approaches": [
+     {
+      "approach": "Suspecting a timezone or UTC-to-clinic-time conversion error, because the hour was right but the minutes were wrong",
+      "why_failed": "The hour (10) was converted correctly from 05:30 UTC. The '03' was just the month (March), which pointed to the strftime code rather than the tz logic. Grepping for '%m' found the problem at once."
+     }
+    ],
+    "commit_message": "Fix reminder time format: use %M (minutes) instead of %m (month)"
+   },
+   "result": null,
+   "patch": "diff --git a/clinic_lite/reminders.py b/clinic_lite/reminders.py\nindex 26ef695..00e4dfa 100644\n--- a/clinic_lite/reminders.py\n+++ b/clinic_lite/reminders.py\n@@ -81,7 +81,7 @@ def render(row: dict) -> str:\n     local = row[\"starts_at\"].astimezone(tz=get_settings().clinic_tz)\n     return (\n         f\"Reminder: {row['patient_name']}, you see {row['doctor_name']} \"\n-        f\"on {local:%a} {local.day} {local:%b} at {local:%H:%m}.\"\n+        f\"on {local:%a} {local.day} {local:%b} at {local:%H:%M}.\"\n     )\n \n \n",
+   "after": {
+    "clinic_lite/reminders.py": "\"\"\"Appointment reminders by SMS and email: planned ahead, sent by a worker, never in quiet hours.\n\nQuiet hours are clinic-local, from CLINIC_QUIET_START_HOUR to CLINIC_QUIET_END_HOUR, and may span\nmidnight. A reminder belongs to one start time: if the appointment moves, the old reminder is skipped\nwhen it comes due, and plan() makes a new one. Several workers may run send_due() at once; each one\nclaims a row with SKIP LOCKED, so no reminder goes out twice.\n\"\"\"\n\nfrom datetime import date, datetime, time, timedelta, timezone\n\nfrom . import clock\nfrom .config import get_settings\n\nMIN_LEAD = timedelta(hours=1)\nJUST_BEFORE = timedelta(minutes=1)\nRETRY_AFTER = timedelta(minutes=10)\nMAX_ATTEMPTS = 3\n\n\ndef in_quiet_hours(at: datetime, tz, start_hour: int, end_hour: int) -> bool:\n    local = at.astimezone(tz).time()\n    start, end = time(start_hour), time(end_hour)\n    if start == end:\n        return False\n    if start < end:\n        return start <= local < end\n    return local >= start or local < end\n\n\ndef _at_local(day: date, hour: int, tz) -> datetime:\n    return datetime.combine(day, time(hour), tzinfo=tz).astimezone(timezone.utc)\n\n\ndef send_time(starts_at: datetime, now: datetime) -> datetime | None:\n    \"\"\"When to remind about an appointment at `starts_at`, or None if it is too late to be useful.\n\n    The reminder is due CLINIC_REMINDER_HOURS before. If that is in quiet hours it goes out earlier,\n    just before they began. If that has passed, it goes out now, or when quiet hours end.\n    \"\"\"\n    settings = get_settings()\n    tz, start_hour, end_hour = settings.clinic_tz, settings.quiet_start_hour, settings.quiet_end_hour\n    at = starts_at - timedelta(hours=settings.reminder_hours)\n    if in_quiet_hours(at, tz, start_hour, end_hour):\n        local = at.astimezone(tz)\n        day = local.date() if local.time() >= time(start_hour) else local.date() - timedelta(days=1)\n        at = _at_local(day, start_hour, tz) - JUST_BEFORE\n    if at < now:\n        at = now\n        if in_quiet_hours(at, tz, start_hour, end_hour):\n            local = at.astimezone(tz)\n            day = local.date() if local.time() < time(end_hour) else local.date() + timedelta(days=1)\n            at = _at_local(day, end_hour, tz)\n    return at if at <= starts_at - MIN_LEAD else None\n\n\ndef plan(conn, *, now: datetime | None = None, days: int = 3) -> int:\n    \"\"\"Makes the missing reminders for booked appointments in the next `days` days. Safe to re-run.\"\"\"\n    now = clock.resolve(now)\n    rows = conn.execute(\n        \"\"\"SELECT a.id, a.starts_at, p.phone, p.email FROM appointments a JOIN patients p ON p.id = a.patient_id\n            WHERE a.status = 'booked' AND a.starts_at > %s AND a.starts_at <= %s\n            ORDER BY a.starts_at, a.id\"\"\",\n        (now, now + timedelta(days=days)),\n    ).fetchall()\n    made = 0\n    for row in rows:\n        at = send_time(row[\"starts_at\"], now)\n        if at is None:\n            continue\n        for channel, to in ((\"sms\", row[\"phone\"]), (\"email\", row[\"email\"])):\n            if to:\n                made += conn.execute(\n                    \"\"\"INSERT INTO reminders (appointment_id, channel, for_starts_at, send_at) VALUES (%s, %s, %s, %s)\n                       ON CONFLICT (appointment_id, channel, for_starts_at) DO NOTHING\"\"\",\n                    (row[\"id\"], channel, row[\"starts_at\"], at),\n                ).rowcount\n    return made\n\n\ndef render(row: dict) -> str:\n    local = row[\"starts_at\"].astimezone(tz=get_settings().clinic_tz)\n    return (\n        f\"Reminder: {row['patient_name']}, you see {row['doctor_name']} \"\n        f\"on {local:%a} {local.day} {local:%b} at {local:%H:%M}.\"\n    )\n\n\ndef _finish(conn, reminder_id: int, **fields) -> None:\n    sets = \", \".join(f\"{name} = %({name})s\" for name in fields)\n    conn.execute(f\"UPDATE reminders SET {sets} WHERE id = %(id)s\", {**fields, \"id\": reminder_id})\n\n\ndef _deliver(conn, row: dict, send, now: datetime) -> str:\n    to = row[\"phone\"] if row[\"channel\"] == \"sms\" else row[\"email\"]\n    if row[\"appointment_status\"] != \"booked\" or row[\"starts_at\"] != row[\"for_starts_at\"] or row[\"starts_at\"] <= now or not to:\n        _finish(conn, row[\"id\"], status=\"skipped\")\n        return \"skipped\"\n    body = render(row)\n    attempts = row[\"attempts\"] + 1\n    try:\n        send(row[\"channel\"], to, body)\n    except Exception as error:  # the gateway's errors are its own; any of them means \"not sent\"\n        if attempts >= MAX_ATTEMPTS:\n            _finish(conn, row[\"id\"], status=\"failed\", attempts=attempts, last_error=str(error)[:500])\n            return \"failed\"\n        _finish(conn, row[\"id\"], attempts=attempts, last_error=str(error)[:500], send_at=now + RETRY_AFTER * attempts)\n        return \"retry\"\n    _finish(conn, row[\"id\"], status=\"sent\", attempts=attempts, sent_at=now, sent_to=to, body=body, last_error=None)\n    return \"sent\"\n\n\ndef send_due(conn, send, *, now: datetime | None = None, limit: int = 100) -> dict:\n    \"\"\"Sends up to `limit` reminders that are due. `send(channel, to, body)` raises if it fails.\n\n    Returns how many were sent, skipped, put back for a retry, or given up on.\n    \"\"\"\n    now = clock.resolve(now)\n    settings = get_settings()\n    counts = {\"sent\": 0, \"skipped\": 0, \"retry\": 0, \"failed\": 0}\n    if in_quiet_hours(now, settings.clinic_tz, settings.quiet_start_hour, settings.quiet_end_hour):\n        return counts\n    for _ in range(limit):\n        # One reminder per transaction: its row stays locked while the message goes out.\n        with conn.transaction():\n            row = conn.execute(\n                \"\"\"SELECT r.*, a.status AS appointment_status, a.starts_at, p.full_name AS patient_name,\n                          p.phone, p.email, d.name AS doctor_name\n                     FROM reminders r\n                     JOIN appointments a ON a.id = r.appointment_id\n                     JOIN patients p ON p.id = a.patient_id\n                     JOIN doctors d ON d.id = a.doctor_id\n                    WHERE r.status = 'pending' AND r.send_at <= %s\n                    ORDER BY r.send_at, r.id\n                    LIMIT 1\n                    FOR UPDATE OF r SKIP LOCKED\"\"\",\n                (now,),\n            ).fetchone()\n            if row is None:\n                break\n            counts[_deliver(conn, row, send, now)] += 1\n    return counts\n"
+   },
+   "hidden_exit": 0,
+   "suite_exit": 0,
+   "suite_tail": [
+    "242 passed in 8.64s"
+   ]
+  }
+ ],
+ "solved": true
+}

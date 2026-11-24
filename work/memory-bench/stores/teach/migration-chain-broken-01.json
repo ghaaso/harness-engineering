@@ -1,0 +1,90 @@
+{
+ "id": "migration-chain-broken-01",
+ "attempts": [
+  {
+   "minutes": 0.7,
+   "session_id": "5bef304c-7ab0-43ab-8ff3-20d196897f9e",
+   "is_error": false,
+   "num_turns": 5,
+   "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 7050,
+    "cache_read_input_tokens": 42160,
+    "output_tokens": 1588,
+    "output_tokens_details": {
+     "thinking_tokens": 94
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7050,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 959,
+      "cache_read_input_tokens": 12927,
+      "cache_creation_input_tokens": 646,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 646
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "model_usage": {
+    "claude-opus-5-5": {
+     "inputTokens": 8,
+     "outputTokens": 1588,
+     "cacheReadInputTokens": 42160,
+     "cacheCreationInputTokens": 7050,
+     "webSearchRequests": 0,
+     "costUSD": 0.09662399999999999,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 94,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7050,
+     "canonicalModel": "claude-opus-5-5",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "cost_usd": 0.09662399999999999,
+   "lesson": {
+    "cause": "Migration 0007_patient_language.py declared down_revision = \"0005\" (probably written in parallel with 0006 and never rebased), while 0006_import_batches.py also revises 0005. That forked the Alembic history into two heads (0006 and 0007), so `command.upgrade(cfg, \"head\")` in tests/conftest.py raised MultipleHeads/CommandError and every DB-backed test errored at setup; test_migrations' single-head/unbroken-chain check failed too.",
+    "fix": "Changed 0007's down_revision (and its 'Revises:' docstring line) from \"0005\" to \"0006\", making the chain linear 0001\u2192\u2026\u21920006\u21920007 with a single head. The two migrations touch unrelated objects (new import_batches table vs. a new patients column), so ordering 0007 after 0006 is safe.",
+    "failed_approaches": [
+     {
+      "approach": "Upgrading to 'heads' instead of 'head' in conftest/env",
+      "why_failed": "Would hide the fork instead of fixing it, means changing the test setup, and still fails test_one_head_and_an_unbroken_chain, which requires a single linear chain."
+     },
+     {
+      "approach": "Adding an `alembic merge` revision joining 0006 and 0007",
+      "why_failed": "Creates a single head, but the chain is still non-linear (a merge revision has a tuple down_revision), so the unbroken-chain test fails; it also adds a needless file for what is just a wrong parent pointer."
+     }
+    ],
+    "commit_message": "Rebase migration 0007 onto 0006 to restore a single Alembic head"
+   },
+   "result": null,
+   "patch": "diff --git a/migrations/versions/0007_patient_language.py b/migrations/versions/0007_patient_language.py\nindex 043e7b5..114daa6 100644\n--- a/migrations/versions/0007_patient_language.py\n+++ b/migrations/versions/0007_patient_language.py\n@@ -1,13 +1,13 @@\n \"\"\"patients' preferred language for reminders\n \n Revision ID: 0007\n-Revises: 0005\n+Revises: 0006\n \"\"\"\n \n from alembic import op\n \n revision = \"0007\"\n-down_revision = \"0005\"\n+down_revision = \"0006\"\n branch_labels = None\n depends_on = None\n \n",
+   "after": {
+    "migrations/versions/0007_patient_language.py": "\"\"\"patients' preferred language for reminders\n\nRevision ID: 0007\nRevises: 0006\n\"\"\"\n\nfrom alembic import op\n\nrevision = \"0007\"\ndown_revision = \"0006\"\nbranch_labels = None\ndepends_on = None\n\n\ndef upgrade():\n    op.execute(\"ALTER TABLE patients ADD COLUMN preferred_language text NOT NULL DEFAULT 'ur'\")\n\n\ndef downgrade():\n    op.execute(\"ALTER TABLE patients DROP COLUMN preferred_language\")\n"
+   },
+   "hidden_exit": 0,
+   "suite_exit": 0,
+   "suite_tail": [
+    "242 passed in 8.31s"
+   ]
+  }
+ ],
+ "solved": true
+}

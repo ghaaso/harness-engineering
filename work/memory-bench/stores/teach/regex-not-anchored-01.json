@@ -1,0 +1,150 @@
+{
+ "id": "regex-not-anchored-01",
+ "attempts": [
+  {
+   "minutes": 0.7,
+   "session_id": "91f2b0f3-f53f-4af9-899f-c310fc500b62",
+   "is_error": false,
+   "num_turns": 8,
+   "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 11989,
+    "cache_read_input_tokens": 64021,
+    "output_tokens": 1967,
+    "output_tokens_details": {
+     "thinking_tokens": 102
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 11989,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 916,
+      "cache_read_input_tokens": 17777,
+      "cache_creation_input_tokens": 735,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 735
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "model_usage": {
+    "claude-opus-5-5": {
+     "inputTokens": 10,
+     "outputTokens": 1967,
+     "cacheReadInputTokens": 64021,
+     "cacheCreationInputTokens": 11989,
+     "webSearchRequests": 0,
+     "costUSD": 0.14809619999999998,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 102,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 11989,
+     "canonicalModel": "claude-opus-5-5",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "cost_usd": 0.14809619999999998,
+   "lesson": {
+    "cause": "In clinic_lite/money.py, parse_rupees checked the cleaned text with `_AMOUNT.match(cleaned)`. re.match only anchors at the start of the string, so any valid leading number was accepted and the rest was silently discarded: 'Rs 12.345' became 1234 paise (third decimal dropped), '1500/-' became 150000, '100 50' became 10000. The comma path already used _GROUPED.fullmatch, but plain amounts went through the unanchored match.",
+    "fix": "Changed `_AMOUNT.match(cleaned)` to `_AMOUNT.fullmatch(cleaned)` in parse_rupees, so the entire cleaned string must be digits with an optional 1-2 digit fraction. Trailing junk, extra decimals, or a second number now fail the match and raise ValidationError. Other validators (billing._CODE, imports._ISO/_DMY, patients._EMAIL/_MRN) already used fullmatch, so they were not affected.",
+    "failed_approaches": [
+     {
+      "approach": "Adding a `$` anchor to the _AMOUNT pattern and keeping .match",
+      "why_failed": "Considered but rejected: `$` also matches before a trailing newline, so '12\\n'-style input could slip through; fullmatch is the exact, idiomatic fix and matches how every other validator in the codebase is written."
+     }
+    ],
+    "commit_message": "Require the whole string to be an amount in parse_rupees (fullmatch, not match)"
+   },
+   "result": null,
+   "patch": "diff --git a/clinic_lite/money.py b/clinic_lite/money.py\nindex fa0bc7c..a03d92b 100644\n--- a/clinic_lite/money.py\n+++ b/clinic_lite/money.py\n@@ -21,7 +21,7 @@ def parse_rupees(text: str) -> int:\n         if not _GROUPED.fullmatch(cleaned):\n             raise ValidationError(f\"not an amount: {text!r}\")\n         cleaned = cleaned.replace(\",\", \"\")\n-    match = _AMOUNT.match(cleaned)\n+    match = _AMOUNT.fullmatch(cleaned)\n     if not match:\n         raise ValidationError(f\"not an amount: {text!r}\")\n     rupees, fraction = match.groups()\n",
+   "after": {
+    "clinic_lite/money.py": "\"\"\"Money is a whole number of paise in an int (Rs 1 = 100 paise). It never passes through a float.\"\"\"\n\nimport re\n\nfrom .errors import ValidationError\n\n_AMOUNT = re.compile(r\"(\\d+)(?:\\.(\\d{1,2}))?\")\n# 1,234,567.50 and 1,23,456.00 both; \"12,34\" is refused, since it may be a decimal comma.\n_GROUPED = re.compile(r\"\\d{1,3}(?:,\\d{2})*(?:,\\d{3})+(?:\\.\\d+)?\")\n_PREFIXES = (\"pkr\", \"rs.\", \"rs\")\n\n\ndef parse_rupees(text: str) -> int:\n    \"\"\"'Rs 1,234.50' -> 123450. Refuses negatives, more than 2 decimals, and anything else odd.\"\"\"\n    cleaned = text.strip()\n    for prefix in _PREFIXES:\n        if cleaned.lower().startswith(prefix):\n            cleaned = cleaned[len(prefix):].strip()\n            break\n    if \",\" in cleaned:\n        if not _GROUPED.fullmatch(cleaned):\n            raise ValidationError(f\"not an amount: {text!r}\")\n        cleaned = cleaned.replace(\",\", \"\")\n    match = _AMOUNT.fullmatch(cleaned)\n    if not match:\n        raise ValidationError(f\"not an amount: {text!r}\")\n    rupees, fraction = match.groups()\n    return int(rupees) * 100 + int((fraction or \"0\").ljust(2, \"0\"))\n\n\ndef format_paise(paise: int) -> str:\n    \"\"\"123450 -> 'Rs 1,234.50'; -5 -> '-Rs 0.05'.\"\"\"\n    sign = \"-\" if paise < 0 else \"\"\n    rupees, rest = divmod(abs(paise), 100)\n    return f\"{sign}Rs {rupees:,}.{rest:02d}\"\n\n\ndef plain_rupees(paise: int) -> str:\n    \"\"\"123450 -> '1234.50': no symbol or commas, so a spreadsheet reads it as a number.\"\"\"\n    sign = \"-\" if paise < 0 else \"\"\n    rupees, rest = divmod(abs(paise), 100)\n    return f\"{sign}{rupees}.{rest:02d}\"\n\n\ndef format_bps(bps: int) -> str:\n    \"\"\"1500 -> '15%', 1250 -> '12.5%', 5 -> '0.05%'.\"\"\"\n    whole, rest = divmod(bps, 100)\n    return f\"{whole}.{rest:02d}\".rstrip(\"0\").rstrip(\".\") + \"%\"\n\n\ndef apply_bps(paise: int, bps: int) -> int:\n    \"\"\"paise x bps / 10,000 (1 bp = 0.01%), rounded half away from zero, so a refund mirrors its charge.\"\"\"\n    if bps < 0:\n        raise ValidationError(f\"basis points can't be negative, got {bps}\")\n    whole, rest = divmod(abs(paise) * bps, 10_000)\n    whole += rest * 2 >= 10_000\n    return whole if paise >= 0 else -whole\n\n\ndef allocate(paise: int, weights: list[int]) -> list[int]:\n    \"\"\"Split `paise` in proportion to `weights` so the parts add up exactly (largest remainder wins).\n\n    allocate(100, [1, 1, 1]) -> [34, 33, 33]. Ties go to the earlier weight.\n    \"\"\"\n    if not weights or any(w < 0 for w in weights) or sum(weights) == 0:\n        raise ValidationError(f\"weights must be non-negative with a positive total, got {weights}\")\n    if paise < 0:\n        return [-part for part in allocate(-paise, weights)]\n    total = sum(weights)\n    parts = [paise * w // total for w in weights]\n    remainders = [paise * w % total for w in weights]\n    short = paise - sum(parts)\n    for i in sorted(range(len(weights)), key=lambda i: (-remainders[i], i))[:short]:\n        parts[i] += 1\n    return parts\n"
+   },
+   "hidden_exit": 0,
+   "suite_exit": 0,
+   "suite_tail": [
+    "242 passed in 8.50s"
+   ],
+   "revisions": [
+    {
+     "reason": "claude-fable-5-2: the cause, fix and check hold, but the listed \"failed approach\" never failed \u2014 it was only considered, and adding `$` with `.match` would also reject \"12.345\", \"1500/-\" and \"100 50\" and pass this check; the trailing-newline objection is hypothetical and only matters if `cleaned` is not already stripped, which the lesson does not show.",
+     "lesson": {
+      "cause": "In clinic_lite/money.py, parse_rupees checked the cleaned text with `_AMOUNT.match(cleaned)`. re.match anchors only at the start of the string, so any valid leading number was accepted and the rest was silently discarded: 'Rs 12.345' became 1234 paise (third decimal dropped), '1500/-' became 150000, '100 50' became 10000. The comma path already used _GROUPED.fullmatch, but plain amounts went through the unanchored match.",
+      "fix": "Changed `_AMOUNT.match(cleaned)` to `_AMOUNT.fullmatch(cleaned)` in parse_rupees, so the entire cleaned string must be digits with an optional 1-2 digit fraction. Trailing junk, extra decimals, or a second number now fail the match and raise ValidationError; tests/test_regression.py::test_amounts_that_are_not_plain_rupees_are_refused passes for 'Rs 12.345', '1500/-' and '100 50'. fullmatch was chosen for consistency with the other validators in the codebase (billing._CODE, imports._ISO/_DMY, patients._EMAIL/_MRN), which already used fullmatch and were not affected.",
+      "failed_approaches": [],
+      "commit_message": "Require the whole string to be an amount in parse_rupees (fullmatch, not match)"
+     },
+     "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 4775,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 785,
+      "output_tokens_details": {
+       "thinking_tokens": 95
+      },
+      "server_tool_use": {
+       "web_search_requests": 0,
+       "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+       "ephemeral_1h_input_tokens": 4775,
+       "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+       {
+        "input_tokens": 2,
+        "output_tokens": 785,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 4775,
+        "cache_creation": {
+         "ephemeral_5m_input_tokens": 0,
+         "ephemeral_1h_input_tokens": 4775
+        },
+        "type": "message"
+       }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+     },
+     "model_usage": {
+      "claude-opus-5-5": {
+       "inputTokens": 2,
+       "outputTokens": 785,
+       "cacheReadInputTokens": 0,
+       "cacheCreationInputTokens": 4775,
+       "webSearchRequests": 0,
+       "costUSD": 0.053908,
+       "contextWindow": 1000000,
+       "maxOutputTokens": 128000,
+       "thinkingTokens": 95,
+       "cacheCreationEphemeral5mInputTokens": 0,
+       "cacheCreationEphemeral1hInputTokens": 4775,
+       "canonicalModel": "claude-opus-5-5",
+       "provider": "firstParty",
+       "costBasis": "list"
+      }
+     },
+     "cost_usd": 0.053908
+    }
+   ]
+  }
+ ],
+ "solved": true
+}

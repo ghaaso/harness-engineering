@@ -1,0 +1,81 @@
+{
+ "id": "stale-row-returned-01",
+ "attempts": [
+  {
+   "minutes": 0.7,
+   "session_id": "9d2e9dcc-c915-46a4-a8d4-3e268b062c08",
+   "is_error": false,
+   "num_turns": 8,
+   "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 7173,
+    "cache_read_input_tokens": 64383,
+    "output_tokens": 1491,
+    "output_tokens_details": {
+     "thinking_tokens": 13
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 7173,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 699,
+      "cache_read_input_tokens": 13613,
+      "cache_creation_input_tokens": 83,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 83
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "model_usage": {
+    "claude-opus-5-5": {
+     "inputTokens": 12,
+     "outputTokens": 1491,
+     "cacheReadInputTokens": 64383,
+     "cacheCreationInputTokens": 7173,
+     "webSearchRequests": 0,
+     "costUSD": 0.10012860000000001,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 13,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 7173,
+     "canonicalModel": "claude-opus-5-5",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "cost_usd": 0.10012860000000001,
+   "lesson": {
+    "cause": "In clinic_lite/appointments.py, cancel() locked the appointment row with _lock_appointment, then ran `UPDATE appointments SET status='cancelled' ... RETURNING *` but threw the RETURNING result away and returned the pre-update `appointment` dict. The database row was cancelled, but callers got a stale snapshot: status 'booked', cancelled_at None, cancel_reason None, late_cancel False.",
+    "fix": "cancel() now does `return conn.execute(UPDATE ... RETURNING *).fetchone()`, the same pattern check_in/complete/no_show use. It returns the row as it is after the update, so status, cancelled_at, cancel_reason and late_cancel reflect the cancellation. I grepped every RETURNING in clinic_lite/ and no other function returns a stale locked row. Full suite: 242 passed.",
+    "failed_approaches": [],
+    "commit_message": "Return the updated row from appointments.cancel instead of the stale pre-update snapshot"
+   },
+   "result": null,
+   "patch": "diff --git a/clinic_lite/appointments.py b/clinic_lite/appointments.py\nindex a5faa66..240a7ef 100644\n--- a/clinic_lite/appointments.py\n+++ b/clinic_lite/appointments.py\n@@ -112,12 +112,11 @@ def cancel(conn, appointment_id: int, *, reason: str, now: datetime | None = Non\n         appointment = _lock_appointment(conn, appointment_id)\n         _require_move(appointment, \"cancelled\")\n         late = appointment[\"starts_at\"] - now < window\n-        conn.execute(\n+        return conn.execute(\n             \"\"\"UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s\n                 WHERE id = %s RETURNING *\"\"\",\n             (now, reason, late, appointment_id),\n-        )\n-        return appointment\n+        ).fetchone()\n \n \n def check_in(conn, appointment_id: int, *, now: datetime | None = None) -> dict:\n",
+   "after": {
+    "clinic_lite/appointments.py": "\"\"\"Booking, rescheduling, cancelling, check-in, completion and no-shows.\n\nLocks are always taken in the same order (doctor, then appointment, then patient), so two\ntransactions can wait on each other but never deadlock.\n\"\"\"\n\nfrom datetime import date, datetime, timedelta\n\nfrom . import clock, scheduling\nfrom .config import get_settings\nfrom .errors import Conflict, NotFound, ValidationError\n\nNEXT = {\n    \"booked\": {\"checked_in\", \"cancelled\", \"no_show\"},\n    \"checked_in\": {\"completed\"},\n    \"completed\": set(),\n    \"cancelled\": set(),\n    \"no_show\": set(),\n}\nCHECK_IN_OPENS = timedelta(minutes=60)\n\n\ndef get(conn, appointment_id: int) -> dict:\n    row = conn.execute(\"SELECT * FROM appointments WHERE id = %s\", (appointment_id,)).fetchone()\n    if row is None:\n        raise NotFound(f\"appointment {appointment_id}\")\n    return row\n\n\ndef _lock_doctor(conn, doctor_id: int) -> dict:\n    # Every booking change for one doctor queues here, so two people can't take the same slot.\n    row = conn.execute(\"SELECT * FROM doctors WHERE id = %s FOR UPDATE\", (doctor_id,)).fetchone()\n    if row is None:\n        raise NotFound(f\"doctor {doctor_id}\")\n    return row\n\n\ndef _lock_appointment(conn, appointment_id: int) -> dict:\n    row = conn.execute(\"SELECT * FROM appointments WHERE id = %s FOR UPDATE\", (appointment_id,)).fetchone()\n    if row is None:\n        raise NotFound(f\"appointment {appointment_id}\")\n    return row\n\n\ndef _lock_patient(conn, patient_id: int) -> None:\n    # One patient booking with two doctors at once must not end up in two places at the same time.\n    if conn.execute(\"SELECT 1 FROM patients WHERE id = %s FOR UPDATE\", (patient_id,)).fetchone() is None:\n        raise NotFound(f\"patient {patient_id}\")\n\n\ndef _require_move(appointment: dict, status: str) -> None:\n    if status not in NEXT[appointment[\"status\"]]:\n        raise Conflict(f\"appointment {appointment['id']} is {appointment['status']}; it can't become {status}\")\n\n\ndef _refuse_patient_clash(conn, patient_id: int, start: datetime, end: datetime, skip: int | None = None) -> None:\n    clash = conn.execute(\n        \"\"\"SELECT id FROM appointments\n            WHERE patient_id = %s AND status <> 'cancelled' AND id IS DISTINCT FROM %s\n              AND starts_at < %s AND ends_at > %s\n            LIMIT 1\"\"\",\n        (patient_id, skip, end, start),\n    ).fetchone()\n    if clash is not None:\n        raise Conflict(f\"patient {patient_id} already has appointment {clash['id']} at that time\")\n\n\ndef book(conn, patient_id: int, doctor_id: int, starts_at: datetime, *, now: datetime | None = None) -> dict:\n    now = clock.resolve(now)\n    with conn.transaction():\n        doctor = _lock_doctor(conn, doctor_id)\n        _lock_patient(conn, patient_id)\n        start, end = scheduling.check_bookable(conn, doctor, starts_at, now=now)\n        _refuse_patient_clash(conn, patient_id, start, end)\n        return conn.execute(\n            \"\"\"INSERT INTO appointments (patient_id, doctor_id, starts_at, ends_at, booked_at)\n               VALUES (%s, %s, %s, %s, %s) RETURNING *\"\"\",\n            (patient_id, doctor_id, start, end, now),\n        ).fetchone()\n\n\ndef reschedule(conn, appointment_id: int, starts_at: datetime, *, now: datetime | None = None) -> dict:\n    now = clock.resolve(now)\n    limit = get_settings().max_reschedules\n    with conn.transaction():\n        doctor = _lock_doctor(conn, get(conn, appointment_id)[\"doctor_id\"])\n        appointment = _lock_appointment(conn, appointment_id)\n        if appointment[\"status\"] != \"booked\":\n            raise Conflict(f\"appointment {appointment_id} is {appointment['status']}; only a booked one can move\")\n        if appointment[\"starts_at\"] <= now:\n            raise Conflict(f\"appointment {appointment_id} has already started\")\n        if appointment[\"reschedule_count\"] >= limit:\n            raise Conflict(f\"appointment {appointment_id} has been moved {limit} times; cancel and book again\")\n        _lock_patient(conn, appointment[\"patient_id\"])\n        start, end = scheduling.check_bookable(conn, doctor, starts_at, now=now, skip_appointment=appointment_id)\n        _refuse_patient_clash(conn, appointment[\"patient_id\"], start, end, skip=appointment_id)\n        return conn.execute(\n            \"\"\"UPDATE appointments SET starts_at = %s, ends_at = %s, reschedule_count = reschedule_count + 1\n                WHERE id = %s RETURNING *\"\"\",\n            (start, end, appointment_id),\n        ).fetchone()\n\n\ndef cancel(conn, appointment_id: int, *, reason: str, now: datetime | None = None) -> dict:\n    \"\"\"Cancels and frees the slot. Inside the late-cancel window it is flagged, which billing may charge for.\"\"\"\n    now = clock.resolve(now)\n    reason = reason.strip()\n    if not reason:\n        raise ValidationError(\"say why the appointment is cancelled\")\n    window = timedelta(hours=get_settings().late_cancel_hours)\n    with conn.transaction():\n        appointment = _lock_appointment(conn, appointment_id)\n        _require_move(appointment, \"cancelled\")\n        late = appointment[\"starts_at\"] - now < window\n        return conn.execute(\n            \"\"\"UPDATE appointments SET status = 'cancelled', cancelled_at = %s, cancel_reason = %s, late_cancel = %s\n                WHERE id = %s RETURNING *\"\"\",\n            (now, reason, late, appointment_id),\n        ).fetchone()\n\n\ndef check_in(conn, appointment_id: int, *, now: datetime | None = None) -> dict:\n    now = clock.resolve(now)\n    with conn.transaction():\n        appointment = _lock_appointment(conn, appointment_id)\n        _require_move(appointment, \"checked_in\")\n        if now < appointment[\"starts_at\"] - CHECK_IN_OPENS:\n            raise ValidationError(\"check-in opens 60 minutes before the appointment\")\n        if now >= appointment[\"ends_at\"]:\n            raise ValidationError(\"the appointment time has passed; mark it as a no-show instead\")\n        return conn.execute(\n            \"UPDATE appointments SET status = 'checked_in', checked_in_at = %s WHERE id = %s RETURNING *\",\n            (now, appointment_id),\n        ).fetchone()\n\n\ndef complete(conn, appointment_id: int, *, now: datetime | None = None) -> dict:\n    now = clock.resolve(now)\n    with conn.transaction():\n        appointment = _lock_appointment(conn, appointment_id)\n        _require_move(appointment, \"completed\")\n        return conn.execute(\n            \"UPDATE appointments SET status = 'completed', completed_at = %s WHERE id = %s RETURNING *\",\n            (now, appointment_id),\n        ).fetchone()\n\n\ndef mark_no_show(conn, appointment_id: int, *, now: datetime | None = None) -> dict:\n    now = clock.resolve(now)\n    grace = get_settings().no_show_grace_minutes\n    with conn.transaction():\n        appointment = _lock_appointment(conn, appointment_id)\n        _require_move(appointment, \"no_show\")\n        if now < appointment[\"starts_at\"] + timedelta(minutes=grace):\n            raise ValidationError(f\"wait {grace} minutes after the start before marking a no-show\")\n        return conn.execute(\n            \"UPDATE appointments SET status = 'no_show' WHERE id = %s RETURNING *\", (appointment_id,)\n        ).fetchone()\n\n\ndef day_schedule(conn, doctor_id: int, day: date) -> list[dict]:\n    \"\"\"The doctor's appointments on their local `day`, cancelled ones included, in start order.\"\"\"\n    doctor = scheduling.get_doctor(conn, doctor_id)\n    start, end = scheduling.local_day_bounds(day, scheduling.zone(doctor[\"tz\"]))\n    return conn.execute(\n        \"\"\"SELECT a.*, p.full_name AS patient_name, p.mrn FROM appointments a JOIN patients p ON p.id = a.patient_id\n            WHERE a.doctor_id = %s AND a.starts_at >= %s AND a.starts_at < %s\n            ORDER BY a.starts_at, a.id\"\"\",\n        (doctor_id, start, end),\n    ).fetchall()\n\n\ndef upcoming_for_patient(conn, patient_id: int, *, now: datetime | None = None) -> list[dict]:\n    now = clock.resolve(now)\n    return conn.execute(\n        \"\"\"SELECT a.*, d.name AS doctor_name, d.tz AS doctor_tz FROM appointments a JOIN doctors d ON d.id = a.doctor_id\n            WHERE a.patient_id = %s AND a.status = 'booked' AND a.starts_at >= %s\n            ORDER BY a.starts_at\"\"\",\n        (patient_id, now),\n    ).fetchall()\n"
+   },
+   "hidden_exit": 0,
+   "suite_exit": 0,
+   "suite_tail": [
+    "242 passed in 7.89s"
+   ]
+  }
+ ],
+ "solved": true
+}

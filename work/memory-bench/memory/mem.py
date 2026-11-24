@@ -529,7 +529,9 @@ def add(db: sqlite3.Connection, raw: dict, found: set[str] = frozenset(), review
         append(db, entry_id, "recorded", entry["author_model"], {"entry": entry, "footprint": footprint})
         if check:
             append(db, entry_id, "check_passed", "mem", {"bad": check["bad"], "good": check["good"], "exit": ran})
-        append(db, entry_id, "reviewed", model, {"verdict": "upheld", "reason": verdict["reason"], "usage": verdict["usage"]})
+        # The actor is who really reviewed: build_store's script-written fillers pass a stub that answers as "none".
+        append(db, entry_id, "reviewed", verdict.get("model") or model,
+               {"verdict": "upheld", "reason": verdict["reason"], "usage": verdict["usage"]})
         fold(db, [entry_id])
     status = db.execute("SELECT status FROM entries WHERE id = ?", (entry_id,)).fetchone()[0]
     return {**result, "stored": True, "status": status}

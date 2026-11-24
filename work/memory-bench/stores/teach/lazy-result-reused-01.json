@@ -1,0 +1,90 @@
+{
+ "id": "lazy-result-reused-01",
+ "attempts": [
+  {
+   "minutes": 0.8,
+   "session_id": "73703001-8f6f-43d5-a04f-fb5759f1748f",
+   "is_error": false,
+   "num_turns": 7,
+   "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 6045,
+    "cache_read_input_tokens": 35665,
+    "output_tokens": 1317,
+    "output_tokens_details": {
+     "thinking_tokens": 40
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6045,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 650,
+      "cache_read_input_tokens": 11983,
+      "cache_creation_input_tokens": 585,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 585
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "model_usage": {
+    "claude-opus-5-5": {
+     "inputTokens": 8,
+     "outputTokens": 1317,
+     "cacheReadInputTokens": 35665,
+     "cacheCreationInputTokens": 6045,
+     "webSearchRequests": 0,
+     "costUSD": 0.081865,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 40,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6045,
+     "canonicalModel": "claude-opus-5-5",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "cost_usd": 0.081865,
+   "lesson": {
+    "cause": "In clinic_lite/reports.py, outstanding() kept the psycopg cursor returned by conn.execute(...) without calling .fetchall(). The cursor can only be read once. The for-loop that ages the rows and adds up the buckets read it all the way through. The function then returned that same used-up cursor as report[\"invoices\"], so anything that read it later got an empty list, even though the bucket totals were right. Each row was annotated with days_overdue and bucket while the loop ran, but those row dicts were never kept anywhere.",
+    "fix": "I added .fetchall() to the conn.execute(...) call in outstanding(), the same way the other report functions such as daily_takings and no_show_rates already do it. Now rows is a list of dicts. The aging loop changes those dicts in place, and the same list is returned, so the invoices with days_overdue and bucket filled in are still there after the loop. The full suite passes: 242 tests.",
+    "failed_approaches": [
+     {
+      "approach": "Treating the empty list as a problem in the SQL filter (status = 'issued', total_paise > paid_paise) or in how the test sets up the invoices",
+      "why_failed": "That isn't the cause. The bucket totals were filled in from those same rows, so the query did return them. They disappeared only because the cursor had already been read by the time the caller looked at it."
+     },
+     {
+      "approach": "Running the query a second time to build report['invoices']",
+      "why_failed": "This would have hit the database twice, the two results could disagree, and the fresh rows would not have the days_overdue and bucket fields that the loop adds."
+     }
+    ],
+    "commit_message": "Fix empty invoice list in outstanding report by fetching rows instead of reusing an exhausted cursor"
+   },
+   "result": null,
+   "patch": "diff --git a/clinic_lite/reports.py b/clinic_lite/reports.py\nindex 35893f8..55faf4d 100644\n--- a/clinic_lite/reports.py\n+++ b/clinic_lite/reports.py\n@@ -64,7 +64,7 @@ def outstanding(conn, as_of: date) -> dict:\n              FROM invoices i JOIN patients p ON p.id = i.patient_id\n             WHERE i.status = 'issued' AND i.total_paise > i.paid_paise\n             ORDER BY i.due_on, i.id\"\"\"\n-    )\n+    ).fetchall()\n     buckets = dict.fromkeys((\"current\", \"1-30\", \"31-60\", \"61+\"), 0)\n     for row in rows:\n         overdue = (as_of - row[\"due_on\"]).days\n",
+   "after": {
+    "clinic_lite/reports.py": "\"\"\"Reports for the front desk and the owner.\n\nDays are local days: the clinic's own for money, each doctor's own for their schedule. Rates are whole\nbasis points, rounded down. Every amount is int paise.\n\"\"\"\n\nimport csv\nimport io\nfrom collections import Counter\nfrom datetime import date, timedelta\n\nfrom . import appointments, billing, money, scheduling\nfrom .config import get_settings\n\n\ndef daily_takings(conn, day: date) -> dict:\n    \"\"\"Money taken and refunded on the clinic's local `day`, in total and by method.\"\"\"\n    start, end = scheduling.local_day_bounds(day, get_settings().clinic_tz)\n    rows = conn.execute(\n        \"\"\"SELECT method, kind, sum(amount_paise)::bigint AS total FROM payments\n            WHERE received_at >= %s AND received_at < %s GROUP BY method, kind\"\"\",\n        (start, end),\n    ).fetchall()\n    by_method = {method: 0 for method in billing.METHODS}\n    taken = refunded = 0\n    for row in rows:\n        if row[\"kind\"] == \"payment\":\n            taken += row[\"total\"]\n            by_method[row[\"method\"]] += row[\"total\"]\n        else:\n            refunded += row[\"total\"]\n            by_method[row[\"method\"]] -= row[\"total\"]\n    return {\"day\": day, \"payments_paise\": taken, \"refunds_paise\": refunded, \"net_paise\": taken - refunded, \"by_method\": by_method}\n\n\ndef takings_csv(conn, first: date, last: date) -> str:\n    \"\"\"One row per day from `first` to `last`, amounts in plain rupees for a spreadsheet.\"\"\"\n    out = io.StringIO()\n    writer = csv.writer(out, lineterminator=\"\\n\")\n    writer.writerow([\"day\", \"payments\", \"refunds\", \"net\", *billing.METHODS])\n    day = first\n    while day <= last:\n        t = daily_takings(conn, day)\n        amounts = [t[\"payments_paise\"], t[\"refunds_paise\"], t[\"net_paise\"], *t[\"by_method\"].values()]\n        writer.writerow([day.isoformat(), *map(money.plain_rupees, amounts)])\n        day += timedelta(days=1)\n    return out.getvalue()\n\n\ndef _age_bucket(days_overdue: int) -> str:\n    if days_overdue <= 0:\n        return \"current\"\n    if days_overdue <= 30:\n        return \"1-30\"\n    if days_overdue <= 60:\n        return \"31-60\"\n    return \"61+\"\n\n\ndef outstanding(conn, as_of: date) -> dict:\n    \"\"\"Issued invoices with money still owed now, aged by days past their due date on `as_of` (usually today).\"\"\"\n    rows = conn.execute(\n        \"\"\"SELECT i.id, i.number, i.patient_id, p.full_name, p.mrn, i.due_on, i.total_paise - i.paid_paise AS balance_paise\n             FROM invoices i JOIN patients p ON p.id = i.patient_id\n            WHERE i.status = 'issued' AND i.total_paise > i.paid_paise\n            ORDER BY i.due_on, i.id\"\"\"\n    ).fetchall()\n    buckets = dict.fromkeys((\"current\", \"1-30\", \"31-60\", \"61+\"), 0)\n    for row in rows:\n        overdue = (as_of - row[\"due_on\"]).days\n        row[\"days_overdue\"] = max(overdue, 0)\n        row[\"bucket\"] = _age_bucket(overdue)\n        buckets[row[\"bucket\"]] += row[\"balance_paise\"]\n    return {\"as_of\": as_of, \"invoices\": rows, \"buckets\": buckets, \"total_paise\": sum(buckets.values())}\n\n\ndef doctor_day(conn, doctor_id: int, day: date) -> dict:\n    \"\"\"Slots offered on the doctor's local `day`, what became of them, and the share that was used.\"\"\"\n    doctor = scheduling.get_doctor(conn, doctor_id)\n    slots = len(scheduling.slot_starts(conn, doctor, day))\n    schedule = appointments.day_schedule(conn, doctor_id, day)\n    counts = Counter(a[\"status\"] for a in schedule)\n    used = sum(n for status, n in counts.items() if status != \"cancelled\")\n    return {\n        \"doctor_id\": doctor_id,\n        \"day\": day,\n        \"slots\": slots,\n        **{status: counts[status] for status in appointments.NEXT},\n        \"late_cancels\": sum(1 for a in schedule if a[\"late_cancel\"]),\n        \"utilisation_bps\": used * 10_000 // slots if slots else 0,\n    }\n\n\ndef no_show_rates(conn, first: date, last: date) -> list[dict]:\n    \"\"\"Per doctor, over their own local days `first` to `last`: completed, no-shows, and the no-show rate.\"\"\"\n    rows = conn.execute(\n        \"\"\"SELECT d.id AS doctor_id, d.name,\n                  count(*) FILTER (WHERE a.status = 'completed') AS completed,\n                  count(*) FILTER (WHERE a.status = 'no_show') AS no_shows\n             FROM doctors d\n             LEFT JOIN appointments a\n               ON a.doctor_id = d.id AND (a.starts_at AT TIME ZONE d.tz)::date BETWEEN %s AND %s\n            GROUP BY d.id ORDER BY d.name, d.id\"\"\",\n        (first, last),\n    ).fetchall()\n    for row in rows:\n        seen = row[\"completed\"] + row[\"no_shows\"]\n        row[\"no_show_bps\"] = row[\"no_shows\"] * 10_000 // seen if seen else 0\n    return rows\n"
+   },
+   "hidden_exit": 0,
+   "suite_exit": 0,
+   "suite_tail": [
+    "242 passed in 8.64s"
+   ]
+  }
+ ],
+ "solved": true
+}

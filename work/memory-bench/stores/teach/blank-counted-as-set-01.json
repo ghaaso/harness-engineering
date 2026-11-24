@@ -1,0 +1,90 @@
+{
+ "id": "blank-counted-as-set-01",
+ "attempts": [
+  {
+   "minutes": 0.7,
+   "session_id": "f065e738-1667-43d4-a0dd-44060140bc40",
+   "is_error": false,
+   "num_turns": 6,
+   "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 6391,
+    "cache_read_input_tokens": 41117,
+    "output_tokens": 1711,
+    "output_tokens_details": {
+     "thinking_tokens": 27
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 6391,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 989,
+      "cache_read_input_tokens": 12682,
+      "cache_creation_input_tokens": 232,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 232
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "model_usage": {
+    "claude-opus-5-5": {
+     "inputTokens": 8,
+     "outputTokens": 1711,
+     "cacheReadInputTokens": 41117,
+     "cacheCreationInputTokens": 6391,
+     "webSearchRequests": 0,
+     "costUSD": 0.0936034,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 27,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 6391,
+     "canonicalModel": "claude-opus-5-5",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "cost_usd": 0.0936034,
+   "lesson": {
+    "cause": "clinic_lite/config.py env_int read the variable with os.environ.get and only treated None (unset) as \"use the default\". A blank or whitespace-only value such as CLINIC_PIN_LOCK_MINUTES=\"\" or \"   \" therefore went to int(), which raised ConfigError. The module's documented contract is that unset or blank means default, and env_str/env_bool/env_zone already honored it, but env_int skipped the shared helper.",
+    "fix": "In env_int, replaced `raw = os.environ.get(name)` with `raw = env_str(name)`. env_str strips the value and returns None for empty strings, so blank values now fall back to the default through the existing `if raw is None` branch. Non-numeric and out-of-range values still raise ConfigError. This puts every typed reader on the same blank handling, and config.py is the only place that touches os.environ.",
+    "failed_approaches": [
+     {
+      "approach": "Special-casing CLINIC_PIN_LOCK_MINUTES in get_settings (or in staff.verify) to default when blank",
+      "why_failed": "Only treats the symptom. Every other integer setting (max attempts, tax bps, quiet hours, etc.) has the same blank-value crash because they all go through env_int."
+     },
+     {
+      "approach": "Catching ConfigError in env_int and returning the default on any parse failure",
+      "why_failed": "Would silently hide real misconfiguration like 'abc' or '-5', which the module is designed to reject loudly."
+     }
+    ],
+    "commit_message": "Treat blank integer env settings as unset in env_int, like the other config readers"
+   },
+   "result": null,
+   "patch": "diff --git a/clinic_lite/config.py b/clinic_lite/config.py\nindex 4d9b3cd..34a1d0d 100644\n--- a/clinic_lite/config.py\n+++ b/clinic_lite/config.py\n@@ -20,7 +20,7 @@ def env_str(name: str, default: str | None = None) -> str | None:\n \n \n def env_int(name: str, default: int, *, minimum: int | None = None, maximum: int | None = None) -> int:\n-    raw = os.environ.get(name)\n+    raw = env_str(name)\n     if raw is None:\n         return default\n     try:\n",
+   "after": {
+    "clinic_lite/config.py": "\"\"\"Settings, read from the environment on every call so a change (or a test) takes effect at once.\n\nA variable that is unset or blank means \"use the default\". Every value is checked here, so a bad\nsetting fails loudly at the first call instead of deep inside a booking.\n\"\"\"\n\nimport os\nimport re\nfrom dataclasses import dataclass\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\nfrom .errors import ConfigError\n\nDEFAULT_DATABASE_URL = \"postgresql://postgres@127.0.0.1:55432/clinic\"\n\n\ndef env_str(name: str, default: str | None = None) -> str | None:\n    value = os.environ.get(name, \"\").strip()\n    return value or default\n\n\ndef env_int(name: str, default: int, *, minimum: int | None = None, maximum: int | None = None) -> int:\n    raw = env_str(name)\n    if raw is None:\n        return default\n    try:\n        value = int(raw)\n    except ValueError:\n        raise ConfigError(f\"{name} must be a whole number, got {raw!r}\") from None\n    if minimum is not None and value < minimum:\n        raise ConfigError(f\"{name} must be at least {minimum}, got {value}\")\n    if maximum is not None and value > maximum:\n        raise ConfigError(f\"{name} must be at most {maximum}, got {value}\")\n    return value\n\n\ndef env_bool(name: str, default: bool) -> bool:\n    raw = env_str(name)\n    if raw is None:\n        return default\n    lowered = raw.lower()\n    if lowered in {\"1\", \"true\", \"yes\", \"on\"}:\n        return True\n    if lowered in {\"0\", \"false\", \"no\", \"off\"}:\n        return False\n    raise ConfigError(f\"{name} must be true or false, got {raw!r}\")\n\n\ndef env_zone(name: str, default: str) -> ZoneInfo:\n    raw = env_str(name, default)\n    try:\n        return ZoneInfo(raw)\n    except (ZoneInfoNotFoundError, ValueError):\n        raise ConfigError(f\"{name} is not a known time zone: {raw!r}\") from None\n\n\n@dataclass(frozen=True)\nclass Settings:\n    database_url: str\n    clinic_tz: ZoneInfo\n    default_country_code: str\n    booking_horizon_days: int\n    min_notice_minutes: int\n    late_cancel_hours: int\n    no_show_grace_minutes: int\n    max_reschedules: int\n    tax_bps: int\n    late_cancel_fee_bps: int\n    max_discount_bps: int\n    invoice_due_days: int\n    pin_max_attempts: int\n    pin_lock_minutes: int\n    reminder_hours: int\n    quiet_start_hour: int\n    quiet_end_hour: int\n\n\ndef get_settings() -> Settings:\n    country_code = env_str(\"CLINIC_DEFAULT_COUNTRY_CODE\", \"92\")\n    if not re.fullmatch(r\"[1-9]\\d{0,2}\", country_code):\n        raise ConfigError(f\"CLINIC_DEFAULT_COUNTRY_CODE must be 1-3 digits, got {country_code!r}\")\n    return Settings(\n        database_url=env_str(\"CLINIC_DATABASE_URL\", DEFAULT_DATABASE_URL),\n        clinic_tz=env_zone(\"CLINIC_TZ\", \"Asia/Karachi\"),\n        default_country_code=country_code,\n        booking_horizon_days=env_int(\"CLINIC_BOOKING_HORIZON_DAYS\", 60, minimum=1, maximum=366),\n        min_notice_minutes=env_int(\"CLINIC_MIN_NOTICE_MINUTES\", 30, minimum=0),\n        late_cancel_hours=env_int(\"CLINIC_LATE_CANCEL_HOURS\", 24, minimum=0),\n        no_show_grace_minutes=env_int(\"CLINIC_NO_SHOW_GRACE_MINUTES\", 15, minimum=0),\n        max_reschedules=env_int(\"CLINIC_MAX_RESCHEDULES\", 2, minimum=0),\n        # Sindh sales tax on services; it applies only to lines marked taxable.\n        tax_bps=env_int(\"CLINIC_TAX_BPS\", 1500, minimum=0, maximum=10_000),\n        late_cancel_fee_bps=env_int(\"CLINIC_LATE_CANCEL_FEE_BPS\", 5000, minimum=0, maximum=10_000),\n        max_discount_bps=env_int(\"CLINIC_MAX_DISCOUNT_BPS\", 1000, minimum=0, maximum=10_000),\n        invoice_due_days=env_int(\"CLINIC_INVOICE_DUE_DAYS\", 14, minimum=0),\n        pin_max_attempts=env_int(\"CLINIC_PIN_MAX_ATTEMPTS\", 5, minimum=1),\n        pin_lock_minutes=env_int(\"CLINIC_PIN_LOCK_MINUTES\", 15, minimum=1),\n        reminder_hours=env_int(\"CLINIC_REMINDER_HOURS\", 24, minimum=1),\n        quiet_start_hour=env_int(\"CLINIC_QUIET_START_HOUR\", 21, minimum=0, maximum=23),\n        quiet_end_hour=env_int(\"CLINIC_QUIET_END_HOUR\", 8, minimum=0, maximum=23),\n    )\n"
+   },
+   "hidden_exit": 0,
+   "suite_exit": 0,
+   "suite_tail": [
+    "242 passed in 8.39s"
+   ]
+  }
+ ],
+ "solved": true
+}

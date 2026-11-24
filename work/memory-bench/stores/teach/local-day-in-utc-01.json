@@ -1,0 +1,81 @@
+{
+ "id": "local-day-in-utc-01",
+ "attempts": [
+  {
+   "minutes": 0.7,
+   "session_id": "e6ad3931-2c7a-477f-a549-12ec9d910ef0",
+   "is_error": false,
+   "num_turns": 6,
+   "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 8224,
+    "cache_read_input_tokens": 43320,
+    "output_tokens": 1582,
+    "output_tokens_details": {
+     "thinking_tokens": 91
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 8224,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 760,
+      "cache_read_input_tokens": 14049,
+      "cache_creation_input_tokens": 698,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 698
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "model_usage": {
+    "claude-opus-5-5": {
+     "inputTokens": 8,
+     "outputTokens": 1582,
+     "cacheReadInputTokens": 43320,
+     "cacheCreationInputTokens": 8224,
+     "webSearchRequests": 0,
+     "costUSD": 0.106128,
+     "contextWindow": 1000000,
+     "maxOutputTokens": 128000,
+     "thinkingTokens": 91,
+     "cacheCreationEphemeral5mInputTokens": 0,
+     "cacheCreationEphemeral1hInputTokens": 8224,
+     "canonicalModel": "claude-opus-5-5",
+     "provider": "firstParty",
+     "costBasis": "list"
+    }
+   },
+   "cost_usd": 0.106128,
+   "lesson": {
+    "cause": "scheduling.check_bookable derived the slot's calendar day with start.date() on the UTC-converted instant, but slot_starts() looks up working hours by the doctor's LOCAL weekday/date. For any slot between local midnight and UTC midnight (e.g. Tokyo 08:00 = 23:00 UTC the previous day), it generated the wrong day's slots, so a valid slot was rejected as \"not one of the doctor's slots\" (and the booking-horizon check used the wrong day too).",
+    "fix": "Changed `day = start.date()` to `day = start.astimezone(tz).date()` in check_bookable, so the day is the doctor's local calendar day. This matches how slot_starts, available_slots and _within_horizon interpret `day`. The start instant itself is still compared in UTC.",
+    "failed_approaches": [],
+    "commit_message": "Use the doctor's local day, not the UTC date, when checking a slot is bookable"
+   },
+   "result": null,
+   "patch": "diff --git a/clinic_lite/scheduling.py b/clinic_lite/scheduling.py\nindex 1eba733..4ba6838 100644\n--- a/clinic_lite/scheduling.py\n+++ b/clinic_lite/scheduling.py\n@@ -176,7 +176,9 @@ def check_bookable(\n     if not doctor[\"active\"]:\n         raise Conflict(f\"doctor {doctor['id']} is not taking appointments\")\n     tz = zone(doctor[\"tz\"])\n-    day = start.date()\n+    # The doctor's own calendar day: working hours and the horizon are local, and the UTC date differs\n+    # whenever the slot falls between local midnight and UTC midnight.\n+    day = start.astimezone(tz).date()\n     if start not in slot_starts(conn, doctor, day):\n         raise ValidationError(f\"{start.astimezone(tz):%a %d %b %H:%M} is not one of the doctor's slots\")\n     if start < now + timedelta(minutes=get_settings().min_notice_minutes):\n",
+   "after": {
+    "clinic_lite/scheduling.py": "\"\"\"Doctors, their weekly working hours, time off, and the free slots that come out of them.\n\nWorking hours are wall-clock times in the doctor's own time zone (a doctor in London works 09:00\nLondon time all year). Slots are instants, kept in UTC.\n\"\"\"\n\nfrom datetime import date, datetime, time, timedelta, timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\nfrom . import clock\nfrom .config import get_settings\nfrom .errors import Conflict, NotFound, ValidationError\n\nMIN_SLOT, MAX_SLOT = 5, 240\n\n\ndef zone(name: str) -> ZoneInfo:\n    try:\n        return ZoneInfo(name)\n    except (ZoneInfoNotFoundError, ValueError):\n        raise ValidationError(f\"unknown time zone {name!r}\") from None\n\n\ndef create_doctor(conn, name: str, *, tz: str, fee_paise: int, slot_minutes: int = 15) -> dict:\n    name = \" \".join(name.split())\n    if not name:\n        raise ValidationError(\"the doctor's name is empty\")\n    zone(tz)\n    if fee_paise < 0:\n        raise ValidationError(f\"a fee can't be negative, got {fee_paise}\")\n    if not MIN_SLOT <= slot_minutes <= MAX_SLOT:\n        raise ValidationError(f\"slots are {MIN_SLOT}-{MAX_SLOT} minutes, got {slot_minutes}\")\n    return conn.execute(\n        \"INSERT INTO doctors (name, tz, fee_paise, slot_minutes) VALUES (%s, %s, %s, %s) RETURNING *\",\n        (name, tz, fee_paise, slot_minutes),\n    ).fetchone()\n\n\ndef get_doctor(conn, doctor_id: int) -> dict:\n    row = conn.execute(\"SELECT * FROM doctors WHERE id = %s\", (doctor_id,)).fetchone()\n    if row is None:\n        raise NotFound(f\"doctor {doctor_id}\")\n    return row\n\n\ndef set_active(conn, doctor_id: int, active: bool) -> dict:\n    \"\"\"An inactive doctor keeps their booked appointments but takes no new ones.\"\"\"\n    row = conn.execute(\n        \"UPDATE doctors SET active = %s WHERE id = %s RETURNING *\", (active, doctor_id)\n    ).fetchone()\n    if row is None:\n        raise NotFound(f\"doctor {doctor_id}\")\n    return row\n\n\ndef set_working_hours(conn, doctor_id: int, weekday: int, windows: list[tuple[time, time]]) -> None:\n    \"\"\"Replace one weekday's working windows (Monday is 0). An empty list makes it a day off.\"\"\"\n    if not 0 <= weekday <= 6:\n        raise ValidationError(f\"weekday is 0 (Monday) to 6 (Sunday), got {weekday}\")\n    ordered = sorted(windows)\n    for start, end in ordered:\n        if start.tzinfo is not None or end.tzinfo is not None:\n            raise ValidationError(\"working hours are wall-clock times; leave the time zone off\")\n        if end <= start:\n            raise ValidationError(f\"a window must end after it starts, got {start}-{end}\")\n    for (_, end), (start, _) in zip(ordered, ordered[1:]):\n        if start < end:\n            raise ValidationError(f\"windows overlap at {start}\")\n    with conn.transaction():\n        get_doctor(conn, doctor_id)\n        conn.execute(\"DELETE FROM working_hours WHERE doctor_id = %s AND weekday = %s\", (doctor_id, weekday))\n        for start, end in ordered:\n            conn.execute(\n                \"INSERT INTO working_hours (doctor_id, weekday, start_local, end_local) VALUES (%s, %s, %s, %s)\",\n                (doctor_id, weekday, start, end),\n            )\n\n\ndef add_time_off(conn, doctor_id: int, starts_at: datetime, ends_at: datetime, reason: str = \"\") -> dict:\n    \"\"\"Blocks new bookings in [starts_at, ends_at). Appointments already booked there stay; see clashes_with_time_off.\"\"\"\n    clock.require_aware(starts_at, \"starts_at\")\n    clock.require_aware(ends_at, \"ends_at\")\n    if ends_at <= starts_at:\n        raise ValidationError(\"time off must end after it starts\")\n    get_doctor(conn, doctor_id)\n    return conn.execute(\n        \"INSERT INTO time_off (doctor_id, starts_at, ends_at, reason) VALUES (%s, %s, %s, %s) RETURNING *\",\n        (doctor_id, starts_at, ends_at, reason.strip()),\n    ).fetchone()\n\n\ndef clashes_with_time_off(conn, time_off_id: int) -> list[dict]:\n    \"\"\"Live appointments inside a stretch of time off, so the front desk can move them.\"\"\"\n    return conn.execute(\n        \"\"\"SELECT a.* FROM appointments a JOIN time_off t ON t.doctor_id = a.doctor_id\n            WHERE t.id = %s AND a.status IN ('booked', 'checked_in')\n              AND a.starts_at < t.ends_at AND a.ends_at > t.starts_at\n            ORDER BY a.starts_at\"\"\",\n        (time_off_id,),\n    ).fetchall()\n\n\ndef local_day_bounds(day: date, tz: ZoneInfo) -> tuple[datetime, datetime]:\n    \"\"\"The UTC instants where `day` starts and ends in `tz`. Not 24 hours apart on a clock-change day.\"\"\"\n    start = datetime.combine(day, time(0), tzinfo=tz)\n    end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=tz)\n    return start.astimezone(timezone.utc), end.astimezone(timezone.utc)\n\n\ndef slot_starts(conn, doctor: dict, day: date) -> list[datetime]:\n    \"\"\"Every slot start in the doctor's working hours on their local `day`, in UTC, earliest first.\"\"\"\n    tz = zone(doctor[\"tz\"])\n    step = timedelta(minutes=doctor[\"slot_minutes\"])\n    windows = conn.execute(\n        \"SELECT start_local, end_local FROM working_hours WHERE doctor_id = %s AND weekday = %s ORDER BY start_local\",\n        (doctor[\"id\"], day.weekday()),\n    ).fetchall()\n    slots = []\n    for window in windows:\n        # Step in UTC, so a window that spans a clock change gets its true number of slots.\n        at = datetime.combine(day, window[\"start_local\"], tzinfo=tz).astimezone(timezone.utc)\n        end = datetime.combine(day, window[\"end_local\"], tzinfo=tz).astimezone(timezone.utc)\n        while at + step <= end:\n            slots.append(at)\n            at += step\n    return slots\n\n\ndef taken(conn, doctor_id: int, start: datetime, end: datetime, *, skip_appointment: int | None = None) -> list[tuple]:\n    \"\"\"(start, end) of everything that blocks the doctor inside [start, end): live appointments and time off.\"\"\"\n    rows = conn.execute(\n        \"\"\"SELECT starts_at, ends_at FROM appointments\n            WHERE doctor_id = %(doctor)s AND status <> 'cancelled' AND id IS DISTINCT FROM %(skip)s\n              AND starts_at < %(end)s AND ends_at > %(start)s\n           UNION ALL\n           SELECT starts_at, ends_at FROM time_off\n            WHERE doctor_id = %(doctor)s AND starts_at < %(end)s AND ends_at > %(start)s\"\"\",\n        {\"doctor\": doctor_id, \"skip\": skip_appointment, \"start\": start, \"end\": end},\n    ).fetchall()\n    return [(row[\"starts_at\"], row[\"ends_at\"]) for row in rows]\n\n\ndef overlaps(start: datetime, end: datetime, intervals: list[tuple]) -> bool:\n    return any(other_start < end and start < other_end for other_start, other_end in intervals)\n\n\ndef _within_horizon(day: date, tz: ZoneInfo, now: datetime) -> bool:\n    today = now.astimezone(tz).date()\n    return today <= day <= today + timedelta(days=get_settings().booking_horizon_days)\n\n\ndef available_slots(conn, doctor_id: int, day: date, *, now: datetime | None = None) -> list[datetime]:\n    \"\"\"Free slot starts on the doctor's local `day` that can still be booked at `now`.\"\"\"\n    now = clock.resolve(now)\n    doctor = get_doctor(conn, doctor_id)\n    if not doctor[\"active\"] or not _within_horizon(day, zone(doctor[\"tz\"]), now):\n        return []\n    starts = slot_starts(conn, doctor, day)\n    if not starts:\n        return []\n    step = timedelta(minutes=doctor[\"slot_minutes\"])\n    earliest = now + timedelta(minutes=get_settings().min_notice_minutes)\n    blocked = taken(conn, doctor_id, starts[0], starts[-1] + step)\n    return [at for at in starts if at >= earliest and not overlaps(at, at + step, blocked)]\n\n\ndef check_bookable(\n    conn, doctor: dict, starts_at: datetime, *, now: datetime, skip_appointment: int | None = None\n) -> tuple[datetime, datetime]:\n    \"\"\"Raise unless `starts_at` is a free slot of `doctor` that can be booked at `now`. Returns (start, end) in UTC.\n\n    The caller holds the doctor's row lock, so nothing can take the slot between this check and its insert.\n    \"\"\"\n    # Compare in UTC: an instant inside a clock change never equals one from another zone (PEP 495).\n    start = clock.require_aware(starts_at, \"starts_at\").astimezone(timezone.utc)\n    if not doctor[\"active\"]:\n        raise Conflict(f\"doctor {doctor['id']} is not taking appointments\")\n    tz = zone(doctor[\"tz\"])\n    # The doctor's own calendar day: working hours and the horizon are local, and the UTC date differs\n    # whenever the slot falls between local midnight and UTC midnight.\n    day = start.astimezone(tz).date()\n    if start not in slot_starts(conn, doctor, day):\n        raise ValidationError(f\"{start.astimezone(tz):%a %d %b %H:%M} is not one of the doctor's slots\")\n    if start < now + timedelta(minutes=get_settings().min_notice_minutes):\n        raise ValidationError(\"that slot is too soon to book\")\n    if not _within_horizon(day, tz, now):\n        raise ValidationError(f\"bookings open {get_settings().booking_horizon_days} days ahead\")\n    end = start + timedelta(minutes=doctor[\"slot_minutes\"])\n    if overlaps(start, end, taken(conn, doctor[\"id\"], start, end, skip_appointment=skip_appointment)):\n        raise Conflict(\"that slot is taken\")\n    return start, end\n"
+   },
+   "hidden_exit": 0,
+   "suite_exit": 0,
+   "suite_tail": [
+    "242 passed in 9.04s"
+   ]
+  }
+ ],
+ "solved": true
+}
