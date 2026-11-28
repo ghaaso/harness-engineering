@@ -24,8 +24,9 @@ approaches the asker says didn't work), the accepted answer (id, link, score, da
 licence (the dump's ContentLicense) and author (user id, display name, profile link).
 
 Only new: a question already in the db is never stored again, so a re-run on the next quarter's dump adds only new
-ones (the whole file is still read). Posts.xml is in id order and an answer always has a higher id than its
-question, so one pass finds both; an accepted answer that never shows up is counted as "answer not found".
+ones (the whole file is still read). Posts.xml is not in id order (in the 2026-10 dump's first 200,000 rows, 40,644
+answers come before their question), so a second pass reads only the accepted answers the first pass missed; one
+that never shows up is counted as "answer not found".
 """
 
 import argparse
@@ -112,6 +113,16 @@ def fetch(dump: Path, db: sqlite3.Connection) -> Counter:
         sys.exit(f"{posts} not found: extract Posts.xml (and Users.xml) from the dump into {dump} first")
     known = {i for (i,) in db.execute("SELECT id FROM questions")}
     funnel, waiting, found, latest = Counter(), {}, [], ""
+
+    def answered(row: dict) -> bool:
+        if row.get("PostTypeId") != "2" or not (question := waiting.pop(row["Id"], None)):
+            return False
+        if int(row.get("Score", 0)) >= MIN_ANSWER_SCORE:
+            funnel["answer scores enough (kept)"] += 1
+            if question["id"] not in known:
+                found.append(question | {"answer": post(row, "a")})
+        return True
+
     for row in rows(posts):
         funnel["rows"] += 1
         latest = max(latest, row.get("CreationDate", ""))
@@ -130,11 +141,12 @@ def fetch(dump: Path, db: sqlite3.Connection) -> Counter:
             funnel["error quoted"] += 1
             waiting[row["AcceptedAnswerId"]] = post(row, "q") | {
                 "title": row.get("Title"), "tags": tags, "last_activity": row.get("LastActivityDate"), "error": error}
-        elif row.get("PostTypeId") == "2" and (question := waiting.pop(row["Id"], None)):
-            if int(row.get("Score", 0)) >= MIN_ANSWER_SCORE:
-                funnel["answer scores enough (kept)"] += 1
-                if question["id"] not in known:
-                    found.append(question | {"answer": post(row, "a")})
+        else:
+            answered(row)
+    if waiting:
+        for row in rows(posts):
+            if answered(row):
+                funnel["answer before its question"] += 1
     funnel["answer not found"] = len(waiting)
     funnel["new"] = len(found)
     name_authors(dump / "Users.xml", found)

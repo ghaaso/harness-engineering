@@ -44,6 +44,7 @@ def dump(tmp: Path, extra: list[dict] = ()) -> Path:
     rows = [
         question(1, "<postgresql><python>", TRACE, accepted=101),                       # kept
         question(2, "|pytest|", "<pre><code>E       assert 1 == 2</code></pre>", accepted=102),  # kept, new tag format
+        answer(103, 3, 10),                                                               # before its question
         question(3, "<python><datetime>", "<p>I get <code>TypeError: can't compare offset-naive and "
                  "offset-aware datetimes</code></p>", accepted=103),                      # kept, inline error
         question(4, "<postgresql>", "<blockquote><p>ERROR:  could not serialize access</p></blockquote>",
@@ -55,7 +56,7 @@ def dump(tmp: Path, extra: list[dict] = ()) -> Path:
         question(9, "<alembic>", "<pre><code>class MyError(Exception):\n    raise ValueError('x')</code></pre>"
                  "<p>Should I raise a <code>ValueError</code>?</p>", accepted=109),       # no error quoted
         question(10, "<psycopg2>", TRACE, accepted=999),                                  # answer missing
-        answer(101, 1, 5), answer(102, 2, 3, user="9"), answer(103, 3, 10), answer(104, 4, 3),
+        answer(101, 1, 5), answer(102, 2, 3, user="9"), answer(104, 4, 3),
         answer(105, 5, 2), answer(106, 6, 9), answer(107, 7, 9), answer(109, 9, 9), answer(110, 1, 50),
         *extra]
     write_rows(tmp / "Posts.xml", "posts", rows)
@@ -89,6 +90,7 @@ def test_fetch_keeps_on_stack_answered_questions_with_an_error(tmp_path):
     assert funnel["rows"] == 19 and funnel["questions"] == 10 and funnel["on this stack"] == 8
     assert funnel["accepted answer"] == 7 and funnel["error quoted"] == 6
     assert funnel["answer scores enough (kept)"] == 4 and funnel["answer not found"] == 1 and funnel["new"] == 4
+    assert funnel["answer before its question"] == 1  # answer 103 comes first in the file: found on the second pass
 
     q = got[1]
     assert q["error"] == ("Traceback (most recent call last):\n  File \"app.py\", line 3, in <module>\n"
