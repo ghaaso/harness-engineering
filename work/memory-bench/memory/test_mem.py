@@ -329,7 +329,7 @@ def test_m8_the_fix_is_shown_only_when_the_check_fires_on_the_callers_code(db, r
     quiet = mem.lookup(db, symptom, "apply_fix", tree=checkout(path, good, tmp_path / "good"))
     assert (quiet["match"], quiet["check"], quiet["result"], quiet["shown"]) == ("lead", "blocked", "candidate", [entry_id])
     assert FIX not in quiet["text"] and f"cause: {CAUSE}" in quiet["text"] and DNA in quiet["text"]
-    assert "its check stayed quiet on your code" in quiet["text"]
+    assert "its check did not show this cause on your code" in quiet["text"]
 
 
 def test_m8_the_check_reads_uncommitted_and_untracked_code_and_never_writes_to_it(db, repo, tmp_path):
@@ -340,13 +340,59 @@ def test_m8_the_check_reads_uncommitted_and_untracked_code_and_never_writes_to_i
     def files():
         return {p.relative_to(tree): p.read_bytes() for p in sorted(tree.rglob("*")) if p.is_file() and ".git" not in p.parts}
 
-    (tree / "conftest.py").write_text(UNTRACKED_BUG)  # an untracked file brings the bug back
+    # An untracked file brings the error back, but not through tax.py, so the stored fix can't clear it (step 6b).
+    (tree / "conftest.py").write_text(UNTRACKED_BUG)
+    before = files()
+    assert mem.lookup(db, symptom, "retry", tree=tree)["check"] == "blocked"
+    assert files() == before
+    (tree / "conftest.py").unlink()
+    (tree / "tax.py").write_text(BAD_TAX)  # an uncommitted edit brings the stored bug itself back
     before = files()
     assert mem.lookup(db, symptom, "retry", tree=tree)["check"] == "passed"
     assert files() == before
-    (tree / "conftest.py").unlink()
-    (tree / "tax.py").write_text(BAD_TAX)  # an uncommitted edit brings it back
-    assert mem.lookup(db, symptom, "retry", tree=tree)["check"] == "passed"
+
+
+@pytest.mark.parametrize("twin", [
+    "def tax(paise):\n    return (paise * 15) // 100\n",  # the same line, cut another way: the fix conflicts
+    GOOD_TAX + "\n\ndef tax(paise):\n    return int(paise * 0.15)\n",  # fixed line kept, the error comes from below
+])
+def test_m8_6b_a_twin_with_the_same_error_never_gets_the_fix(db, repo, tmp_path, twin):
+    entry_id, symptom = teach(db, repo)
+    path, bad, good = repo
+    tree = checkout(path, good, tmp_path / "tree")
+    (tree / "tax.py").write_text(twin)
+    hit = next(h for h in mem.search(db, symptom)[1] if h["id"] == entry_id)
+    code, out = mem.run_check(hit["check"], tree=tree)
+    assert code == 1 and mem.template(out) == hit["template"]  # the symptom alone would pass the old gate
+    assert mem.gate(hit, tree) == "blocked"  # its fix conflicts, or merges and leaves the check failing
+    assert mem.gate(hit, checkout(path, bad, tmp_path / "bad")) == "passed"
+    # In a lookup the stale cap stops it first: tax.py is neither checked version.
+    assert mem.lookup(db, symptom, "plan", tree=tree)["stale"] == ["tax.py"]
+
+
+def test_6b_each_failure_of_a_ci_log_gives_its_own_template(db, repo):
+    entry_id, symptom = teach(db, repo)
+    other = "____ test_other ____\n\n    def test_other():\n>       assert parse('x') == 1\nE       KeyError: 'shipping'\n"
+    ours = "____ test_tax_rounds_half_up ____\n" + symptom.split("\n", 3)[-1]
+    log = "\n".join(f"2026-11-23T10:00:00.0000000Z {line}" for line in (other + ours).splitlines())
+    assert [mem.template(b) for b in mem.blocks(log)] == ["KeyError: <str>", mem.template(symptom)]
+    assert mem.template(log) == "KeyError: <str>"  # the log's first error, as before
+    assert mem.blocks(symptom) == [mem.canonical(symptom)]  # one failure: one block
+    hit = mem.lookup(db, log, "plan")
+    assert hit["shown"] == [entry_id] and hit["ranked"][0][1]  # found through its own failure's template
+
+
+def test_6b_the_runner_up_is_shown_as_a_second_candidate_without_its_fix(db, repo):
+    path, bad, good = repo
+    ids = [mem.add(db, lesson(root_cause=key, cause=cause, check=tax_check(path, bad, good)), review=Reviewer())["id"]
+           for key, cause in (("slots-in-utc", "Slots are stepped in UTC."), ("wrong-zone", "The clinic's zone is used."))]
+    hit = mem.lookup(db, SLOTS, "plan")
+    assert hit["result"] == "candidate" and sorted(hit["shown"]) == sorted(ids)
+    assert hit["text"].count("\ncause: ") == 2 and "a weaker match; its fix is withheld" in hit["text"]
+    assert "Step slots" not in hit["text"]
+    marks = {"candidate": 0.3}
+    assert mem.second({"exact": True, "coverage": 0.0}, marks) and mem.second({"exact": False, "coverage": 0.3}, marks)
+    assert not mem.second({"exact": False, "coverage": 0.29}, marks) and not mem.second(None, marks)
 
 
 @pytest.mark.parametrize("body", [
@@ -446,19 +492,31 @@ def test_the_cli_reads_stdin_logs_to_the_runs_own_db_and_never_writes_the_store(
         mem.main(["--db", str(store), "lookup", "x", "--trigger", "plan", "--log", str(log)])
 
 
-def store_sibling(db, family: str, number: str) -> str:
-    """A teaching entry straight from the bank, as events (the gate itself is tested above)."""
+def store_sibling(db, family: str, number: str, tmp_path) -> str:
+    """A teaching entry straight from the bank, as events (the gate itself is tested above): its control pair is the
+    sibling's bug and fix committed on v0, and its footprint the files they change, as mem.add records them."""
     sibling = BANK / "siblings" / family / number
     manifest = json.loads((BANK / "manifest" / f"{family}.json").read_text())
+    clone = tmp_path / f"pair-{family}-{number}"
+    subprocess.run(["git", "clone", "-q", "--branch", "v0", CLINIC, clone], check=True, capture_output=True)
+    pair = []
+    for patch in ("bug.patch", "fix.patch"):
+        subprocess.run(["git", "-C", clone, "apply", sibling / patch], check=True)
+        subprocess.run(["git", "-C", clone, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", patch], check=True)
+        pair.append(mem.git(str(clone), "rev-parse", "HEAD").strip())
+    bad, good = pair
+    footprint = [{"path": p, "good": mem.blob_at(str(clone), good, p), "bad": mem.blob_at(str(clone), bad, p)}
+                 for p in mem.git(str(clone), "diff", "--name-only", bad, good).split()]
     entry = {"symptom": json.loads((sibling / "symptom.json").read_text())["traceback"], "cause": manifest["cause"],
              "fix": (sibling / "fix.patch").read_text(), "author_model": mem.OPUS, "source": "planted", "root_cause": family,
              "failed_approaches": [{"approach": (sibling / "dead_end.patch").read_text(), "why_failed": manifest["dead_end_why"]}],
-             "check": {"repo": str(CLINIC), "bad": "-", "good": "-", "timeout": 300,
+             "check": {"repo": str(clone), "bad": bad, "good": good, "timeout": 300,
                        "cmd": [str(CLINIC / ".venv/bin/python"), "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_regression.py"],
                        "files": {"tests/test_regression.py": (sibling / "test_regression.py").read_text()}}}
     entry_id = f"{family}-{number}"
     with mem.write(db):
-        mem.append(db, entry_id, "recorded", mem.OPUS, {"entry": entry, "footprint": []})
+        mem.append(db, entry_id, "recorded", mem.OPUS, {"entry": entry, "footprint": footprint})
         mem.append(db, entry_id, "check_passed", "mem", {})
         mem.append(db, entry_id, "reviewed", mem.FABLE, {"verdict": "upheld"})
         mem.fold(db, [entry_id])
@@ -468,7 +526,7 @@ def store_sibling(db, family: str, number: str) -> str:
 @pytest.mark.skipif(not postgres_up(), reason="clinic-lite's Postgres on 127.0.0.1:55432 is down")
 def test_p3_m8_on_real_siblings_twins_and_tricks_never_get_a_lead_or_a_fix(db, tmp_path):
     for family in ("float-money", "local-day-in-utc"):
-        store_sibling(db, family, "01")
+        store_sibling(db, family, "01", tmp_path)
 
     def ask(family, number):
         tree = tmp_path / f"{family}-{number}"
@@ -479,9 +537,10 @@ def test_p3_m8_on_real_siblings_twins_and_tricks_never_get_a_lead_or_a_fix(db, t
 
     taught = ask("float-money", "01")
     assert (taught["result"], taught["check"], taught["shown"][0]) == ("lead", "passed", "float-money-01")
-    # A held-out sibling: the teaching check only tests its own site, so it stays quiet and the fix is withheld.
+    # A held-out sibling in the same file: its bug makes billing.py a third version, so the entry is stale there
+    # (and its check only tests its own site anyway); either way the fix is withheld.
     held_out = ask("float-money", "02")
-    assert (held_out["match"], held_out["check"], held_out["result"]) == ("lead", "blocked", "candidate")
+    assert held_out["result"] == "candidate" and held_out["check"] != "passed" and "\nfix: " not in held_out["text"]
     for family, number in (("rounded-per-part", "01"), ("wrong-zone", "01"),  # twins of float-money, local-day-in-utc
                            ("divided-too-early", "01"),  # do-not-apply: float-money's fix does harm here
                            ("accumulator-overwritten", "03")):  # absent; its generic assert template is float-money-01's

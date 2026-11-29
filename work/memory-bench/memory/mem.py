@@ -47,22 +47,29 @@ The write gate (PLAN.md §3.4), in this order. A refused entry gets a `refused` 
     5. review: a strong model that isn't the author tries to refute it
 With a check it becomes verified; without one, an unverified seed (only ever a candidate).
 
-The lookup (PLAN.md §3.3, Bilal's §4.1), on a read-only connection:
-    1. the error is scrubbed and masked into its template
-    2. two tiers find entries: (a) the same template hash, (b) FTS5 trigram over template, symptom and
-       cause, ranked by BM25, depth 20. BM25 only orders; the answer comes from three other signals:
-       exact (same template, not ambiguous), coverage (the IDF-weighted share of the query's words the
-       entry holds; words no entry holds count at the highest IDF) and margin (coverage over the runner-up)
+The lookup (PLAN.md §3.3, Bilal's §4.1), on a read-only connection. Step 6b changed steps 2, 4 and 5 (step 6's
+tier 0 ran the earlier version, commit 92344ae: FTS5 trigram depth 20, a gate on the symptom only, one candidate):
+    1. the error is scrubbed and masked into its template. A CI log or pytest run with several failures is cut at
+       pytest's `____ name ____` headers and each failure gives its own template. A user report has no error line;
+       its "template" is its masked first line, which matches nothing, so only its words count
+    2. two tiers find entries: (a) any of those template hashes, (b) the query's words (WORD, the same words as the
+       grep-words baseline) scored with BM25 against each entry's template, symptom, cause, fix and failed
+       approaches, every entry that isn't retired, keeping the best DEPTH. BM25 orders; the answer comes from three
+       other signals: exact (same template, not ambiguous), coverage (the IDF-weighted share of the query's words
+       the entry holds; words no entry holds count at the highest IDF) and margin (coverage over the runner-up)
     3. lead: exact, or coverage >= marks.lead with margin >= marks.margin; and the entry is verified. A
        same-template hit counts as exact only with coverage >= marks.exact_coverage (generic templates).
        candidate: lead-shaped on an entry that isn't verified, any exact template, or coverage >=
        marks.candidate. Anything else: not recorded. Retired entries are never shown.
     4. verify gate: a lead's check runs on a copy of --tree (tracked and untracked files, so uncommitted
-       edits count). It passes only on exit 1 with the entry's own template in the output; then the
-       fix is shown. Quiet (exit 0) blocks the fix, anything else fails it; either way the lead is
-       shown as a candidate. A candidate's fix is never shown.
-    5. the reply holds at most one lead and one candidate: cause, fix (lead only) and each failed
-       approach as a "do not apply" line, never withheld. At most 2,000 characters in all.
+       edits count). The symptom first: it must exit 1 with the entry's own template in the output. Then the cause:
+       with the entry's fix (its control pair's bad -> good, merged 3-way) put into a second copy, the check must
+       exit 0. A twin with the same error but another cause keeps firing, so its fix stays hidden. Only then is the
+       fix shown. Quiet, or still firing with the fix in, blocks the fix; anything else fails it; either way the
+       lead is shown as a candidate. A candidate's fix is never shown.
+    5. the reply holds at most two entries: the lead or the best candidate, then the runner-up if it is exact or
+       has candidate coverage. Each gives its cause, the fix (a passed lead only) and each failed approach as a
+       "do not apply" line, never withheld. At most 2,000 characters in all.
 
 Staying true (PLAN.md §3.5). An entry's footprint is each file `bad`..`good` changed, with its git blob
 at both commits: the two versions the control pair was shown on. Any other version is changed code.
@@ -100,8 +107,10 @@ TRIGGERS = ("plan", "retry", "stronger_model", "apply_fix")
 # Bilal's starting values (§4.2), in coverage units; exact_coverage 0 is PLAN §3.3's "exact alone is a lead".
 # Step 6 tunes them on the calibration families only and freezes them in thresholds.json, which runs pass as --marks.
 MARKS = {"lead": 0.5, "candidate": 0.3, "margin": 0.2, "exact_coverage": 0.0}
-DEPTH, CAP = 20, 2000
-WORD = re.compile(r"[a-z][a-z_]{2,}")  # query terms; the trigram index can't match under 3 characters
+# Depth only bounds the work after scoring: just the first two are ever shown. K1 and B are BM25's usual values.
+DEPTH, CAP, K1, B = 100, 2000, 1.2, 0.75
+WORD = re.compile(r"[a-z][a-z_]{2,}")  # query and entry words, on casefolded text (as the grep-words baseline)
+FAILURE = re.compile(r"^_{3,} \S.*? _{3,}$", re.M)  # pytest's header above each failure
 CONFIG = HERE.parent / "claude-config"
 OPUS, FABLE = "claude-opus-5-5", "claude-fable-5-2"
 KINDS = {"recorded", "check_passed", "reviewed", "refuted", "suspect", "retired", "refused", "missed_existing"}
@@ -539,14 +548,46 @@ def add(db: sqlite3.Connection, raw: dict, found: set[str] = frozenset(), review
     return {**result, "stored": True, "status": status}
 
 
-def idf(db: sqlite3.Connection, words: list[str]) -> dict[str, float]:
-    """BM25's IDF of each query word over the store's entries; a word no entry holds gets the highest."""
-    n = db.execute("SELECT count(*) FROM entries").fetchone()[0]
-    weights = {}
-    for word in words:
-        df = db.execute("SELECT count(*) FROM entries_fts WHERE entries_fts MATCH ?", (f'"{word}"',)).fetchone()[0]
-        weights[word] = math.log((n - df + 0.5) / (df + 0.5) + 1)
-    return weights
+def words_of(text: str) -> list[str]:
+    return WORD.findall(canonical(text).casefold())
+
+
+def blocks(text: str) -> list[str]:
+    """The failures of a CI log or pytest run, each with its own error line; any other text is one block."""
+    text = canonical(text)
+    heads = [m.start() for m in FAILURE.finditer(text)]
+    return [text[a:b] for a, b in zip(heads, heads[1:] + [len(text)])] if len(heads) > 1 else [text]
+
+
+# Each entry's words, by entry id: mem.add makes the id from a hash of the entry, so an id's text never changes.
+_TERMS: dict[str, tuple[Counter, int]] = {}
+_STATS: dict[tuple, tuple] = {}
+
+
+def term_index(db: sqlite3.Connection) -> tuple:
+    """(postings word -> [(id, count)], idf, length per id, mean length, n) over the entries that aren't retired."""
+    ids = tuple(i for (i,) in db.execute("SELECT id FROM entries WHERE status != 'retired' ORDER BY id"))
+    if ids in _STATS:
+        return _STATS[ids]
+    todo = [i for i in ids if i not in _TERMS]
+    for start in range(0, len(todo), 500):
+        chunk = todo[start:start + 500]
+        for entry_id, *texts, failed in db.execute(
+                "SELECT id, template, symptom, cause, fix, failed_approaches FROM entries"
+                f" WHERE id IN ({','.join('?' * len(chunk))})", chunk):
+            words = words_of("\n".join(texts + [f"{a['approach']}\n{a['why_failed']}" for a in json.loads(failed)]))
+            _TERMS[entry_id] = (Counter(words), len(words))
+    postings, length = {}, {}
+    for i in ids:
+        tf, length[i] = _TERMS[i]
+        for word, count in tf.items():
+            postings.setdefault(word, []).append((i, count))
+    n = len(ids)
+    idf = {w: math.log((n - len(p) + 0.5) / (len(p) + 0.5) + 1) for w, p in postings.items()}
+    if len(_STATS) >= 16:  # a few stores at once (tier0 scores 8): enough
+        _STATS.clear()
+    _STATS[ids] = (postings, idf, length, sum(length.values()) / n if n else 0.0, n)
+    return _STATS[ids]
 
 
 def gate(hit: dict, tree) -> str:
@@ -555,9 +596,17 @@ def gate(hit: dict, tree) -> str:
         return "not_run"
     code, out = run_check(hit["check"], tree=tree)
     # Exit 1 alone can be a crash (a missing module also exits 1), so the output must show this error.
-    if code == 1 and template(out) == hit["template"]:
-        return "passed"
-    return "blocked" if code == 0 else "failed"
+    if code != 1 or template(out) != hit["template"]:
+        return "blocked" if code == 0 else "failed"
+    # The symptom is there; now the cause: the entry's own fix must clear it. put_back merges a change, here bad -> good.
+    try:
+        with copy_of(hit["check"], tree=tree) as folder:
+            for f in hit["footprint"]:
+                put_back(hit["check"]["repo"], hit["bad"], hit["good"], f["path"], folder / f["path"])
+            code, _ = run_in(hit["check"], folder)
+    except NoRun:  # the fix conflicts with this code, so it is not the stored problem
+        return "blocked"
+    return "passed" if code == 0 and hit["footprint"] else "blocked" if code in (0, 1) else "failed"
 
 
 def render(blocks: list) -> str:
@@ -585,38 +634,44 @@ def search(db: sqlite3.Connection, query: str) -> tuple[str, list[dict]]:
     """Steps 1-2: the query's template, and every entry either tier finds with its signals, unordered.
     The marks play no part here, so step 6's tuning searches once and decides many times."""
     tmpl = template(query)
-    words = sorted(set(WORD.findall(canonical(query).casefold())))
-    weights = idf(db, words)
+    hashes = {sha(template(b)) for b in blocks(query)}
+    postings, idf, length, mean, n = term_index(db)
+    top_idf = math.log((n + 0.5) / 0.5 + 1)
+    words = set(words_of(query))
+    weights = {w: idf.get(w, top_idf) for w in words}
     total = sum(weights.values())
-
-    cols = ("e.id, e.template_hash, e.ambiguous, e.status, e.template, e.symptom, e.cause, e.fix, e.failed_approaches,"
-            " e.check_spec, e.footprint")
-    rows = {r[0]: r for r in db.execute(
-        f"SELECT {cols}, NULL FROM entries e WHERE template_hash = ? AND status != 'retired'", (sha(tmpl),))}
-    if words:
-        rows |= {r[0]: r for r in db.execute(
-            f"SELECT {cols}, bm25(entries_fts, 3, 2, 1) AS r FROM entries_fts JOIN entries e ON e.rowid = entries_fts.rowid"
-            " WHERE entries_fts MATCH ? AND e.status != 'retired' ORDER BY r LIMIT ?",
-            (" OR ".join(f'"{w}"' for w in words), DEPTH))}
+    score, held = Counter(), Counter()
+    for w in words:
+        for i, count in postings.get(w, ()):
+            score[i] += idf[w] * count * (K1 + 1) / (count + K1 * (1 - B + B * length[i] / mean))
+            held[i] += weights[w]
+    chosen = {i for i, _ in sorted(score.items(), key=lambda x: (-x[1], x[0]))[:DEPTH]}
+    chosen |= {i for (i,) in db.execute(f"SELECT id FROM entries WHERE status != 'retired' AND template_hash IN"
+                                        f" ({','.join('?' * len(hashes))})", sorted(hashes))}
     hits = []
-    for entry_id, tmpl_hash, ambiguous, status, etmpl, symptom, cause, fix, failed, spec, footprint, rank in rows.values():
-        text = f"{etmpl}\n{symptom}\n{cause}".casefold()
-        hits.append({"id": entry_id, "same_template": tmpl_hash == sha(tmpl), "ambiguous": bool(ambiguous),
-                     "status": status, "coverage": sum(weights[w] for w in words if w in text) / total if total else 0.0,
-                     "rank": math.inf if rank is None else rank, "template": etmpl, "cause": cause, "fix": fix,
-                     "failed": json.loads(failed), "check": json.loads(spec) if spec else None,
-                     "footprint": json.loads(footprint)})
+    for entry_id, tmpl_hash, ambiguous, status, etmpl, cause, fix, failed, spec, bad, good, footprint in db.execute(
+            "SELECT id, template_hash, ambiguous, status, template, cause, fix, failed_approaches, check_spec, control_bad,"
+            f" control_good, footprint FROM entries WHERE id IN ({','.join('?' * len(chosen))})", sorted(chosen)):
+        hits.append({"id": entry_id, "same_template": tmpl_hash in hashes, "ambiguous": bool(ambiguous),
+                     "status": status, "coverage": held[entry_id] / total if total else 0.0, "rank": -score[entry_id],
+                     "template": etmpl, "cause": cause, "fix": fix, "failed": json.loads(failed),
+                     "check": json.loads(spec) if spec else None, "bad": bad, "good": good, "footprint": json.loads(footprint)})
     return tmpl, hits
 
 
 def order(hits: list[dict], marks: dict) -> list[dict]:
-    """Bilal's order: strong exact hits, other exact hits, coverage, then BM25, then id (ties are common).
+    """Bilal's order: strong exact hits, other exact hits, then BM25, then coverage, then id.
     A same-template hit counts as exact only if it also holds marks["exact_coverage"] of the query."""
     floor = marks.get("exact_coverage", 0.0)
     for h in hits:
         h["exact"] = h["same_template"] and h["coverage"] >= floor
         h["strong"] = h["exact"] and not h["ambiguous"]
-    return sorted(hits, key=lambda h: (not h["strong"], not h["exact"], -h["coverage"], h["rank"], h["id"]))
+    return sorted(hits, key=lambda h: (not h["strong"], not h["exact"], h["rank"], -h["coverage"], h["id"]))
+
+
+def second(runner_up: dict | None, marks: dict) -> bool:
+    """Step 5: the runner-up is shown too (cause and do-not-apply only) when it is exact or has candidate coverage."""
+    return bool(runner_up and (runner_up["exact"] or runner_up["coverage"] >= marks["candidate"]))
 
 
 def decide(top: dict | None, runner_up: dict | None, marks: dict) -> str:
@@ -654,14 +709,14 @@ def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: d
         fields = [["cause", hit["cause"]]] + [["fix", hit["fix"]]] * with_fix
         return [head, fields + [["do not apply", f"{a['approach']}: {a['why_failed']}"] for a in hit["failed"]]]
 
+    runner = [runner_up] * second(runner_up, marks)
     if match == "lead" and check == "passed":
         result = "lead"
-        shown = [top] + [runner_up] * bool(runner_up and (runner_up["exact"] or runner_up["coverage"] >= marks["candidate"]))
-        blocks = [block(top, f"lead {top['id']}: its check fired on your code, so this cause is here", True)]
-        blocks += [block(h, f"candidate {h['id']}: a weaker match; its fix is withheld", False) for h in shown[1:]]
+        shown = [top] + runner
+        parts = [block(top, f"lead {top['id']}: its check fired on your code and its fix cleared it, so this cause is here", True)]
     elif match != "not_recorded":
         result = "candidate"
-        why = {"blocked": "its check stayed quiet on your code, so this cause may not be here",
+        why = {"blocked": "its check did not show this cause on your code (quiet there, or still failing with its fix in)",
                "failed": "its check could not tell on your code", "not_run": "its check was not run"}[check]
         if match == "candidate":
             why = ("it is not checked against code" if top["status"] == "unverified_seed"
@@ -670,13 +725,14 @@ def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: d
                    else "it is not verified yet" if top["status"] != "verified"
                    else "same error, but it has more than one known cause" if top["exact"] and not top["strong"]
                    else "same error, but not a sure match" if top["exact"] else "similar text only")
-        shown, blocks = [top], [block(top, f"candidate {top['id']}: {why}; its fix is withheld", False)]
+        shown, parts = [top] + runner, [block(top, f"candidate {top['id']}: {why}; its fix is withheld", False)]
     else:
-        result, shown, blocks = "not_recorded", [], [["not recorded: no stored problem matches this error", []]]
+        result, shown, parts = "not_recorded", [], [["not recorded: no stored problem matches this error", []]]
+    parts += [block(h, f"candidate {h['id']}: a weaker match; its fix is withheld", False) for h in shown[1:]]
     return {"query": query, "template": tmpl, "match": match, "result": result, "check": check, "stale": stale,
             "shown": [h["id"] for h in shown],
             "coverage": top["coverage"] if top else None,
-            "ranked": [(h["id"], h["exact"], round(h["coverage"], 4)) for h in hits], "text": fit(blocks)}
+            "ranked": [(h["id"], h["exact"], round(h["coverage"], 4)) for h in hits], "text": fit(parts)}
 
 
 def log_lookup(path: Path, run: str, arm: str, stage: str, trigger: str, answer: dict) -> None:

@@ -87,6 +87,8 @@ The fields of `entries`:
 4. **Verify gate:** for a lead, run that entry's check on the run's own copy. The fix is shown **only if the cause is really there**.
 5. **Reply** with at most 2,000 characters: the cause, the fix, and the do-not-apply warnings. Or "not recorded".
 
+Step 6b (2026-11-29) changed steps 2, 4 and 5: word-level BM25 over every entry instead of the trigram search, a template per failure in a CI log, a gate that also needs the entry's own fix to clear its check, and a second candidate. `memory/mem.py`'s docstring has the current rules.
+
 ### 3.4 Writing: `mem add entry.json` (the write gate)
 
 In order, and an entry that fails any step is refused:
@@ -475,6 +477,7 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 | S1 | `so_fetch.py`: read Stack Overflow's current terms and pick the access route; then fetch questions with this stack's tags, an accepted answer and a quoted error, remembering what's been fetched | `so_fetch.py --report` lists counts per tag; STATE.md records the route, its limits and the licence |
 | S2 | `so_ingest.py`: draft lessons (Sonnet), write gate, store as unverified seeds; promote the ones that reproduce in `clinic-lite`; build the `memory-*-so.db` store files | Lessons stored; `leakscan.py` reports the overlap with held-out fixes |
 | 6 | Tier 0: `tier0.py`, with the marks tuned on calibration families and frozen | `results/tier0.md` is written; the `thresholds.json` hash is in STATE.md |
+| 6b | Lookup fix, then tier 0 again (added 2026-11-29 by Eashah after tier 0 said stop). Change `mem.lookup` using calibration families only: (1) turn a CI log or a user report into the error template before searching (today 2-3% and 0%); (2) word-level candidates and a deeper search with re-ranking (grep on words found 34-40%; the right entry is among the hits 42-69% but ranked first 15-20%); (3) the verify gate tests the cause, not only the symptom: for example, apply the entry's fix to a throwaway copy and show it only if the entry's check then passes (today a twin with the same error slips through: 13 wrong fixes at 1,000 entries). Re-tune the marks on calibration families only and freeze them in a new `thresholds-v2.json`; leave `thresholds.json` and `results/tier0.md` unchanged as evidence. Score held-out queries on fresh siblings from `plant.py` and `validate.py` where the families allow; otherwise label the result a second look at the same held-out set. If T1, P2 or P3 still fails, create `work/memory-bench/STOP` again and say why under Waiting on. | `results/tier0-v2.md` is written; the `thresholds-v2.json` hash is in STATE.md; the `memory/` and `scripts/` tests pass; `STOP` exists if T1, P2 or P3 fails |
 | 7a | `bench.py`: arms, clean config, teaching-only checkout, hidden tests, lanes and memory floor, pause and resume, `/usage`, `status` | One problem runs end to end in every arm; a killed run resumes |
 | 7b | `judge.py`: the blind Fable reviewer, with double review on 10% | It judges the 7a runs; the arm is hidden from it |
 | 8 | Pilot and difficulty labels (script, then 1 session) | `bank/kept.json` exists; minutes per run, RAM per lane and days per tier are in STATE.md |

@@ -43,6 +43,16 @@ def test_pick_lets_the_gate_stop_a_twin_but_never_lets_a_wrong_fix_through():
     assert stats["a"]["wrong_leads"] == 0 and stats["a"]["right_leads"] == 0 and marks["lead"] > 0.85
 
 
+def test_6b_found_counts_the_runner_up_only_when_the_lookup_shows_it():
+    case = {"store": "a", "sibling": "p", "right": "R", "hits": [hit("X", 0.7), hit("R", 0.65)]}
+
+    def found(candidate):
+        marks = {"lead": 0.9, "candidate": candidate, "margin": 0.4, "exact_coverage": 0.5}
+        return tier0.tally([case], [tier0.first_two(case["hits"], marks)], marks, {})["a"]["found"]
+    assert found(0.6) == 1 and found(0.66) == 0  # shown as the second candidate, then below the mark
+    assert found(0.71) == 0  # nothing shown at all
+
+
 def test_grep_baselines():
     def doc(family, text, order):
         return {"family": family, "text": text.casefold(), "words": tier0.words(text), "order": order}

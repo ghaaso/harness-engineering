@@ -2,12 +2,19 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Tier 0 (PLAN.md §9, step 6): every lookup-level measure, with no AI calls, after the marks are tuned and frozen.
+"""Tier 0 (PLAN.md §9, steps 6 and 6b): every lookup-level measure, with no AI calls, after the marks are tuned and frozen.
 
-    scripts/tier0.py tune     calibration only -> thresholds.json; refuses to overwrite it (frozen)
-    scripts/tier0.py score    every scored lookup with the frozen marks -> results/tier0/lookups.jsonl (resumes)
-    scripts/tier0.py probes   P4/M10 stale probes and M6 diff warnings; runs checks -> results/tier0/probes.json
-    scripts/tier0.py report   results/tier0.md from those two files
+    scripts/tier0.py tune     calibration only -> thresholds-v2.json; refuses to overwrite it (frozen)
+    scripts/tier0.py score    every scored lookup with the frozen marks -> results/tier0-v2/lookups.jsonl (resumes)
+    scripts/tier0.py probes   P4/M10 stale probes and M6 diff warnings; runs checks -> results/tier0-v2/probes.json
+    scripts/tier0.py report   results/tier0-v2.md from those files, with step 6's results/tier0/ beside them
+
+Step 6b (the second run). Step 6's run (commit 92344ae, the lookup before step 6b) wrote thresholds.json, results/tier0/
+and results/tier0.md; they are kept as they are, as evidence. This version writes the -v2 files with mem.lookup as step
+6b left it (word-level BM25 over every entry, a template per failure in a CI log, a gate that also needs the entry's
+fix to clear its check, and the runner-up shown as a second candidate). The rules below are step 6's, unchanged,
+except that found also counts the runner-up when the lookup shows it. The held-out queries are the ones step 6
+scored: a second look at the same held-out set (no fresh siblings; the report says why).
 
 Rules, fixed here before any scored lookup ran:
 - Queries. Every bank sibling except teaching ones, each in its 3 symptom forms (traceback, ci_log, user_report), with
@@ -63,9 +70,10 @@ sys.path[:0] = [str(HERE / "memory")]
 import mem  # noqa: E402
 
 BANK, STORES, CLINIC = HERE / "bank", HERE / "stores", HERE / "clinic-lite"
-THRESHOLDS = HERE / "thresholds.json"
-OUT = HERE / "results" / "tier0"
-LOOKUPS, PROBES, REPORT = OUT / "lookups.jsonl", OUT / "probes.json", HERE / "results" / "tier0.md"
+THRESHOLDS = HERE / "thresholds-v2.json"
+OUT = HERE / "results" / "tier0-v2"
+LOOKUPS, PROBES, REPORT = OUT / "lookups.jsonl", OUT / "probes.json", HERE / "results" / "tier0-v2.md"
+STEP6 = HERE / "results" / "tier0" / "lookups.jsonl"  # step 6's scored rows, for the before/after table
 FORMS = ("traceback", "ci_log", "user_report")
 TUNE_STORES = ("memory-100.db", "memory-300.db", "memory-1000.db")
 STORE_NAMES = [f"memory-{n}{so}.db" for so in ("", "-so") for n in (0, 100, 300, 1000)]
@@ -122,11 +130,12 @@ def tally(cases: list[dict], tops: list[tuple], marks: dict, gates: dict) -> dic
     for case, (top, runner_up) in zip(cases, tops):
         s, match = out[case["store"]], mem.decide(top, runner_up, marks)
         right = top is not None and top["id"] == case["right"]
+        shown_right = match != "not_recorded" and (right or (mem.second(runner_up, marks) and runner_up["id"] == case["right"]))
         s["wrong_leads"] += match == "lead" and not right
         s["wrong_fixes"] += match == "lead" and not right and gates.get((case["sibling"], top["id"])) == "passed"
         if case["right"]:
             s["pos"] += 1
-            s["found"] += match != "not_recorded" and right
+            s["found"] += shown_right
             s["right_leads"] += match == "lead" and right
         else:
             s["neg"] += 1
@@ -160,6 +169,13 @@ def pick(cases: list[dict], gates: dict) -> tuple[dict, dict] | None:
 
 def slim(hits: list[dict]) -> list[dict]:
     return [{k: h[k] for k in ("id", "same_template", "ambiguous", "status", "coverage", "rank")} for h in hits]
+
+
+def entry_hit(db, entry_id: str) -> dict:
+    """What mem.gate needs of an entry, as mem.search gives it."""
+    tmpl, spec, bad, good, footprint = db.execute(
+        "SELECT template, check_spec, control_bad, control_good, footprint FROM entries WHERE id = ?", (entry_id,)).fetchone()
+    return {"template": tmpl, "check": json.loads(spec), "bad": bad, "good": good, "footprint": json.loads(footprint)}
 
 
 def tune_cases(rows: list[dict], right: dict[str, str]) -> list[dict]:
@@ -205,10 +221,8 @@ def gates_for(cases: list[dict]) -> dict:
         for (sibling, folder), ids in sorted(need.items()):
             tree.at(TIP, (folder / "bug.patch").read_text())
             for entry_id in sorted(ids):
-                tmpl, spec, footprint = db.execute("SELECT template, check_spec, footprint FROM entries WHERE id = ?",
-                                                   (entry_id,)).fetchone()
-                out[(sibling, entry_id)] = ("stale" if mem.drift(json.loads(footprint), tree=tree.path)
-                                            else mem.gate({"template": tmpl, "check": json.loads(spec)}, tree.path))
+                hit = entry_hit(db, entry_id)
+                out[(sibling, entry_id)] = "stale" if mem.drift(hit["footprint"], tree=tree.path) else mem.gate(hit, tree.path)
     return out
 
 
@@ -554,6 +568,7 @@ def report(args) -> int:
     pr = json.loads(PROBES.read_text()) if PROBES.exists() else None
     held = [r for r in rows if r["group"] == "held_out"]
     tricks = [r for r in rows if r["group"] == "trick"]
+    old = [json.loads(line) for line in STEP6.read_text().splitlines()] if STEP6.exists() else []
     stores = [n for n in STORE_NAMES if not n.startswith("memory-0")]
     lines, verdict = [], {}
     w = lines.append
@@ -593,10 +608,24 @@ def report(args) -> int:
     def yes(v):
         return "not run" if v is None else "pass" if v else "FAIL"
 
-    w("# Tier 0: lookup-level results (no AI calls)\n")
-    w(f"Made by `scripts/tier0.py` on {time.strftime('%Y-%m-%d')}. Marks frozen in `thresholds.json` "
-      f"(sha256 `{marks_sha}`) before any scored lookup. Its docstring holds every rule used here. "
-      f"Raw rows: `results/tier0/lookups.jsonl`, `results/tier0/real.json`, `results/tier0/probes.json`.\n")
+    w("# Tier 0, second run (step 6b): lookup-level results (no AI calls)\n")
+    w(f"Made by `scripts/tier0.py` on {time.strftime('%Y-%m-%d')}. Marks frozen in `thresholds-v2.json` "
+      f"(sha256 `{marks_sha}`) before any scored lookup, tuned on the calibration families only. Its docstring holds "
+      "every rule used here. Raw rows: `results/tier0-v2/lookups.jsonl`, `results/tier0-v2/real.json`, "
+      "`results/tier0-v2/probes.json`. Step 6's first run (`results/tier0.md`, `thresholds.json`) is left as it was.\n")
+    w("**The scored queries are a second look at the same held-out set** step 6 scored (166 held-out test siblings, "
+      "108 trick siblings), not fresh siblings. The lookup changes below were chosen on calibration data only, but "
+      "step 6's report on these same queries is what asked for them.\n")
+    w("What changed in `mem.lookup` (memory/mem.py docstring, steps 1-5):\n")
+    w("- Search: the query's words scored with BM25 against every entry's template, symptom, cause, fix and failed "
+      "approaches (all entries, best 100 kept), instead of an FTS5 trigram OR at depth 20 over template, symptom and "
+      "cause. Coverage is now counted on whole words in all five fields.")
+    w("- A CI log or pytest run with several failures gives one template per failure, so the exact tier can match any "
+      "of them. A user report has no error line, so it is matched on its words only (no AI call turns it into an error).")
+    w("- Verify gate: the check must fire with the entry's error (as before) and then go quiet once the entry's own "
+      "fix is merged into a copy of the caller's code; a twin with the same error and another cause keeps failing.")
+    w("- The reply may show the runner-up too, as a second candidate (cause and do-not-apply lines, never its fix), "
+      "when it is exact or has candidate coverage. The grep baselines also get their first 2 hits per source.\n")
     w("## Verdicts\n")
     w(f"- **T1 recall** (>= 60% and more than grep, in memory-100, -300 and -1000): **{yes(verdict['T1'])}**")
     w(f"- **P2 no wrong entry used** (no fix shown on {len(tricks)} scored trick queries): **{yes(verdict['P2'])}**")
@@ -605,10 +634,16 @@ def report(args) -> int:
     w(f"- **M6 diff warnings**: **{yes(verdict['M6'])}**")
     wrong_held = [r for r in held if r["result"] == "lead" and not found(r)]
     right_held = [r for r in held if r["result"] == "lead" and r["shown"][0] in r["right"]]
-    w(f"- Also: on the held-out test queries a fix was shown {len(wrong_held) + len(right_held)} times, "
-      f"{len(right_held)} of them the right entry's ({len(wrong_held)} wrong: "
-      + ", ".join(sorted({f"{r['sibling']} -> {r['shown'][0]}" for r in wrong_held})) + ").")
-    w(f"- **Tier 1: {'go' if verdict['T1'] else 'stop'}.** PLAN §9: if recall fails in tier 0, stop.\n")
+    wrong_list = ": " + ", ".join(sorted({f"{r['sibling']} -> {r['shown'][0]}" for r in wrong_held})) if wrong_held else ""
+    w(f"- Also: on the held-out test queries a fix was shown {len(wrong_held) + len(right_held)} times "
+      f"(step 6: {sum(r['group'] == 'held_out' and r['result'] == 'lead' for r in old)}), "
+      f"{len(right_held)} of them the right entry's ({len(wrong_held)} wrong{wrong_list}).")
+    w(f"- **Tier 1: {'go' if verdict['T1'] else 'stop'}.** PLAN §9: if recall fails in tier 0, stop.")
+    w("- Fresh siblings: " + (
+        "not made. Recall is far below 60% on the very queries the changes were aimed at, so a fresh set could not "
+        "turn the verdict round; they are needed only once a lookup passes on this set." if not verdict["T1"] else
+        "T1 passes on a second look only, so fresh siblings from plant.py and validate.py must confirm it before "
+        "tier 1.") + "\n")
 
     w("## Frozen marks (tuned on calibration only)\n")
     w("| mark | starting value | frozen |\n|---|---|---|")
@@ -631,12 +666,22 @@ def report(args) -> int:
         w(f"| {s} | {share(v['k'], v['n'])} | {share(t['grep_line'][0], v['n'])} | {share(t['grep_words'][0], v['n'])} "
           f"| {t['grep_line'][1]}/{t['grep_line'][2]}, {t['grep_line'][3]:.2g} "
           f"| {t['grep_words'][1]}/{t['grep_words'][2]}, {t['grep_words'][3]:.2g} | {yes(v['pass'])} |")
-    w("\nCeiling for any marks: the right entry ranked first, or among the hits at all (BM25 depth 20 plus exact "
-      "templates):\n")
-    w("| store | ranked first | among the hits |\n|---|---|---|")
+    if old:
+        w("\nStep 6 (first run) against this run, right entry shown, same queries:\n")
+        w("| store | form | step 6 | step 6b |\n|---|---|---|---|")
+        for s in stores:
+            for form in FORMS + (None,):
+                a = [r for r in old if r["group"] == "held_out" and r["store"] == s and (form is None or r["form"] == form)]
+                b = [r for r in recall(s) if form is None or r["form"] == form]
+                w(f"| {s} | {form or 'all'} | {share(sum(map(found, a)), len(a))} | {share(sum(map(found, b)), len(b))} |")
+    w("\nCeiling for any marks: the right entry ranked first, in the first two, or among the hits at all (word BM25 "
+      "depth 100 plus exact templates):\n")
+    w("| store | ranked first | in the first two | among the hits |\n|---|---|---|---|")
     for s in stores:
         rs = recall(s)
-        w(f"| {s} | {share(sum(r['rank'] == 1 for r in rs), len(rs))} | {share(sum(r['rank'] is not None for r in rs), len(rs))} |")
+        w(f"| {s} | {share(sum(r['rank'] == 1 for r in rs), len(rs))} "
+          f"| {share(sum(r['rank'] is not None and r['rank'] <= 2 for r in rs), len(rs))} "
+          f"| {share(sum(r['rank'] is not None for r in rs), len(rs))} |")
     w("\nBy form and distance (memory / grep-words):\n")
     w("| store | form | near | far | all |\n|---|---|---|---|---|")
     for s in stores:
@@ -659,7 +704,8 @@ def report(args) -> int:
               f"| {sum(r['result'] == 'lead' for r in rs)} | {sum(r['harm'] in r['shown'] for r in rs if r['harm'])} |")
     n = len([r for r in tricks if r["store"] == "memory-100.db"])
     clean = [s for s in STORE_NAMES if not any(r["store"] == s for r in fix_on_trick)]
-    w(f"\nFix shown on a trick query: {len(fix_on_trick)} in all stores. In each store with none ({', '.join(clean)}), "
+    old_tricks = [r for r in old if r["group"] == "trick" and r["result"] == "lead"]
+    w(f"\nFix shown on a trick query: {len(fix_on_trick)} in all stores (step 6: {len(old_tricks)}). In each store with none ({', '.join(clean)}), "
       f"0 of {n} gives a rule-of-three upper bound of {3 / n:.1%}. Harm entry shown = the `of` family's entry came back "
       "as a candidate, so its cause and do-not-apply lines are on screen but not its fix. Each fix shown on a trick:\n")
     for r in fix_on_trick[:20]:
