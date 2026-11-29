@@ -53,7 +53,8 @@ The lookup (PLAN.md §3.3, Bilal's §4.1), on a read-only connection:
        cause, ranked by BM25, depth 20. BM25 only orders; the answer comes from three other signals:
        exact (same template, not ambiguous), coverage (the IDF-weighted share of the query's words the
        entry holds; words no entry holds count at the highest IDF) and margin (coverage over the runner-up)
-    3. lead: exact, or coverage >= marks.lead with margin >= marks.margin; and the entry is verified.
+    3. lead: exact, or coverage >= marks.lead with margin >= marks.margin; and the entry is verified. A
+       same-template hit counts as exact only with coverage >= marks.exact_coverage (generic templates).
        candidate: lead-shaped on an entry that isn't verified, any exact template, or coverage >=
        marks.candidate. Anything else: not recorded. Retired entries are never shown.
     4. verify gate: a lead's check runs on a copy of --tree (tracked and untracked files, so uncommitted
@@ -96,9 +97,9 @@ HERE = Path(__file__).resolve().parent
 SCHEMA = (HERE / "schema.sql").read_text()
 LOOKUPS = (HERE / "lookups.sql").read_text()
 TRIGGERS = ("plan", "retry", "stronger_model", "apply_fix")
-# Bilal's starting values (§4.2), in coverage units. Step 6 tunes them on the calibration families
-# only and freezes them in thresholds.json, which runs pass as --marks.
-MARKS = {"lead": 0.5, "candidate": 0.3, "margin": 0.2}
+# Bilal's starting values (§4.2), in coverage units; exact_coverage 0 is PLAN §3.3's "exact alone is a lead".
+# Step 6 tunes them on the calibration families only and freezes them in thresholds.json, which runs pass as --marks.
+MARKS = {"lead": 0.5, "candidate": 0.3, "margin": 0.2, "exact_coverage": 0.0}
 DEPTH, CAP = 20, 2000
 WORD = re.compile(r"[a-z][a-z_]{2,}")  # query terms; the trigram index can't match under 3 characters
 CONFIG = HERE.parent / "claude-config"
@@ -580,12 +581,9 @@ def fit(blocks: list, cap: int = CAP) -> str:
     return render(blocks)
 
 
-def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: dict = MARKS) -> dict:
-    """PLAN.md §3.3. Returns {query, template, match, result, check, shown, coverage, ranked, text}:
-    match is the class before the verify gate (M7), check the gate's outcome (M8), result what was shown."""
-    if trigger not in TRIGGERS:
-        raise ValueError(f"trigger must be one of {TRIGGERS}")
-    query = scrub(error, Counter(), secret_env())
+def search(db: sqlite3.Connection, query: str) -> tuple[str, list[dict]]:
+    """Steps 1-2: the query's template, and every entry either tier finds with its signals, unordered.
+    The marks play no part here, so step 6's tuning searches once and decides many times."""
     tmpl = template(query)
     words = sorted(set(WORD.findall(canonical(query).casefold())))
     weights = idf(db, words)
@@ -603,24 +601,47 @@ def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: d
     hits = []
     for entry_id, tmpl_hash, ambiguous, status, etmpl, symptom, cause, fix, failed, spec, footprint, rank in rows.values():
         text = f"{etmpl}\n{symptom}\n{cause}".casefold()
-        exact = tmpl_hash == sha(tmpl)
-        hits.append({"id": entry_id, "exact": exact, "strong": exact and not ambiguous, "status": status,
-                     "coverage": sum(weights[w] for w in words if w in text) / total if total else 0.0,
+        hits.append({"id": entry_id, "same_template": tmpl_hash == sha(tmpl), "ambiguous": bool(ambiguous),
+                     "status": status, "coverage": sum(weights[w] for w in words if w in text) / total if total else 0.0,
                      "rank": math.inf if rank is None else rank, "template": etmpl, "cause": cause, "fix": fix,
                      "failed": json.loads(failed), "check": json.loads(spec) if spec else None,
                      "footprint": json.loads(footprint)})
-    # Bilal's order: strong exact hits, other exact hits, coverage, then BM25, then id (ties are common).
-    hits.sort(key=lambda h: (not h["strong"], not h["exact"], -h["coverage"], h["rank"], h["id"]))
+    return tmpl, hits
 
+
+def order(hits: list[dict], marks: dict) -> list[dict]:
+    """Bilal's order: strong exact hits, other exact hits, coverage, then BM25, then id (ties are common).
+    A same-template hit counts as exact only if it also holds marks["exact_coverage"] of the query."""
+    floor = marks.get("exact_coverage", 0.0)
+    for h in hits:
+        h["exact"] = h["same_template"] and h["coverage"] >= floor
+        h["strong"] = h["exact"] and not h["ambiguous"]
+    return sorted(hits, key=lambda h: (not h["strong"], not h["exact"], -h["coverage"], h["rank"], h["id"]))
+
+
+def decide(top: dict | None, runner_up: dict | None, marks: dict) -> str:
+    """Step 3, before the verify gate: lead, candidate or not_recorded (M7)."""
+    if not top:
+        return "not_recorded"
+    margin = top["coverage"] - (runner_up["coverage"] if runner_up else 0.0)
+    lead_shaped = top["strong"] or (top["coverage"] >= marks["lead"] and margin >= marks["margin"])
+    if lead_shaped and top["status"] == "verified":
+        return "lead"
+    if lead_shaped or top["exact"] or top["coverage"] >= marks["candidate"]:
+        return "candidate"
+    return "not_recorded"
+
+
+def lookup(db: sqlite3.Connection, error: str, trigger: str, tree=None, marks: dict = MARKS) -> dict:
+    """PLAN.md §3.3. Returns {query, template, match, result, check, shown, coverage, ranked, text}:
+    match is the class before the verify gate (M7), check the gate's outcome (M8), result what was shown."""
+    if trigger not in TRIGGERS:
+        raise ValueError(f"trigger must be one of {TRIGGERS}")
+    query = scrub(error, Counter(), secret_env())
+    tmpl, hits = search(db, query)
+    hits = order(hits, marks)
     top, runner_up = (hits + [None, None])[:2]
-    match = "not_recorded"
-    if top:
-        margin = top["coverage"] - (runner_up["coverage"] if runner_up else 0.0)
-        lead_shaped = top["strong"] or (top["coverage"] >= marks["lead"] and margin >= marks["margin"])
-        if lead_shaped and top["status"] == "verified":
-            match = "lead"
-        elif lead_shaped or top["exact"] or top["coverage"] >= marks["candidate"]:
-            match = "candidate"
+    match = decide(top, runner_up, marks)
     # Suspect for this caller only, never saved (PLAN.md §3.6): its code here is neither checked version.
     # shortcut: so a held-out bug in a footprint file caps the entry for that run; Bilal's inject-control
     # on the caller's tree (§5.2) could lift that, worth it once checks cover more than their own site.
