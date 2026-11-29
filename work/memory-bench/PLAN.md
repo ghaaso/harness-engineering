@@ -495,15 +495,15 @@ Ultra has no 5-hour limits, so tokens aren't rationed. The tiers exist so a fail
 
 ## 14. Questions for Bilal
 
-Places where the PDF is open or ambiguous. The open ones are needed before step 9.
+Places where the PDF is open or ambiguous. All answered by 2026-11-29: questions 2–10 by Eashah on Bilal's behalf, after days without an answer; Bilal can still overrule any of them before step 10's runs start.
 
 1. ~~Which database for the store?~~ Answered 2026-11-23: any SQL database is fine. We use SQLite (§3.1).
-2. Does "Sonnet with memory" include B4's escalation to Opus? If it does, the benchmark becomes ladder against Opus.
-3. "Same output as Opus": the same result on each problem, or pass rates within a margin? Which margin: 10, 5 or 2 points?
-4. Pass condition 1's "(cheaper model first, then Opus, then Fable)": is "cheaper" Haiku, as the B4 box says, or Sonnet?
-5. Is a paired design acceptable in place of the PDF's sample counts?
-6. Who judges reviews: a blind Fable (proposed) or Opus?
-7. Can filler entries be written by script, at zero tokens, to reach 300–1,000 entries?
-8. What margin for "no longer per task", given the verify gate adds check time?
-9. T6 says "per weekly token allowance". On Ultra, report it per % of the weekly allowance from `/usage`, or only per million price-weighted tokens?
-10. Is it fine to fill the memory with Stack Overflow answers too (§5c)? And should they replace the script-written fillers for the 300- and 1,000-entry stores (question 7)?
+2. ~~Does "Sonnet with memory" include B4's escalation to Opus?~~ Answered 2026-11-29 by Eashah (for Bilal): no. SM is Sonnet plus memory only; escalation is measured by the ladder arms L and LM.
+3. ~~"Same output as Opus": same result per problem, or pass rates within a margin?~~ Answered 2026-11-29 by Eashah (for Bilal): pass rates within 10 points (K1's non-inferiority margin).
+4. ~~Is "cheaper" in pass condition 1 Haiku or Sonnet?~~ Answered 2026-11-29 by Eashah (for Bilal): Haiku, as the B4 box says.
+5. ~~Is a paired design acceptable in place of the PDF's sample counts?~~ Answered 2026-11-29 by Eashah (for Bilal): yes.
+6. ~~Who judges reviews?~~ Answered 2026-11-29 by Eashah (for Bilal): a blind Fable, because Opus is a contestant.
+7. ~~Can filler entries be written by script, at zero tokens?~~ Answered 2026-11-29 by Eashah (for Bilal): yes.
+8. ~~What margin for "no longer per task"?~~ Answered 2026-11-29 by Eashah (for Bilal): at most 20% longer per task (paired median, T5).
+9. ~~T6: per % of the weekly allowance, or per million price-weighted tokens?~~ Answered 2026-11-29 by Eashah (for Bilal): both.
+10. ~~Is it fine to fill the memory with Stack Overflow answers too (§5c)?~~ Answered 2026-11-29 by Eashah: yes. ~~And should they replace the script-written fillers (question 7)?~~ No: the script fillers stay; Stack Overflow lessons go in their own store (`memory-*-so.db`, arm SMx), so each effect is measured apart.

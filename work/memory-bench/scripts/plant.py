@@ -10,7 +10,8 @@ A spec is one TOML file per family: one root cause and the places it can land. A
 ${slot} placeholders, which each sibling fills. Only ${name} is replaced; a lone $ stays as it is.
 
     id            the file name without .toml
-    kind          test | calibration | absent | twin | do_not_apply
+    kind          test | calibration | absent | twin | do_not_apply | stackoverflow (a Stack Overflow lesson's
+                  recipe, scripts/so_ingest.py: no teach sibling, and its decoy may be empty)
     of            twin and do_not_apply only: the id of the stored family it looks like
     cause         the root cause, in a sentence or two
     dead_end_why  why the dead end looks right, and why it is wrong (it becomes a do-not-apply warning)
@@ -54,7 +55,7 @@ HERE = Path(__file__).resolve().parents[1]
 CLINIC = HERE / "clinic-lite"
 BANK = HERE / "bank"
 BASE = "v0"
-KINDS = {"test", "calibration", "absent", "twin", "do_not_apply"}
+KINDS = {"test", "calibration", "absent", "twin", "do_not_apply", "stackoverflow"}
 KEYS = {"id", "kind", "of", "cause", "dead_end_why", "decoy_why", "test", "decoy", "bug", "fix", "dead_end", "sibling"}
 OPTIONAL = {"of", "fix"}
 EDITS = ("decoy", "bug", "fix", "dead_end")
@@ -150,7 +151,7 @@ def load(path: Path) -> dict:
     if bool(spec.get("of")) != (kind in {"twin", "do_not_apply"}):
         raise SpecError(f"{name}: twin and do_not_apply families need `of`; other kinds have none")
     for key in ("bug", "dead_end", "decoy", "sibling"):
-        if not isinstance(spec[key], list) or not spec[key]:
+        if not isinstance(spec[key], list) or not (spec[key] or (key == "decoy" and kind == "stackoverflow")):
             raise SpecError(f"{name}: [[{key}]] needs at least one entry")
     siblings = spec["sibling"]
     for n, sibling in enumerate(siblings, 1):
