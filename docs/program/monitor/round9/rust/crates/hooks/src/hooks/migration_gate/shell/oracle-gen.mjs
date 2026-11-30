@@ -37,7 +37,7 @@ const CALLERS = {
 const NOHOOKS = ['-c', 'core.hooksPath=nohooks'];
 
 const W = (rel, text) => ['write', rel, text], G = (...a) => ['git', ...a], C = (...m) => G(...NOHOOKS, 'commit', '-q', '-m', ...m);
-const S = (cmd, caller = 'M', cwd = '.', cargo = []) => ['shell', cmd, cwd, caller, cargo];
+const S = (cmd, caller = 'M', cwd = '.', cargoErr = {}) => ['shell', cmd, cwd, caller, cargoErr];
 const OPS = [
   W('.gitignore', '.claude/logs/\nlibrary/\nctl-exit.txt\n'),
   W('library/journal/2026-11-24/r.jsonl', [rec('r57-9001', 'owner'), rec('r57-9002', 'reasoned')].join('\n') + '\n'),
@@ -83,8 +83,17 @@ const OPS = [
   // the decisions that need no repository state
   ...['git stash', 'git -c a=b --no-pager reset --hard HEAD', 'git checkout -- f.rs', 'git restore .', 'cargo clean',
     'git reset HEAD~1', 'git checkout main'].flatMap((c) => [S(c, 'M'), S(c, 'N')]),
-  ...[[[3, 3, 4], 'cargo check -p x'], [[3, 3, 4], 'cargo +stable test'], [[3, 3, 4], 'cargo fmt'], [[3, 3, 4], 'CARGO BUILD'],
-    [[3, 2, 4], 'cargo build'], [[0, 0, 0], 'cargo build'], [[1, 1], 'cargo build'], [[9, 1, 2, 2], 'cargo clippy']].map(([k, c]) => S(c, 'N', '.', k)),
+  // FM-06 (r58-0044): one series per cargo kind in st.cargoErr; the next run of a kind is refused when its last three
+  // counts a, b, c have a > 0, b >= a, c >= b
+  ...[[{ check: [3, 3, 4] }, 'cargo check -p x'], [{ test: [3, 3, 4] }, 'cargo +stable test'],
+    [{ check: [3, 3, 4], build: [3, 3, 4], clippy: [3, 3, 4], test: [3, 3, 4] }, 'cargo fmt'], [{ build: [3, 3, 4] }, 'CARGO BUILD'],
+    [{ build: [3, 2, 4] }, 'cargo build'], [{ build: [0, 0, 0] }, 'cargo build'], [{ build: [1, 1] }, 'cargo build'],
+    [{ clippy: [9, 1, 2, 2] }, 'cargo clippy'], [{ build: [0, 0, 6] }, 'cargo build'],
+    [{ clippy: [3, 2], test: [5] }, 'cargo clippy -- -D warnings'], [{ clippy: [3, 2], test: [5] }, 'cargo test'],
+    [{ test: [5, 5, 5] }, 'cargo test'], [{ build: [4, 6, 6] }, 'cargo build'], [{ build: [4, 6, 6] }, 'cargo check'],
+    [{ build: [] }, 'cargo build'], [{}, 'cargo build'], [{ test: [5, 5, 5] }, 'cargo test && cargo build'],
+    [{ build: [4, 6, 6] }, 'cargo test && cargo build'], [{ check: [2, 2, 2] }, 'cargo +nightly CHECK -p x'],
+    [{ test: [1, 2, 3, 4, 5] }, 'cargo testx; cargo test']].map(([k, c]) => S(c, 'N', '.', k)),
   ...['M', 'N', 'I'].map((k) => S(`echo x > ${MIG}/SRS.md`, k)),
   S(`echo x > ${MIG}/SRS.md # owner: r57-9001`, 'N'), S(`echo x > ${MIG}/SRS.md # owner: r57-9002`, 'N'),
   S(`echo x > ${MIG}/SRS.md # owner: r57-9003`, 'N'),
@@ -104,9 +113,9 @@ for (const op of OPS) {
     const ls = readFileSync(join(REPO, '.claude/logs/migration-gate/passes.jsonl'), 'utf8').trim().split('\n');
     const o = JSON.parse(ls[ls.length - 1]); lines.push(`Op::PassKey(${rs(o.key)}, ${o.level})`);
   } else if (k === 'shell') {
-    const [cmd, cwd, who, cargo] = a; let why, related;
-    try { const d = H.shellDecision(cmd, run(cwd), CALLERS[who], { cargo }); why = norm(d.why); related = d.related; } catch { why = '<error>'; related = false; }
-    lines.push(`Op::Shell { cmd: ${rs(cmd)}, cwd: ${rs(cwd)}, caller: ${rs(who)}, cargo: &[${cargo.map(num).join(', ')}], why: ${opt(why)}, related: ${related} }`);
+    const [cmd, cwd, who, cargoErr] = a; let why, related;
+    try { const d = H.shellDecision(cmd, run(cwd), CALLERS[who], { cargoErr }); why = norm(d.why); related = d.related; } catch { why = '<error>'; related = false; }
+    lines.push(`Op::Shell { cmd: ${rs(cmd)}, cwd: ${rs(cwd)}, caller: ${rs(who)}, cargo_err: &[${Object.entries(cargoErr).map(([k, s]) => `(${rs(k)}, &[${s.map(num).join(', ')}])`).join(', ')}], why: ${opt(why)}, related: ${related} }`);
   } else if (k === 'switch') {
     const t = H.switchTarget(a[0], a[1], REPO);
     lines.push(`Op::Switch(${rs(a[0])}, ${rs(a[1])}, ${t === undefined ? 'None' : t === null ? 'Some(None)' : `Some(Some(${rs(t)}))`})`);

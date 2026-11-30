@@ -25,7 +25,8 @@ pub(super) enum Op {
         cmd: &'static str,
         cwd: &'static str,
         caller: &'static str,
-        cargo: &'static [f64],
+        /// `st.cargoErr`: each kind's series of error counts.
+        cargo_err: &'static [(&'static str, &'static [f64])],
         why: Option<&'static str>,
         related: bool,
     },
@@ -33,7 +34,7 @@ pub(super) enum Op {
     Switch(&'static str, &'static str, Option<Option<&'static str>>),
 }
 
-fn caller(name: &str, cargo: &[f64]) -> ShellCaller {
+fn caller(name: &str, cargo_err: &[(&str, &[f64])]) -> ShellCaller {
     let (migration, agent, kind, prompt) = match name {
         "M" => (true, true, "build", ""),
         "I" => (
@@ -50,7 +51,10 @@ fn caller(name: &str, cargo: &[f64]) -> ShellCaller {
         agent,
         kind: kind.to_owned(),
         prompt: prompt.to_owned(),
-        cargo: cargo.to_vec(),
+        cargo_err: cargo_err
+            .iter()
+            .map(|(k, s)| ((*k).to_owned(), s.to_vec()))
+            .collect(),
     }
 }
 
@@ -120,14 +124,15 @@ fn oracle_repository_steps_match_the_javascript() {
                 cmd,
                 cwd,
                 caller: who,
-                cargo,
+                cargo_err,
                 why,
                 related,
             } => {
-                let got = shell_decision_at(&repo, cmd, &at(cwd), &caller(who, cargo)).map_or_else(
-                    |_| (Some("<error>".to_owned()), false),
-                    |v| (v.why.map(|w| norm(&w)), v.related),
-                );
+                let got = shell_decision_at(&repo, cmd, &at(cwd), &caller(who, cargo_err))
+                    .map_or_else(
+                        |_| (Some("<error>".to_owned()), false),
+                        |v| (v.why.map(|w| norm(&w)), v.related),
+                    );
                 assert_eq!(
                     got,
                     (why.map(str::to_owned), *related),
