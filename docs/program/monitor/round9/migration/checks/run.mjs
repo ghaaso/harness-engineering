@@ -9,7 +9,7 @@
 // Lanes (step 2.0; drive.mjs, "Lanes", has the ports):
 //   --lanes <1..4>  the page checks in that many lanes at once, each lane worker a run of this file through kit-queue in the
 //     machine's lane-page queue (capacity 4). Phase P: the page checks that hold on any lane, side by side; the slot-1 worker
-//     takes LANE_ONLY_1's checks of the build first. Phase Q, on slot 1 alone once P has ended: the checks whose floor is a
+//     takes every check of the build (lane 1 only). Phase Q, on slot 1 alone once P has ended: the checks whose floor is a
 //     frame or timing measure against today in the same run (QUIET), the fix group (shoot.mjs keeps Edge on 9339), every
 //     check that is not a page check (some hold port 7419 or start the program), and any P check no worker took; C-035 last.
 //     The results are merged in the registry's order and judged and recorded as one run. Without --lanes: as before.
@@ -158,20 +158,18 @@ function hashDir(dir) { const o = {}; const go = (p) => { for (const e of fs.rea
 // ---- lanes (step 2.0): which check may run where
 // LANE_IDS: the page checks (they reach the page through drive.mjs, whose ports are the lane's). FIX: the fix group (shoot.mjs,
 // Edge on 9339, the target on targets.json's port; one run shared by the five). QUIET: a frame or timing floor against today in
-// the same run, so measured with no other lane running (a load on one side only would move the floor). LANE_ONLY_1: with the
-// build as target these measure the program itself (its window's frames, start-up, memory, its process's sockets), which only
-// lane 1 runs; on lanes 2 to 4 the build's page comes from its server and headless Edge.
+// the same run, so measured with no other lane running (a load on one side only would move the floor). With the build as
+// target every check runs on lane 1 (drive.mjs, "Lanes": one copy of the program can run, and its server in headless Edge on
+// lane 3 gave C-025 another result than its window on 30 Nov); lanes 2 to 4 run today's tool only.
 const FIX = ['C-001', 'C-002', 'C-003', 'C-004', 'C-024'];
 const QUIET = new Set([...FIX, 'C-006', 'C-011', 'C-013', 'C-041', 'C-043']);
-const PIN1 = new Set(['C-044', 'C-046']);
 const LANE_IDS = new Set([...FIX, ...Object.keys(PAGE), 'C-032', 'C-046', 'C-062']);
-const LANE_ONLY_1 = new Set([...QUIET, ...PIN1]);
 // why id may not run on this process's lane (null: it may)
 function laneRefusal(id) {
   if (LANE.slot === 0) return null;
   if (!LANE_IDS.has(id)) return 'lane ' + (LANE.slot + 1) + ': ' + id + ' is not a page check; it runs on lane 1 only';
   if (FIX.includes(id)) return 'lane ' + (LANE.slot + 1) + ': the fix group drives Edge on 9339 and the target on its own port; it runs on lane 1 only';
-  if (ctx.target !== 'today' && LANE_ONLY_1.has(id)) return 'lane ' + (LANE.slot + 1) + ': ' + id + ' measures the program itself; it runs on lane 1 only';
+  if (ctx.target !== 'today') return 'lane ' + (LANE.slot + 1) + ': ' + id + ' checks the build, which runs on lane 1 only';
   return null;
 }
 const KITQ = path.join(ROOT, 'harness-kit', 'rust', 'target', 'release', process.platform === 'win32' ? 'kit-queue.exe' : 'kit-queue');
@@ -204,7 +202,7 @@ async function lanesRun(list) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'checks-lanes-')), todo = path.join(dir, 'todo');
   fs.mkdirSync(todo); fs.mkdirSync(path.join(dir, 'took'));
   if (ctx.fixtureBefore) fs.writeFileSync(path.join(dir, 'fixture-before.json'), JSON.stringify(ctx.fixtureBefore));
-  const inP = (c) => LANE_IDS.has(c.id) && !QUIET.has(c.id), pin = (c) => ctx.target !== 'today' && PIN1.has(c.id);
+  const inP = (c) => LANE_IDS.has(c.id) && !QUIET.has(c.id), pin = () => ctx.target !== 'today';
   const P = [...list.filter((c) => inP(c) && pin(c)), ...list.filter((c) => inP(c) && !pin(c))];
   P.forEach((c, i) => fs.writeFileSync(path.join(todo, String(i).padStart(3, '0') + (pin(c) ? '-p1' : '') + '.json'), JSON.stringify({ ids: [c.id] })));
   console.log('lanes: ' + n + ' at once in ' + laneQ + '; phase P ' + P.length + ' page checks, then phase Q on lane 1 alone; logs in ' + dir);
