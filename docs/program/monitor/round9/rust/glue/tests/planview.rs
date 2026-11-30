@@ -51,7 +51,7 @@ fn http_get(port: u16, path: &str) -> Result<String, String> {
     let ask = format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
     s.write_all(ask.as_bytes()).map_err(|e| e.to_string())?;
     let mut raw = Vec::new();
-    let mut chunk = [0u8; 65536];
+    let mut chunk = vec![0u8; 65536].into_boxed_slice();
     loop {
         let n = s.read(&mut chunk).map_err(|e| e.to_string())?;
         raw.extend_from_slice(chunk.get(..n).unwrap_or_default());
