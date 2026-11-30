@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::layout::input::{Part, Session};
 use crate::logic::calls::Calls;
-use crate::logic::views::{Effect, View};
+use crate::logic::views::{Effect, Pick, View};
 
 /// The most items the list shows.
 pub const MAX_ITEMS: usize = 9;
@@ -28,21 +28,81 @@ pub struct JumpItem {
 
 /// `jumpItems(q)`: `parts` in the data's order, each with whether it has a file (`partHasFile`).
 #[must_use]
-pub fn jump_items(_q: &str, _sessions: &[Session], _parts: &[(String, Part, bool)], _m: f64) -> Vec<JumpItem> {
-    Vec::new()
+pub fn jump_items(q: &str, sessions: &[Session], parts: &[(String, Part, bool)], m: f64) -> Vec<JumpItem> {
+    let q = q.trim().to_lowercase();
+    let mut out: Vec<JumpItem> = Vec::new();
+    for s in sessions {
+        if s.start <= m + 0.01 && (q.is_empty() || format!("{} {}", s.tag, s.name).to_lowercase().contains(&q)) {
+            out.push(JumpItem { k: "s".to_owned(), id: s.tag.clone(), a: s.tag.clone(), b: s.name.clone(), c: "session".to_owned() });
+        }
+    }
+    for (id, p, has_file) in parts {
+        if !has_file || q.is_empty() {
+            continue;
+        }
+        let file = p.file.clone().unwrap_or_default();
+        if format!("{} {}", p.name, file).to_lowercase().contains(&q) {
+            let c = if p.group == "Hooks" { "hook" } else { "file" };
+            out.push(JumpItem { k: "p".to_owned(), id: id.clone(), a: p.name.clone(), b: file, c: c.to_owned() });
+        }
+    }
+    out.truncate(MAX_ITEMS);
+    out
 }
 
 /// `sessionUsing(pid)`: the tag of a session that read or wrote the part (`rw_has(session id, part)`), used it by `m`, or
 /// has a helper started by `m` on it; the open session first, then the newest. `None` when none has.
 #[must_use]
-pub fn session_using(_pid: &str, _sessions: &[Session], _calls: &Calls, _rw_has: &dyn Fn(&str, &str) -> bool, _open: &str, _m: f64) -> Option<String> {
-    None
+pub fn session_using(pid: &str, sessions: &[Session], calls: &Calls, rw_has: &dyn Fn(&str, &str) -> bool, open: &str, m: f64) -> Option<String> {
+    let mut c: Vec<&Session> = sessions.iter().filter(|s| s.start <= m).collect();
+    c.sort_by(|a, b| {
+        let (ao, bo) = (a.tag == open, b.tag == open);
+        bo.cmp(&ao).then_with(|| b.start.partial_cmp(&a.start).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    c.into_iter()
+        .find(|s| {
+            rw_has(&s.id, pid)
+                || calls.file_by.get(&s.id).is_some_and(|v| v.iter().any(|q| q.part == pid && q.t <= m))
+                || s.helpers.iter().any(|h| h.start <= m && h.parts.iter().any(|p| p == pid))
+        })
+        .map(|s| s.tag.clone())
+}
+
+/// The four characters HTML needs changed (`esc` of `app.js`).
+fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// `jumpGo(it)`: a session opens; a hook shows on Hooks with a ring; a file opens in Its files of the session using it,
 /// picked, or a notice says no session has used it so far today.
-pub fn jump_go(_view: &mut View, _item: &JumpItem, _using: Option<&str>, _sessions: &[Session], _m: f64) -> Vec<Effect> {
-    Vec::new()
+pub fn jump_go(view: &mut View, item: &JumpItem, using: Option<&str>, sessions: &[Session], m: f64) -> Vec<Effect> {
+    if item.k == "s" {
+        return view.set_level(2, Pick::One(&item.id), sessions, m);
+    }
+    if item.c == "hook" {
+        let mut fx = view.set_level(1, Pick::Nobody, sessions, m);
+        fx.push(Effect::Flash(item.id.clone()));
+        return fx;
+    }
+    match using.filter(|t| !t.is_empty()) {
+        None => vec![Effect::Toast(format!("No session has used <b>{}</b> so far today", esc(&item.a)))],
+        Some(tag) => {
+            let mut fx = view.set_level(3, Pick::One(tag), sessions, m);
+            view.sel.clone_from(&item.id);
+            fx.push(Effect::Redraw { jump: false });
+            fx
+        }
+    }
 }
 
 #[cfg(test)]
