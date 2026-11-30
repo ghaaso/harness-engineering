@@ -6,10 +6,9 @@
 // Lanes (step 2.0, RUST-RUN.md section 1, first row): the ports are a setting of the process, LANE, taken from its slot of the
 // `lane-page` queue (kit-queue --dir <main checkout>/.harness/lane-page, capacity 4). Slot 1 keeps 7419 and 9341 (and the build's
 // own window, attached on build.debugPort 9342): everything as before. Slots 2 to 4 take free ports, never 7419, 7449 (the
-// program's one-copy port), 9339, 9341, 9342, 9343 or 9349; on them the build's page is served by the build's own server
-// (targets.json build.serverExe, which takes --port; the window loads that same server's page) and driven by headless Edge on
-// the slot's port, because only one copy of the program can run. Checks that measure the program itself (its window's
-// frames, start-up, memory, sockets) are kept on slot 1 by the runner (run.mjs, LANE_ONLY_1), which refuses them elsewhere.
+// program's one-copy port), 9339, 9341, 9342, 9343 or 9349, and run today's tool only. The build runs on slot 1 alone: one
+// copy of the program can run, and its server in headless Edge is not its window (30 Nov: C-025 held there with 4 arrows in
+// the air and failed in the window with 6), so a build target on another slot does not run (the runner refuses it first).
 //   CHECKS_LANE_LABEL=<label>: the slot is the one whose owner.json in the lane-page folder (CHECKS_LANE_DIR) names that label
 //   CHECKS_LANE_SLOT=<0..3>:   the slot given directly (no queue: the caller answers for the ports)
 // The page tests in four shards, each on its own slot: kit-queue --dir <lane-page> --label pages-<k> -- node --test
@@ -20,7 +19,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HERE, ROOT, TOOL, RW, sleep, cannot, targets, walk } from './lib.mjs';
+import { HERE, ROOT, TOOL, sleep, cannot, targets } from './lib.mjs';
 
 export const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 
@@ -52,28 +51,6 @@ if (process.env.CHECKS_LANE_LABEL) {
   const label = process.env.CHECKS_LANE_LABEL, s = slotOf(label);
   if (s === null) LANE.error = 'no slot of ' + laneDir() + ' names the label ' + label; else await useLane(s);
 } else if (process.env.CHECKS_LANE_SLOT !== undefined) await useLane(Number(process.env.CHECKS_LANE_SLOT));
-// the build's page on a slot other than 1: the build's server on the slot's port. The program serves the page it was built with
-// (front/index.html, built in); the server serves --front's index.html, so the lane copies build.frontDir's page into a folder
-// of its own (the outbox is written there too) and refuses when that page is newer than the program, or the server program is
-// older than its sources (crates/server, crates/reader): lanes 2 to 4 would then check another page or another server
-let laneFront = null;
-const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
-function laneBuild(b, fx, v) {
-  const lane = 'lane ' + (LANE.slot + 1);
-  if (!b.serverExe) cannot('not built: targets.json build.serverExe (' + lane + ' serves the build page from the build\'s server)');
-  if (!fs.existsSync(b.serverExe)) cannot('not built: ' + b.serverExe + ' does not exist');
-  const page = b.frontDir ? path.join(b.frontDir, 'index.html') : '';
-  if (!page || !fs.existsSync(page)) cannot('not built: targets.json build.frontDir holds no index.html (' + lane + ' serves that page)');
-  if (mtime(page) > mtime(b.exe)) cannot(lane + ': ' + page + ' is newer than the program ' + b.exe + ' (it would check another page): rebuild, or run on one lane');
-  const src = [...walk(path.join(RW, 'crates', 'server')), ...walk(path.join(RW, 'crates', 'reader'))].reduce((m, f) => Math.max(m, mtime(f)), 0);
-  if (src > mtime(b.serverExe)) cannot(lane + ': ' + b.serverExe + ' is older than the sources of crates/server or crates/reader: rebuild it, or run on one lane');
-  if (!laneFront) { laneFront = fs.mkdtempSync(path.join(os.tmpdir(), 'checks-lane-front-')); fs.copyFileSync(page, path.join(laneFront, 'index.html')); }
-  const args = fx ? b.liveArgs.map((a) => fill(a, v)) : [];
-  if (!args.includes('--port')) args.push('--port', String(LANE.server));
-  if (!args.includes('--front')) args.push('--front', laneFront);
-  if (!args.includes('--repo')) args.push('--repo', process.cwd());   // as the program does when no --repo is given
-  return { exe: b.serverExe, args, origin: 'http://127.0.0.1:' + LANE.server };
-}
 const kids = new Set();
 process.on('exit', () => { for (const k of kids) { try { k.kill(); } catch { /* gone */ } } });
 export function track(p) { kids.add(p); p.on('exit', () => kids.delete(p)); return p; }
@@ -103,11 +80,8 @@ export async function startServer(ctx, kind, extraEnv = {}) {
     if (!fs.existsSync(b.exe)) cannot('not built: ' + b.exe + ' does not exist');
     if (!b.pageUrl) cannot('not built: targets.json build.pageUrl (how the checks reach the program page) is empty');
     if (fx && !b.liveArgs) cannot('not built: targets.json build.liveArgs (the arguments that point the program at a fixture and fix "now") is empty');
-    if (LANE.slot > 0) {                                                       // lanes 2 to 4: the build's server, headless Edge
-      const L = laneBuild(b, fx, v); origin = L.origin;
-      if (await busy(LANE.server)) cannot('port ' + LANE.server + ' (lane ' + (LANE.slot + 1) + ') is in use');
-      t0 = Date.now(); p = track(spawn(L.exe, L.args, { env: { ...process.env, ...(b.env || {}), ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
-    } else {
+    if (LANE.slot > 0) cannot('lane ' + (LANE.slot + 1) + ': the build runs on lane 1 only (one copy of the program; its server in headless Edge is not its window)');
+    {
     origin = new URL(b.pageUrl).origin;
     // step 0.4 (F7): with build.debugPort the program's WebView2 opens that debugging port and the checks attach to its page
     const dbg = attachPort(ctx), wv = dbg ? { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + dbg } : {};
