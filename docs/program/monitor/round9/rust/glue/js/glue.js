@@ -1,30 +1,322 @@
 // The JavaScript half of the glue (PLAN.md row 2.3, unit l2-glue). It loads the Wasm module, calls update() when data
-// changes, frame() once an animation frame and one input call a pointer or key event, and walks the flat draw list the
+// changes, frame() once an animation frame and one input call a pointer or key event, and walks the flat draw lists the
 // frame leaves in Wasm memory into the page's elements. Rules: FM-15 (at most 3 boundary calls a frame, counted in
 // window.__wasmCalls), FM-29 (typed arrays onto Wasm memory are made only inside views(), fresh every frame), FM-30
 // (an error from an export is shown and the next frame still runs, R-055), FM-20 (the server's policy allows
 // 'wasm-unsafe-eval', never 'unsafe-eval'), R-030 (window.__tool keeps set, state, perf, aim, schedule, push).
+//
+// The page gives it its elements once: __glue.attach({ stage, svg, cam, back, lines, arrows, nodes, over, top, box }),
+// loads the module with __glue.load(dir) (dir holds the wasm-bindgen `--target web` pair glue.js and glue_bg.wasm), gives
+// it the data with __glue.update(text), and calls __glue.tick(ts) from requestAnimationFrame. __glue.wire() listens for
+// the wheel, the pointer and the keys on the stage and the document. What a step asks of the page outside the picture
+// (a toast, the sheet, a pane) comes to __glue.onEffects(fn) as an object.
+//
+// What frame() returns, and the draw list, are described in rust/glue/src/lib.rs and crates/picture/src/layout/draw.rs.
 (function () {
   'use strict';
-  var wasm = null, calls = { frame: 0, most: 0, now: 0 };
+  var mod = null, memory = null, wasmUrl = '', modUrl = '', freshN = 0, dom = null, lastData = null, lastSet = null;
+  var calls = { lastFrame: 0, max: 0, now: 0 };
+  var G = { calls: calls, onEffects: function () {}, overlays: function () { return 0; }, panesOpen: function () { return false; } };
+  var NS = 'http://www.w3.org/2000/svg';
+  var TAGS = ['rect', 'text', 'path', 'circle', 'ellipse', 'g', 'title'];
+  var ATTRS = ['class', 'x', 'y', 'width', 'height', 'rx', 'ry', 'cx', 'cy', 'r', 'd', 'fill', 'fill-opacity', 'stroke', 'stroke-width',
+    'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'paint-order', 'opacity', 'marker-end', 'font-size', 'font-weight',
+    'text-anchor', 'data-ev'];
+  var COL = { passed: '#178f60', refused: '#c97a00', failed: '#d42a1c', used: '#3d4a5c' };
+  var RESULT = [null, 'passed', 'refused', 'failed', 'used'];
+  var last = null;          // the numbers the last frame() returned
+  var pending = null;       // the pointer's newest position since the last frame: one move call a frame, not one an event
+  var down = null;          // where the press began, for the dragged box
+  var perf = { frames: 0, slowest: 0, over34: 0 }, lastTs = 0;
 
-  // the only place that reads memory.buffer (FM-29.grep): fresh views each frame, since a grown memory detaches old ones
-  function views(memory, at, len) {
-    return { f64: new Float64Array(memory.buffer, at, len) };
+  // the only place that reads Wasm memory: fresh views each frame, since a grown memory detaches old ones (FM-29.grep)
+  function views(mem, at, len) {
+    return new Float64Array(mem.buffer, at, len);
   }
 
   // one boundary call, counted for FM-15.calls
   function cross(fn) {
     calls.now++;
-    if (calls.now > calls.most) calls.most = calls.now;
-    window.__wasmCalls = calls;
     return fn();
   }
 
-  // walks one layer of the draw list (the opcodes of picture::layout::draw) into the keyed elements of the page
-  function walk(list, strings, layer) {
-    return { list: list, strings: strings, layer: layer };
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+  // the string table of a frame: each string is its length and its UTF-16 code units
+  function readStrings(a) {
+    var out = [], i = 0, n = a.length;
+    while (i < n) {
+      var len = a[i++], s = '';
+      if (!(len >= 0) || i + len > n) throw new Error('draw list: a string is cut short at ' + i);
+      for (var k = 0; k < len; k++) s += String.fromCharCode(a[i++]);
+      out.push(s);
+    }
+    return out;
   }
 
-  window.__glue = { views: views, cross: cross, walk: walk, ready: function () { return wasm !== null; } };
+  function pathOf(a, at, count) {
+    var d = '', i = at;
+    for (var k = 0; k < count; k++) {
+      var cmd = a[i++], letter = String.fromCharCode(cmd), argc = { M: 2, L: 2, H: 1, V: 1, C: 6, Q: 4, Z: 0, l: 2, h: 1, v: 1, a: 7, z: 0 }[letter];
+      if (argc === undefined) throw new Error('draw list: unknown path command ' + cmd + ' at ' + (i - 1));
+      d += letter;
+      for (var j = 0; j < argc; j++) d += (j ? ' ' : '') + a[i++];
+    }
+    return { d: d, next: i };
+  }
+
+  // one list of the draw list into markup: nodes (a keyed node each) or the elements of the lines and over layers
+  function decode(b, S, withNodes) {
+    var nodes = [], top = '', stack = [], i = 0, n = b.length;
+    function fail(why) { throw new Error('draw list: ' + why + ' at ' + i); }
+    function str(x) { if (!(x >= 0) || x >= S.length || x % 1 !== 0) fail('string index ' + x + ' is not in the table of ' + S.length); return S[x]; }
+    function emit(s) {
+      for (var q = stack.length - 1; q >= 0; q--) if (stack[q].node) { stack[q].node.html += s; return; }
+      top += s;
+    }
+    while (i < n) {
+      var code = b[i++];
+      if (code === 1) {
+        var node = { k: str(b[i++]), kind: str(b[i++]), x: b[i++], y: b[i++], act: str(b[i++]), back: b[i++] !== 0, tip: str(b[i++]), html: '' };
+        nodes.push(node); stack.push({ node: node });
+      } else if (code === 2) {
+        var tag = TAGS[b[i++] - 1], na = b[i++], attrs = '';
+        if (!tag) fail('unknown tag');
+        for (var a = 0; a < na; a++) {
+          var name = ATTRS[b[i++] - 1], kind = b[i++], v;
+          if (!name) fail('unknown attribute');
+          if (kind === 1) v = b[i++]; else if (kind === 2) v = str(b[i++]);
+          else if (kind === 3) { var p = pathOf(b, i + 1, b[i]); v = p.d; i = p.next; } else fail('unknown value kind ' + kind);
+          attrs += ' ' + name + '="' + esc(v) + '"';
+        }
+        emit('<' + tag + attrs + '>'); stack.push({ tag: tag });
+      } else if (code === 4) emit(esc(str(b[i++])));
+      else if (code === 3) {
+        var f = stack.pop(); if (!f) fail('end with nothing open');
+        if (f.tag) emit('</' + f.tag + '>');
+      } else fail('unknown code ' + code);
+    }
+    if (stack.length) fail(stack.length + ' entries not closed at the end');
+    return withNodes ? nodes : top;
+  }
+
+  // ---------- the picture's elements (the keyed scene of tool/src/app.js apply()) ----------
+  var els = {}, linesHtml = null, overHtml = '', camApplied = null;
+  function tr(x, y) { return 'translate(' + x + 'px,' + y + 'px)'; }
+  function applyPicture(r, f, instant) {
+    var d = dom, fresh = [], seen = {}, moved = (f[9] & 1) !== 0, jump = (f[9] & 8) !== 0;
+    if (instant) d.svg.classList.add('instant');
+    r.nodes.forEach(function (n) {
+      var e = els[n.k], html = n.html + (n.tip ? '<title>' + esc(n.tip) + '</title>' : ''); seen[n.k] = 1;
+      if (!e) {
+        var g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'n'); g.setAttribute('data-k', n.k);
+        g.style.transform = tr(n.x, n.y); g.style.opacity = 0; g.innerHTML = html; (n.back ? d.back : d.nodes).appendChild(g);
+        e = els[n.k] = { g: g, html: html, x: n.x, y: n.y }; fresh.push(g);
+      } else {
+        if (e.x !== n.x || e.y !== n.y) { e.g.style.transform = tr(n.x, n.y); e.x = n.x; e.y = n.y; }
+        if (e.html !== html) { e.g.innerHTML = html; e.html = html; }
+      }
+      e.g.setAttribute('data-a', n.act); e.g.classList.toggle('act', !!n.act);
+    });
+    Object.keys(els).forEach(function (k) {
+      if (seen[k]) return; var g = els[k].g; delete els[k]; g.style.opacity = 0; g.style.pointerEvents = 'none';
+      setTimeout(function () { g.remove(); }, instant ? 0 : 300);
+    });
+    var cam = { s: f[10], tx: f[11], ty: f[12], w: f[13], h: f[14] };
+    if (!camApplied || moved) {
+      d.cam.style.transform = tr(cam.tx, cam.ty) + ' scale(' + cam.s + ')';
+      d.svg.style.width = cam.w ? Math.ceil(cam.w) + 'px' : '100%'; d.svg.style.height = cam.h ? Math.ceil(cam.h) + 'px' : '100%';
+      camApplied = cam;
+    }
+    if (jump) { d.stage.scrollTop = 0; d.stage.scrollLeft = cam.w ? (cam.w - d.stage.clientWidth) / 2 : 0; }
+    if (r.lines !== linesHtml) {
+      linesHtml = r.lines;
+      Array.prototype.forEach.call(d.lines.children, function (o) { o.style.transitionDelay = '0s'; o.style.opacity = 0; setTimeout(function () { o.remove(); }, instant ? 0 : 260); });
+      var lg = document.createElementNS(NS, 'g'); lg.setAttribute('class', 'll'); lg.innerHTML = r.lines; lg.style.opacity = 0;
+      if (jump && moved && !instant) lg.style.transitionDelay = '.3s';
+      d.lines.appendChild(lg); fresh.push(lg);
+    }
+    if (r.over !== overHtml) { overHtml = r.over; d.over.innerHTML = r.over; }
+    if (fresh.length) { void getComputedStyle(fresh[0]).opacity; fresh.forEach(function (g) { g.style.opacity = 1; }); }
+    if (instant) { void getComputedStyle(d.svg).opacity; d.svg.classList.remove('instant'); }
+    document.body.setAttribute('data-scale', cam.s.toFixed(3));
+  }
+
+  // ---------- the arrows and result labels of one frame (the top list) ----------
+  var live = {}, tops = {};
+  function mark(result, x, y, col, sw) {
+    if (result === 'failed') return '<path d="M' + x + ',' + (y - 6) + ' L' + (x + 6) + ',' + (y + 4.8) + ' L' + (x - 6) + ',' + (y + 4.8) + ' Z" fill="' + col + '" stroke="' + col + '" stroke-width="1.6" stroke-linejoin="round"/>';
+    if (result === 'refused') return '<path d="M' + x + ',' + (y - 6) + ' L' + (x + 6) + ',' + y + ' L' + x + ',' + (y + 6) + ' L' + (x - 6) + ',' + y + ' Z" fill="' + col + '"/>';
+    return '<path d="M' + (x - 5.5) + ',' + y + ' l3.8,4.2 l7,-9" fill="none" stroke="' + col + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+  function keyed(store, parent, id, html) {
+    var e = store[id];
+    if (!e) { e = store[id] = { g: document.createElementNS(NS, 'g'), html: null }; parent.appendChild(e.g); }
+    if (html !== null && e.html !== html) { e.g.innerHTML = html; e.html = html; }
+    e.used = true; return e.g;
+  }
+  function sweep(store) { Object.keys(store).forEach(function (k) { if (store[k].used) store[k].used = false; else { store[k].g.remove(); delete store[k]; } }); }
+  function drawTop(a, hidden) {
+    var d = dom, i = 0, n = a.length, op = hidden ? '0' : '1';
+    if (d.arrows.style.opacity !== op) { d.arrows.style.opacity = op; d.top.style.opacity = op; }
+    function str() { var len = a[i++], s = ''; for (var k = 0; k < len; k++) s += String.fromCharCode(a[i++]); return s; }
+    while (i < n) {
+      var code = a[i++];
+      if (code === 1) {
+        var id = str(), col = str(), sw = a[i++], opacity = a[i++], tip = [a[i++], a[i++]], ang = a[i++], dot = [a[i++], a[i++]], np = a[i++], pts = '';
+        for (var k = 0; k < np; k++) { pts += (k ? ' ' : '') + a[i].toFixed(1) + ',' + a[i + 1].toFixed(1); i += 2; }
+        var g = keyed(live, d.arrows, id, '<polyline fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M1,0 L-11,-5.5 L-11,5.5 Z"/><circle r="4.2"/>');
+        var pl = g.firstChild, hd = pl.nextSibling, dt = hd.nextSibling;
+        pl.setAttribute('points', pts); pl.setAttribute('stroke', col); pl.setAttribute('stroke-width', sw);
+        hd.setAttribute('transform', 'translate(' + tip[0].toFixed(1) + ',' + tip[1].toFixed(1) + ') rotate(' + ang.toFixed(1) + ')'); hd.setAttribute('fill', col);
+        dt.setAttribute('cx', dot[0]); dt.setAttribute('cy', dot[1]); dt.setAttribute('fill', col);
+        g.style.opacity = opacity;
+      } else if (code === 2) {
+        var tid = str(), top = a[i++], result = RESULT[a[i++]], nr = a[i++], rects = [];
+        for (var r = 0; r < nr; r++) rects.push({ x: a[i++], y: a[i++], w: a[i++], h: a[i++], rx: a[i++], fill: str(), stroke: str(), sw: a[i++] });
+        var text = a[i++] ? str() : null, html = '', c = COL[result] || '#18212d', fold = tid.indexOf('fold|') === 0;
+        rects.forEach(function (q, ix) {
+          var pill = text !== null && ix === rects.length - 1;
+          html += '<rect' + (pill && !fold ? ' class="al"' : '') + ' x="' + q.x + '" y="' + q.y + '" width="' + q.w + '" height="' + q.h + '" rx="' + q.rx + '" fill="' + q.fill + '" stroke="' + q.stroke + '" stroke-width="' + q.sw + '"/>';
+          if (!pill) return;
+          if (fold) html += mark(result, q.x + 12, q.y + 11, '#fff', 2.2) + '<text x="' + (q.x + 22) + '" y="' + (q.y + 15.6) + '" font-size="13" font-weight="700" fill="#fff">' + esc(text) + '</text>';
+          else { var quiet = result === 'passed'; html += mark(result, q.x + 16, q.y + 13, quiet ? c : '#fff', 2.6) + '<text x="' + (q.x + 29) + '" y="' + (q.y + 17.8) + '" font-size="13.5" font-weight="700" fill="' + (quiet ? '#0f6f49' : '#fff') + '">' + esc(text) + '</text>'; }
+        });
+        keyed(tops, d.top, tid, html).style.opacity = top;
+      } else throw new Error('draw list: unknown top entry ' + code + ' at ' + (i - 1));
+    }
+    sweep(live); sweep(tops);
+  }
+
+  // ---------- the module ----------
+  function absolute(u) { return typeof document !== 'undefined' && document.baseURI ? new URL(u, document.baseURI).href : u; }
+  G.load = async function (dir) {
+    var base = String(dir).replace(/\/$/, '');
+    modUrl = absolute(base + '/glue.js'); wasmUrl = absolute(base + '/glue_bg.wasm');
+    mod = await import(modUrl);
+    var ex = await mod.default({ module_or_path: wasmUrl });
+    memory = ex.memory;
+    window.__wasm = { memory: memory, update: mod.update, frame: mod.frame, input: mod.input, state: mod.state };
+    window.__wasmReady = true;
+    return window.__wasm;
+  };
+  // the module of a test build, loaded by the caller (node: initSync with the bytes)
+  G.use = function (m, mem) { mod = m; memory = mem; window.__wasm = { memory: memory, update: m.update, frame: m.frame, input: m.input, state: m.state }; window.__wasmReady = true; };
+  G.attach = function (e) { dom = e; };
+  G.update = function (text) { lastData = text; return cross(function () { return mod.update(text); }); };
+  G.input = function (kind, x, y, v, t) {
+    var out = cross(function () { return mod.input(kind, x || 0, y || 0, v || 0, t || ''); });
+    return out ? JSON.parse(out) : {};
+  };
+  G.set = function (o) { lastSet = JSON.stringify(o); return G.input('set', 0, 0, 0, lastSet); };
+  G.state = function () { return JSON.parse(cross(function () { return mod.state(); })); };
+  G.perf = function (reset) { var p = { frames: perf.frames, slowest: perf.slowest, over34: perf.over34 }; if (reset) perf = { frames: 0, slowest: 0, over34: 0 }; return p; };
+
+  // the draw lists of the last frame, copied out of Wasm memory: { nums, strings } (the nodes, lines and over lists in turn)
+  function copyLists(mem, f) {
+    var nums = [], k;
+    for (k = 0; k < 3; k++) nums = nums.concat(Array.from(views(mem, f[2 * k], f[2 * k + 1])));
+    return { nums: nums, strings: readStrings(views(mem, f[17], f[18])) };
+  }
+  G.drawList = function () { return copyLists(memory, last); };
+
+  // the same data and state given to a second instance of the module, and its first frame
+  G.freshDrawList = async function () {
+    freshN++;
+    var m2 = await import(modUrl + '?fresh=' + freshN + '-' + Date.now()), ex = await m2.default({ module_or_path: wasmUrl });
+    var st = JSON.parse(mod.state()), W = dom ? dom.stage.clientWidth : 1200, H = dom ? dom.stage.clientHeight : 700;
+    m2.update(lastData);
+    m2.input('set', 0, 0, 0, JSON.stringify({ now: st.clock.m, level: st.view.level, open: st.view.open, group: st.view.group.length > 1 ? st.view.group : null, history: st.view.page === 'history', sel: st.view.sel, unfold: st.view.unfold, paused: true, instant: true }));
+    var f = Array.from(m2.frame(0, W, H, 0));
+    return copyLists(ex.memory, f);
+  };
+  // grows the memory by mb megabytes, runs the next frame and says whether the lists equal a fresh instance's
+  G.growTest = async function (mb) {
+    memory.grow(Math.ceil(mb * 16));
+    G.tick(performance.now());
+    var a = G.drawList(), b = await G.freshDrawList();
+    return { equal: JSON.stringify(a.nums) === JSON.stringify(b.nums) && JSON.stringify(a.strings) === JSON.stringify(b.strings), nums: a.nums.length, strings: a.strings.length };
+  };
+
+  // one animation frame: the pointer's last position, then the frame; the picture is walked only when it was laid out
+  G.tick = function (ts) {
+    var d = dom, t0 = performance.now();
+    calls.now = 0;
+    try {
+      if (pending) { var p = pending; pending = null; handle(G.input('move', p.x, p.y, 0, '')); }
+      var f = cross(function () { return Array.from(mod.frame(ts, d.stage.clientWidth, d.stage.clientHeight, performance.now())); });
+      last = f;
+      if (f[9] & 16) {
+        var S = readStrings(views(memory, f[17], f[18]));
+        applyPicture({ nodes: decode(views(memory, f[0], f[1]), S, true), lines: decode(views(memory, f[2], f[3]), S, false), over: decode(views(memory, f[4], f[5]), S, false) }, f, (f[9] & 4) !== 0);
+      }
+      drawTop(views(memory, f[6], f[7]), (f[9] & 2) !== 0);
+      return f;
+    } finally {
+      calls.lastFrame = calls.now; if (calls.now > calls.max) calls.max = calls.now;
+      var dt = lastTs ? ts - lastTs : 0; lastTs = ts;
+      if (dt) { perf.frames++; if (dt > perf.slowest) perf.slowest = dt; if (dt > 34) perf.over34++; }
+      G.lastWork = performance.now() - t0;
+    }
+  };
+
+  // what a step asks of the page outside the picture, and the dragged box's line
+  function handle(out) {
+    if (out && out.box && dom && dom.box && down) {
+      var b = dom.box, m = out.box;
+      b.hidden = false; b.className = '';
+      b.style.left = Math.min(down.cx, down.lx) + 'px'; b.style.top = Math.min(down.cy, down.ly) + 'px';
+      b.style.width = Math.abs(down.lx - down.cx) + 'px'; b.style.height = Math.abs(down.ly - down.cy) + 'px';
+      var sp = b.querySelector('span'); if (sp) sp.textContent = m.label;
+    }
+    if (out && Object.keys(out).length) G.onEffects(out);
+    return out;
+  }
+  G.handle = handle;
+
+  // the wheel, the pointer and the keys: each event is one input call; the pointer's moves are one call a frame
+  G.wire = function () {
+    var d = dom;
+    function rel(e) { var r = d.svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+    d.stage.addEventListener('wheel', function (e) {
+      var scroll = d.stage.scrollHeight > d.stage.clientHeight + 1 || d.stage.scrollWidth > d.stage.clientWidth + 1, q = rel(e);
+      if (e.ctrlKey || !scroll) e.preventDefault();
+      handle(G.input('wheel', q[0], q[1], e.deltaY, (e.ctrlKey ? 'ctrl ' : '') + (scroll ? 'scroll' : '')));
+    }, { passive: false });
+    d.stage.addEventListener('mousedown', function (e) {
+      if (e.button !== 0 || e.offsetX > d.stage.clientWidth || e.offsetY > d.stage.clientHeight) return;
+      var q = rel(e); down = { cx: e.clientX, cy: e.clientY, lx: e.clientX, ly: e.clientY };
+      G.input('down', q[0], q[1], 0, '');
+    });
+    window.addEventListener('mousemove', function (e) {
+      var q = rel(e); pending = { x: q[0], y: q[1] };
+      if (down) { down.lx = e.clientX; down.ly = e.clientY; }
+    });
+    window.addEventListener('mouseup', function (e) {
+      if (!down) return;
+      var q = rel(e); down = null; if (d.box) d.box.hidden = true; pending = null;
+      handle(G.input('up', q[0], q[1], 0, ''));
+    });
+    d.stage.addEventListener('mouseleave', function () { pending = null; G.input('leave', 0, 0, 0, ''); });
+    d.stage.addEventListener('click', function (e) {
+      var el = e.target.closest ? e.target.closest('.n.act, [data-a]') : null;
+      if (el && el.getAttribute('data-a')) handle(G.input('click', 0, 0, G.panesOpen() ? 1 : 0, el.getAttribute('data-a')));
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      var typing = /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
+      var bits = G.overlays() | (typing ? 4 : 0), out = G.input('key', 0, 0, bits, e.key);
+      if (Object.keys(out).length || (!typing && ['/', '+', '=', '-', ' ', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0)) e.preventDefault();
+      handle(out);
+    });
+  };
+
+  // __tool as the checks and the page's own tests use it (R-030): the part the glue can answer
+  G.tool = {
+    set: function (o) { return G.set(o); }, state: function () { return G.state(); }, perf: function (r) { return G.perf(r); },
+    drawList: function () { return G.drawList(); }, freshDrawList: function () { return G.freshDrawList(); }, growTest: function (mb) { return G.growTest(mb); },
+  };
+  G.decode = decode; G.readStrings = readStrings; G.views = views;
+  window.__wasmCalls = calls;
+  window.__glue = G;
 })();

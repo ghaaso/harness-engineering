@@ -34,6 +34,9 @@ pub const PORT: u16 = 7419;
 pub const HOST: &str = "127.0.0.1";
 /// A connection that sends nothing for this long is closed.
 const IDLE: Duration = Duration::from_secs(30);
+/// The content policy of the page (FM-20). The picture is Wasm: `'wasm-unsafe-eval'` lets the browser compile it and never
+/// `'unsafe-eval'`, which would let text run as code. The page's own script is inline and its data comes from this server.
+const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 /// The research runs' session folder that today's server also watches.
 const RESEARCH_FOLDER: &str = "C--research-runs-2026-11-harness-leads";
 
@@ -376,6 +379,7 @@ fn route(stream: &mut TcpStream, ctx: &Ctx, head: &http::Head, body: &[u8]) -> s
                 &[
                     ("content-type", "text/html; charset=utf-8"),
                     ("cache-control", CACHE_CONTROL),
+                    ("content-security-policy", CONTENT_SECURITY_POLICY),
                 ],
                 &page,
                 false,
