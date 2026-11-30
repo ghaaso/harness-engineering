@@ -1,0 +1,138 @@
+<title>Rust Move Preparation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one column, the six steps as a left-to-right pipeline, then the approval box. Read at 1870 px, light. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #1d2330; --muted: #5a6273; --line: #d9dde5;
+  --rust: #a8431c; --done: #2f7d4f; --done-bg: #e6f3ec; --run: #a86a00; --run-bg: #fbf1dc;
+  --wait: #2a5db0; --wait-bg: #e5edfa;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #14171d; --panel: #1c2028; --fg: #e8ebf0; --muted: #a3abba; --line: #313744;
+  --rust: #e07a4f; --done: #6cc391; --done-bg: #1c3227; --run: #e3ad4a; --run-bg: #3a2f17;
+  --wait: #7ea6ec; --wait-bg: #1d2a42; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #14171d; --panel: #1c2028; --fg: #e8ebf0; --muted: #a3abba; --line: #313744;
+  --rust: #e07a4f; --done: #6cc391; --done-bg: #1c3227; --run: #e3ad4a; --run-bg: #3a2f17;
+  --wait: #7ea6ec; --wait-bg: #1d2a42; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 17px; line-height: 1.5; }
+.wrap { max-width: 1560px; margin: 0 auto; padding-block: 36px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+h1 { font-family: var(--display); font-size: 34px; line-height: 1.15; margin: 0; text-wrap: balance; }
+h1 span { color: var(--rust); }
+.lead { margin: 6px 0 0; color: var(--muted); max-width: 80ch; }
+h2 { font-family: var(--display); font-size: 22px; margin: 0 0 12px; }
+.pipe { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; align-items: stretch; }
+.step { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px 16px 18px; margin-right: 26px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.step:last-child { margin-right: 0; }
+.step:not(:last-child)::after { content: ""; position: absolute; right: -22px; top: 34px; width: 18px; height: 2px; background: var(--muted); }
+.step:not(:last-child)::before { content: ""; position: absolute; right: -24px; top: 30px; border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0; }
+.n { font-family: var(--display); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.step h3 { font-family: var(--display); font-size: 20px; margin: 0; line-height: 1.2; }
+.pill { justify-self: start; font-size: 13px; font-weight: 600; letter-spacing: .03em; padding: 2px 10px; border-radius: 99px; }
+.done { border-top: 4px solid var(--done); } .done .pill { color: var(--done); background: var(--done-bg); }
+.run { border-top: 4px solid var(--run); } .run .pill { color: var(--run); background: var(--run-bg); }
+.wait { border-top: 4px solid var(--wait); } .wait .pill { color: var(--wait); background: var(--wait-bg); }
+.step p { margin: 0; font-size: 15.5px; }
+.step .sub { color: var(--muted); font-size: 14.5px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; min-width: 0; }
+.ask { border: 2px solid var(--wait); }
+table { width: 100%; border-collapse: collapse; font-size: 15.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 13.5px; letter-spacing: .03em; text-transform: uppercase; }
+td.r, th.r { text-align: right; white-space: nowrap; }
+.tot td { font-weight: 600; border-bottom: 0; }
+ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.small { color: var(--muted); font-size: 14.5px; margin: 10px 0 0; }
+code { font-size: 14px; }
+@media (max-width: 1100px) {
+  .pipe { grid-template-columns: 1fr; gap: 22px; }
+  .step { margin-right: 0; }
+  .step:not(:last-child)::after { right: auto; left: 30px; top: auto; bottom: -18px; width: 2px; height: 14px; }
+  .step:not(:last-child)::before { right: auto; left: 26px; top: auto; bottom: -22px; border: 5px solid transparent; border-top: 7px solid var(--muted); border-bottom: 0; }
+  .cols { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>The move to <span>Rust</span>: ready for your approval of level 1</h1>
+    <p class="lead">Your six steps, in your order. The first five are done. Development waits for your approval of the
+    installs and the level 1 cap.</p>
+  </header>
+
+  <section class="pipe" aria-label="The six steps">
+    <div class="step done"><div class="n">Step 1</div><h3>Skills</h3><span class="pill">Done</span>
+      <p>Three searches, each on its own. Kept: Apollo's Rust practices, Microsoft's Rust guidelines (an extract), two Tauri 2 skill sets.</p>
+      <p class="sub">No skill is good enough for WebAssembly or Microsoft's build tools, so builders read the official guides.</p></div>
+    <div class="step done"><div class="n">Step 2</div><h3>Plan</h3><span class="pill">Done</span>
+      <p>Step 0, then level 1 (own window), level 2 (picture logic in Rust), level 3 (the hooks).</p>
+      <p class="sub">First job is a trial: Sonnet ports the reader. If it passes the data check, Sonnet builds the plain parts; if not, Opus does.</p></div>
+    <div class="step done"><div class="n">Step 3</div><h3>Failure modes</h3><span class="pill">Done</span>
+      <p>36 ways Rust work and JavaScript-to-Rust moves go wrong, from published sources.</p>
+      <p class="sub">Costliest: tests pass but behaviour differs; agents weaken checks to pass; hard parts stubbed. Each has a check that catches it.</p></div>
+    <div class="step done"><div class="n">Step 4</div><h3>Saved, with floors</h3><span class="pill">Done</span>
+      <p>70 requirements: 54 floors (30 measured on today's tool) and 15 things that must never come back.</p>
+      <p class="sub">A floor is the least the new version must reach. Doing better always passes; today's pixels and code are not copied.</p></div>
+    <div class="step done"><div class="n">Step 5</div><h3>Hook</h3><span class="pill">Done, live</span>
+      <p>Builders must start with the requirements, cannot weaken a floor, cannot commit while a floor fails. No Fable.</p>
+      <p class="sub" id="checks-line">Floor checks: 126 written, run on today's tool; 27 of 33 picture checks hold. Three floors today's tool itself fails need your approval to correct (right).</p></div>
+    <div class="step wait"><div class="n">Step 6</div><h3>Development</h3><span class="pill">Waits for you</span>
+      <p>A development session (Opus, coordinating only) starts at step 0: installs, frozen sample data, three facts measured.</p>
+      <p class="sub">Then level 1. You see the first working window before anything behind it is checked further.</p></div>
+  </section>
+
+  <section class="cols">
+    <div class="box ask">
+      <h2>What you are asked to approve</h2>
+      <table>
+        <thead><tr><th>Install for level 1</th><th>From</th><th class="r">Download</th></tr></thead>
+        <tbody>
+          <tr><td>rustup (the Rust installer)</td><td>static.rust-lang.org</td><td class="r">12.8 MB</td></tr>
+          <tr><td>Rust 1.100 stable, minimal, with clippy and rustfmt</td><td>static.rust-lang.org, through rustup</td><td class="r">117.7 MB</td></tr>
+          <tr><td>Visual Studio Build Tools 2022: C++ build tools and Windows 11 SDK only</td><td>aka.ms/vs/17/release/vs_BuildTools.exe</td><td class="r">4.5 MB installer, then at least 2.3 GB of disk (Microsoft's figure)</td></tr>
+          <tr><td>Tauri CLI 2.12.6</td><td>github.com/tauri-apps/tauri releases</td><td class="r">7.9 MB</td></tr>
+          <tr><td>Four skill sources, pinned to a commit</td><td>GitHub (Apollo, Microsoft, two Tauri sets)</td><td class="r">0.3 MB</td></tr>
+          <tr><td>NSIS, fetched by Tauri for the installer</td><td>Tauri's own download</td><td class="r">size read before it runs</td></tr>
+          <tr class="tot"><td>Known downloads</td><td></td><td class="r">about 143 MB + Build Tools</td></tr>
+        </tbody>
+      </table>
+      <p class="small">WebView2 is already part of Windows 11. Build output goes to a work folder on C: outside the project folder; 112 GB free on C:. Level 2 needs 31 MB more, asked when level 1 is done.</p>
+      <table style="margin-top:16px">
+        <thead><tr><th>Token cap</th><th class="r">Expected</th><th class="r">Limit</th></tr></thead>
+        <tbody>
+          <tr><td>Level 1, with step 0</td><td class="r">95 M</td><td class="r">143 M</td></tr>
+        </tbody>
+      </table>
+      <p class="small">At the limit that is about 2.3 points of the weekly meter, which reads 62 % and resets on 30 November. Levels 2 (125 M) and 3 (129 M) are asked later.</p>
+    </div>
+    <div class="box">
+      <h2>Three floors to correct (today's tool fails them)</h2>
+      <table>
+        <thead><tr><th>Floor</th><th>Today measured</th><th>Corrected to</th></tr></thead>
+        <tbody>
+          <tr><td>Smoothness: slowest frame at most 17 ms</td><td>33 ms on a busy machine; holds only when idle</td><td>Measured in the same run as today's tool, same machine: no slower frame, no more missed refreshes than today's</td></tr>
+          <tr><td>Smallest text at least 12 px</td><td>11.9 px at 1870 px wide (12.5 px at scale 0.952)</td><td>At least 11.9 px, today's value</td></tr>
+          <tr><td>Speed: reading, live feed, start-up no slower than today</td><td>Today against itself: 345 vs 220 ms, 25 vs 21 ms, 396 vs 378 ms</td><td>Median of five runs no slower than the slowest of today's five runs</td></tr>
+        </tbody>
+      </table>
+      <p class="small">Nothing gets easier: each corrected floor is today's own measured value, and doing better still passes.</p>
+      <h2 style="margin-top:22px">Not known yet, measured in step 0</h2>
+      <ul>
+        <li>Whether an outside program can answer or stop a live session in the app. If there is no way, answer and stop stay as today and you are told.</li>
+        <li>How a plugin starts the program, and whether the page can show inside the app's own panel.</li>
+        <li>What the hooks cost per tool call today, before level 3 depends on it.</li>
+        <li>Memory, start-up time and data delivery of today's tool, the floors still without a measured value.</li>
+      </ul>
+      <h2 style="margin-top:22px">This preparation</h2>
+      <p style="margin:0" id="tokens-line">51 M tokens of your 75 M cap, counted from the transcripts (expected 53 M). Ten helpers: five Sonnet, five Opus.</p>
+      <p class="small">Nothing installed, nothing committed. The written record behind this page sits in the migration folder of round 9: the requirements, the plan, the skills, the failure modes, the checks and the hook.</p>
+    </div>
+  </section>
+</div>

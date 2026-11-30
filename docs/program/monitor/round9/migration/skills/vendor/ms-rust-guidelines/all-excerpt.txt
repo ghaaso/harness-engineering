@@ -1,0 +1,517 @@
+# AI Guidelines
+
+
+
+## Design with AI use in mind (M-DESIGN-FOR-AI) { #M-DESIGN-FOR-AI }
+
+<why>maximum utility from agents working in your codebase.</why>
+
+As a general rule, making APIs easier to use for humans also makes them easier to use by AI.
+If you follow the guidelines in this book, you should be in good shape.
+
+Rust's strong type system is a boon for agents, as their lack of genuine understanding can often be
+counterbalanced by comprehensive compiler checks, which Rust provides in abundance.
+
+With that said, there are a few guidelines which are particularly important to help make AI coding in Rust more effective:
+
+* **Create Idiomatic Rust API Patterns**. The more your APIs, whether public or internal, look and feel like the majority of
+Rust code in the world, the better it is for AI. Follow the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html)
+along with the guidelines from [Library / UX](../libs/ux).
+
+* **Provide Thorough Docs**. Agents love good detailed docs. Include docs for all of your modules and public items in your crate.
+Assume the reader has a solid, but not expert, level of understanding of Rust, and that the reader understands the standard library.
+Follow
+[C-CRATE-DOC](https://rust-lang.github.io/api-guidelines/checklist.html#c-crate-doc),
+[C-FAILURE](https://rust-lang.github.io/api-guidelines/checklist.html#c-failure),
+[C-LINK](https://rust-lang.github.io/api-guidelines/checklist.html#c-link), and
+[M-MODULE-DOCS](../docs/#M-MODULE-DOCS)
+[M-CANONICAL-DOCS](../docs/#M-CANONICAL-DOCS).
+
+* **Provide Thorough Examples**. Your documentation should have directly usable examples, the repository should include more elaborate ones.
+Follow
+[C-EXAMPLE](https://rust-lang.github.io/api-guidelines/checklist.html#c-example)
+[C-QUESTION-MARK](https://rust-lang.github.io/api-guidelines/checklist.html#c-question-mark).
+
+* **Use Strong Types**. Avoid [primitive obsession](https://refactoring.guru/smells/primitive-obsession) by using strong types with strict well-documented semantics.
+Follow
+[C-NEWTYPE](https://rust-lang.github.io/api-guidelines/checklist.html#c-newtype).
+
+* **Make Your APIs Testable**. Design APIs which allow your customers to test their use of your API in unit tests. This might involve introducing some mocks, fakes,
+or cargo features. AI agents need to be able to iterate quickly to prove that the code they are writing that calls your API is working
+correctly.
+
+* **Ensure Test Coverage**. Your own code should have good test coverage over observable behavior.
+This enables agents to work in a mostly hands-off mode when refactoring.
+
+
+
+## Avoid meta design documentation (M-NO-META-DESIGN-DOCUMENTATION) { #M-NO-META-DESIGN-DOCUMENTATION }
+
+<why>docs focused on what is relevant to users.</why>
+
+Crate and module documentation must be free of meta design narratives that were only relevant during the creation of a crate. In other words, it is the end-state that is to be documented, not the design journey.
+
+Agents frequently produce sections that describe how a change was designed, "why we picked X over Y" essays, and design journals inside user-facing documentation. These artifacts might be interesting diagnostics while working on the project, but they are mostly meaningless to end users.
+
+For example, an agent might append a self-report like this, summarizing which guidelines it claims to have followed:
+
+```text
+| Rule | Applied | Where |
+| --- | :---: | --- |
+| M-SHORT-NAMES | ✅ | Shortened method names across the data-access and HTTP handler layers. |
+| M-WEASEL-WORDS | ✅ | Removed weasel words from type and field names throughout the public API. |
+| M-PUBLIC-DISPLAY | ✅ | Added `Display` impls for all user-facing identifier and error types. |
+| M-ASYNC-FN | ✅ | Migrated I/O-facing APIs from `impl Future` returns to `async fn`. |
+```
+
+This kind of content describes process, not behaviour, and goes stale over time. That said, it is of course perfectly reasonable to have a _Design Principles_ or similar section in the project's README, that on a high level describes the enduring architectural goals that are relevant to end users (e.g., a crate being allocation free, having an OSI architecture, or being designed with `#[no_std]` in mind).
+
+
+
+## Rust code solves Rust problems (M-RUST-SHAPED) { #M-RUST-SHAPED }
+
+<why>idiomatic code.</why>
+
+When (automatically) porting C#, Java, C++, or similar code to Rust, technical constructs must not be copied 1-on-1.
+
+It is prudent to separate domain aspects from language aspects. Domain aspects address business problems. An algorithm to compute prime numbers or logic for processing a customer table can (and should) work the same when translating between languages.
+
+However, many patterns exist to solve problems particular to the ecosystem they stem from. The Rust ecosystem has its own problems, and these need to be addressed by idioms that work for Rust. These include
+
+- error handling,
+- management of tasks and threads,
+- component abstractions and their lifetimes,
+- ownership of parameters,
+- the absence of 'object-oriented' programming,
+- structural differences between interfaces and traits,
+- and many others.
+
+While some language constructs simply don't translate at all (e.g., compared to C#, Rust does not have any meaningful reflection), others are deceptively similar and might only bite months down the line (e.g., statics, compare [M-AVOID-STATICS](../libs/resilience/#M-AVOID-STATICS)).
+
+As a rule of thumb, structs and their methods can have vaguely similar names, flows, inputs and outputs, as far as their business functionality is concerned. However, any striking technical similarity between Rust and { C#, Java, Python, ... } implementations is indicative of deeper architectural problems; a `throw_if_null()` never makes sense.
+
+
+
+## Items are only visible through one path (M-SINGLE-ITEM-PATH) { #M-SINGLE-ITEM-PATH }
+
+<why>a single, clutter-free path to each type.</why>
+
+Public items within a crate should be reachable only through one path. For example some `crate::db::Connection` should not also be visible as `crate::Connection`:
+
+```rust,ignore
+// Not OK
+pub mod db {
+    pub struct Connection;
+}
+
+pub use db::Connection;
+```
+
+This rule is often violated by agents creating or refactoring large code bases over several iterations. In an attempt to _simplify_ their task, they re-export items under multiple paths, often previous ones from before some change, instead of cleanly redesigning structures where it makes sense.
+
+Note this only targets the duplication of user-facing items. Within a crate it is acceptable (and often unavoidable) to see the same item multiple times as export trees are constructed:
+
+```rust,ignore
+// OK
+pub(crate) mod db {
+    pub struct Connection;
+}
+
+pub use db::Connection;
+```
+
+Similarly, re-exports of foreign items are not covered by this rule, although they should follow [M-FOREIGN-REEXPORTS](../libs/interop/#M-FOREIGN-REEXPORTS).
+
+Likewise, this rule also does not apply to public-but-hidden `_private` modules needed by macros, compare [M-MACRO-HELPERS](../macros/#M-MACRO-HELPERS).
+
+
+
+## Tests do not assert ground truth (M-TAUTOLOGICAL-TESTS) { #M-TAUTOLOGICAL-TESTS }
+
+<why>tests that add value, not noise.</why>
+
+Unit tests should verify meaningful behavior instead of repeating foundational definitions.
+
+Agents frequently produce tests that re-state the expected value from the same logic the code under test uses, or that simply mirror the implementation's branches. Such tests pass by construction, provide virtually no value, but increase the noise floor of subsequent changes:
+
+```rust
+const CHECKPOINTS: [u32; 4] = [0, 90, 180, 270];
+
+#[test]
+fn checkpoints_are_correct() {
+    assert_eq!(CHECKPOINTS, [0, 90, 180, 270]);
+}
+```
+
+Where these are used to satisfy mutation tests, the mutation test should be skipped instead.
+
+Instead, a meaningful test would check a property the constants are supposed to satisfy, for example that they are evenly spaced, monotonically increasing, or impose some direction in related logic.
+
+
+---
+
+## Applications may use Anyhow or derivatives (M-APP-ERROR) { #M-APP-ERROR }
+
+<why>simple application-level error handling.</why>
+
+> Note, this guideline is primarily a relaxation and clarification of [M-ERRORS-CANONICAL-STRUCTS].
+
+Applications, and crates in your own repository exclusively used from your application, may use [ohno::AppError](https://docs.rs/crate/ohno/latest#structs), [anyhow](https://github.com/dtolnay/anyhow),
+[eyre](https://github.com/eyre-rs/eyre) or similar application-level error crates instead of implementing their own types.
+
+For example, in your application crates you may just re-export and use eyre's common `Result` type, which should be able to automatically
+handle all third party library errors, in particular the ones following
+[M-ERRORS-CANONICAL-STRUCTS].
+
+```rust,ignore
+use ohno::AppError;
+
+fn start_application() -> Result<(), AppError> {
+    start_server()?;
+    Ok(())
+}
+```
+
+Once you selected your application error crate you should switch all application-level errors to that type, and you should not mix multiple
+application-level error types.
+
+Libraries (crates used by more than one crate) should always follow [M-ERRORS-CANONICAL-STRUCTS] instead.
+
+[M-ERRORS-CANONICAL-STRUCTS]: ../libs/ux/#M-ERRORS-CANONICAL-STRUCTS
+
+## Detected programming bugs are panics, not errors (M-PANIC-ON-BUG) { #M-PANIC-ON-BUG }
+
+<why>tractable error handling and runtime consistency.</why>
+
+As an extension of [M-PANIC-IS-STOP] above, when an unrecoverable programming error has been
+detected, libraries and applications must panic, i.e., request program termination.
+
+In these cases, no `Error` type should be introduced or returned, as any such error could not be acted upon at runtime.
+
+Contract violations, i.e., the breaking of invariants either within a library or by a caller, are programming errors and must therefore panic.
+
+However, what constitutes a violation is situational. APIs are not expected to go out of their way to detect them, as such
+checks can be impossible or expensive. Encountering `must_be_even == 3` during an already existing check clearly warrants
+a panic, while a function `parse(&str)` clearly must return a `Result`. If in doubt, we recommend you take inspiration from the standard library.
+
+```rust, ignore
+// Generally, a function with bad parameters must either
+// - Ignore a parameter and/or return the wrong result
+// - Signal an issue via Result or similar
+// - Panic
+// If in this `divide_by` we see that y == 0, panicking is
+// the correct approach.
+fn divide_by(x: u32, y: u32) -> u32 { ... }
+
+// However, it can also be permissible to omit such checks
+// and return an unspecified (but not an undefined) result.
+fn divide_by_fast(x: u32, y: u32) -> u32 { ... }
+
+// Here, passing an invalid URI is not a contract violation.
+// Since parsing is inherently fallible, a Result must be returned.
+fn parse_uri(s: &str) -> Result<Uri, ParseError> { };
+
+```
+
+> ### <tip></tip> Make it 'Correct by Construction'
+>
+> While panicking on a detected programming error is the 'least bad option', your panic might still ruin someone's day.
+> For any user input or calling sequence that would otherwise panic, you should also explore if you can use the type
+> system to avoid panicking code paths altogether.
+
+[M-PANIC-IS-STOP]: ./#M-PANIC-IS-STOP
+
+## Unsafe implies undefined behavior (M-UNSAFE-IMPLIES-UB) { #M-UNSAFE-IMPLIES-UB }
+
+<why>semantic consistency without warning fatigue.</why>
+
+The marker `unsafe` may only be applied to functions and traits if misuse implies the risk of undefined behavior (UB).
+It must not be used to mark functions that are dangerous to call for other reasons.
+
+```rust
+// Valid use of unsafe
+unsafe fn print_string(x: *const String) { }
+
+// Invalid use of unsafe
+unsafe fn delete_database() { }
+```
+
+## Unsafe needs reason, should be avoided (M-UNSAFE) { #M-UNSAFE }
+
+<why>memory safety and a minimal attack surface.</why>
+
+You must have a valid reason to use `unsafe`. The only valid reasons are
+
+1) novel abstractions, e.g., a new smart pointer or allocator,
+1) performance, e.g., attempting to call `.get_unchecked()`,
+1) FFI and platform calls, e.g., calling into C or the kernel, ...
+
+Unsafe code lowers the guardrails used by the compiler, transferring some of the compiler's responsibilities
+to the programmer. Correctness of the resulting code relies primarily on catching all mistakes in code review,
+which is error-prone. Mistakes in unsafe code may introduce high-severity security vulnerabilities.
+
+You must not use ad-hoc `unsafe` to
+
+- shorten a performant and safe Rust program, e.g., 'simplify' enum casts via `transmute`,
+- bypass `Send` and similar bounds, e.g., by doing `unsafe impl Send ...`,
+- bypass lifetime requirements via `transmute` and similar.
+
+Ad-hoc here means `unsafe` embedded in otherwise unrelated code. It is of course permissible to create properly designed, sound abstractions doing these things.
+
+In any case, `unsafe` must follow the guidelines outlined below.
+
+### Novel Abstractions
+
+- [ ] Verify there is no established alternative. If there is, prefer that.
+- [ ] Your abstraction must be minimal and testable.
+- [ ] It must be hardened and tested against ["adversarial code"](https://cheats.rs/#adversarial-code), esp.
+  - If they accept closures they must become invalid (e.g., poisoned) if the closure panics
+  - They must assume any safe trait is misbehaving, esp. `Deref`, `Clone` and `Drop`.
+- [ ] Any use of `unsafe` must be accompanied by plain-text reasoning outlining its safety
+- [ ] It must pass [Miri](https://github.com/rust-lang/miri), including adversarial test cases
+- [ ] It must follow all other [unsafe code guidelines](https://rust-lang.github.io/unsafe-code-guidelines/)
+
+### Performance
+
+- [ ] Using `unsafe` for performance reasons should only be done after benchmarking
+- [ ] Any use of `unsafe` must be accompanied by plain-text reasoning outlining its safety. This applies to both
+  calling `unsafe` methods, as well as providing `_unchecked` ones.
+- [ ] The code in question must pass [Miri](https://github.com/rust-lang/miri)
+- [ ] You must follow the [unsafe code guidelines](https://rust-lang.github.io/unsafe-code-guidelines/)
+
+### FFI
+
+- [ ] We recommend you use an established interop library to avoid `unsafe` constructs
+- [ ] You must follow the [unsafe code guidelines](https://rust-lang.github.io/unsafe-code-guidelines/)
+- [ ] You must document your generated bindings to make it clear which call patterns are permissible
+
+### Further Reading
+
+- [Nomicon](https://doc.rust-lang.org/nightly/nomicon/)
+- [Unsafe Code Guidelines](https://rust-lang.github.io/unsafe-code-guidelines/)
+- [Miri](https://github.com/rust-lang/miri)
+- ["Adversarial code"](https://cheats.rs/#adversarial-code)
+
+## All code must be sound (M-UNSOUND) { #M-UNSOUND }
+
+<why>predictable runtime behavior free of bugs and incompatibilities.</why>
+
+Unsound code is seemingly _safe_ code that may produce undefined behavior when called from other safe code, or on its own accord.
+
+> ### <tip></tip> Meaning of 'Safe'
+>
+> The terms _safe_ and `unsafe` are technical terms in Rust.
+>
+> A function is _safe_, if its signature does not mark it `unsafe`. That said, _safe_ functions can still be dangerous
+> (e.g., `delete_database()`), and `unsafe` ones are, when properly used, usually quite benign (e.g.,`vec.get_unchecked()`).
+>
+> A function is therefore _unsound_ if it appears _safe_ (i.e., it is not marked `unsafe`), but if _any_ of its calling
+> modes would cause undefined behavior. This is to be interpreted in the strictest sense. Even if causing undefined
+> behavior is only a 'remote, theoretical possibility' requiring 'weird code', the function is unsound.
+>
+> Also see [Unsafe, Unsound, Undefined](https://cheats.rs/#unsafe-unsound-undefined).
+
+```rust
+// "Safely" converts types
+fn unsound_ref<T>(x: &T) -> &u128 {
+    unsafe { std::mem::transmute(x) }
+}
+
+// "Clever trick" to work around missing `Send` bounds.
+struct AlwaysSend<T>(T);
+unsafe impl<T> Send for AlwaysSend<T> {}
+unsafe impl<T> Sync for AlwaysSend<T> {}
+```
+
+Unsound abstractions are never permissible. If you cannot safely encapsulate something, you must expose `unsafe` functions instead, and document proper behavior.
+
+<div class="warning">
+
+No Exceptions
+
+While you may break most guidelines if you have a good enough reason, there are no exceptions in this case: unsound code is never acceptable.
+
+</div>
+
+> ### <tip></tip> It's the Module Boundaries
+>
+> Note that soundness boundaries equal module boundaries! It is perfectly fine, in an otherwise safe abstraction,
+> to have safe functions that rely on behavior guaranteed elsewhere **in the same module**.
+>
+> ```rust
+> struct MyDevice(*const u8);
+>
+> impl MyDevice {
+>     fn new() -> Self {
+>        // Properly initializes instance ...
+>        # todo!()
+>     }
+>
+>     fn get(&self) -> u8 {
+>         // It is perfectly fine to rely on `self.0` being valid, despite this
+>         // function in-and-by itself being unable to validate that.
+>         unsafe { *self.0 }
+>     }
+> }
+>
+> ```
+
+
+---
+
+## Lint overrides should use `#[expect]` (M-LINT-OVERRIDE-EXPECT) { #M-LINT-OVERRIDE-EXPECT }
+
+<why>a current, tidy lint set.</why>
+
+When overriding project-global lints inside a submodule or item, you should do so via `#[expect]`, not `#[allow]`.
+
+Expected lints emit a warning if the marked warning was not encountered, thus preventing the accumulation of stale lints.
+That said, `#[allow]` lints are still useful when applied to generated code, and can appear in macros.
+
+Overrides should be accompanied by a `reason`:
+
+```rust,edition2021
+#[expect(clippy::unused_async, reason = "API fixed, will use I/O later")]
+pub async fn ping_server() {
+  // Stubbed out for now
+}
+```
+
+## Use static verification (M-STATIC-VERIFICATION) { #M-STATIC-VERIFICATION }
+
+<why>consistency and freedom from common issues.</why>
+
+Projects should use the following static verification tools to help maintain the quality of the code. These tools can be
+configured to run on a developer's machine during normal work, and should be used as part of check-in gates.
+
+* [compiler lints](https://doc.rust-lang.org/rustc/lints/index.html) offer many lints to avoid bugs and improve code quality.
+* [clippy lints](https://doc.rust-lang.org/clippy/) contain hundreds of lints to avoid bugs and improve code quality.
+* [rustfmt](https://github.com/rust-lang/rustfmt) ensures consistent source formatting.
+* [cargo-audit](https://crates.io/crates/cargo-audit) verifies crate dependencies for security vulnerabilities.
+* [cargo-hack](https://crates.io/crates/cargo-hack) validates that all combinations of crate features work correctly.
+* [cargo-udeps](https://crates.io/crates/cargo-udeps) detects unused dependencies in Cargo.toml files.
+* [miri](https://github.com/rust-lang/miri) validates the correctness of unsafe code.
+
+### Compiler Lints
+
+The Rust compiler generally produces exceptionally good diagnostics. In addition to the default set of diagnostics, projects
+should explicitly enable the following set of compiler lints:
+
+```toml
+[lints.rust]
+ambiguous_negative_literals = "warn"
+missing_debug_implementations = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+unused_lifetimes = "warn"
+```
+
+### Clippy Lints
+
+For clippy, projects should enable all major lint categories, and additionally enable some lints from the `restriction` lint group.
+Undesired lints (e.g., numeric casts) can be opted back out of on a case-by-case basis:
+
+```toml
+[lints.clippy]
+cargo = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+correctness = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+# nursery = { level = "warn", priority = -1 }  # optional, might cause more false positives
+
+# Additional lints are from the `restriction` and `nursery` group that prevent specific
+# constructs being used in source code in order to drive up consistency,
+# quality, and brevity
+allow_attributes_without_reason = "warn"
+as_pointer_underscore = "warn"
+assertions_on_result_states = "warn"
+clone_on_ref_ptr = "warn"
+deref_by_slicing = "warn"
+disallowed_script_idents = "warn"
+empty_drop = "warn"
+empty_enum_variants_with_brackets = "warn"
+empty_structs_with_brackets = "warn"
+fn_to_numeric_cast_any = "warn"
+if_then_some_else_none = "warn"
+map_err_ignore = "warn"
+redundant_type_annotations = "warn"
+renamed_function_params = "warn"
+semicolon_outside_block = "warn"
+undocumented_unsafe_blocks = "warn"
+unnecessary_safety_comment = "warn"
+unnecessary_safety_doc = "warn"
+unneeded_field_pattern = "warn"
+unused_result_ok = "warn"
+too_long_first_doc_paragraph = "warn"
+
+# May cause issues with structured logging otherwise.
+literal_string_with_formatting_args = "allow"
+
+# Define custom opt outs here
+# ...
+```
+
+## Avoid statics (M-AVOID-STATICS) { #M-AVOID-STATICS }
+
+<why>consistency and correctness across crate versions.</why>
+
+Libraries should avoid `static` and thread-local items, if a consistent view of the item is relevant for correctness.
+Essentially, any code that would be incorrect if the static _magically_ had another value must not use them. Statics
+only used for performance optimizations are ok.
+
+The fundamental issue with statics in Rust is the secret duplication of state.
+
+Consider a crate `core` with the following function:
+
+```rust
+# use std::sync::atomic::AtomicUsize;
+# use std::sync::atomic::Ordering;
+static GLOBAL_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+pub fn increase_counter() -> usize {
+    GLOBAL_COUNTER.fetch_add(1, Ordering::Relaxed)
+}
+```
+
+Now assume you have a crate `main`, calling two libraries `library_a` and `library_b`, each invoking that counter:
+
+```rust,ignore
+// Increase global static counter 2 times
+library_a::count_up();
+library_a::count_up();
+
+// Increase global static counter 3 more times
+library_b::count_up();
+library_b::count_up();
+library_b::count_up();
+```
+
+They eventually report their result:
+
+```rust,ignore
+library_a::print_counter();
+library_b::print_counter();
+main::print_counter();
+```
+
+At this point, what is _the_ value of said counter; `0`, `2`, `3` or `5`?
+
+The answer is, possibly any  (even multiple!) of the above, depending on the crate's version resolution!
+
+Under the hood Rust may link to multiple versions of the same crate, independently instantiated, to satisfy declared
+dependencies. This is especially observable during a crate's `0.x` version timeline, where each `x` constitutes a separate _major_ version.
+
+If `main`,  `library_a` and `library_b` all declared the same version of `core`, e.g. `0.5`, then the reported result will be `5`, since all
+crates actually _see_ the same version of `GLOBAL_COUNTER`.
+
+However, if `library_a` declared `0.4` instead, then it would be linked against a separate version of `core`; thus `main` and `library_b` would
+agree on a value of `3`, while `library_a` reported `2`.
+
+Although `static` items can be useful, they are particularly dangerous before a library's stabilization, and for any state where _secret duplication_ would
+cause consistency issues when static and non-static variable use interacts. In addition, statics interfere with unit testing, and are a contention point in
+thread-per-core designs.

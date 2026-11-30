@@ -1,0 +1,11 @@
+# The direct dependencies the Rust workspace may have (FM-16.allow reads the first word of each line). Written 2026-11-24 by
+# step 0.4 (second helper) from the coordinator's list (the plan and designs name them). One crate per line: the crate, the
+# crate it is for, why. Today (Cargo.toml files read 2026-11-24): reader has serde, serde_json, regex, chrono; app has tauri
+# and the build dependency tauri-build; server has no Cargo.toml yet. Its HTTP crate is added by the coordinator after review.
+serde                          reader, app: derive the data types the reader gives and the window passes on
+serde_json                     reader, app: read the JSON lines of the session files and hook logs; give the data as JSON
+regex                          reader: the line patterns today's reader matches in transcripts and logs
+chrono                         reader: timestamps of the session files to milliseconds and local days
+tauri                          app: the window (WebView2) that shows the page
+tauri-build                    app (build dependency): the Tauri build step
+tauri-plugin-single-instance   app: one window at a time; a second start brings the first forward

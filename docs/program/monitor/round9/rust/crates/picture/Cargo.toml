@@ -1,0 +1,21 @@
+# The picture of the session tool (level 2, PLAN.md rows 2.1 and 2.2): layout (src/layout, from tool/src/draw.js)
+# and page logic (src/logic, from tool/src/app.js). Pure Rust: no web-sys, no canvas (FM-15.canvas); the glue crate
+# (rust/glue, row 2.3) is the only Wasm boundary.
+[package]
+name = "picture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
