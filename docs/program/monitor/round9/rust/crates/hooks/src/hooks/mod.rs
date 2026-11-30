@@ -1,14 +1,18 @@
-//! One module a hook, and the table `harness-hooks <name>` dispatches on (PLAN.md step 3.1: the ten hooks of
-//! `.claude/hooks` it names and the migration hook). Each hook's [`Hook::entry`] reads its own input, environment and
-//! clock, writes its own log line, and gives the [`Outcome`] `main` ends with, exactly as its JavaScript hook ends
-//! (R-034). Hooks wired in `.claude/settings.json` that are not in this table stay JavaScript.
+//! One module a hook, and the table `harness-hooks <name>` dispatches on: every hook wired in `.claude/settings.json`
+//! (R-034, C-051), that is the ten hooks PLAN.md step 3.1 names, the migration hook, and the three wired after the plan
+//! was written (got-reminder, hypothesis-gate, owner-guard). Each hook's [`Hook::entry`] reads its own input,
+//! environment and clock, writes its own log line, and gives the [`Outcome`] `main` ends with, exactly as its
+//! JavaScript hook ends. Until their ports land, the entries of hypothesis-gate and owner-guard end as [`unknown`].
 
 pub mod count_gate;
 pub mod creep_gate;
 pub mod fanout_gate;
+pub mod got_reminder;
+pub mod hypothesis_gate;
 pub mod journal_watch;
 pub mod library_start;
 pub mod migration_gate;
+pub mod owner_guard;
 pub mod owner_report;
 pub mod plan_gate;
 pub mod record_guard;
@@ -29,8 +33,8 @@ pub struct Hook {
 
 /// The hooks, in PLAN.md's order: every call (window-ceiling, tier-hook, record-guard); helper starts and gates
 /// (plan-gate, count-gate, fanout-gate, creep-gate, migration-gate); the rest (owner-report, journal-watch,
-/// library-start).
-pub const HOOKS: [Hook; 11] = [
+/// library-start); then those wired after the plan (got-reminder, hypothesis-gate, owner-guard).
+pub const HOOKS: [Hook; 14] = [
     Hook {
         name: "window-ceiling",
         entry: window_ceiling::entry,
@@ -75,6 +79,18 @@ pub const HOOKS: [Hook; 11] = [
         name: "library-start",
         entry: library_start::entry,
     },
+    Hook {
+        name: "got-reminder",
+        entry: got_reminder::entry,
+    },
+    Hook {
+        name: "hypothesis-gate",
+        entry: hypothesis_gate::entry,
+    },
+    Hook {
+        name: "owner-guard",
+        entry: owner_guard::entry,
+    },
 ];
 
 /// The hook called `name`, if the program has it.
@@ -83,25 +99,26 @@ pub fn find(name: &str) -> Option<&'static Hook> {
     HOOKS.iter().find(|h| h.name == name)
 }
 
-/// Runs the hook called `name`; an unknown name fails (exit 1) with the list of names, as `node` fails on a script
-/// that does not exist.
+/// Runs the hook called `name`; an unknown name ends as [`unknown`].
 #[must_use]
 pub fn run(name: &str, ctx: &Context) -> Outcome {
-    match find(name) {
-        Some(hook) => (hook.entry)(ctx),
-        None => {
-            let names: Vec<&str> = HOOKS.iter().map(|h| h.name).collect();
-            Outcome::Fail(format!(
-                "harness-hooks: no hook named {name:?}; the hooks are {}",
-                names.join(", ")
-            ))
-        }
-    }
+    find(name).map_or_else(|| unknown(name), |hook| (hook.entry)(ctx))
+}
+
+/// How the program ends on a name it does not run: exit 1 with the list of names, as `node` fails on a script that
+/// does not exist.
+#[must_use]
+pub fn unknown(name: &str) -> Outcome {
+    let names: Vec<&str> = HOOKS.iter().map(|h| h.name).collect();
+    Outcome::Fail(format!(
+        "harness-hooks: no hook named {name:?}; the hooks are {}",
+        names.join(", ")
+    ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{HOOKS, find, run};
+    use super::{HOOKS, find, run, unknown};
     use crate::shared::context::Context;
     use std::path::Path;
 
@@ -119,5 +136,18 @@ mod tests {
         let (code, out, err) = run("no-such-hook", &ctx).parts();
         assert_eq!((code, out.as_str()), (1, ""));
         assert!(err.contains("no-such-hook"));
+    }
+
+    #[test]
+    fn the_entries_awaiting_their_ports_end_as_an_unknown_name() {
+        let ctx = Context::from_parts(Vec::new(), None, Path::new("."));
+        for name in ["hypothesis-gate", "owner-guard"] {
+            assert!(find(name).is_some(), "{name}");
+            assert_eq!(run(name, &ctx), unknown(name), "{name}");
+            let (code, out, err) = run(name, &ctx).parts();
+            assert_eq!((code, out.as_str()), (1, ""), "{name}");
+            let head = format!("harness-hooks: no hook named {name:?}; the hooks are ");
+            assert!(err.starts_with(&head), "{name}");
+        }
     }
 }
