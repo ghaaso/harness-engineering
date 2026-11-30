@@ -4,7 +4,7 @@
 //!
 //! - [`rules`] (`l3-migration-gate-rules`): the requirement files and the context block, migration callers and their
 //!   state, owner records, what a path is, and the decisions on a start and on a file tool. JavaScript lines 77 to
-//!   208, 310 to 400 and 501 to 557 ([`entry`] and the command line).
+//!   208, 310 to 400 and 501 to 588 ([`entry`] and the command line).
 //! - [`shell`] (`l3-migration-gate-shell`): which protected files a shell command writes, FM-05's refused commands,
 //!   git (levels, area keys, passes, the branch scope of rule 3, switches) and the floor gate. JavaScript lines 210
 //!   to 309 and 399 to 500.
@@ -57,9 +57,8 @@ pub enum Class {
 }
 
 /// The hook's work for one call (or the `--gate` command line): reads its input, decides by the families above, logs
-/// to `migration-gate.jsonl` and gives the outcome `main` ends with. Skeleton: lets every call through, so the
-/// oracle's refusal cases fail on it.
+/// to `migration-gate.jsonl` and gives the outcome `main` ends with ([`rules::run`]).
 #[must_use]
-pub fn entry(_ctx: &Context) -> Outcome {
-    Outcome::Pass
+pub fn entry(ctx: &Context) -> Outcome {
+    rules::run(ctx)
 }
