@@ -27,11 +27,14 @@ use std::collections::BTreeMap;
 use picture::layout::hits::{Bounds, BoxKind, HitBox};
 use picture::layout::input::{Config, Day, FileFacts, FileUse, Level, Memory, State};
 use picture::layout::js;
-use picture::layout::parts::part_is_file;
+use picture::layout::input::Part;
+use picture::layout::parts::{part_has_file, part_is_file};
 use picture::layout::text::{ApproxMeasure, tw};
 use picture::layout::{Ctx, Picture, layout_picture};
+use picture::logic::aim;
 use picture::logic::arrows::{ArrowInput, Arrows};
-use picture::logic::calls::{CallResult, Calls, Event};
+use picture::logic::calls::{Call, CallResult, Calls, Event};
+use picture::logic::jump::{JumpItem, jump_go, jump_items, session_using};
 use picture::logic::camera::{Stage, moved, next_cam};
 use picture::logic::clock::Clock;
 use picture::logic::page::{Key, KeyOutcome, Overlays, Page};
@@ -206,6 +209,8 @@ struct Data {
     by_session: BTreeMap<String, Vec<Event>>,
     t0: f64,
     t1: f64,
+    /// The ids of the parts in the data's order (the jump list lists them so).
+    part_order: Vec<String>,
 }
 
 /// `cfg.links` and `cfg.rw` from the measured files: the files a file names (once each, with the first place) and the
@@ -320,6 +325,7 @@ fn parse_data(text: &str) -> Result<Data, String> {
             .collect(),
         t0: num_of(&d, "replayStart"),
         t1: num_of(&d, "replayEnd"),
+        part_order: list_of(&d, "parts").iter().map(|p| str_of(p, "id")).collect(),
         day,
         events,
         by_session,
@@ -447,6 +453,8 @@ struct Glue {
     now_ms: f64,
     layout_version: f64,
     flags: f64,
+    /// Live: the replay minute at the page's time zero (`now_ms` 0), so the wall clock's minute is this plus `now_ms`.
+    live_offset: Option<f64>,
 }
 
 impl Default for Glue {
@@ -464,6 +472,7 @@ impl Default for Glue {
             now_ms: 0.0,
             layout_version: 0.0,
             flags: 0.0,
+            live_offset: None,
         }
     }
 }
@@ -892,10 +901,13 @@ impl Glue {
         self.now_ms = now_ms;
         self.stage = Stage { w, h };
         self.flags = 0.0;
+        let now_m = self
+            .live_offset
+            .map_or(0.0, |o| o + self.now_ms / 60_000.0);
         let again = self
             .page
             .clock
-            .step(ts, 0.0, &self.page.calls.hook, self.page.dirty);
+            .step(ts, now_m, &self.page.calls.hook, self.page.dirty);
         if again {
             self.render(w)?;
         }
@@ -1075,9 +1087,129 @@ impl Glue {
                 self.page.dirty = true;
                 Vec::new()
             }
+            "live" => {
+                if !value.is_finite() {
+                    return Err("input live: not a minute".to_owned());
+                }
+                self.live_offset = Some(value);
+                let c = &mut self.page.clock;
+                c.live = true;
+                c.follow = self.page.view.page == PageName::Now;
+                c.set_speed(1.0);
+                let rate = c.rate;
+                self.page.calls.reschedule(rate);
+                self.page.dirty = true;
+                return Ok(json!({}));
+            }
+            "unstop" => {
+                self.page.stopped.remove(text);
+                self.page.dirty = true;
+                Vec::new()
+            }
+            "aim" => {
+                let tags = self.aim_at([x, y]);
+                return Ok(json!({ "aim": tags }));
+            }
+            "schedule" => {
+                let s = if text == "file" {
+                    &self.page.calls.sch_file
+                } else {
+                    &self.page.calls.sch_hook
+                };
+                return Ok(json!({ "schedule": s }));
+            }
+            "push" => {
+                let c: Value =
+                    serde_json::from_str(text).map_err(|e| format!("input push: {e}"))?;
+                let t = num_of(&c, "t");
+                if !t.is_finite() {
+                    return Err("input push: t is not a minute".to_owned());
+                }
+                let result = match str_of(&c, "result").as_str() {
+                    "refused" => CallResult::Refused,
+                    "failed" => CallResult::Failed,
+                    "used" => CallResult::Used,
+                    _ => CallResult::Passed,
+                };
+                self.page.calls.add_call(Call {
+                    t,
+                    sid: str_of(&c, "sid"),
+                    tag: str_of(&c, "tag"),
+                    part: str_of(&c, "part"),
+                    result,
+                });
+                let rate = self.page.clock.rate;
+                self.page.calls.reschedule(rate);
+                return Ok(json!({}));
+            }
+            "jump" => return self.jump_items(text),
+            "jumpgo" => {
+                let v: Value = serde_json::from_str(text)
+                    .map_err(|e| format!("input jumpgo: not an item: {e}"))?;
+                let item = JumpItem {
+                    k: str_of(&v, "k"),
+                    id: str_of(&v, "id"),
+                    a: str_of(&v, "a"),
+                    b: str_of(&v, "b"),
+                    c: str_of(&v, "c"),
+                };
+                let using = {
+                    let d = self.data()?;
+                    let rw_has = |sid: &str, part: &str| {
+                        d.files
+                            .rw
+                            .get(sid)
+                            .is_some_and(|v| v.iter().any(|(p, _)| p == part))
+                    };
+                    session_using(
+                        &item.id,
+                        &self.page.sessions,
+                        &self.page.calls,
+                        &rw_has,
+                        &self.page.view.open,
+                        m,
+                    )
+                };
+                let e = jump_go(
+                    &mut self.page.view,
+                    &item,
+                    using.as_deref(),
+                    &self.page.sessions,
+                    m,
+                );
+                self.settle(e, now)
+            }
             other => return Err(format!("input: unknown kind {other:?}")),
         };
         Ok(effects_json(&mut self.page, &effects, now))
+    }
+
+    /// The tags at a point given in px from the picture's top left (`aim`); none while no picture is on show.
+    fn aim_at(&self, p: [f64; 2]) -> Vec<String> {
+        self.page.cam.as_ref().map_or_else(Vec::new, |c| {
+            let at = [
+                (p[0] - c.tx) / c.s,
+                (p[1] - c.ty) / c.s,
+            ];
+            aim::aim(at, &self.page.boxes)
+        })
+    }
+
+    /// `jumpItems(q)`: the list the jump box shows for what he typed.
+    fn jump_items(&self, q: &str) -> Result<Value, String> {
+        let d = self.data()?;
+        let parts: Vec<(String, Part, bool)> = d
+            .part_order
+            .iter()
+            .filter_map(|id| {
+                d.day
+                    .parts
+                    .get(id)
+                    .map(|p| (id.clone(), p.clone(), part_has_file(Some(p))))
+            })
+            .collect();
+        let items = jump_items(q, &self.page.sessions, &parts, self.page.clock.m);
+        Ok(json!({ "items": items }))
     }
 
     /// The page's reading of a step's effects (a redraw sets the flags; a jump hides the arrows).
@@ -1426,6 +1558,33 @@ mod tests {
         assert!(empty.frame(0.0, 100.0, 100.0, 0.0).is_err());
         assert!(empty.input("play", 0.0, 0.0, 0.0, "").is_err());
         assert!(empty.state().is_object());
+        Ok(())
+    }
+
+    #[test]
+    fn the_jump_list_the_pushed_calls_and_the_aim_answer() -> Result<(), String> {
+        let mut g = glue()?;
+        g.input("set", 0.0, 0.0, 0.0, &json!({ "t": "03:29", "level": 0, "paused": true }).to_string())?;
+        g.frame(1.0, 1900.0, 900.0, 1000.0)?;
+        let listed = g.input("jump", 0.0, 0.0, 0.0, "tier")?;
+        let items = at(&listed, &["items"]).as_array().ok_or("no items")?;
+        let hook = items.iter().find(|i| i.get("c").and_then(Value::as_str) == Some("hook")).ok_or("no hook item")?;
+        assert!(items.len() <= 9);
+        g.input("jumpgo", 0.0, 0.0, 0.0, &hook.to_string())?;
+        assert_eq!(g.page.view.level, Level::Hooks);
+        assert!(g.page.flash.is_some(), "the hook he jumped to is ringed");
+        let before = g.page.calls.hook.len();
+        let call = json!({ "t": 215.0, "sid": "x", "tag": "X", "part": "hook:tier-hook", "result": "refused" });
+        g.input("push", 0.0, 0.0, 0.0, &call.to_string())?;
+        assert_eq!(g.page.calls.hook.len(), before + 1);
+        let sch = g.input("schedule", 0.0, 0.0, 0.0, "hook")?;
+        assert!(at(&sch, &["schedule", "flights"]).is_array());
+        assert!(at(&g.input("aim", 1.0, 1.0, 0.0, "")?, &["aim"]).is_array());
+        assert!(g.input("push", 0.0, 0.0, 0.0, "{").is_err());
+        assert!(g.input("jumpgo", 0.0, 0.0, 0.0, "[").is_err());
+        assert!(g.input("live", 0.0, 0.0, f64::NAN, "").is_err());
+        g.input("live", 0.0, 0.0, 8000.0, "")?;
+        assert!(g.page.clock.live);
         Ok(())
     }
 }

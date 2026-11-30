@@ -197,6 +197,8 @@ struct Ctx {
     clock: Clock,
     /// The file of the page's stored settings (the window program only).
     settings: Option<PathBuf>,
+    /// The page folder: `wasm/` in it holds scripts built after the program (the plan view).
+    front: PathBuf,
 }
 
 /// [`Page`] as a request thread keeps it.
@@ -211,6 +213,47 @@ impl PageSource {
             Self::File(path) => std::fs::read(path).map(std::borrow::Cow::Owned),
             Self::Built(bytes) => Ok(std::borrow::Cow::Borrowed(bytes)),
         }
+    }
+}
+
+/// The picture's Wasm module and the scripts that load it, built into the program (the page reads them from `/wasm/`).
+const WASM_PICTURE_JS: &[u8] = include_bytes!("../../../app/src-tauri/front/wasm/picture.js");
+const WASM_PICTURE: &[u8] = include_bytes!("../../../app/src-tauri/front/wasm/picture_bg.wasm");
+const WASM_GLUE_JS: &[u8] = include_bytes!("../../../glue/js/glue.js");
+
+/// `GET /wasm/<name>`: the module and its scripts; any other script of the page (the plan view) is read from
+/// `<front>/wasm/<name>` when the name is plain (letters, digits, `_`, `-`, `.`, no folder).
+fn serve_wasm<W: std::io::Write>(stream: &mut W, ctx: &Ctx, name: &str) -> std::io::Result<()> {
+    let plain = !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    let kind = if name.ends_with(".wasm") {
+        "application/wasm"
+    } else if name.ends_with(".js") {
+        "text/javascript; charset=utf-8"
+    } else {
+        ""
+    };
+    let body: Option<std::borrow::Cow<'_, [u8]>> = match name {
+        _ if !plain || kind.is_empty() => None,
+        "picture.js" => Some(std::borrow::Cow::Borrowed(WASM_PICTURE_JS)),
+        "picture_bg.wasm" => Some(std::borrow::Cow::Borrowed(WASM_PICTURE)),
+        "glue.js" => Some(std::borrow::Cow::Borrowed(WASM_GLUE_JS)),
+        _ => std::fs::read(ctx.front.join("wasm").join(name))
+            .ok()
+            .map(std::borrow::Cow::Owned),
+    };
+    match body {
+        Some(b) => http::respond(
+            stream,
+            200,
+            &[("content-type", kind), ("cache-control", CACHE_CONTROL)],
+            &b,
+            false,
+        ),
+        None => http::respond(stream, 404, &[("cache-control", CACHE_CONTROL)], b"", false),
     }
 }
 
@@ -303,6 +346,7 @@ fn serve_with(
         hub: hub_tx,
         clock,
         settings,
+        front: opts.front.clone(),
     });
     for stream in listener.incoming() {
         let Ok(stream) = stream else {
@@ -391,6 +435,7 @@ fn route(stream: &mut TcpStream, ctx: &Ctx, head: &http::Head, body: &[u8]) -> s
                 false,
             ),
         },
+        ("GET", p) if p.starts_with("/wasm/") => serve_wasm(stream, ctx, p.get(6..).unwrap_or_default()),
         ("GET", "/data.json") => {
             let data = live::lock(&ctx.feed).data.clone();
             match data {
