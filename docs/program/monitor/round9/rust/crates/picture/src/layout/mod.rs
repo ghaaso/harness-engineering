@@ -240,9 +240,23 @@ pub fn layout_picture(ctx: &Ctx<'_>, mem: &mut Memory) -> Result<Picture, Layout
     cards::draw_sessions(ctx, &mut tree, &mut out);
     cards::draw_focus_ops(ctx, &tree, &mut out);
     wall::draw_wall(ctx, &wall, &mut out);
+    let mut hs = tree::focus_helpers(ctx, &tree);
+    if ctx.cfg.level == input::Level::Session && tree.focus.is_some() {
+        let lay = helpers::lay_helpers(ctx, &tree, &wall, &mut hs);
+        let parts = helpers::lay_parts(ctx, &tree, &wall, &hs, &lay);
+        helpers::draw_helpers(ctx, &tree, &wall, &hs, &lay, &parts, &mut out);
+    }
     let rel = group::draw_group(ctx, &tree, &wall, &mut out);
+    let mut sel = None;
+    if ctx.cfg.level == input::Level::Files && tree.focus.is_some() {
+        let mut laid = files::lay_files(ctx, &tree, &hs);
+        files::draw_files(ctx, &tree, &wall, &mut laid, &mut out);
+        let drawn = tracks::draw_tracks(ctx, &laid, &mut out);
+        sel = labels::draw_file_labels(ctx, &tree, &laid, drawn, &mut out);
+    }
     let mut header = header(ctx, &tree);
     header.rel = rel;
+    header.sel = sel;
     Ok(Picture {
         list: out.list,
         bb: out.bb,
