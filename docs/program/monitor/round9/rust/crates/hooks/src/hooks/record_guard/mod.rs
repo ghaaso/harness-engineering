@@ -17,7 +17,12 @@ pub mod protect;
 pub mod shell;
 
 use crate::shared::context::Context;
+use crate::shared::input::{self, Input};
+use crate::shared::js;
+use crate::shared::log::{self, Record};
 use crate::shared::outcome::Outcome;
+use serde_json::Value;
+use shell::Dialect;
 use std::path::PathBuf;
 
 /// A refusal: the path or text it is about (cut to 200 UTF-16 units) and the one line printed on standard error with
@@ -42,9 +47,83 @@ pub struct Call {
 }
 
 /// The hook's work for one call: reads its input, decides by the families above, logs a refusal to
-/// `record-guard.jsonl` and gives the outcome `main` ends with. Skeleton: lets every call through, so the oracle's
-/// refusal cases fail on it.
+/// `record-guard.jsonl` and gives the outcome `main` ends with.
 #[must_use]
-pub fn entry(_ctx: &Context) -> Outcome {
-    Outcome::Pass
+pub fn entry(ctx: &Context) -> Outcome {
+    run(ctx, &input::read_stdin(), js::now_ms())
 }
+
+/// [`entry`] on a given input at a given time.
+fn run(ctx: &Context, input: &Input, now: u64) -> Outcome {
+    let logs = ctx.logs();
+    let j = match input {
+        Input::Json(v) => v,
+        Input::Unreadable => {
+            log::append(
+                &logs,
+                LOG,
+                &Record::new()
+                    .int("t", now)
+                    .str("decision", "allow")
+                    .str("note", "hook input unreadable"),
+            );
+            return Outcome::Pass;
+        }
+    };
+    if j.is_null() {
+        return Outcome::Fail(
+            "record guard: TypeError: Cannot read properties of null (reading 'hook_event_name')"
+                .to_owned(),
+        );
+    }
+    if j.get("hook_event_name").and_then(Value::as_str) != Some("PreToolUse") {
+        return Outcome::Pass;
+    }
+    let tool = j
+        .get("tool_name")
+        .filter(|v| js::truthy(v))
+        .map(js::to_string)
+        .unwrap_or_default();
+    let empty = Value::Object(serde_json::Map::new());
+    let ti = j
+        .get("tool_input")
+        .filter(|v| v.is_object() || v.is_array())
+        .unwrap_or(&empty);
+    let cwd = match j.get("cwd").and_then(Value::as_str) {
+        Some(c) if !c.is_empty() => PathBuf::from(c),
+        _ => ctx.clone.clone(),
+    };
+    let dialect = if tool == "PowerShell" {
+        Dialect::Ps
+    } else {
+        Dialect::Sh
+    };
+    let mut call = Call {
+        tool,
+        cwd,
+        names_journal: false,
+    };
+    let Some(refusal) = calls::judge(&mut call, ti, dialect) else {
+        return Outcome::Pass;
+    };
+    let mut rec = Record::new().int("t", now);
+    rec = match j.get("session_id").and_then(Value::as_str) {
+        Some(s) => rec.cut("session", s, 8),
+        None => rec.null("session"),
+    };
+    rec = rec.str("tool", &call.tool);
+    rec = if call.tool == "AskUserQuestion" {
+        rec.cut("question", &calls::bad_question(ti).unwrap_or_default(), 80)
+    } else {
+        rec.str("path", &refusal.what)
+    };
+    log::append(
+        &logs,
+        LOG,
+        &rec.str("decision", "deny").str("why", &refusal.why),
+    );
+    Outcome::Refuse(refusal.why)
+}
+
+/// The hook's log in the logs folder.
+const LOG: &str = "record-guard.jsonl";
