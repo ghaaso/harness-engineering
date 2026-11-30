@@ -15,6 +15,7 @@
 //   --test-shard=<k>/4 pages.test.mjs, with CHECKS_LANE_LABEL=pages-<k> in the environment.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -62,15 +63,86 @@ export function busy(port) {
 async function answers(url, ms) { const end = Date.now() + ms; while (Date.now() < end) { try { const r = await fetch(url, { signal: AbortSignal.timeout(2000) }); if (r.ok) return true; } catch { /* not up yet */ } await sleep(200); } return false; }
 export function fixtureNow(dir) { try { return JSON.parse(fs.readFileSync(path.join(dir, 'fixture.json'), 'utf8')).now; } catch { cannot('no fixture.json in ' + dir); } }
 
+// ---- l1-repair (step 0.4): the fixture's session folders under the names the target looks for
+// A fixture's project folders are named for the checkout it was made in (make-fixture.mjs watched(ROOT): the repository's,
+// its library's, the research runs'). Today's server watches the folders named for its own checkout (tool/server.mjs FOLDERS:
+// dash(REPO)), the build those named for its --repo (server/src/app.rs session_folders: dash(repo)). Run from another
+// checkout (a unit's copy) or with --repo <fixture>/repo, neither name is in the fixture: only the research runs' folder was
+// watched, the page showed 0 sessions and C-027, C-029, C-041, C-044 waited 90 s for data that could not come (l1-gate, R0
+// and the level 1 gate, 1 Dec). So the target reads the fixture's folders under its own names:
+// - a check's own copy (fixCopy in page.mjs: <tmp>/checks-fxcopy-*) has its folders renamed in place, so the files the check
+//   adds or appends to there are the files the target reads;
+// - the fixture itself is never changed: the target gets a home of its own that mirrors it by hard links (same bytes, no
+//   copy of its 1.3 GB). Not junctions: the build's reader keeps only entries whose own type is a folder (reader/src/
+//   snapshot.rs read_snapshot, DirEntry::file_type), and a junction is not one.
+export const RESEARCH_FOLDER = 'C--research-runs-2026-11-harness-leads';
+export const dash = (p) => String(p).replace(/[:\\/]/g, '-');   // as tool/server.mjs and app.rs name a project folder
+const views = new Set();
+function dropHome(v) { try { fs.rmSync(v.home, { recursive: true, force: true }); } catch { /* in use */ } views.delete(v); }   // hard links: the fixture keeps its names
+process.on('exit', () => { for (const v of [...views]) dropHome(v); });
+export const isCheckCopy = (fx) => path.basename(fx).startsWith('checks-fxcopy-') && path.resolve(path.dirname(fx)).toLowerCase() === path.resolve(os.tmpdir()).toLowerCase();
+function mirror(src, dst) {   // src in dst: folders made, files hard-linked (copied where a link cannot be made)
+  fs.mkdirSync(dst, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const a = path.join(src, e.name), b = path.join(dst, e.name);
+    if (e.isDirectory()) mirror(a, b); else if (e.isFile()) { try { fs.linkSync(a, b); } catch { fs.copyFileSync(a, b); } }
+  }
+}
+// { home, clean(), from, to } for a target whose repository is `repo`, or null when the fixture's names already are its own.
+export function viewHome(fx, repo) {
+  const home0 = path.join(fx, 'home'), store = path.join(home0, '.claude', 'projects');
+  let listed = null; try { listed = JSON.parse(fs.readFileSync(path.join(fx, 'fixture.json'), 'utf8')).folders; } catch { /* none */ }
+  const names = fs.existsSync(store) ? fs.readdirSync(store, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
+  if (!Array.isArray(listed) || !listed.length) listed = names;
+  let origin = listed.find((f) => listed.includes(f + '-library')) || listed.find((f) => f !== RESEARCH_FOLDER && !f.endsWith('-library'));
+  const want = dash(repo);
+  if (origin && !names.includes(origin) && names.includes(want)) origin = want;   // a copy renamed by an earlier start
+  if (!origin || origin === want) return null;
+  const rename = (n) => (n === origin ? want : n === origin + '-library' ? want + '-library' : n);
+  if (isCheckCopy(fx)) {
+    for (const n of names) { const m = rename(n); if (m !== n && !fs.existsSync(path.join(store, m))) fs.renameSync(path.join(store, n), path.join(store, m)); }
+    return { home: home0, clean: () => {}, from: origin, to: want + ' (renamed in the check copy)' };
+  }
+  const v = { home: fs.mkdtempSync(path.join(os.tmpdir(), 'checks-home-')), from: origin, to: want };
+  views.add(v);
+  for (const e of fs.readdirSync(home0, { withFileTypes: true })) if (e.name !== '.claude') { if (e.isDirectory()) mirror(path.join(home0, e.name), path.join(v.home, e.name)); else if (e.isFile()) fs.copyFileSync(path.join(home0, e.name), path.join(v.home, e.name)); }
+  const c0 = path.join(home0, '.claude');
+  if (fs.existsSync(c0)) for (const e of fs.readdirSync(c0, { withFileTypes: true })) if (e.name !== 'projects') { if (e.isDirectory()) mirror(path.join(c0, e.name), path.join(v.home, '.claude', e.name)); else if (e.isFile()) { fs.mkdirSync(path.join(v.home, '.claude'), { recursive: true }); fs.copyFileSync(path.join(c0, e.name), path.join(v.home, '.claude', e.name)); } }
+  for (const n of names) mirror(path.join(store, n), path.join(v.home, '.claude', 'projects', rename(n)));
+  v.clean = () => dropHome(v);
+  return v;
+}
+
+// ---- l1-repair (step 0.4): the build's log, targets.json build.logFile, where C-024 counts "panicked at"
+// The program writes its faults and Rust's panic messages to its error stream (server/src/live.rs log(); the default panic
+// hook). Every start of the build through startServer appends its output streams there, after a line naming the start. The
+// file is started afresh once per run of run.mjs against the build (not for --list, --baseline, a lane worker or --target
+// today), when this file is loaded, so C-024 counts the panics of this run only. Not caught: the fix group's own start of the
+// build (behaviour.mjs startTarget, stdio ignored).
+export function buildLogFile() { const lf = ((targets().build || {}).logFile) || null; return lf ? path.resolve(lf) : null; }
+function startBuildLog() {
+  const a = process.argv, val = (k) => { const i = a.indexOf(k); return i >= 0 && a[i + 1] && !a[i + 1].startsWith('--') ? a[i + 1] : null; };
+  if (path.basename(a[1] || '') !== 'run.mjs' || a.includes('--list') || a.includes('--baseline') || a.includes('--lane-worker') || (val('--target') || 'build') === 'today') return;
+  let t = null; const tf = val('--targets'); try { t = tf ? JSON.parse(fs.readFileSync(tf, 'utf8')) : targets(); } catch { return; }
+  const lf = t && t.build && t.build.logFile; if (!lf) return;
+  try { fs.mkdirSync(path.dirname(path.resolve(lf)), { recursive: true }); fs.writeFileSync(path.resolve(lf), '--- run of run.mjs pid ' + process.pid + ' at ' + new Date().toISOString() + ': ' + a.slice(2).join(' ') + '\n'); } catch { /* C-024 says the log is missing */ }
+}
+startBuildLog();
+
 // Starts the target. kind 'replay' or a fixture folder. Returns { origin, url, pid, proc, t0, stop, out() }.
 export async function startServer(ctx, kind, extraEnv = {}) {
   laneNeeded();
   const t = ctx.targets || targets(), fx = kind === 'replay' ? null : kind, now = fx ? fixtureNow(fx) : null, lp = LANE.slot === 0 ? 7419 : LANE.server;
   const v = fx ? { home: path.join(fx, 'home'), repo: path.join(fx, 'repo'), logs: path.join(fx, 'repo', '.claude', 'logs'), now, port: lp } : { port: lp };
-  let p, origin, t0 = Date.now(), out = '';
+  let p, origin, t0 = Date.now(), out = '', view = null, logTo = null;
+  // l1-repair: the fixture's folders under the names this target watches (viewHome above); the repository is today's
+  // server's own checkout (tool/server.mjs REPO), or the build's --repo
+  const useView = () => { if (fx) { view = viewHome(fx, ctx.target === 'today' ? ROOT : v.repo); if (view) v.home = view.home; } };
+  const dropView = () => { if (view) view.clean(); };
   if (ctx.target === 'today') {
     const port = LANE.slot === 0 ? Number((t.today || {}).port) || 7419 : LANE.server; v.port = port; origin = 'http://127.0.0.1:' + port;
     if (await busy(port)) cannot('port ' + port + ' is in use: stop the running tool (or the other check) first');
+    useView();
     const env = { ...process.env, PORT: String(port), ...extraEnv };
     if (fx) Object.assign(env, { USERPROFILE: v.home, HOME: v.home, HOOK_LOGS: v.logs, FIXED_NOW: String(now), NODE_OPTIONS: '--import=' + pathToFileURL(path.join(HERE, 'shift-now.mjs')).href });
     t0 = Date.now(); p = track(spawn(process.execPath, [path.join(TOOL, 'server.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
@@ -86,12 +158,17 @@ export async function startServer(ctx, kind, extraEnv = {}) {
     // step 0.4 (F7): with build.debugPort the program's WebView2 opens that debugging port and the checks attach to its page
     const dbg = attachPort(ctx), wv = dbg ? { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + dbg } : {};
     if (dbg && (await busy(dbg))) cannot('port ' + dbg + ' (build.debugPort) is in use: stop the running program first');
-    t0 = Date.now(); p = track(spawn(b.exe, (fx ? b.liveArgs : b.args || []).map((a) => fill(a, v)), { env: { ...process.env, ...(b.env || {}), ...wv, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
+    useView();
+    const argv = (fx ? b.liveArgs : b.args || []).map((a) => fill(a, v));
+    t0 = Date.now(); p = track(spawn(b.exe, argv, { env: { ...process.env, ...(b.env || {}), ...wv, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
+    logTo = buildLogFile();
+    if (logTo) { try { fs.mkdirSync(path.dirname(logTo), { recursive: true }); fs.appendFileSync(logTo, '--- start pid ' + p.pid + ' at ' + new Date().toISOString() + ': ' + [b.exe, ...argv].join(' ') + '\n'); } catch { logTo = null; } }
     }
   }
-  const keep = (d) => { out = (out + d).slice(-20000); }; p.stdout.on('data', keep); p.stderr.on('data', keep);
-  if (!(await answers(origin + '/', 30e3))) { p.kill(); cannot((ctx.target === 'today' ? "today's server" : 'the Rust program') + ' did not answer at ' + origin + ' (' + out.trim().split('\n').slice(-1)[0] + ')'); }
-  return { origin, url: origin + '/' + (fx ? '?dry=1' : '?replay&paused=1&t=03:29&dry=1'), pid: p.pid, proc: p, t0, now, out: () => out, stop: () => new Promise((r) => { if (p.exitCode !== null) return r(); p.once('exit', () => r()); if (ctx.target !== 'today') spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }); else p.kill(); setTimeout(r, 3000); }) };
+  const keep = (d) => { out = (out + d).slice(-20000); if (logTo) { try { fs.appendFileSync(logTo, d); } catch { /* the log is gone: C-024 says so */ } } };
+  p.stdout.on('data', keep); p.stderr.on('data', keep); p.once('exit', dropView);
+  if (!(await answers(origin + '/', 30e3))) { p.kill(); dropView(); cannot((ctx.target === 'today' ? "today's server" : 'the Rust program') + ' did not answer at ' + origin + ' (' + out.trim().split('\n').slice(-1)[0] + ')'); }
+  return { origin, url: origin + '/' + (fx ? '?dry=1' : '?replay&paused=1&t=03:29&dry=1'), pid: p.pid, proc: p, t0, now, home: v.home, view: view && view.from + ' as ' + view.to, out: () => out, stop: () => new Promise((r) => { const done = () => { dropView(); r(); }; if (p.exitCode !== null) return done(); p.once('exit', done); if (ctx.target !== 'today') spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }); else p.kill(); setTimeout(done, 3000); }) };
 }
 
 // The Date of a page or a Node process shifted to the fixture's moment: it starts at "now" and runs on.
@@ -196,9 +273,20 @@ export async function closeAll() { await stopTarget(); if (edge) edge.close(); }
 // Waits until fn() is truthy; returns the ms it took, or null after max ms.
 export async function until(fn, max, step = 250) { const t0 = Date.now(); while (Date.now() - t0 < max) { if (await fn()) return Date.now() - t0; await sleep(step); } return null; }
 // The server-sent events of a target's /live feed: on(event, cb); close().
+// l1-repair (step 0.4): read with node:http, not fetch. With fetch the stream ended by the server (the target stopped, or a
+// socket closed) while undici's parser was paused threw assert(!this.paused) from the socket's 'end' handler (Parser.finish,
+// Socket.onHttpSocketEnd): an uncaught error outside this function's try, which ended the whole level run after C-029
+// (l1-gate, 1 Dec). Here every error and end of the request and the response is handled, and close() destroys the request.
 export async function feed(origin) {
-  const ac = new AbortController(), cbs = []; const r = await fetch(origin + '/live', { signal: ac.signal }).catch(() => null);
-  if (!r || !r.ok) cannot('the target gives no /live event feed at ' + origin);
-  (async () => { const dec = new TextDecoder(); let buf = ''; try { for await (const ch of r.body) { buf += dec.decode(ch, { stream: true }); let i; while ((i = buf.indexOf('\n\n')) >= 0) { const blk = buf.slice(0, i); buf = buf.slice(i + 2); const ev = (/^event: (.*)$/m.exec(blk) || [])[1] || 'message', data = (/^data: (.*)$/m.exec(blk) || [])[1] || ''; const at = Date.now(); for (const c of cbs) c(ev, data, at); } } } catch { /* closed */ } })();
-  return { on: (cb) => cbs.push(cb), close: () => ac.abort() };
+  const cbs = []; let req = null, open = true;
+  const res = await new Promise((ok) => {
+    req = http.get(origin + '/live', { agent: false, headers: { accept: 'text/event-stream' } }, ok);
+    req.on('error', () => ok(null)); req.setTimeout(15e3, () => { if (!req.res) { req.destroy(); ok(null); } });
+  });
+  if (!res || res.statusCode < 200 || res.statusCode > 299) { if (req) req.destroy(); cannot('the target gives no /live event feed at ' + origin); }
+  req.setTimeout(0);
+  res.on('error', () => { open = false; }); res.on('end', () => { open = false; }); res.on('close', () => { open = false; });
+  res.setEncoding('utf8'); let buf = '';
+  res.on('data', (ch) => { buf += ch; let i; while ((i = buf.indexOf('\n\n')) >= 0) { const blk = buf.slice(0, i); buf = buf.slice(i + 2); const ev = (/^event: (.*)$/m.exec(blk) || [])[1] || 'message', data = (/^data: (.*)$/m.exec(blk) || [])[1] || ''; const at = Date.now(); for (const c of cbs) { try { c(ev, data, at); } catch { /* a listener's fault is not the feed's */ } } } });
+  return { on: (cb) => cbs.push(cb), close: () => { open = false; try { req.destroy(); } catch { /* closed */ } }, get open() { return open; } };
 }
