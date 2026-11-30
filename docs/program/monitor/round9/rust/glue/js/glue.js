@@ -6,7 +6,7 @@
 // 'wasm-unsafe-eval', never 'unsafe-eval'), R-030 (window.__tool keeps set, state, perf, aim, schedule, push).
 //
 // The page gives it its elements once: __glue.attach({ stage, svg, cam, back, lines, arrows, nodes, over, top, box }),
-// loads the module with __glue.load(dir) (dir holds the wasm-bindgen `--target web` pair glue.js and glue_bg.wasm), gives
+// loads the module with __glue.load(dir) (dir holds the wasm-bindgen `--target web` pair picture.js and picture_bg.wasm), gives
 // it the data with __glue.update(text), and calls __glue.tick(ts) from requestAnimationFrame. __glue.wire() listens for
 // the wheel, the pointer and the keys on the stage and the document. What a step asks of the page outside the picture
 // (a toast, the sheet, a pane) comes to __glue.onEffects(fn) as an object.
@@ -192,7 +192,7 @@
   function absolute(u) { return typeof document !== 'undefined' && document.baseURI ? new URL(u, document.baseURI).href : u; }
   G.load = async function (dir) {
     var base = String(dir).replace(/\/$/, '');
-    modUrl = absolute(base + '/glue.js'); wasmUrl = absolute(base + '/glue_bg.wasm');
+    modUrl = absolute(base + '/picture.js'); wasmUrl = absolute(base + '/picture_bg.wasm');
     mod = await import(modUrl);
     var ex = await mod.default({ module_or_path: wasmUrl });
     memory = ex.memory;
@@ -273,6 +273,9 @@
     return out;
   }
   G.handle = handle;
+  // the sessions outlined for a moment (a click that asks him to pick one) or by a dragged box
+  G.pick = function (on) { Object.keys(els).forEach(function (k) { if (k.indexOf('s:') === 0) els[k].g.classList.toggle('pick', !!on); }); };
+  G.nodeCount = function () { return Object.keys(els).length; };
 
   // the wheel, the pointer and the keys: each event is one input call; the pointer's moves are one call a frame
   G.wire = function () {
@@ -314,6 +317,9 @@
   // __tool as the checks and the page's own tests use it (R-030): the part the glue can answer
   G.tool = {
     set: function (o) { return G.set(o); }, state: function () { return G.state(); }, perf: function (r) { return G.perf(r); },
+    aim: function (x, y) { return G.input('aim', x, y, 0, '').aim || []; },
+    schedule: function (kind) { return G.input('schedule', 0, 0, 0, kind || 'hook').schedule; },
+    push: function (c) { return G.input('push', 0, 0, 0, JSON.stringify(c)); },
     drawList: function () { return G.drawList(); }, freshDrawList: function () { return G.freshDrawList(); }, growTest: function (mb) { return G.growTest(mb); },
   };
   G.decode = decode; G.readStrings = readStrings; G.views = views;
