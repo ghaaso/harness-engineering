@@ -10,13 +10,21 @@
 use std::collections::BTreeMap;
 
 use crate::layout::hits::HitBox;
-use crate::layout::input::{Config, Session};
-use crate::logic::aim::BoxPick;
+use crate::layout::input::{Config, Level, Session};
+use crate::layout::js;
+use crate::logic::aim::{self, BoxPick};
 use crate::logic::calls::Calls;
-use crate::logic::camera::Cam;
-use crate::logic::clock::Clock;
-use crate::logic::query::Answer;
-use crate::logic::views::{Effect, View};
+use crate::logic::camera::{Cam, max_width, pic_pt};
+use crate::logic::clock::{Clock, Saved};
+use crate::logic::query::{self, Answer};
+use crate::logic::views::{Effect, HIDE_MS, HINT_EVERY_MS, NO_SESSION_IN_BOX, PageName, View};
+
+/// A point far off the picture: where `+` aims with no cursor on it.
+const OFF_PICTURE: [f64; 2] = [-1.0e6, -1.0e6];
+/// `playFrom` plays at 10x at least.
+const MIN_PLAY_FROM_SPEED: f64 = 10.0;
+/// The clock's rate is the speed over this (minutes of the day per wall-clock millisecond).
+const MS_PER_MINUTE: f64 = 60_000.0;
 
 /// The wheel is ignored this long after a step (`wheelLock = t + 620`).
 pub const WHEEL_LOCK_MS: f64 = 620.0;
@@ -96,41 +104,276 @@ pub struct Page {
 }
 
 impl Page {
-    /// The wheel at a screen point. `scrollable`: the picture is larger than the stage, so the wheel scrolls (unless Ctrl).
-    pub fn on_wheel(&mut self, _now_ms: f64, _delta_y: f64, _ctrl: bool, _client: [f64; 2], _scrollable: bool) -> Vec<Effect> {
-        Vec::new()
+    /// What the page does with the effects of a step: a redraw sets the flags (and a jump hides the arrows for
+    /// [`HIDE_MS`]), a hint comes at most once in [`HINT_EVERY_MS`] (`hint`).
+    fn settle(&mut self, effects: Vec<Effect>, now_ms: f64) -> Vec<Effect> {
+        let mut out = Vec::with_capacity(effects.len());
+        for e in effects {
+            match e {
+                Effect::Redraw { jump } => {
+                    self.dirty = true;
+                    if jump {
+                        self.jump = true;
+                        self.hide_until = now_ms + HIDE_MS;
+                    }
+                    out.push(Effect::Redraw { jump });
+                }
+                Effect::Hint(_) if now_ms < self.hint_at => {}
+                Effect::Hint(text) => {
+                    self.hint_at = now_ms + HINT_EVERY_MS;
+                    out.push(Effect::Hint(text));
+                }
+                Effect::PlayFrom(t) if !self.clock.live => {
+                    self.play_from(t);
+                    self.hide_until = now_ms + HIDE_MS;
+                    out.push(Effect::Redraw { jump: true });
+                }
+                other => out.push(other),
+            }
+        }
+        out
+    }
+
+    /// `playFrom(t)` in a replay: History (Now's minute, speed and play saved, the minute at the end), then the minute `t`
+    /// inside the replay at 10x at least, playing. A live page leaves it to `Clock::play_from` (the glue gets the effect).
+    fn play_from(&mut self, t: f64) {
+        if self.view.page != PageName::History {
+            self.clock.saved = Some(Saved {
+                m: self.clock.m,
+                playing: self.clock.playing,
+                speed: self.clock.speed,
+            });
+            self.clock.playing = false;
+            self.clock.follow = false;
+            self.clock.m = self.clock.t1;
+            if self.view.level != Level::Files {
+                self.view.sel.clear();
+            }
+            self.view.page = PageName::History;
+            self.instant_next = true;
+        }
+        self.clock.m = js::min(js::max(t, self.clock.t0), self.clock.t1);
+        if self.clock.speed < MIN_PLAY_FROM_SPEED {
+            self.clock.speed = MIN_PLAY_FROM_SPEED;
+            self.clock.rate = MIN_PLAY_FROM_SPEED / MS_PER_MINUTE;
+        }
+        self.clock.playing = true;
+        self.dirty = true;
+        self.jump = true;
+    }
+
+    /// The tags at a point (`aim`); none while no picture is on show. `client` is relative to the picture's top left, so
+    /// the glue subtracts the picture's own corner.
+    fn aim_at(&self, client: [f64; 2]) -> Vec<String> {
+        self.cam.as_ref().map_or_else(Vec::new, |cam| {
+            aim::aim(pic_pt(client, [0.0, 0.0], cam), &self.boxes)
+        })
+    }
+
+    fn zoom(&mut self, client: [f64; 2], now_ms: f64) -> Vec<Effect> {
+        let aimed = self.aim_at(client);
+        let e = self
+            .view
+            .zoom_in(Some(&aimed), &self.sessions, self.clock.m);
+        self.settle(e, now_ms)
+    }
+
+    fn narrower(&mut self, now_ms: f64) -> Vec<Effect> {
+        let e = self.view.wider(&self.sessions, self.clock.m);
+        self.settle(e, now_ms)
+    }
+
+    /// The wheel at a point (relative to the picture's top left). `scrollable`: the picture is larger than the stage, so
+    /// the wheel scrolls (unless Ctrl) and this does nothing, not even taking the lock.
+    pub fn on_wheel(
+        &mut self,
+        now_ms: f64,
+        delta_y: f64,
+        ctrl: bool,
+        client: [f64; 2],
+        scrollable: bool,
+    ) -> Vec<Effect> {
+        if scrollable && !ctrl {
+            return Vec::new();
+        }
+        if now_ms < self.wheel_lock || delta_y.abs() < WHEEL_MIN_DELTA {
+            return Vec::new();
+        }
+        self.wheel_lock = now_ms + WHEEL_LOCK_MS;
+        if delta_y < 0.0 {
+            self.zoom(client, now_ms)
+        } else {
+            self.narrower(now_ms)
+        }
     }
 
     /// A key; `+` follows the cursor as the wheel does (off the picture it is at nothing).
-    pub fn on_key(&mut self, _key: Key, _open: Overlays, _now_ms: f64) -> KeyOutcome {
-        KeyOutcome::Nothing
+    pub fn on_key(&mut self, key: Key, open: Overlays, now_ms: f64) -> KeyOutcome {
+        if key == Key::Escape {
+            if open.sheet_open {
+                return KeyOutcome::CloseSheet;
+            }
+            if open.jump_open {
+                return KeyOutcome::CloseJump;
+            }
+            if open.typing {
+                return KeyOutcome::Nothing;
+            }
+            if open.unkept_pane {
+                return KeyOutcome::ClosePane;
+            }
+            return KeyOutcome::Steps(self.narrower(now_ms));
+        }
+        if open.typing {
+            return KeyOutcome::Nothing;
+        }
+        match key {
+            Key::Slash => KeyOutcome::OpenJump,
+            Key::Plus => {
+                let at = self.mouse.unwrap_or(OFF_PICTURE);
+                KeyOutcome::Steps(self.zoom(at, now_ms))
+            }
+            Key::Minus => KeyOutcome::Steps(self.narrower(now_ms)),
+            Key::Space if !self.clock.follow => {
+                self.clock.playing = !self.clock.playing;
+                KeyOutcome::Steps(Vec::new())
+            }
+            Key::Right if !self.clock.follow => {
+                self.clock.m = js::min(self.clock.t1, self.clock.m + 1.0);
+                self.dirty = true;
+                KeyOutcome::Steps(vec![Effect::Redraw { jump: false }])
+            }
+            Key::Left if !self.clock.follow => {
+                self.clock.m = js::max(self.clock.t0, self.clock.m - 1.0);
+                self.dirty = true;
+                KeyOutcome::Steps(vec![Effect::Redraw { jump: false }])
+            }
+            _ => KeyOutcome::Nothing,
+        }
     }
 
     /// A click on the picture's element with action `data-a`.
-    pub fn on_click(&mut self, _action: &str, _panes_open: bool, _now_ms: f64) -> Vec<Effect> {
-        Vec::new()
+    pub fn on_click(&mut self, action: &str, panes_open: bool, now_ms: f64) -> Vec<Effect> {
+        if now_ms < self.skip_click {
+            return Vec::new();
+        }
+        let e = self
+            .view
+            .click(action, panes_open, &self.sessions, self.clock.m);
+        self.settle(e, now_ms)
     }
 
-    /// Press, move and release of the left button (screen px). `on_move` gives what the box covers once it is a drag.
-    pub fn on_down(&mut self, _client: [f64; 2]) {}
+    /// Press, move and release of the left button (px relative to the picture). The glue ignores presses of other buttons
+    /// and on a scroll bar. `on_move` gives what the box covers once it is a drag.
+    pub fn on_down(&mut self, client: [f64; 2]) {
+        self.drag = Some(Drag {
+            x: client[0],
+            y: client[1],
+            x1: client[0],
+            y1: client[1],
+            on: false,
+        });
+    }
 
     #[must_use]
-    pub fn on_move(&mut self, _client: [f64; 2]) -> Option<BoxPick> {
-        None
+    pub fn on_move(&mut self, client: [f64; 2]) -> Option<BoxPick> {
+        let cam = self.cam?;
+        let d = self.drag.as_mut()?;
+        if !d.on {
+            if (client[0] - d.x).hypot(client[1] - d.y) < aim::DRAG_START_PX {
+                return None;
+            }
+            d.on = true;
+        }
+        d.x1 = client[0];
+        d.y1 = client[1];
+        let d = *d;
+        Some(self.box_of(&d, &cam))
     }
 
-    pub fn on_up(&mut self, _now_ms: f64) -> Vec<Effect> {
-        Vec::new()
+    fn box_of(&self, d: &Drag, cam: &Cam) -> BoxPick {
+        let a = pic_pt([js::min(d.x, d.x1), js::min(d.y, d.y1)], [0.0, 0.0], cam);
+        let b = pic_pt([js::max(d.x, d.x1), js::max(d.y, d.y1)], [0.0, 0.0], cam);
+        aim::box_pick(a, b, &self.boxes)
+    }
+
+    pub fn on_up(&mut self, now_ms: f64) -> Vec<Effect> {
+        let Some(d) = self.drag.take().filter(|d| d.on) else {
+            return Vec::new();
+        };
+        self.skip_click = now_ms + SKIP_CLICK_MS;
+        let Some(cam) = self.cam else {
+            return Vec::new();
+        };
+        let pick = self.box_of(&d, &cam);
+        let e = if pick.tags.is_empty() {
+            vec![Effect::Toast(NO_SESSION_IN_BOX.to_owned())]
+        } else {
+            self.view.drop_box(&pick.tags, &self.sessions, self.clock.m)
+        };
+        self.settle(e, now_ms)
     }
 
     /// The layout's configuration for the minute and view on show (`cfg` of `render`), for a stage `stage_w` px wide.
     #[must_use]
-    pub fn config(&self, _stage_w: f64) -> Config {
-        Config::default()
+    pub fn config(&self, stage_w: f64) -> Config {
+        let m = self.clock.m;
+        let level = self.view.level;
+        let id_of_open = self
+            .sessions
+            .iter()
+            .find(|s| s.tag == self.view.open)
+            .map(|s| s.id.as_str());
+        Config {
+            now: m,
+            level,
+            open: self.view.open.clone(),
+            group: (level == Level::Session && self.view.group.len() > 1)
+                .then(|| self.view.group.clone()),
+            history: self.view.page == PageName::History,
+            max_w: Some(max_width(stage_w)),
+            sel: if level == Level::Files {
+                self.view.sel.clone()
+            } else {
+                String::new()
+            },
+            unfold: self.view.unfold,
+            hook_pass: self
+                .sessions
+                .iter()
+                .map(|s| (s.id.clone(), query::hook_pass(&self.calls, &s.id, m)))
+                .collect(),
+            fired: self
+                .calls
+                .first_fired
+                .keys()
+                .map(|h| (h.clone(), query::fired(&self.calls, h, m)))
+                .collect(),
+            failed_earlier: Some(
+                self.sessions
+                    .iter()
+                    .map(|s| (s.id.clone(), query::failed_earlier(&self.calls, &s.id, m)))
+                    .collect(),
+            ),
+            files_of: id_of_open.map_or_else(Vec::new, |id| {
+                query::files_of(&self.calls, id, m, self.clock.t0)
+            }),
+        }
     }
 
     /// After the layout: a missing open session falls back to Hooks; a group the layout could not draw is dropped.
-    pub fn after_layout(&mut self, _missing: bool, _group_drawn: bool) {}
+    pub fn after_layout(&mut self, missing: bool, group_drawn: bool) {
+        let grouped = self.view.level == Level::Session && self.view.group.len() > 1;
+        if missing {
+            self.view.level = Level::Hooks;
+            self.view.open.clear();
+            self.view.sel.clear();
+        }
+        if grouped && (missing || !group_drawn) {
+            self.view.group.clear();
+        }
+        self.version = self.version.saturating_add(1);
+    }
 }
 
 #[cfg(test)]
@@ -146,20 +389,43 @@ pub(crate) mod tests {
     }
 
     fn strings(v: Option<&Value>) -> Vec<String> {
-        v.and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()
+        v.and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// A page in the state `before` of an oracle case (`viewOf` of oracles.cjs), on the oracle's sessions.
     pub(crate) fn page_from(o: &Value, before: Option<&Value>) -> Result<Page, String> {
         let b = before.ok_or("no before")?;
-        let level = b.get("level").and_then(Value::as_u64).and_then(|l| u8::try_from(l).ok()).ok_or("no level")?;
+        let level = b
+            .get("level")
+            .and_then(Value::as_u64)
+            .and_then(|l| u8::try_from(l).ok())
+            .ok_or("no level")?;
         let sessions = o
             .get("sessions")
             .and_then(Value::as_array)
-            .map(|a| a.iter().map(|x| Session { tag: s(x.get("tag")), start: x.get("start").and_then(Value::as_f64).unwrap_or_default(), ..Session::default() }).collect())
+            .map(|a| {
+                a.iter()
+                    .map(|x| Session {
+                        tag: s(x.get("tag")),
+                        start: x.get("start").and_then(Value::as_f64).unwrap_or_default(),
+                        ..Session::default()
+                    })
+                    .collect()
+            })
             .unwrap_or_default();
         let view = View {
-            page: if s(b.get("page")) == "history" { PageName::History } else { PageName::Now },
+            page: if s(b.get("page")) == "history" {
+                PageName::History
+            } else {
+                PageName::Now
+            },
             level: Level::try_from(level)?,
             open: s(b.get("open")),
             group: strings(b.get("group")),
@@ -167,9 +433,25 @@ pub(crate) mod tests {
             unfold: b.get("unfold").and_then(Value::as_bool).unwrap_or_default(),
         };
         let f = |k: &str| o.get(k).and_then(Value::as_f64).unwrap_or_default();
-        let mut clock = Clock::new(f("t0"), f("t1"), b.get("speed").and_then(Value::as_f64).unwrap_or(10.0), b.get("playing").and_then(Value::as_bool).unwrap_or_default(), false);
-        clock.m = b.get("m").and_then(Value::as_f64).unwrap_or_default();
-        Ok(Page { view, clock, sessions, ..Page::default() })
+        let speed = b.get("speed").and_then(Value::as_f64).unwrap_or(10.0);
+        let clock = Clock {
+            m: b.get("m").and_then(Value::as_f64).unwrap_or_default(),
+            t0: f("t0"),
+            t1: f("t1"),
+            playing: b
+                .get("playing")
+                .and_then(Value::as_bool)
+                .unwrap_or_default(),
+            speed,
+            rate: speed / MS_PER_MINUTE,
+            ..Clock::default()
+        };
+        Ok(Page {
+            view,
+            clock,
+            sessions,
+            ..Page::default()
+        })
     }
 
     /// The same fields as `viewOf` of oracles.cjs.
@@ -208,16 +490,29 @@ pub(crate) mod tests {
         let now = 1.0e6;
         let effects = match case.get("act").and_then(Value::as_str).unwrap_or_default() {
             "setLevel" => {
-                let l = arg.and_then(Value::as_i64).and_then(|l| i8::try_from(l).ok()).unwrap_or_default();
+                let l = arg
+                    .and_then(Value::as_i64)
+                    .and_then(|l| i8::try_from(l).ok())
+                    .unwrap_or_default();
                 let tags = strings(case.get("tag"));
                 let one = s(case.get("tag"));
-                let pick = if case.get("tag").is_some_and(Value::is_array) { Pick::Several(&tags) } else if one.is_empty() { Pick::Nobody } else { Pick::One(&one) };
+                let pick = if case.get("tag").is_some_and(Value::is_array) {
+                    Pick::Several(&tags)
+                } else if one.is_empty() {
+                    Pick::Nobody
+                } else {
+                    Pick::One(&one)
+                };
                 p.view.set_level(l, pick, &p.sessions, m)
             }
             "wider" => p.view.wider(&p.sessions, m),
             "zoomIn" => {
                 let aimed = strings(case.get("aimed"));
-                let at = if arg.is_some_and(Value::is_null) { None } else { Some(aimed.as_slice()) };
+                let at = if arg.is_some_and(Value::is_null) {
+                    None
+                } else {
+                    Some(aimed.as_slice())
+                };
                 p.view.zoom_in(at, &p.sessions, m)
             }
             "click" => p.on_click(&s(arg), false, now),
@@ -240,7 +535,15 @@ pub(crate) mod tests {
             "drop" => p.view.drop_box(&strings(arg), &p.sessions, m),
             other => return Err(format!("case {i}: unknown act {other}")),
         };
-        same(&format!("views case {i} after"), &view_of(&p), case.get("after"))?;
-        same(&format!("views case {i} said"), &json!(said(&effects)), case.get("said"))
+        same(
+            &format!("views case {i} after"),
+            &view_of(&p),
+            case.get("after"),
+        )?;
+        same(
+            &format!("views case {i} said"),
+            &json!(said(&effects)),
+            case.get("said"),
+        )
     }
 }
