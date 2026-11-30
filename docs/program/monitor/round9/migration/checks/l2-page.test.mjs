@@ -9,7 +9,31 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ROOT } from './lib.mjs';
-import { mostCallsInFrame, sameDrawList, damagedCopy, dropOne } from './l2-page.mjs';
+import { mostCallsInFrame, sameDrawList, damagedCopy, dropOne, judgeCalls, judgeGrow, PACK, unpack } from './l2-page.mjs';
+
+test('the floor of FM-15: at most 3 boundary calls in a frame passes, 4 fails', () => {
+  assert.deepEqual(judgeCalls([{ lastFrame: 1 }, { lastFrame: 3 }, { lastFrame: 2 }]), { most: 3, pass: true });
+  assert.deepEqual(judgeCalls([{ lastFrame: 1 }, { lastFrame: 4 }, { lastFrame: 1 }]), { most: 4, pass: false });
+  assert.deepEqual(judgeCalls([10, 11, 12, 16]), { most: 4, pass: false });
+  assert.deepEqual(judgeCalls([10, 11, 14, 15]), { most: 3, pass: true });
+});
+
+test('the floor of FM-29: equal to a fresh instance passes; a differing, an emptied or an empty list fails', () => {
+  const fresh = { nums: [3, -0, NaN, 12.5], strings: ['BR1', 'Tier hook'] };
+  assert.equal(judgeGrow({ nums: [3, -0, NaN, 12.5], strings: ['BR1', 'Tier hook'] }, fresh).pass, true);
+  assert.equal(judgeGrow({ nums: [3, 0, NaN, 12.5], strings: ['BR1', 'Tier hook'] }, fresh).pass, false);
+  assert.equal(judgeGrow({ nums: [3, -0, NaN, 12.5], strings: ['BR1', 'Tier hook '] }, fresh).pass, false);
+  assert.equal(judgeGrow({ nums: [], strings: [] }, fresh).pass, false);
+  assert.equal(judgeGrow({ nums: [], strings: [] }, { nums: [], strings: [] }).pass, false);
+});
+
+test('the page packs numbers as text: -0, NaN and the infinities come back unchanged', () => {
+  const pack = new Function('return ' + PACK)(), list = { nums: new Float64Array([-0, NaN, Infinity, -Infinity, 0, 1.25]), strings: ['a'] };
+  const back = unpack(JSON.parse(JSON.stringify(pack(list))));
+  assert.ok(Object.is(back.nums[0], -0) && Number.isNaN(back.nums[1]) && Object.is(back.nums[4], 0));
+  assert.deepEqual(back.nums.slice(2), [Infinity, -Infinity, 0, 1.25]);
+  assert.deepEqual(back.strings, ['a']);
+});
 
 test('calls in a frame: from a running count, and from per-frame counts', () => {
   assert.equal(mostCallsInFrame([0, 3, 6, 10, 13]), 4);

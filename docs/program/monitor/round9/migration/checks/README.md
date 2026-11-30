@@ -470,3 +470,20 @@ C-027, C-029, C-042 and C-043 had passed in chain2 for want of data; now they fa
 ```
 build-invariant: Rust step 0.4 page checks finish | calls 47 | tokens 4.42 M | context now 140.7 K
 ```
+
+## Written by l2-checks-3 (step 2.0, 2026-12-01): FM-15.calls, FM-29.grow, FM-01.picture and its break at level 2
+
+- `l2-page.mjs` holds the page bodies of FM-15.calls and FM-29.grow; `fm-more.mjs` calls them. Both are judged in node:
+  FM-15 from per-frame samples of `window.__wasmCalls` (6 s at 60x; the glue's own `max` is shown, never judged), FM-29 by
+  growing `window.__wasm.memory` by 1024 pages itself and comparing `__tool.drawList()` with `__tool.freshDrawList()`
+  (numbers carried as text so -0 and NaN survive; an empty list fails). `__tool.growTest` is no longer used.
+- FM-01.picture reads the frozen JavaScript sets (`C:/rust-work/oracle/l2-sets.json`, run B1) and runs their configurations
+  through `targets.json build.wasmLayoutCmd`, judged by `missingElements` of `l2-sets.mjs`; FM-01.breakit at level 2 adds
+  the picture break (`dropOne`). `wasmLayoutCmd` and `wasmPkg` are relative to the repository root (run's working folder).
+- Damaged copies: `node l2-page.mjs --damage calls|stale --out <dir outside the repository> [--front <dir>]`. The glue is
+  built into the server, so the script goes in `<dir>/wasm/` and wraps `window.__glue`. Run them with a targets file whose
+  `build.exe` is the server, `args` `--port 7419 --front <dir> --repo <copy>`, `debugPort` null (headless Edge, lane 1).
+- Run P1 on 2026-12-01 (server built from 730b95b8, lane 1 alone): FM-15.calls on 'calls' exit 1 (4 calls in a frame),
+  on the build exit 0 (at most 1 over 361 frames); FM-29.grow on 'stale' exit 1 (0 numbers after the growth), on the build
+  exit 0 (4465 numbers and 157 strings equal a fresh instance's); FM-01.breakit level 2 exit 0, 5 breaks caught (the
+  picture's: `0: node you`; before it 0 of the frozen elements were missing in the Wasm sets).
