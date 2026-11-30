@@ -5,7 +5,7 @@
 //! missing script.
 
 use harness_hooks::hooks;
-use harness_hooks::shared::{context::Context, paths};
+use harness_hooks::shared::context::Context;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -13,7 +13,8 @@ fn main() -> ExitCode {
     // The program's own name comes first, then the hook's.
     args.next();
     let name = args.next().unwrap_or_default();
-    let exe = std::env::current_exe().ok();
-    let ctx = Context::from_parts(args.collect(), exe.as_deref(), &paths::cwd());
+    // The clone comes from `--clone=`, else from `CLAUDE_PROJECT_DIR` (Claude Code sets it for every hook), else from
+    // the folders above the program.
+    let ctx = Context::from_process(args.collect());
     hooks::run(&name, &ctx).finish()
 }
