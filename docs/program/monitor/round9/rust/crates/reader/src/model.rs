@@ -1,0 +1,283 @@
+//! The data model of the reader, written by the coordinator before the port (U-01, FM-06).
+//!
+//! Two layers, both plain data:
+//! - [`Snapshot`]: what the read step (`monitor/build/snapshot`) yields, reduced to the fields
+//!   `tool/live/convert` reads. Times are epoch milliseconds unless the field says seconds.
+//! - [`ToolData`]: what `toToolData` returns and the page draws (`/data.json`). Field names are the
+//!   JavaScript ones (camelCase on the wire). Times are minutes since Wed 18 Nov 2026 00:00 local
+//!   time, one decimal, unless the field says milliseconds.
+//!
+//! Numbers are `f64` throughout: the JavaScript view, which the data check compares against.
+//! The JavaScript files are the truth: where this model and them disagree, follow them and say so
+//! in the report.
+
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+// ---- the read step's output (input of the conversion) -------------------------------------------
+
+/// The read step's output, the parts `convert` uses.
+#[derive(Debug, Clone, Default)]
+pub struct Snapshot {
+    /// When the read was made (epoch ms); "now" when it is fixed.
+    pub made: f64,
+    /// The earliest session start (epoch ms); `ev` and `marks` count seconds from it.
+    pub base: f64,
+    /// Sorted by `t0`.
+    pub sessions: Vec<SnapSession>,
+}
+
+/// One session of the read step (`slim` in snapshot).
+#[derive(Debug, Clone, Default)]
+pub struct SnapSession {
+    /// The first 8 characters of the session id.
+    pub id: String,
+    /// The project folder name under `~/.claude/projects`.
+    pub folder: String,
+    /// Empty when the session has no title (the JavaScript default).
+    pub title: String,
+    pub model: String,
+    /// First and last line times (epoch ms).
+    pub t0: f64,
+    pub t1: f64,
+    /// The parent's 8-character id, or empty.
+    pub parent: String,
+    pub plan: Vec<PlanEntry>,
+    pub tokens: f64,
+    /// Working spans (epoch ms).
+    pub segs: Vec<[f64; 2]>,
+    /// (epoch ms, text).
+    /// (epoch ms, the plan item text as the transcript holds it; the JavaScript allows any value or none).
+    pub steps: Vec<(f64, Option<Value>)>,
+    pub wraps: Vec<Wrap>,
+    /// His messages (epoch ms).
+    pub humans: Vec<f64>,
+    /// The last stop reason was not `end_turn`.
+    pub turn_open: bool,
+    /// Part id -> [count a, count b, count c, last use epoch ms] (`useOut`).
+    pub uses: BTreeMap<String, [f64; 4]>,
+    pub ev: Vec<Visit>,
+    pub marks: Vec<Mark>,
+    pub helpers: Vec<SnapHelper>,
+}
+
+/// One helper of a session.
+#[derive(Debug, Clone, Default)]
+pub struct SnapHelper {
+    /// The first 6 characters of the helper id.
+    pub id: String,
+    /// The word before the colon of its description (empty when none).
+    pub kind: String,
+    /// Model name without the `claude-` prefix.
+    pub model: String,
+    pub finished: bool,
+    pub t0: f64,
+    pub t1: f64,
+    pub tokens: f64,
+    pub ev: Vec<Visit>,
+}
+
+/// A plan item as the transcript holds it (`c` text, `s` status); a missing key stays missing.
+#[derive(Debug, Clone, Default)]
+pub struct PlanEntry {
+    pub c: Option<Value>,
+    pub s: Option<Value>,
+}
+
+/// A closing report: (epoch ms, its text, whether it asks him something). Check the third field
+/// against `readTranscript` in snapshot before relying on it.
+#[derive(Debug, Clone, Default)]
+pub struct Wrap {
+    pub t: f64,
+    pub text: String,
+    pub ask: bool,
+}
+
+/// A visit (`pv` in snapshot): [seconds from base, duration in seconds, place index,
+/// thousands of tokens, the fifth field kept as read].
+#[derive(Debug, Clone, Default)]
+pub struct Visit {
+    pub sec: f64,
+    pub dur: f64,
+    pub place: usize,
+    pub ktokens: f64,
+    pub extra: Option<Value>,
+}
+
+/// A mark: [seconds from base, place index, kind, detail].
+#[derive(Debug, Clone, Default)]
+pub struct Mark {
+    pub sec: f64,
+    pub place: usize,
+    pub kind: String,
+    pub detail: String,
+}
+
+/// The end of one transcript (`lastAsk` in tool/live/asks).
+#[derive(Debug, Clone, Default)]
+pub struct LastAsk {
+    pub wrap_t: f64,
+    pub ask: bool,
+    pub blocked: bool,
+    pub ask_text: String,
+    pub question: Option<Question>,
+}
+
+/// A question tool call with no answer yet.
+#[derive(Debug, Clone, Default)]
+pub struct Question {
+    pub t: f64,
+    pub text: String,
+}
+
+/// One hook log line that is a hook call (`hookLine` in convert).
+#[derive(Debug, Clone, Default)]
+pub struct HookLine {
+    /// The line's `t` (epoch ms).
+    pub ms: f64,
+    /// `hook:<name>`.
+    pub part: String,
+    /// 8-character session id.
+    pub session: String,
+    /// `passed`, `refused` or `failed`.
+    pub result: String,
+}
+
+// ---- the page's data (output) ---------------------------------------------------------------------
+
+/// `toToolData`'s result, serialised exactly as `/data.json` and the data check read it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolData {
+    /// ISO time of `made`.
+    pub generated: String,
+    pub time_unit: String,
+    pub base_ms: f64,
+    pub live: bool,
+    pub made_ms: f64,
+    pub replay_start: f64,
+    pub replay_end: f64,
+    /// The replay copy's parts, passed through unchanged (`round8/clickable/shared/data.js`).
+    pub parts: Vec<Value>,
+    pub sessions: Vec<Session>,
+    pub events: Vec<Event>,
+    pub owner: Owner,
+    pub week: Week,
+    pub waiting: Vec<Waiting>,
+    /// Lines skipped while reading (bad JSON); an addition to the JavaScript output (FM-21).
+    pub skipped: u64,
+}
+
+/// A shown session.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub id: String,
+    pub tag: String,
+    pub name: String,
+    /// `null` when the parent is not shown.
+    pub parent: Option<String>,
+    pub model: String,
+    pub start: f64,
+    /// `null` while open.
+    pub end: Option<f64>,
+    pub segs: Vec<[f64; 2]>,
+    /// [from, to, report]; an open wait ends at the far end.
+    pub waits: Vec<(f64, f64, String)>,
+    /// [minute, the step text as read; `null` when it had none].
+    pub steps: Vec<(f64, Value)>,
+    pub plan: Vec<PlanItem>,
+    /// [minute, cumulative tokens].
+    pub tokens: Vec<[f64; 2]>,
+    pub tokens_total: f64,
+    /// His messages (minutes).
+    pub owner: Vec<f64>,
+    pub helpers: Vec<Helper>,
+}
+
+/// A plan item; a key the transcript lacks is left out, as `JSON.stringify` drops `undefined`.
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanItem {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<Value>,
+}
+
+/// A helper of a shown session.
+#[derive(Debug, Clone, Serialize)]
+pub struct Helper {
+    pub id: String,
+    pub kind: String,
+    pub model: String,
+    pub start: f64,
+    pub end: f64,
+    pub tokens: f64,
+    /// `kind:<kind>` when the parts list has it, else empty.
+    pub parts: Vec<String>,
+}
+
+/// A hook call, a failure the read step reports, or a part's first use.
+#[derive(Debug, Clone, Serialize)]
+pub struct Event {
+    pub t: f64,
+    pub ms: f64,
+    pub session: String,
+    /// Always `null` today.
+    pub helper: Option<String>,
+    pub part: String,
+    /// `passed`, `refused`, `failed` or `not-on`.
+    pub result: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub n: Option<f64>,
+}
+
+/// His messages and his times away.
+#[derive(Debug, Clone, Serialize)]
+pub struct Owner {
+    pub messages: Vec<f64>,
+    pub away: Vec<Away>,
+}
+
+/// A gap of 45 minutes or more between two of his messages.
+#[derive(Debug, Clone, Serialize)]
+pub struct Away {
+    pub left: f64,
+    pub back: f64,
+    pub minutes: f64,
+}
+
+/// The seven days ending today, counts per 5 minutes.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Week {
+    pub start: f64,
+    pub bucket_minutes: f64,
+    pub days: Vec<Day>,
+}
+
+/// One day of the week strip.
+#[derive(Debug, Clone, Serialize)]
+pub struct Day {
+    pub day: f64,
+    /// For example `Tue 24 Nov` (en-GB, local time).
+    pub label: String,
+    pub sessions: Vec<u32>,
+    pub helpers: Vec<u32>,
+    pub trouble: Vec<u32>,
+}
+
+/// A wait for him today.
+#[derive(Debug, Clone, Serialize)]
+pub struct Waiting {
+    pub session: String,
+    pub from: f64,
+    pub to: f64,
+    pub minutes: f64,
+    pub report: String,
+    pub question: String,
+    pub dummy: bool,
+}

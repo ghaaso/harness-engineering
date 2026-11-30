@@ -1,0 +1,241 @@
+//! What the layout reads: the day's data (`TOOL_DATA` of `round8/clickable/shared/data.js`), its state at one minute
+//! (`D.stateAt(now)`), and the configuration `draw.js` gets as `cfg`, with its callbacks evaluated beforehand (the
+//! layout calls nothing outside Rust). Field names follow the JavaScript (`camelCase` in JSON) so that the oracle's
+//! `input.json` (oracle/common.mjs) and the glue read the same shape.
+//!
+//! Order: every JavaScript object that `draw.js` walks with `Object.keys` arrives as a list of pairs in its key order
+//! (`serde_json` maps are sorted, which would change the order of rows, files and lines). Objects only looked up by
+//! key stay maps.
+
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+/// The day's data: sessions, parts and the owner's absences (`D`).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Day {
+    /// Minutes in a day of the week clock (`WK_DAY` of data.js).
+    pub wk_day: f64,
+    /// `D.dayName(d * wk_day)` for each day index `d` of the week.
+    pub day_names: Vec<String>,
+    /// Every session of the week, in data order.
+    pub sessions: Vec<Session>,
+    /// `D.partById`.
+    pub parts: BTreeMap<String, Part>,
+    /// `D.owner.away`.
+    pub away: Vec<Away>,
+}
+
+/// One session of `D.sessions`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub id: String,
+    pub tag: String,
+    pub name: String,
+    pub start: f64,
+    /// `null` while it runs.
+    pub end: Option<f64>,
+    /// The id of the session that started it.
+    pub parent: Option<String>,
+    /// `[from, to]` minutes in a turn.
+    pub segs: Vec<[f64; 2]>,
+    pub helpers: Vec<Helper>,
+    /// `[from, to, sentence]`: only the two minutes are read by the layout.
+    pub waits: Vec<Wait>,
+}
+
+/// One wait of a session for the owner.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Wait(pub f64, pub f64, pub String);
+
+/// One helper a session started.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Helper {
+    pub id: String,
+    pub kind: String,
+    pub model: String,
+    pub start: f64,
+    pub end: f64,
+    /// Part ids; ids starting `kind:` are skipped by the layout.
+    pub parts: Vec<String>,
+}
+
+/// One part of `D.partById`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Part {
+    pub name: String,
+    /// `Documents`, `Scripts`, `Stores and settings`, `Tests and git`, `Hooks`, ... (empty when unknown).
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub dummy: bool,
+}
+
+/// One absence of the owner.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct Away {
+    pub left: f64,
+    pub back: f64,
+}
+
+/// `D.stateAt(now)`, the fields the layout reads.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct State {
+    pub clock: String,
+    pub day: String,
+    pub counts: Counts,
+    pub sessions: Vec<SessionState>,
+    /// Refused, failed and not-on marks, newest first.
+    pub marks: Vec<Mark>,
+}
+
+/// `st.counts`.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct Counts {
+    pub working: f64,
+    pub helpers: f64,
+}
+
+/// One session of `st.sessions`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionState {
+    pub id: String,
+    pub tag: String,
+    /// `working`, `waiting`, `quiet` or `ended`.
+    pub state: String,
+    #[serde(default)]
+    pub step: String,
+    pub wait: Option<WaitNow>,
+    /// Only its length is read.
+    pub helpers_running: Vec<serde::de::IgnoredAny>,
+    #[serde(default)]
+    pub helpers_done: f64,
+    pub marks: Vec<Mark>,
+    #[serde(default)]
+    pub stopped: bool,
+    pub since: Option<f64>,
+}
+
+/// `x.wait` of a waiting session.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct WaitNow {
+    pub from: f64,
+    pub report: String,
+}
+
+/// One mark: a hook's or part's result for a session.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Mark {
+    #[serde(default)]
+    pub tag: String,
+    pub part: String,
+    /// `refused`, `failed`, `passed` or another word (ignored by the ranks).
+    pub result: String,
+}
+
+/// The level of detail (`cfg.level`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "u8")]
+pub enum Level {
+    /// All sessions, hooks folded to names.
+    #[default]
+    All = 0,
+    /// The hooks: who was let through, refused, failed.
+    Hooks = 1,
+    /// One session (or several opened together).
+    Session = 2,
+    /// That session's files.
+    Files = 3,
+}
+
+impl TryFrom<u8> for Level {
+    type Error = String;
+    fn try_from(v: u8) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(Self::All),
+            1 => Ok(Self::Hooks),
+            2 => Ok(Self::Session),
+            3 => Ok(Self::Files),
+            _ => Err(format!("level {v} is not 0 to 3")),
+        }
+    }
+}
+
+/// `cfg`, with each callback evaluated for every id it can be called with.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Config {
+    pub now: f64,
+    pub level: Level,
+    /// The tag opened at levels 2 and 3.
+    #[serde(default)]
+    pub open: String,
+    /// Several tags opened together (`cfg.group`).
+    pub group: Option<Vec<String>>,
+    pub history: bool,
+    /// `cfg.maxW`; `None` (or 0) is unbounded.
+    pub max_w: Option<f64>,
+    /// `cfg.sel`: the picked file's part id, or empty.
+    #[serde(default)]
+    pub sel: String,
+    #[serde(default)]
+    pub unfold: bool,
+    /// `cfg.hookPass(sessionId)`.
+    pub hook_pass: BTreeMap<String, Vec<String>>,
+    /// `cfg.fired(hookId)`.
+    pub fired: BTreeMap<String, bool>,
+    /// `cfg.failedEarlier(sessionId)`; absent when the callback is absent.
+    pub failed_earlier: Option<BTreeMap<String, Vec<String>>>,
+    /// `cfg.filesOf(focusId)`.
+    #[serde(default)]
+    pub files_of: Vec<FileUse>,
+}
+
+/// What the files view reads that does not change with the minute: `cfg.links` and `cfg.rw`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FileFacts {
+    pub links: Links,
+    /// `cfg.rw(sessionId)`: per session, its files' reads and writes in their key order.
+    pub rw: BTreeMap<String, Vec<(String, ReadWrite)>>,
+}
+
+/// One entry of `cfg.filesOf`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FileUse {
+    pub part: String,
+    pub last: f64,
+}
+
+/// Reads and writes of one file today (`rw[part]`).
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct ReadWrite {
+    #[serde(default)]
+    pub read: f64,
+    #[serde(default)]
+    pub write: f64,
+}
+
+/// `cfg.links`: the files a file names (`out`) and the files that name it (`inn`).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Links {
+    pub out: BTreeMap<String, Vec<Link>>,
+    pub inn: BTreeMap<String, Vec<Link>>,
+}
+
+/// `[partId, mentions, file, line]`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Link(pub String, pub f64, pub String, pub f64);
+
+/// `cfg.mem`: widths and row counts kept between frames so the hooks do not shrink while the picture plays.
+#[derive(Debug, Clone, Default)]
+pub struct Memory {
+    /// `mem[('c' | 'w') + hookId]`.
+    pub widths: BTreeMap<String, f64>,
+    /// `mem.rows`.
+    pub rows: Option<f64>,
+}

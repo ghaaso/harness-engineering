@@ -1,0 +1,98 @@
+{
+ "emptyNodeMs": 52.9,
+ "emptyRustMs": 9,
+ "emptyNodeP95Ms": 101.6,
+ "emptyRustP95Ms": 21.1,
+ "testsAtBase": {
+  "date": "2026-11-24",
+  "base": "11288a0c",
+  "how": "node run.mjs --tests-at-base at the step's start; raise only",
+  "counts": {
+   "checks bodies.test.mjs": 8,
+   "checks floors.test.mjs": 7,
+   "checks run.test.mjs": 11,
+   "crate (root)": 0,
+   "crate reader": 0
+  }
+ },
+ "runs": 30,
+ "date": "2026-11-24",
+ "machine": "Windows 11 Pro, Ryzen 9 7900X, 31 GB; whole process timed from outside by node spawnSync (hrtime), alternating node -e \"\" and an empty Rust main (rustc 1.100.0 -C opt-level=3, C:/rust-work/floor/empty.exe), 3 warm-up pairs not counted; antivirus as installed",
+ "sizes": {
+  "11288a0c": {
+   "at": "2026-11-24T19:38:27.686Z",
+   "files": {
+    "session-tool.exe": {
+     "bytes": 11239936,
+     "gzip": 3644477
+    }
+   },
+   "page": 395487
+  }
+ },
+ "step3_0": {
+  "date": "2026-11-30",
+  "decision": "go",
+  "rule": "PLAN.md 3.0: go only if today's median hook time per tool call (all hooks of that call) is at least twice the Rust floor",
+  "rustFloorPerProcessMs": 5.4,
+  "nodeFloorPerProcessMs": 37,
+  "twiceRustFloorMs": 10.8,
+  "bashPreToolUseMedianMs": 221.8,
+  "smallestKindMedianMs": 32.9,
+  "everyKindAtLeastTwiceRustFloor": true,
+  "everyHookMedianAtLeastTwiceRustFloor": true,
+  "minRatioOfKindSumToRustFloorSum": 6.1,
+  "savedPerDayUpperBound": {
+   "calls": 6586,
+   "minutes": 28,
+   "msPerCall": 255.3,
+   "basis": "every call a Bash call (6 Pre and 2 Post hooks) with each hook at the Rust process floor; an upper bound, a Rust hook also does its own work"
+  }
+ },
+ "f2": {
+  "date": "2026-11-30",
+  "runs": 30,
+  "warmup": 2,
+  "how": "each hook wired in the settings file as its own whole node process (spawnSync, hrtime from outside), stdin a payload of the recorded shape (saved under C:/rust-work/fixtures/20261124T1708Z/hooks/<hook>-<event>_<kind>.json), a real transcript of the fixture; run from a sandbox copy of the hooks, library, tools and OWNERS.json outside the repository, with the *_ROOT variables and WINDOW_CEILING_LOGDIR pointed at it so no live log changes; the sandbox is not a git repository and has no live state, so hooks that read live state may exit earlier than live (these figures are a floor of today's cost); fanout-gate (Agent) and tier-hook (start_session) answered exit 2 (a refusal) on the synthetic payload, so their refusal path was timed; hooks of one call are summed (the app may run them in parallel: maxHookMedianMs is the parallel lower bound)",
+  "floorsSameRun": {
+   "nodeEmptyMedianMs": 37,
+   "nodeEmptyP95Ms": 44.8,
+   "rustEmptyMedianMs": 5.4,
+   "rustEmptyP95Ms": 10.7,
+   "runs": 30
+  },
+  "perHookMedianRangeMs": [32.1, 152],
+  "perKind": {
+   "PreToolUse:Bash": {"hooks": ["window-ceiling", "tier-hook", "record-guard", "owner-guard", "migration-gate", "hypothesis-gate"], "perHookMedianMs": [38.2, 32.8, 35.6, 37.7, 39.8, 37.3], "sumMedianMs": 221.8, "sumP95Ms": 252.3, "maxHookMedianMs": 39.8},
+   "PostToolUse:Bash": {"hooks": ["journal-watch", "migration-gate"], "perHookMedianMs": [38.5, 38.6], "sumMedianMs": 76.8, "sumP95Ms": 82.8, "maxHookMedianMs": 38.6},
+   "PreToolUse:Edit": {"hooks": ["window-ceiling", "tier-hook", "record-guard", "owner-guard", "migration-gate", "hypothesis-gate"], "perHookMedianMs": [37.6, 32.1, 36, 37.1, 39.7, 37.9], "sumMedianMs": 220.8, "sumP95Ms": 225.9, "maxHookMedianMs": 39.7},
+   "PreToolUse:Write": {"hooks": ["window-ceiling", "tier-hook", "record-guard", "owner-guard", "migration-gate", "hypothesis-gate"], "perHookMedianMs": [66.5, 33.5, 35.8, 36.2, 44, 37.6], "sumMedianMs": 257.7, "sumP95Ms": 292.5, "maxHookMedianMs": 66.5},
+   "PreToolUse:Read": {"hooks": ["window-ceiling", "tier-hook"], "perHookMedianMs": [37.9, 33.1], "sumMedianMs": 71.4, "sumP95Ms": 75.8, "maxHookMedianMs": 37.9},
+   "PreToolUse:Agent": {"hooks": ["window-ceiling", "tier-hook", "plan-gate", "count-gate", "fanout-gate", "creep-gate", "migration-gate", "hypothesis-gate"], "perHookMedianMs": [38.6, 33.5, 33.9, 37.5, 91.5, 152, 40.3, 51.4], "sumMedianMs": 496.6, "sumP95Ms": 531.8, "maxHookMedianMs": 152},
+   "PostToolUse:Agent": {"hooks": ["plan-gate"], "perHookMedianMs": [33.7], "sumMedianMs": 33.7, "sumP95Ms": 36.1, "maxHookMedianMs": 33.7},
+   "PreToolUse:start_session": {"hooks": ["window-ceiling", "tier-hook", "migration-gate", "hypothesis-gate"], "perHookMedianMs": [36.8, 34.9, 39.7, 39.1], "sumMedianMs": 156.7, "sumP95Ms": 192.4, "maxHookMedianMs": 39.7},
+   "PreToolUse:wrap_up": {"hooks": ["window-ceiling", "tier-hook", "owner-report"], "perHookMedianMs": [37.4, 33.2, 35.1], "sumMedianMs": 107.4, "sumP95Ms": 116.4, "maxHookMedianMs": 37.4},
+   "PostToolUse:wrap_up": {"hooks": ["owner-report"], "perHookMedianMs": [34.8], "sumMedianMs": 34.8, "sumP95Ms": 38.5, "maxHookMedianMs": 34.8},
+   "SessionStart": {"hooks": ["library-start"], "perHookMedianMs": [35.3], "sumMedianMs": 35.3, "sumP95Ms": 38.5, "maxHookMedianMs": 35.3},
+   "Stop": {"hooks": ["owner-report"], "perHookMedianMs": [35.6], "sumMedianMs": 35.6, "sumP95Ms": 66.2, "maxHookMedianMs": 35.6},
+   "SubagentStart": {"hooks": ["plan-gate", "migration-gate"], "perHookMedianMs": [34.7, 40.1], "sumMedianMs": 76.8, "sumP95Ms": 108, "maxHookMedianMs": 40.1},
+   "SubagentStop": {"hooks": ["plan-gate"], "perHookMedianMs": [34], "sumMedianMs": 34, "sumP95Ms": 37.2, "maxHookMedianMs": 34},
+   "UserPromptSubmit": {"hooks": ["got-reminder"], "perHookMedianMs": [32.9], "sumMedianMs": 32.9, "sumP95Ms": 39.9, "maxHookMedianMs": 32.9}
+  }
+ },
+ "f4": {
+  "date": "2026-11-30",
+  "runs": 5,
+  "how": "today's tool/server.mjs on the main fixture 20261124T1708Z (as drive.mjs starts it, port 7419, fixed now), page in headless Edge as drive.mjs opens it (Edge opened before timing, one fresh profile); memory = working set (Get-Process / Win32_Process WorkingSetSize); start-to-picture = spawn of the server to the page holding live data (TOOL_DATA.madeMs set) and #pic drawn; /data.json = fetch to last byte on 127.0.0.1, cold = first request after the data is up, warm = median of 5 more, after change = after appending one line to the fixture tier-hook log (truncated back to its size afterwards); memory max sampled every 3 s for 120 s after the first picture",
+  "serverWorkingSetMB": {"median": 97.6, "max": 101.8},
+  "serverWorkingSetMaxOver2minMB": {"median": 97.6, "max": 101.8},
+  "pageRendererWorkingSetMB": {"median": 281.5, "max": 549},
+  "pageAllEdgeProcessesWorkingSetMB": {"median": 693.5, "max": 916.9},
+  "pageAllEdgeMaxOver2minMB": {"median": 713.8, "max": 916.9},
+  "startToDataMs": {"median": 8837, "max": 10404, "all": [10404, 8581, 9108, 8837, 8380]},
+  "startToFirstPictureMs": {"median": 8847, "max": 10449, "all": [10449, 8609, 9144, 8847, 8410]},
+  "dataJsonBytes": 1258960,
+  "dataJsonDeliveryMs": {"cold": {"median": 5, "max": 6.5}, "warm": {"median": 5, "max": 6.4}, "afterChange": {"median": 4.3, "max": 6.7}},
+  "note": "the appended line did not change /data.json within 15 s in any run (not a counted record), so change propagation is not measured. A first attempt of 5 runs hit /data.json 503 before the data was read and was discarded."
+ }
+}

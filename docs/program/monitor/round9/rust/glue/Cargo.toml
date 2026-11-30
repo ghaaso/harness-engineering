@@ -1,0 +1,21 @@
+# The glue (level 2, PLAN.md row 2.3): the one Wasm boundary between the page and crates/picture. One `update` when
+# data changes, one `frame` an animation frame, one input call a pointer or key event (FM-15); a panic hook at start
+# (FM-30). wasm-bindgen is pinned to the installed CLI's version (FM-17.wbg). The JavaScript half is js/glue.js.
+[package]
+name = "glue"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+picture = { path = "../crates/picture" }
+serde_json = "1"
+wasm-bindgen = "=0.2.130"
