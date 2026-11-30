@@ -310,6 +310,29 @@ fn on_start(call: &Call<'_>, j: &Value, pending: &Path) -> Result<Outcome, Strin
     Ok(Outcome::Pass)
 }
 
+/// The JavaScript's `recordCargo(st, kind, errors)` (FM-06, r58-0044): one series per cargo kind in `st.cargoErr`
+/// (kept when it is an object, else started afresh); a run with errors appends its count to its kind's series
+/// (at most 5 kept), a clean run empties it. The old mixed series `st.cargo` is left as it is.
+pub(super) fn record_cargo(st: &mut State, kind: &str, errors: u64) {
+    let mut all = match get(st, "cargoErr") {
+        Some(Value::Object(m)) => m.clone(),
+        _ => serde_json::Map::new(),
+    };
+    let series = if errors > 0 {
+        let mut s = match all.get(kind) {
+            Some(Value::Array(a)) => a.clone(),
+            _ => Vec::new(),
+        };
+        s.push(Value::from(errors));
+        let keep = s.len().saturating_sub(5);
+        s.split_off(keep)
+    } else {
+        Vec::new()
+    };
+    all.insert(kind.to_owned(), Value::Array(series));
+    set(st, "cargoErr", Value::Object(all));
+}
+
 /// PostToolUse of a cargo run: its error count kept in the caller's state, an environment error noted.
 fn on_cargo(call: &Call<'_>, j: &Value, sub: &str) -> Result<Outcome, String> {
     let gate = call.gate;
@@ -325,16 +348,7 @@ fn on_cargo(call: &Call<'_>, j: &Value, sub: &str) -> Result<Outcome, String> {
     };
     let errors = text::error_count(&out);
     let mut st = state_of(gate, &caller.key);
-    let mut counts: Vec<Value> = match get(&st, "cargo") {
-        Some(Value::Array(a)) => a.clone(),
-        Some(Value::String(s)) => s.chars().map(|c| Value::String(c.to_string())).collect(),
-        Some(v) if js::truthy(v) => return Err("st.cargo is not iterable".to_owned()),
-        _ => Vec::new(),
-    };
-    counts.push(Value::from(errors));
-    let keep = counts.len().saturating_sub(5);
-    let counts: Vec<Value> = counts.get(keep..).unwrap_or_default().to_vec();
-    set(&mut st, "cargo", Value::Array(counts));
+    record_cargo(&mut st, sub, errors);
     save_state(gate, &caller.key, &st);
     let env = text::env_line(&out);
     if let Some(l) = &env {

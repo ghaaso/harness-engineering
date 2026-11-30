@@ -392,26 +392,32 @@ pub(super) fn harness_name(c: &[char]) -> Option<String> {
 
 /// `\bcargo\s+(?:\+\S+\s+)?(SUBS)\b`, case-insensitive (on text already lower-cased in ASCII).
 pub(super) fn cargo_sub(c: &[char], subs: &[&str]) -> bool {
-    (0..c.len()).any(|i| {
+    cargo_word(c, subs).is_some()
+}
+
+/// The group of `\bcargo\s+(?:\+\S+\s+)?(SUBS)\b` in its first match: the leftmost place, and there the first of
+/// `subs` that matches (on text already lower-cased in ASCII).
+pub(super) fn cargo_word<'a>(c: &[char], subs: &[&'a str]) -> Option<&'a str> {
+    (0..c.len()).find_map(|i| {
         if !(starts(c, i, "cargo") && left_edge(c, i)) {
-            return false;
+            return None;
         }
         let j = add(i, 5);
         let p = run(c, j, is_space);
         if p == j {
-            return false;
+            return None;
         }
         let p = if at(c, p) == Some('+') {
             let e = run(c, add(p, 1), |ch| !is_space(ch));
             let q = run(c, e, is_space);
             if e == add(p, 1) || q == e {
-                return false;
+                return None;
             }
             q
         } else {
             p
         };
-        subs.iter().any(|s| word_here(c, p, s))
+        subs.iter().find(|s| word_here(c, p, s)).copied()
     })
 }
 
