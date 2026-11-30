@@ -218,7 +218,7 @@ fn uniq(items: Vec<String>) -> Vec<String> {
 
 /// `layoutPicture(D, cfg, measureText)`. `mem` is `cfg.mem`, kept by the caller between frames (the hooks' wall reads
 /// and grows it). The sections after the tree are wired here as their units land; until then they add nothing.
-pub fn layout_picture(ctx: &Ctx<'_>, _mem: &mut Memory) -> Result<Picture, LayoutError> {
+pub fn layout_picture(ctx: &Ctx<'_>, mem: &mut Memory) -> Result<Picture, LayoutError> {
     if select(ctx).missing {
         return Ok(Picture {
             missing: true,
@@ -226,13 +226,15 @@ pub fn layout_picture(ctx: &Ctx<'_>, _mem: &mut Memory) -> Result<Picture, Layou
         });
     }
     let mut out = Out::default();
-    let tree = tree::lay_tree(ctx, &mut out)?;
+    let mut tree = tree::lay_tree(ctx, &mut out)?;
     if tree.missing {
         return Ok(Picture {
             missing: true,
             ..Picture::default()
         });
     }
+    let wall = wall::lay_wall(ctx, &mut tree, mem, &mut out)?;
+    wall::draw_wall(ctx, &wall, &mut out);
     Ok(Picture {
         list: out.list,
         bb: out.bb,
