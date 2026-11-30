@@ -193,7 +193,7 @@ export async function openEdge(ctx) {
     profile = fs.mkdtempSync(path.join(os.tmpdir(), 'checks-edge-'));
     // step 0.4 (folded): the three flags keep a hidden or occluded page drawing and its timers unthrottled. On 24 Nov from
     // 22:03 to 23:59 (no sign-in in that time: the session locked) headless Edge drew no frame and timers stalled
-    proc = track(spawn(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--remote-debugging-port=' + DEBUG, '--user-data-dir=' + profile.split(path.sep).join('/'), '--window-size=1870,1050', 'about:blank'], { stdio: 'ignore' }));
+    proc = track(spawn(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--disable-extensions', '--disable-sync', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--remote-debugging-port=' + DEBUG, '--user-data-dir=' + profile.split(path.sep).join('/'), '--window-size=1870,1050', 'about:blank'], { stdio: 'ignore' }));
   }
   const waitMs = port ? Number(((ctx.targets || targets()).build || {}).attachWaitMs) || 30e3 : 15e3;
   for (const end = Date.now() + waitMs; Date.now() < end;) { try { list = await (await fetch('http://127.0.0.1:' + port0 + '/json/list', { signal: AbortSignal.timeout(2000) })).json(); if (list.some((x) => x.type === 'page')) break; } catch { /* not up */ } await sleep(250); }
