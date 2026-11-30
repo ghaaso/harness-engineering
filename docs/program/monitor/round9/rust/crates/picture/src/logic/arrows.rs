@@ -149,7 +149,7 @@ mod tests {
     /// The oracle's point string ("x,y x,y ...") against the arrow's points: equal in count, each within `toFixed(1)`.
     fn points_close(got: &[[f64; 2]], want: &str) -> bool {
         let w: Vec<f64> = want.split([' ', ',']).filter_map(|t| t.parse().ok()).collect();
-        w.len() == got.len() * 2 && got.iter().flatten().zip(&w).all(|(a, b)| (a - b).abs() <= 0.050_001)
+        w.len() == got.len().saturating_mul(2) && got.iter().flatten().zip(&w).all(|(a, b)| (a - b).abs() <= 0.050_001)
     }
 
     #[test]
