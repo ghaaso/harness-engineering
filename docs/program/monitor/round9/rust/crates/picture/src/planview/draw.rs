@@ -2631,6 +2631,9 @@ fn commands(
     at
 }
 
+/// Capitals are about a quarter wider than the measure's mean letter.
+const CAPS_MARGIN: f64 = 1.25;
+
 /// The band above the picture: what this level says in one line.
 fn band(
     cx: &mut Cx<'_>,
@@ -2703,7 +2706,9 @@ fn band(
         }
     };
     cx.caps(20.0, 29.0, &head, Anchor::Start);
-    let hw = crate::layout::text::tw(&cx.m, &head.to_uppercase(), 11.5, 400.0);
+    // capitals run wider than the mean letter the measure assumes, so the label's width is taken with a margin:
+    // the headline starts clear of it whatever table the page measures with (it overlapped its label in pv-view-3)
+    let hw = crate::layout::text::tw(&cx.m, &head.to_uppercase(), 11.5, 400.0) * CAPS_MARGIN;
     let body = cx.fit(&body, 17.0, 600.0, 1780.0 - hw);
     cx.text(32.0 + hw, 30.0, &body, (17.0, 600.0, INK), Anchor::Start);
     Ok(())

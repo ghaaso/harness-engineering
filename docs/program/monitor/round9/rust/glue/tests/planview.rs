@@ -8,8 +8,12 @@
 #[path = "../src/planview.rs"]
 mod planview;
 
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::time::Duration;
 
 use planview::PlanView;
 use serde_json::{Value, json};
@@ -18,9 +22,133 @@ fn rust_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+/// The plan data as the page gets it: the server's `/plan.json` over the reader's frozen fixture. The oracle's
+/// `expected.json` holds no command lines and gives the fifth session one file; the server reads each transcript as
+/// a session of its own and keeps the command lines (C-085), so the walk is judged on what the page really draws.
 fn data() -> Result<String, String> {
-    let f = rust_dir().join("crates/reader/oracle/plan/expected.json");
-    std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))
+    static DATA: OnceLock<Result<String, String>> = OnceLock::new();
+    DATA.get_or_init(served).clone()
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    for e in std::fs::read_dir(from).map_err(|e| e.to_string())? {
+        let e = e.map_err(|e| e.to_string())?;
+        let target = to.join(e.file_name());
+        if e.path().is_dir() {
+            copy_tree(&e.path(), &target)?;
+        } else {
+            std::fs::copy(e.path(), &target).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn http_get(port: u16, path: &str) -> Result<String, String> {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
+    s.set_read_timeout(Some(Duration::from_secs(20)))
+        .map_err(|e| e.to_string())?;
+    let ask = format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+    s.write_all(ask.as_bytes()).map_err(|e| e.to_string())?;
+    let mut raw = Vec::new();
+    let mut chunk = [0u8; 65536];
+    loop {
+        let n = s.read(&mut chunk).map_err(|e| e.to_string())?;
+        raw.extend_from_slice(chunk.get(..n).unwrap_or_default());
+        let text = String::from_utf8_lossy(&raw);
+        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+            let want = head
+                .lines()
+                .filter_map(|l| l.split_once(':'))
+                .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                .and_then(|(_, v)| v.trim().parse::<usize>().ok());
+            let done = want.is_none_or(|w| body.len() >= w) || n == 0;
+            if done {
+                if !head.starts_with("HTTP/1.1 200") {
+                    return Err(format!("{}: {body}", head.lines().next().unwrap_or("")));
+                }
+                return Ok(body.to_owned());
+            }
+        }
+        if n == 0 {
+            return Err("the answer ended before its body".to_owned());
+        }
+    }
+}
+
+fn served() -> Result<String, String> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let built = Command::new(&cargo)
+        .args(["build", "-q", "--locked", "-p", "server"])
+        .current_dir(rust_dir())
+        .status()
+        .map_err(|e| format!("cargo build: {e}"))?;
+    if !built.success() {
+        return Err("cargo build -p server failed".to_owned());
+    }
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    let profile = me
+        .ancestors()
+        .find(|p| p.join(format!("server{}", std::env::consts::EXE_SUFFIX)).is_file())
+        .ok_or("no built server beside the test")?;
+    let exe = profile.join(format!("server{}", std::env::consts::EXE_SUFFIX));
+    let root = std::env::temp_dir().join(format!("pv-view-4-{}", std::process::id()));
+    let (home, repo) = (root.join("home"), root.join("repo"));
+    let dash: String = repo
+        .to_string_lossy()
+        .chars()
+        .map(|c| if matches!(c, ':' | '\\' | '/') { '-' } else { c })
+        .collect();
+    let folder = home.join(".claude").join("projects").join(dash);
+    let fixture = rust_dir().join("crates/reader/oracle/plan/fixture");
+    copy_tree(&fixture, &folder)?;
+    std::fs::create_dir_all(&repo).map_err(|e| e.to_string())?;
+    let mut names: Vec<String> = std::fs::read_dir(&fixture)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            (p.extension().and_then(|x| x.to_str()) == Some("jsonl"))
+                .then(|| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+                .flatten()
+        })
+        .collect();
+    names.sort();
+    let port = TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map_err(|e| e.to_string())?
+        .port();
+    let mut child = Command::new(&exe)
+        .arg("--port")
+        .arg(port.to_string())
+        .arg("--repo")
+        .arg(&repo)
+        .arg("--home")
+        .arg(&home)
+        .arg("--logs")
+        .arg(root.join("logs"))
+        .arg("--front")
+        .arg(&root)
+        .arg("--now")
+        .arg("4102444800000")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("{}: {e}", exe.display()))?;
+    let path = format!("/plan.json?s={}", names.join(","));
+    let mut got = Err("the server did not answer".to_owned());
+    for _ in 0..100 {
+        got = http_get(port, &path);
+        if got.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // a stopped server and a removed copy are all the clean-up there is; a failure of either changes no result
+    let stopped = child.kill().and_then(|()| child.wait());
+    let removed = std::fs::remove_dir_all(&root);
+    drop((stopped, removed));
+    got
 }
 
 fn view() -> Result<PlanView, String> {
