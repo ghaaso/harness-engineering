@@ -1,0 +1,276 @@
+<title>File-Finding Pipeline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* layout: one wide technical sheet; the drawing first, the tables that back it below */
+:root{--bg:#F6F7F9;--panel:#FFFFFF;--fg:#18202B;--mut:#566173;--line:#C6CDD8;--lane:#EEF1F5;
+--tr:#3643B8;--trbg:#E8EAFA;--trl:#6A5AA8;--trlbg:#EFEAF8;--det:#0B6B5E;--detbg:#E1F2EE;--st:#8A5A00;--stbg:#FAEFD4;--ag:#A61E55;--agbg:#FBE6EE;--pl:#566173;--plbg:#ECEFF3;
+--sans:"IBM Plex Sans",system-ui,"Segoe UI",Arial,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161C;--panel:#1A2029;--fg:#E6EAF0;--mut:#9BA6B5;--line:#394453;--lane:#171C24;
+--tr:#A5AEFF;--trbg:#23284F;--trl:#C3B4F2;--trlbg:#2A2542;--det:#6FD3C2;--detbg:#143A35;--st:#E9BE62;--stbg:#3A2E12;--ag:#F58FB6;--agbg:#40182A;--pl:#9BA6B5;--plbg:#222932;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12161C;--panel:#1A2029;--fg:#E6EAF0;--mut:#9BA6B5;--line:#394453;--lane:#171C24;
+--tr:#A5AEFF;--trbg:#23284F;--trl:#C3B4F2;--trlbg:#2A2542;--det:#6FD3C2;--detbg:#143A35;--st:#E9BE62;--stbg:#3A2E12;--ag:#F58FB6;--agbg:#40182A;--pl:#9BA6B5;--plbg:#222932;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.5}
+.wrap{max-width:1840px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:30px}
+h1{font-size:30px;font-weight:600;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:20px;font-weight:600;margin:0 0 10px;text-wrap:balance}
+h3{font-size:15px;font-weight:600;margin:0 0 4px}
+p{margin:0 0 8px;max-width:78ch}
+.lead{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:start}
+.lead ol{margin:6px 0 0;padding-left:20px;max-width:86ch}.lead li{margin-bottom:4px}
+.status{border:1px solid var(--line);border-left:4px solid var(--st);background:var(--panel);border-radius:6px;padding:12px 14px}
+.status p{margin:0 0 4px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--mut);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:3px;border:1.5px solid;display:inline-block}
+.sw.tr{background:var(--trbg);border-color:var(--tr)}.sw.trl{background:var(--trlbg);border-color:var(--trl)}.sw.det{background:var(--detbg);border-color:var(--det)}.sw.st{background:var(--stbg);border-color:var(--st)}.sw.ag{background:var(--agbg);border-color:var(--ag)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.scroll svg{display:block;width:100%;min-width:1500px;height:auto}
+svg text{font-family:var(--sans);fill:var(--fg)}
+.lane{fill:var(--lane);stroke:var(--line);stroke-width:1}
+.lt{font-size:16px;font-weight:600}.ls{font-size:12.5px;fill:var(--mut)}
+.b{stroke-width:1.3}.b.dash{stroke-dasharray:5 4}
+.b.tr{fill:var(--trbg);stroke:var(--tr)}.b.trl{fill:var(--trlbg);stroke:var(--trl)}.b.det{fill:var(--detbg);stroke:var(--det)}.b.st{fill:var(--stbg);stroke:var(--st)}.b.plain{fill:var(--plbg);stroke:var(--pl)}
+.b.ag{fill:var(--agbg);stroke:var(--ag)}.b.ag.frame{fill:none;stroke-width:2}.b.agn{fill:var(--agbg);stroke:var(--ag)}
+.bt{font-size:13.5px;font-weight:600}.bm{font-family:var(--mono);font-size:11.2px}.bl{font-size:12px}
+.bm.tr{fill:var(--tr)}.bm.trl{fill:var(--trl)}.bm.det{fill:var(--det)}.bm.st{fill:var(--st)}.bm.plain{fill:var(--pl)}.bm.ag,.bt.ag{fill:var(--ag)}
+.ar{fill:none;stroke:var(--mut);stroke-width:1.5}.ahp{fill:var(--mut)}
+.ar.ret,.ar.loop{stroke:var(--ag);stroke-width:2.2}.ahp.r{fill:var(--ag)}
+.ar.fb{stroke:var(--st);stroke-dasharray:6 4}.ahp.f{fill:var(--st)}
+.brace{fill:none;stroke:var(--mut);stroke-width:1.2}
+.al{font-family:var(--mono);font-size:11px;fill:var(--mut)}.al.rt,.al.lp{fill:var(--ag);font-weight:500}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.grid2.wide{grid-template-columns:repeat(auto-fit,minmax(min(620px,100%),1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;min-width:0}
+.card p{max-width:none}.card ul{margin:4px 0 0;padding-left:18px}.card li{margin-bottom:3px}
+.f{font-family:var(--mono);font-size:13px;background:var(--lane);border-radius:5px;padding:8px 10px;margin:6px 0;overflow-x:auto;white-space:pre}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line)}
+thead th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);font-weight:600;white-space:nowrap}
+tbody th{font-weight:600;white-space:nowrap}
+.mono{font-family:var(--mono);font-size:12px}
+.tw table{min-width:1280px}
+pre.pack{font-family:var(--mono);font-size:12.5px;line-height:1.45;background:var(--lane);border-radius:6px;padding:12px 14px;overflow-x:auto;margin:6px 0 0}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.tag{font-family:var(--mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+@media (max-width:900px){.lead{grid-template-columns:1fr}}
+</style>
+<div class="wrap">
+<header class="lead">
+<div>
+<h1>File-finding pipeline: what runs, with which model, in what order</h1>
+<ol>
+<li><b>Before any question</b>, the repository is cut into spans (one per function or class) and indexed six ways. No model has to have seen the repository.</li>
+<li><b>Per question</b>, six cheap channels propose files, a small trained ranker orders them, and a 150 M reader reads each proposed span beside the question, twice: the second time knowing which spans it already judged needed.</li>
+<li><b>The cut is by cost, not by count</b>: a span is sent only if the tokens it is expected to save the agent exceed its own size. The agent gets line ranges, not a top 10.</li>
+<li><b>The agent never searches first</b>: hooks send its prompt, its diff and its errors to the pipeline and put the answer in its context. When the set was wrong, it asks again with what it has learned.</li>
+</ol>
+<div class="legend"><span><i class="sw tr"></i>trained neural model</span><span><i class="sw trl"></i>small trained ranker</span><span><i class="sw det"></i>fixed code, nothing learned</span><span><i class="sw st"></i>store on disk</span><span><i class="sw ag"></i>the coding agent's side</span></div>
+</div>
+<aside class="status">
+<p><b>Status: a design. Nothing is built, trained or measured.</b></p>
+<p>Model names, sizes, licences and context lengths were read from each model's own card on 30 November 2026. Speeds marked "measured" come from our own earlier runs of the same architectures on the 12 GB card; everything marked "estimate" is arithmetic on those.</p>
+<p>Four counts on data we already hold were run on 30 November (processor only, tuning data only); their results are under the drawing. The two candidate readers were timed on the card on 1 December; the faster one is now the reader.</p>
+</aside>
+</header>
+
+<section>
+<h2>The whole system</h2>
+<div class="scroll"><svg viewBox="0 0 1800 1314" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The file-finding pipeline: index, one question, training, and the coding agent's loop">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ahp" d="M1 1L9 5L1 9z"/></marker>
+<marker id="ahr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="ahp r" d="M1 1L9 5L1 9z"/></marker>
+<marker id="ahl" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="ahp r" d="M1 1L9 5L1 9z"/></marker>
+<marker id="ahf" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ahp f" d="M1 1L9 5L1 9z"/></marker>
+</defs>
+<rect class="lane" x="8" y="8" width="1784" height="330" rx="12"/><text class="lt" x="24" y="34">A  Index</text><text class="ls" x="106.8" y="34">built once per repository on the PC, refreshed on every commit and for unsaved edits; no question is needed for any of it</text><rect class="b plain" x="24" y="60" width="170" height="118" rx="7"/><text class="bt plain" x="35" y="80">Git repository</text><text class="bm plain" x="35" y="95">working tree +</text><text class="bm plain" x="35" y="110">history</text><text class="bl" x="35" y="129">any language; never seen</text><text class="bl" x="35" y="144">in training</text><rect class="b det" x="228" y="60" width="250" height="118" rx="7"/><text class="bt det" x="239" y="80">History reader</text><text class="bm det" x="239" y="95">git log --numstat -M</text><text class="bl" x="239" y="114">one row per commit and file: time,</text><text class="bl" x="239" y="129">lines added and removed, size of the</text><text class="bl" x="239" y="144">commit; a file keeps its id through</text><text class="bl" x="239" y="159">renames</text><rect class="b det" x="512" y="60" width="270" height="118" rx="7"/><text class="bt det" x="523" y="80">Parser</text><text class="bm det" x="523" y="95">tree-sitter + tags queries</text><text class="bl" x="523" y="114">definitions, references and import lines</text><text class="bl" x="523" y="129">per file; tolerates broken syntax; needs</text><text class="bl" x="523" y="144">no build of the project</text><rect class="b det" x="816" y="60" width="280" height="118" rx="7"/><text class="bt det" x="827" y="80">Span cutter</text><text class="bm det" x="827" y="95">1 span = 1 definition</text><text class="bl" x="827" y="114">function, method or class header; one</text><text class="bl" x="827" y="129">skeleton span per file (path, imports,</text><text class="bl" x="827" y="144">signatures); 60-line windows for files</text><text class="bl" x="827" y="159">with no definitions</text><rect class="b tr" x="1130" y="60" width="300" height="118" rx="7"/><text class="bt tr" x="1141" y="80">Encoder (bi-encoder)</text><text class="bm tr" x="1141" y="95">CodeRankEmbed · 137 M · MIT · 8,192 ctx</text><text class="bl" x="1141" y="114">fine-tuned by us; a span or a commit message</text><text class="bl" x="1141" y="129">becomes 768 numbers; 84 spans a second on the</text><text class="bl" x="1141" y="144">12 GB card (measured for this architecture)</text><rect class="b det dash" x="1464" y="60" width="312" height="118" rx="7"/><text class="bt det" x="1475" y="80">Refresh</text><text class="bm det" x="1475" y="95">post-commit hook + dirty check</text><text class="bl" x="1475" y="114">on a commit only changed files are parsed again</text><text class="bl" x="1475" y="129">and only changed spans encoded again; before</text><text class="bl" x="1475" y="144">each question, unsaved edits are indexed first</text><path class="ar " d="M194 119 L224 119" marker-end="url(#ah)"/><path class="ar " d="M110 60 L110 48 L647 48 L647 57" marker-end="url(#ah)"/><path class="ar " d="M782 119 L812 119" marker-end="url(#ah)"/><path class="ar " d="M1096 119 L1126 119" marker-end="url(#ah)"/><rect class="b st" x="24" y="218" width="280" height="104" rx="7"/><text class="bt st" x="35" y="238">Change facts</text><text class="bm st" x="35" y="253">SQLite · never pre-aggregated</text><text class="bl" x="35" y="272">commit × file rows; every count is</text><text class="bl" x="35" y="287">computed per question, as of that moment</text><rect class="b st" x="316" y="218" width="280" height="104" rx="7"/><text class="bt st" x="327" y="238">Link edges</text><text class="bm st" x="327" y="253">SQLite · typed, directed</text><text class="bl" x="327" y="272">imports, calls, inherits, test-of;</text><text class="bl" x="327" y="287">resolved by name, so approximate</text><rect class="b st" x="608" y="218" width="280" height="104" rx="7"/><text class="bt st" x="619" y="238">Span table</text><text class="bm st" x="619" y="253">SQLite</text><text class="bl" x="619" y="272">span id, file, symbol, line range, token</text><text class="bl" x="619" y="287">count, content hash</text><rect class="b st" x="900" y="218" width="280" height="104" rx="7"/><text class="bt st" x="911" y="238">Word index</text><text class="bm st" x="911" y="253">SQLite FTS5 · BM25</text><text class="bl" x="911" y="272">fields: path words, symbol name, body;</text><text class="bl" x="911" y="287">identifiers split into words</text><rect class="b st" x="1192" y="218" width="280" height="104" rx="7"/><text class="bt st" x="1203" y="238">Span vectors</text><text class="bm st" x="1203" y="253">float16 matrix · exact dot product</text><text class="bl" x="1203" y="272">one row per span; 100,000 spans take 154</text><text class="bl" x="1203" y="287">MB; no approximate index</text><rect class="b st" x="1484" y="218" width="280" height="104" rx="7"/><text class="bt st" x="1495" y="238">Past changes</text><text class="bm st" x="1495" y="253">float16 matrix</text><text class="bl" x="1495" y="272">one vector per commit message, kept with</text><text class="bl" x="1495" y="287">the files that commit touched</text><path class="ar " d="M280 178 L280 215" marker-end="url(#ah)"/><text class="al" x="288" y="202">rows</text><path class="ar " d="M550 178 L550 215" marker-end="url(#ah)"/><text class="al" x="558" y="202">edges</text><path class="ar " d="M850 178 L850 215" marker-end="url(#ah)"/><text class="al" x="858" y="202">spans</text><path class="ar " d="M1000 178 L1000 215" marker-end="url(#ah)"/><text class="al" x="1008" y="202">text</text><path class="ar " d="M1300 178 L1300 215" marker-end="url(#ah)"/><text class="al" x="1308" y="202">768-d</text><path class="ar " d="M1410 178 L1410 196 L1600 196 L1600 215" marker-end="url(#ah)"/><text class="al" x="1440" y="192">message vectors</text><rect class="lane" x="8" y="350" width="1784" height="600" rx="12"/><text class="lt" x="24" y="376">B  One question</text><text class="ls" x="167" y="376">runs on the PC with the 12 GB card, about 2.5 s (reader speed measured, the rest estimated); the coding agent's own model spends no tokens on any step in this lane</text><rect class="b ag frame" x="24" y="390" width="292" height="546" rx="10"/><text class="bt ag" x="38" y="412">Coding agent</text><text class="bm ag" x="38" y="428">a Claude Code session in the repository</text><rect class="b agn" x="40" y="442" width="250" height="62" rx="7"/><text class="bt agn" x="51" y="462">1 · A prompt arrives</text><text class="bl" x="51" y="481">a hook sends the prompt text</text><rect class="b agn" x="40" y="528" width="250" height="78" rx="7"/><text class="bt agn" x="51" y="548">2 · Works</text><text class="bl" x="51" y="567">its context holds the delivered</text><text class="bl" x="51" y="582">spans; a pointer costs one exact read</text><rect class="b agn" x="40" y="630" width="250" height="62" rx="7"/><text class="bt agn" x="51" y="650">3 · Edits a file</text><text class="bl" x="51" y="669">a hook sends the diff so far</text><rect class="b agn" x="40" y="716" width="250" height="78" rx="7"/><text class="bt agn" x="51" y="736">4 · A test fails, or the set looks wrong</text><text class="bl" x="51" y="755">a hook sends the error text; or the</text><text class="bl" x="51" y="770">agent calls locate() itself</text><rect class="b agn" x="40" y="818" width="250" height="94" rx="7"/><text class="bt agn" x="51" y="838">5 · Finishes</text><text class="bl" x="51" y="857">partners it left unchanged are named</text><text class="bl" x="51" y="872">once; then delivered vs changed is</text><text class="bl" x="51" y="887">logged</text><path class="ar " d="M120 504 L120 525" marker-end="url(#ah)"/><path class="ar " d="M120 606 L120 627" marker-end="url(#ah)"/><path class="ar " d="M120 692 L120 713" marker-end="url(#ah)"/><path class="ar " d="M120 794 L120 815" marker-end="url(#ah)"/><path class="ar loop" d="M 290 730 C 314 696, 314 624, 293 594" marker-end="url(#ahl)"/><text class="al lp" x="252" y="623">loop</text><path class="ar" d="M 290 473 L 348 473" marker-end="url(#ah)"/><path class="ar" d="M 290 670 L 326 670 L 326 499"/><path class="ar" d="M 290 772 L 326 772 L 326 670"/><path class="ar" d="M 326 499 L 348 499" marker-end="url(#ah)"/><rect class="b det" x="352" y="402" width="232" height="216" rx="7"/><text class="bt det" x="363" y="422">Question parser</text><text class="bm det" x="363" y="437">regex + name-table lookup</text><text class="bl" x="363" y="456">kind: issue, error or change</text><text class="bl" x="363" y="471">named: every path, symbol and</text><text class="bl" x="363" y="486">stack-trace frame of the text that</text><text class="bl" x="363" y="501">exists in this repository; frames</text><text class="bl" x="363" y="516">of outside libraries are dropped</text><text class="bl" x="363" y="531">out: {kind, text, named[], time}</text><rect class="b det" x="616" y="402" width="220" height="104" rx="7"/><text class="bt det" x="627" y="422">E · Exact names</text><text class="bm det" x="627" y="437">span table lookup</text><text class="bl" x="627" y="456">the named files, and the spans</text><text class="bl" x="627" y="471">that define a named symbol</text><rect class="b det" x="848" y="402" width="220" height="104" rx="7"/><text class="bt det" x="859" y="422">L · Words</text><text class="bm det" x="859" y="437">FTS5 BM25, top 200 spans</text><text class="bl" x="859" y="456">the question's words against</text><text class="bl" x="859" y="471">path, symbol and body; a file</text><text class="bl" x="859" y="486">scores as its best span</text><rect class="b tr" x="1080" y="402" width="220" height="104" rx="7"/><text class="bt tr" x="1091" y="422">S · Meaning</text><text class="bm tr" x="1091" y="437">CodeRankEmbed cosine, top 200</text><text class="bl" x="1091" y="456">question vector × span vectors;</text><text class="bl" x="1091" y="471">a file scores as its best span,</text><text class="bl" x="1091" y="486">never as the mean</text><rect class="b det" x="616" y="514" width="220" height="104" rx="7"/><text class="bt det" x="627" y="534">H · Joint changes</text><text class="bm det" x="627" y="549">SQL over change facts</text><text class="bl" x="627" y="568">from the named and top files:</text><text class="bl" x="627" y="583">sum of 1 / commit size, decayed</text><text class="bl" x="627" y="598">by age</text><rect class="b det" x="848" y="514" width="220" height="104" rx="7"/><text class="bt det" x="859" y="534">G · Links</text><text class="bm det" x="859" y="549">one hop over link edges</text><text class="bl" x="859" y="568">what the named and top files</text><text class="bl" x="859" y="583">import, call, extend or test,</text><text class="bl" x="859" y="598">and the reverse</text><rect class="b tr" x="1080" y="514" width="220" height="104" rx="7"/><text class="bt tr" x="1091" y="534">P · Similar past changes</text><text class="bm tr" x="1091" y="549">cosine over commit messages</text><text class="bl" x="1091" y="568">the 20 nearest earlier commits</text><text class="bl" x="1091" y="583">vote for the files they touched</text><path class="ar " d="M584 510 L612 510" marker-end="url(#ah)"/><path class="brace" d="M 606 402 L 600 402 L 600 618 L 606 618"/><path class="brace" d="M 1302 402 L 1308 402 L 1308 618 L 1302 618"/><rect class="b trl" x="1338" y="402" width="240" height="216" rx="7"/><text class="bt trl" x="1349" y="422">Merge</text><text class="bm trl" x="1349" y="437">LightGBM · lambdarank</text><text class="bl" x="1349" y="456">a small trained ranker; per channel</text><text class="bl" x="1349" y="471">it sees the file's rank, its share</text><text class="bl" x="1349" y="486">of the repository's best score and</text><text class="bl" x="1349" y="501">its z-score, never raw counts</text><text class="bl" x="1349" y="516">out: every candidate file in one</text><text class="bl" x="1349" y="531">order</text><path class="ar " d="M1308 510 L1334 510" marker-end="url(#ah)"/><rect class="b det" x="1606" y="402" width="170" height="216" rx="7"/><text class="bt det" x="1617" y="422">Shortlist</text><text class="bm det" x="1617" y="437">cut by token budget</text><text class="bl" x="1617" y="456">files in merge order</text><text class="bl" x="1617" y="471">until the reader's 2 s</text><text class="bl" x="1617" y="486">are full: about 200</text><text class="bl" x="1617" y="501">files, 300 spans,</text><text class="bl" x="1617" y="516">215,000 tokens</text><text class="bl" x="1617" y="531">not a fixed 50</text><path class="ar " d="M1578 510 L1602 510" marker-end="url(#ah)"/><path class="ar " d="M1691 618 L1691 669" marker-end="url(#ah)"/><text class="al" x="1700" y="650">spans + facts</text><rect class="b tr" x="1466" y="672" width="310" height="196" rx="7"/><text class="bt tr" x="1477" y="692">Reader, pass 1</text><text class="bm tr" x="1477" y="707">gte-reranker-modernbert-base · 150 M ·</text><text class="bm tr" x="1477" y="722">Apache-2.0 · fine-tuned</text><text class="bl" x="1477" y="741">a cross-encoder: reads one span beside the</text><text class="bl" x="1477" y="756">question. Input: [kind] question | path,</text><text class="bl" x="1477" y="771">symbol, lines | facts | code</text><text class="bl" x="1477" y="786">out: one logit per span</text><text class="bl" x="1477" y="801">108,000 tokens a second on this card</text><text class="bl" x="1477" y="816">(measured, untuned): 300 spans in 2 s</text><rect class="b det" x="1168" y="672" width="270" height="196" rx="7"/><text class="bt det" x="1179" y="692">Anchors and closure</text><text class="bm det" x="1179" y="707">set step, no model</text><text class="bl" x="1179" y="726">anchors = the spans already above the</text><text class="bl" x="1179" y="741">cut</text><text class="bl" x="1179" y="756">pull in their change partners and linked</text><text class="bl" x="1179" y="771">files, text match or not</text><text class="bl" x="1179" y="786">rewrite each candidate's facts relative</text><text class="bl" x="1179" y="801">to the anchors: exact counts, link kind,</text><text class="bl" x="1179" y="816">direction</text><rect class="b tr" x="920" y="672" width="220" height="196" rx="7"/><text class="bt tr" x="931" y="692">Reader, pass 2</text><text class="bm tr" x="931" y="707">same model</text><text class="bl" x="931" y="726">reads only the new spans and the</text><text class="bl" x="931" y="741">spans whose facts changed</text><text class="bl" x="931" y="756">at most 48,000 tokens, under 0.5</text><text class="bl" x="931" y="771">s</text><text class="bl" x="931" y="786">two passes, always</text><rect class="b det" x="600" y="672" width="292" height="196" rx="7"/><text class="bt det" x="611" y="692">Needed or not</text><text class="bm det" x="611" y="707">calibration + cost rule</text><text class="bl" x="611" y="726">p = sigmoid((z − b) / T), fitted on</text><text class="bl" x="611" y="741">repositories no model trained on</text><text class="bl" x="611" y="756">send the body if p ≥ t / (t + C)</text><text class="bl" x="611" y="771">t = tokens of the span; C = tokens the</text><text class="bl" x="611" y="786">agent spends finding it alone</text><text class="bl" x="611" y="801">a per-repository offset follows the</text><text class="bl" x="611" y="816">outcomes</text><rect class="b det" x="352" y="672" width="220" height="196" rx="7"/><text class="bt det" x="363" y="692">Pack</text><text class="bm det" x="363" y="707">pinpoint to line ranges</text><text class="bl" x="363" y="726">join adjacent ranges; each span</text><text class="bl" x="363" y="741">goes as body, as pointer</text><text class="bl" x="363" y="756">(signature + lines) or not at</text><text class="bl" x="363" y="771">all</text><text class="bl" x="363" y="786">out: path, lines, level, p,</text><text class="bl" x="363" y="801">reason</text><path class="ar " d="M1466 770 L1442 770" marker-end="url(#ah)"/><text class="al" x="1450" y="762">z</text><path class="ar " d="M1168 770 L1144 770" marker-end="url(#ah)"/><path class="ar " d="M920 770 L896 770" marker-end="url(#ah)"/><text class="al" x="904" y="762">z</text><path class="ar " d="M600 770 L576 770" marker-end="url(#ah)"/><text class="al" x="580" y="762">set</text><path class="ar ret" d="M 352 732 L 340 732 L 340 550 L 294 550" marker-end="url(#ahr)"/><text class="al rt" x="340" y="664">context pack: only what passed the cut</text><rect class="b st" x="352" y="878" width="300" height="62" rx="7"/><text class="bt st" x="363" y="898">Outcome log</text><text class="bm st" x="363" y="913">per repository: delivered vs really</text><text class="bm st" x="363" y="928">changed</text><path class="ar " d="M290 910 L348 910" marker-end="url(#ah)"/><path class="ar fb" d="M 652 910 L 746 910 L 746 871" marker-end="url(#ahf)"/><text class="al" x="760" y="906">moves this repository's threshold after every finished task; no training</text><rect class="lane" x="8" y="962" width="1784" height="342" rx="12"/><text class="lt" x="24" y="988">C  Training</text><text class="ls" x="132.6" y="988">once, on 3 rented RTX PRO 6000 cards (96 GB each), about 8 hours; nothing is trained per repository; nothing here runs at question time</text><rect class="b plain" x="24" y="1004" width="238" height="146" rx="7"/><text class="bt plain" x="35" y="1024">Repository draw</text><text class="bm plain" x="35" y="1039">whole repositories per group</text><text class="bl" x="35" y="1058">train · merge-fit · calibration ·</text><text class="bl" x="35" y="1073">test</text><text class="bl" x="35" y="1088">test questions are dated after</text><text class="bl" x="35" y="1103">every base model's cut-off</text><rect class="b det" x="276.3" y="1004" width="238" height="146" rx="7"/><text class="bt det" x="287.3" y="1024">Example tables</text><text class="bm det" x="287.3" y="1039">three question kinds</text><text class="bl" x="287.3" y="1058">issue → spans the fix changed</text><text class="bl" x="287.3" y="1073">one file's diff → rest of that</text><text class="bl" x="287.3" y="1088">commit</text><text class="bl" x="287.3" y="1103">error text → spans the fix changed</text><text class="bl" x="287.3" y="1118">cases with no text overlap are kept</text><path class="ar " d="M262 1077 L274.3 1077" marker-end="url(#ah)"/><rect class="b det" x="528.6" y="1004" width="238" height="146" rx="7"/><text class="bt det" x="539.6" y="1024">Hard negatives</text><text class="bm det" x="539.6" y="1039">same repository, same moment</text><text class="bl" x="539.6" y="1058">top of BM25 and of the base</text><text class="bl" x="539.6" y="1073">encoder, and change partners</text><text class="bl" x="539.6" y="1088">guard: never a file that changed</text><text class="bl" x="539.6" y="1103">with a right file soon after</text><path class="ar " d="M514.3000000000001 1077 L526.6 1077" marker-end="url(#ah)"/><rect class="b tr" x="780.9000000000001" y="1004" width="238" height="146" rx="7"/><text class="bt tr" x="791.9000000000001" y="1024">Retriever</text><text class="bm tr" x="791.9000000000001" y="1039">CodeRankEmbed · InfoNCE</text><text class="bl" x="791.9000000000001" y="1058">in-batch negatives plus 7 hard</text><text class="bl" x="791.9000000000001" y="1073">ones, gradient caching</text><text class="bl" x="791.9000000000001" y="1088">2 passes over 150,000 examples</text><path class="ar " d="M766.6000000000001 1077 L778.9000000000001 1077" marker-end="url(#ah)"/><rect class="b trl" x="1033.2" y="1004" width="238" height="146" rx="7"/><text class="bt trl" x="1044.2" y="1024">Shortlists + merge</text><text class="bm trl" x="1044.2" y="1039">LightGBM, cross-fitted</text><text class="bl" x="1044.2" y="1058">encode again with the tuned</text><text class="bl" x="1044.2" y="1073">encoder, run all six channels, fit</text><text class="bl" x="1044.2" y="1088">the merge on repositories the</text><text class="bl" x="1044.2" y="1103">encoder did not train on</text><path class="ar " d="M1018.9000000000001 1077 L1031.2 1077" marker-end="url(#ah)"/><rect class="b tr" x="1285.5" y="1004" width="238" height="146" rx="7"/><text class="bt tr" x="1296.5" y="1024">Reader</text><text class="bm tr" x="1296.5" y="1039">gte-reranker-modernbert-base ·</text><text class="bm tr" x="1296.5" y="1054">binary cross-entropy</text><text class="bl" x="1296.5" y="1073">on its own shortlists, facts line</text><text class="bl" x="1296.5" y="1088">included; anchors drawn from the</text><text class="bl" x="1296.5" y="1103">truth, some wrong on purpose</text><text class="bl" x="1296.5" y="1118">about 200,000 questions × 16 spans</text><text class="bl" x="1296.5" y="1133">(estimate)</text><path class="ar " d="M1271.2 1077 L1283.5 1077" marker-end="url(#ah)"/><rect class="b det" x="1537.8000000000002" y="1004" width="238" height="146" rx="7"/><text class="bt det" x="1548.8000000000002" y="1024">Calibrate, then test</text><text class="bm det" x="1548.8000000000002" y="1039">temperature scaling + conformal</text><text class="bm det" x="1548.8000000000002" y="1054">risk control</text><text class="bl" x="1548.8000000000002" y="1073">calibration repositories: T, b and</text><text class="bl" x="1548.8000000000002" y="1088">the threshold</text><text class="bl" x="1548.8000000000002" y="1103">test repositories: exact sets,</text><text class="bl" x="1548.8000000000002" y="1118">misses, wasted tokens, agent tokens</text><text class="bl" x="1548.8000000000002" y="1133">with and without</text><path class="ar " d="M1523.5000000000002 1077 L1535.8000000000002 1077" marker-end="url(#ah)"/><text class="al" x="24" y="1184">The 8 rented hours (estimates: each rented card taken as 2.5 × the 12 GB card's measured rate until read from the machine)</text><rect class="b plain" x="24" y="1194" width="62.7" height="34" rx="5"/><text class="bl" x="33" y="1216">measure</text><rect class="b tr" x="89.7" y="1194" width="391.2" height="34" rx="5"/><text class="bl" x="98.7" y="1216">retriever · 3 cards · 1.8 h</text><rect class="b trl" x="483.90000000000003" y="1194" width="325.5" height="34" rx="5"/><text class="bl" x="492.90000000000003" y="1216">encode again, shortlists, merge · 1.5 h</text><rect class="b tr" x="812.4" y="1194" width="763.4999999999999" height="34" rx="5"/><text class="bl" x="821.4" y="1216">reader · 3 cards · 3.5 h</text><rect class="b det" x="1578.8999999999999" y="1194" width="106.5" height="34" rx="5"/><text class="bl" x="1587.8999999999999" y="1216">calibrate</text><rect class="b plain" x="1688.3999999999999" y="1194" width="84.60000000000008" height="34" rx="5"/><text class="bl" x="1697.3999999999999" y="1216">slack</text><text class="al" x="24" y="1246">0 h</text><text class="al" x="243" y="1246">1 h</text><text class="al" x="462" y="1246">2 h</text><text class="al" x="681" y="1246">3 h</text><text class="al" x="900" y="1246">4 h</text><text class="al" x="1119" y="1246">5 h</text><text class="al" x="1338" y="1246">6 h</text><text class="al" x="1557" y="1246">7 h</text><text class="al" x="1754" y="1246">8 h</text><text class="al" x="24" y="1270">No large teacher model in these hours: an 8 B reranker scoring even 45,000 of the reader's questions once would take about 22 of the 24 card-hours. Before the rental, on the PC: cloning, parsing, indexing and mining negatives.</text>
+</svg></div>
+</section>
+
+<section>
+<h2>What the counts and the speed measurement found</h2>
+<div class="grid2 wide">
+<div class="card"><h3>1. The shortlist is the weakest stage</h3>
+<p>Share of the right files inside an untrained shortlist of 64 files (FixFlow / clinic / zulip): <b>88 / 62 / 72 %</b> on the change question; <b>81 / 68 / 83 %</b> on the issue question, and <b>91 / 79 / 85 %</b> once the past-changes channel is added. At 200 files it is 87 to 99 %. Five of six cells are under the 85 % line the written design set.</p>
+<p>What it changes: the first stage is built and measured before the reader is trained, and the reader's real speed decides how far down the list it can read. Links as a channel added no right files on two repositories; they stay as a fact the reader sees.</p></div>
+<div class="card"><h3>2. Similar past changes earns its place</h3>
+<p>Adding it puts <b>10, 11 and 2 more points</b> of the right files into the top 64. The rule fixed beforehand was 2 points or more on two repositories, so the channel stays.</p>
+<p>Limit: the old test questions are themselves commit messages, so matching them to past commit messages is easier than matching a real issue will be.</p></div>
+<div class="card"><h3>3. Finding a file alone costs the agent about 1,900 tokens</h3>
+<p>From 169 real tasks in 88 sessions on the two product repositories: when the prompt does not name the file, the agent spends a median of <b>1,900 tokens of search output and 4 model turns per needed file</b>. A quarter of tasks need no search; a quarter spend 6,300 or more; the mean is 10,200.</p>
+<p>This is C in the cut below. The median is used; using the mean would send about five times more freely.</p></div>
+<div class="card"><h3>4. The second reader pass is not settled</h3>
+<p>A file tied to an already-right file is right 1.6 to 2 times as often as a file tied to any top-10 file. That falls between the two lines fixed beforehand, so the count neither keeps nor drops the pass.</p>
+<p>What separates is the strength of the tie: with five or more joint changes a tied file is right 23 and 26 % of the time on two repositories (against 1.2 % for any file) and 1.5 % on the large one (against 0.09 %). So the closure step pulls partners in order of tie strength. Whether the reader then picks the right one is untested.</p></div>
+<div class="card"><h3>5. The small reader is three times as fast, so it is now the reader</h3>
+<p>Both candidate readers were timed on the 12 GB card, untuned, on 700-token inputs: the 150 M one reads <b>108,000 tokens a second</b>, the 0.6 B one <b>34,600</b>. The ratio is 3.1; the rule fixed beforehand made the small one first choice at 2.5 or more.</p>
+<p>In 2 s it reads about 300 spans, so the shortlist grows from about 64 files to about 200, where the first count found 87 to 99 % of the right files. Both models together used 2.2 GB of the card. Only speed was measured: whether the small reader judges as well as the larger one is decided after training, at equal seconds.</p></div>
+</div>
+</section>
+
+<section>
+<h2>Needed or not: how the set is decided</h2>
+<div class="grid2 wide">
+<div class="card"><h3>1. What the reader sees per span</h3>
+<pre class="pack">question: [ERROR] TypeError: unsupported operand ...
+          (200 tokens at most)
+span:     billing/tax.py | apply_tax() | lines 40-71
+facts: named in question: no | trace: not in it
+ changed with billing/invoice.py 7 of its last 12 changes,
+ last 3 weeks ago | imported by billing/invoice.py
+ 3 of the 20 most similar past changes touched this file
+code: def apply_tax(amount, region): ...   (430 tokens at most)</pre>
+<p>The counts in the facts line are computed exactly by SQL. No model is asked to count.</p></div>
+<div class="card"><h3>2. How candidates see each other</h3>
+<p>Pass 1 judges each span against the question alone. The spans it puts above the cut become anchors. The set step then asks the stores: which files changed with an anchor, which import or call it, which test it. Those files join the candidates even with no word in common with the question, and every candidate's facts line is rewritten relative to the anchors. Pass 2 reads only what is new or changed.</p>
+<p>So "this file is needed because that one is" is carried by exact facts, not by a second network. Two passes, always: the cost is known in advance.</p></div>
+<div class="card"><h3>3. From logit to probability</h3>
+<div class="f">z = the reader's logit for this span
+p = sigmoid((z − b_kind − λ_repo) / T_kind)</div>
+<p>T and b are fitted per question kind on calibration repositories that no model trained on. λ is set by conformal risk control: the smallest shift for which the share of needed spans missed, averaged over the calibration questions with one worst case added, stays under the target. The guarantee is on the miss side only, and on average over questions.</p>
+<p>A new repository is not like the calibration ones, so its own finished tasks join the calibration set with a higher weight, and λ is chosen again after each. No model is retrained.</p></div>
+<div class="card"><h3>4. The cut: two costs, both in tokens</h3>
+<div class="f">send the body     if  p ≥ t / (t + C)
+send a pointer    if  p ≥ s / (C − r)     (and the body rule fails)
+send nothing      otherwise</div>
+<p>t = tokens of the span's body. s = tokens of a pointer (path, symbol, lines, signature: about 30). r = cost of one exact read (about 100). C = tokens the agent spends finding a needed span by itself.</p>
+<p><b>Cost of sending too much</b> is t, known exactly at decision time. <b>Cost of a miss</b> is C, measured from agent transcripts: the search and read calls between the start of a task and the first touch of a file that was not delivered, With the measured C = 1,900 (the median of 169 tasks; the share of tasks where the file is never found is not in it yet): a 60-token helper goes at p ≥ 0.03, a 700-token function at p ≥ 0.27, a 3,000-token class at p ≥ 0.61.</p></div>
+</div>
+</section>
+
+<section>
+<h2>The agent's side</h2>
+<div class="grid2">
+<div class="card"><h3>The loop</h3>
+<table><tbody>
+<tr><th scope="row">When it calls</th><td>It does not, at first. A prompt hook fires before the model's first turn and sends the prompt text to the local server (limit 30 s; the pipeline needs about 3).</td></tr>
+<tr><th scope="row">What is sent</th><td>The prompt text; later the working-tree diff after each edit, and the output of a failing command. Always with the list of spans already delivered.</td></tr>
+<tr><th scope="row">What comes back</th><td>A context pack of at most 10,000 characters (the hook limit): bodies in order of value until the limit, the rest as pointers. After the first pack only the difference is sent, and it is often empty.</td></tr>
+<tr><th scope="row">What it loads</th><td>The bodies are already in context. A pointer costs one read of the exact line range. It opens nothing else unless it chooses to search.</td></tr>
+<tr><th scope="row">If the set was wrong</th><td>It calls the tool locate(text, have, not_needed, found): spans it judged useless are excluded for the session, files it found itself become anchors, and the closure runs from them. Its own search tools stay available; every use after a delivery is logged as a miss.</td></tr>
+<tr><th scope="row">Before it stops</th><td>A stop hook names, once, any strong change partner of an edited file that was left untouched ("tax.py changed with invoice.py 7 of 12 times"). Then delivered vs changed goes to the outcome log.</td></tr>
+</tbody></table></div>
+<div class="card"><h3>What the agent receives (example)</h3>
+<pre class="pack">needed code for: ERROR · index at a1b2c3 + 2 unsaved files
+
+billing/invoice.py:120-188   Invoice.total()      BODY     p .97
+  why: frame 2 of the stack trace
+  120  def total(self):
+  ...
+billing/tax.py:40-71         apply_tax()          BODY     p .91
+  why: changed with invoice.py 7 of 12 times; imported by it
+  40   def apply_tax(amount, region):
+  ...
+billing/tests/test_invoice.py:210-240  test_total_rounding
+                                                  POINTER  p .42
+  why: test of Invoice.total()
+
+not sent, next most likely: billing/currency.py  p .08</pre>
+<p>Text, not JSON: fewer tokens. Each line carries its reason, so the agent can judge a doubtful span without opening it.</p></div>
+</div>
+</section>
+
+<section>
+<h2>Every component: what it reads, writes and costs</h2>
+<div class="scroll tw"><table>
+<thead><tr><th>Component</th><th>Runs on</th><th>Reads</th><th>Writes</th><th>Time on the PC</th><th>Agent tokens</th><th>The problem it answers</th></tr></thead>
+<tbody>
+<tr><th scope="row">Index build</th><td>tree-sitter, SQLite with FTS5, CodeRankEmbed</td><td>the repository's files and its git history</td><td>span table, word index, span vectors, change facts, link edges, past-change vectors</td><td>once: about 13 min for 68,000 spans (from a measured 84 spans/s)</td><td>0</td><td>works on a repository never seen: nothing in the index is learned from it</td></tr>
+<tr><th scope="row">Refresh</th><td>git hook, git status</td><td>the changed files only</td><td>new rows and vectors for changed spans</td><td>under 1 s per commit (estimate)</td><td>0</td><td>the index is never behind the code the agent is editing</td></tr>
+<tr><th scope="row">Question parser</th><td>regular expressions, name table</td><td>the prompt, the error output or the diff</td><td>{kind, text, named[], time}</td><td>under 10 ms (estimate)</td><td>0</td><td>one entry for all three kinds of question</td></tr>
+<tr><th scope="row">E · exact names</th><td>SQLite lookup</td><td>named[], span table</td><td>spans with a flag and a trace depth</td><td>under 5 ms (estimate)</td><td>0</td><td>the half of questions that name the place: never left to a vector</td></tr>
+<tr><th scope="row">L · words</th><td>SQLite FTS5 (BM25)</td><td>question words, word index</td><td>top 200 spans with scores</td><td>10 to 50 ms (estimate)</td><td>0</td><td>identifiers and error strings in a vocabulary no model trained on</td></tr>
+<tr><th scope="row">S · meaning</th><td>CodeRankEmbed, exact dot product</td><td>question vector, span vectors</td><td>top 200 spans with cosines</td><td>about 20 ms (estimate)</td><td>0</td><td>the question and the code use different words</td></tr>
+<tr><th scope="row">H · joint changes</th><td>SQL over change facts</td><td>named and top files</td><td>weight per partner file, plus its own change rate</td><td>10 to 30 ms (estimate)</td><td>0</td><td>files that must change together though nothing in their text says so</td></tr>
+<tr><th scope="row">G · links</th><td>SQL over link edges</td><td>named and top files</td><td>neighbours with link kind and direction</td><td>under 5 ms (estimate)</td><td>0</td><td>the cause sits one call or import away from the symptom</td></tr>
+<tr><th scope="row">P · similar past changes</th><td>CodeRankEmbed, exact dot product</td><td>question vector, past-change vectors</td><td>votes per file from the 20 nearest commits</td><td>under 5 ms (estimate)</td><td>0</td><td>history for a question that names no file: what did similar work touch before</td></tr>
+<tr><th scope="row">Merge</th><td>LightGBM, lambdarank objective</td><td>per channel: rank, share of best, z-score</td><td>one order over every candidate file</td><td>under 10 ms (estimate)</td><td>0</td><td>scores that keep their meaning in a repository of any size or age</td></tr>
+<tr><th scope="row">Reader, pass 1</th><td>gte-reranker-modernbert-base, fp16</td><td>question + span + facts, about 700 tokens each</td><td>one logit per span</td><td>2 s for 215,000 tokens (measured rate)</td><td>0</td><td>whether this code answers this question: read together, not compared as two summaries</td></tr>
+<tr><th scope="row">Anchors and closure</th><td>set operations, SQL</td><td>spans above the cut; change facts; link edges</td><td>new candidates; facts rewritten relative to the anchors</td><td>under 50 ms (estimate)</td><td>0</td><td>a file is needed because another needed file is: candidates see each other here</td></tr>
+<tr><th scope="row">Reader, pass 2</th><td>the same model</td><td>new and changed inputs only</td><td>logits for them</td><td>under 0.5 s (measured rate)</td><td>0</td><td>the files that do not look related to the question at all</td></tr>
+<tr><th scope="row">Needed or not</th><td>temperature scaling, cost rule, conformal threshold</td><td>logits, span sizes, the outcome log</td><td>body, pointer or nothing per span</td><td>under 1 ms</td><td>0</td><td>the exact set: nothing sent unless its expected saving beats its size</td></tr>
+<tr><th scope="row">Pack</th><td>string assembly</td><td>the kept spans</td><td>text of at most 10,000 characters through a hook</td><td>under 5 ms</td><td>only the pack itself</td><td>the agent reads the needed lines, not whole files</td></tr>
+<tr><th scope="row">Outcome log</th><td>transcript reader, git</td><td>what was delivered; what the agent then read and changed</td><td>one row per task; the threshold offset</td><td>after the task</td><td>0</td><td>the cut tracks this repository without any training</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<h2>Named choices</h2>
+<div class="scroll tw"><table>
+<thead><tr><th>Role</th><th>Choice</th><th>Size</th><th>Licence</th><th>Context</th><th>Memory at use</th><th>Why this one</th><th>Runner-up, and the measurement that decides</th></tr></thead>
+<tbody>
+<tr><th scope="row">Retriever (channels S and P)</th><td class="mono">nomic-ai/CodeRankEmbed</td><td>136.7 M</td><td>MIT</td><td>8,192 tokens</td><td>0.27 GB</td><td>768 numbers, CLS pooling; needs its query prefix and the remote-code flag</td><td>Alibaba-NLP/gte-modernbert-base (149 M, Apache-2.0, 8,192): taken if, after the same fine-tuning, it puts more of the right files in the shortlist on held-out repositories. Qwen3-Embedding-0.6B (596 M, Apache-2.0, 32 K) only if both small ones leave the shortlist short.</td></tr>
+<tr><th scope="row">Reader (cross-encoder)</th><td class="mono">Alibaba-NLP/gte-reranker-modernbert-base</td><td>150 M</td><td>Apache-2.0</td><td>8,192 tokens</td><td>0.30 GB</td><td>an encoder with a classification head; measured at 108,000 tokens a second on the 12 GB card, 3.1 times the 0.6 B model, so it reads about 300 spans in 2 s where the other reads about 100</td><td>Qwen/Qwen3-Reranker-0.6B (596 M, Apache-2.0, 32 K; measured at 34,600 tokens a second): taken back if, after the same fine-tuning, its exact-set rate at equal seconds is higher. Only speed is measured so far, not reading quality.</td></tr>
+<tr><th scope="row">Teacher</th><td class="mono">none in the first run</td><td></td><td></td><td></td><td></td><td>the labels are the fix itself; a large teacher does not fit the 24 card-hours</td><td>if a later run has the hours: Qwen/Qwen3-Reranker-8B (8.19 B, Apache-2.0) or nomic-ai/CodeRankLLM (7.61 B, MIT, listwise). Decided by reading the reader's errors: a teacher earns its hours only if they are files that were relevant but unlabelled.</td></tr>
+<tr><th scope="row">Merge</th><td class="mono">LightGBM, lambdarank</td><td>a few MB</td><td>MIT</td><td></td><td>processor only</td><td>boosted trees over about 30 relative features</td><td>none close; a linear model is the check that the trees add anything.</td></tr>
+<tr><th scope="row">Parser</th><td class="mono">tree-sitter with its language pack</td><td></td><td>MIT</td><td></td><td>processor only</td><td>one grammar per language, same code for all</td><td>a precise indexer per language (SCIP): exact links, but it needs each project to build, so not for unseen repositories.</td></tr>
+<tr><th scope="row">Word index</th><td class="mono">SQLite FTS5</td><td></td><td>public domain</td><td></td><td>processor only</td><td>BM25 built in; lives in the same file as the span table, updated in one transaction</td><td>Tantivy: taken if a 400-word question takes over 50 ms on the largest repository.</td></tr>
+<tr><th scope="row">Vector search</th><td class="mono">exact dot product in PyTorch</td><td></td><td>BSD-style</td><td></td><td>154 MB per 100,000 spans</td><td>no approximate index: a repository is small</td><td>FAISS flat index: the same result; taken only past a few million spans.</td></tr>
+<tr><th scope="row">Serving</th><td class="mono">one Python process: PyTorch + Transformers, fp16</td><td></td><td>BSD-style, Apache-2.0</td><td></td><td>about 2 GB of the 12 GB (both candidate readers together peaked at 2.2 GB, measured)</td><td>both models stay loaded; runs in a container on the PC, bound to localhost</td><td>ONNX Runtime: taken if the measured time per question is over the budget.</td></tr>
+<tr><th scope="row">Agent interface</th><td class="mono">Claude Code hooks + one MCP tool</td><td></td><td></td><td></td><td></td><td>hooks cost the agent no call; the tool is for its own re-query</td><td></td></tr>
+</tbody></table></div>
+<p style="margin-top:10px;color:var(--mut)">Ruled out by licence (non-commercial): SweRankEmbed and SweRankLLM, the jina code embedder and the jina listwise reranker. SweRankEmbed-Small is CodeRankEmbed fine-tuned, so starting from CodeRankEmbed and training on our own pairs loses the published weights, not the architecture.</p>
+</section>
+
+<section>
+<h2>Training, in order</h2>
+<div class="grid2">
+<div class="card"><h3>Examples and labels</h3><ul>
+<li><b>Issue:</b> the issue text as first posted → the spans the linked fix changed, on the code as it was before the fix.</li>
+<li><b>Change:</b> the diff of one file of a commit → the spans the rest of that commit changed. Free labels from history; one starting file per commit, so large commits do not dominate.</li>
+<li><b>Error:</b> issues and failing-test output that hold a stack trace → the spans the fix changed. How many exist is the first count.</li>
+<li><b>Label rules:</b> lock files, generated files and formatting-only edits are removed from the answers. No question is removed because its answer has no words in common with it: those are the cases the pipeline is for.</li></ul></div>
+<div class="card"><h3>Losses and negatives</h3><ul>
+<li><b>Retriever:</b> InfoNCE over in-batch negatives plus 7 hard negatives per question, from the same repository at the same moment; other right spans masked out.</li>
+<li><b>Guard:</b> a span of a file that changed together with a right file soon after is never used as a negative.</li>
+<li><b>Reader:</b> binary cross-entropy on the yes/no logit, per span. A set decision needs an absolute probability per span; a softmax over a list gives only an order.</li>
+<li><b>Reader's inputs:</b> its own stage's shortlists, so it learns that stage's mistakes. Half the examples carry anchor facts, anchors drawn from the true answer with one wrong anchor in ten. The facts line is dropped in 15 % so it cannot lean on it blindly.</li></ul></div>
+<div class="card"><h3>What fits in 24 card-hours</h3><ul>
+<li>Measured on the 12 GB card: the encoder trains at about 28,000 tokens a second and encodes 84 spans a second; the 150 M reader reads 108,000 tokens a second.</li>
+<li>Assumed until read from the machine: one rented card = 2.5 × that.</li>
+<li>Retriever: 150,000 examples × 4,500 tokens × 2 passes → 1.8 h on three cards.</li>
+<li>Encoding again with the tuned encoder: 3.4 M spans in 1.5 h. This bounds how many repositories get full shortlists.</li>
+<li>Reader: 3.5 h → about 200,000 questions × 16 spans × 700 tokens, one pass, taking its training speed as the encoder's (same size; an estimate).</li>
+<li>In the first 20 minutes the real speed is measured and the example counts are scaled by rule; the retriever is finished first.</li></ul></div>
+<div class="card"><h3>How it is judged</h3><ul>
+<li>Only on repositories held out whole, on questions dated after every base model's cut-off; the owner's private repositories are the cleanest test.</li>
+<li>Per question: is the delivered set exactly the needed set; share of needed spans missed; tokens sent that were not needed.</li>
+<li>The ceiling of each stage: share of needed files the shortlist held (the reader cannot recover the rest).</li>
+<li>The agent itself on the same tasks with and without the pipeline: whole-task tokens, time and whether the fix is right.</li>
+<li>Per repository, with the share of repositories where it is worse than word search plus counting.</li></ul></div>
+</div>
+</section>
+
+<section>
+<h2>What is decided, what is new, what is still an estimate</h2>
+<div class="three">
+<div class="card"><span class="tag">From the written design</span><ul>
+<li>One question record for issue, error and change.</li>
+<li>Exact names, words, meaning, joint changes and links as separate channels; a file scores as its best span.</li>
+<li>A learned merge on relative features.</li>
+<li>History as exact counts, given to the reader as text.</li>
+<li>Links as a one-hop step, no graph network.</li>
+<li>A cross-encoder started from a pretrained reranker (the written design had about 0.5 B).</li>
+<li>Whole repositories held out; tests after the cut-off.</li></ul></div>
+<div class="card"><span class="tag">New in this version</span><ul>
+<li>The unit is the span, with a skeleton span per file, so pinpointing is native.</li>
+<li>A sixth channel: similar past changes.</li>
+<li>The shortlist is cut by the reader's token budget, not at 50; the reader is the 150 M one, chosen by measured speed.</li>
+<li>Two reader passes with anchors: how candidates see each other.</li>
+<li>Binary cross-entropy in place of a softmax over the list.</li>
+<li>Calibration, the cost rule with two measured costs, and a threshold that follows each repository.</li>
+<li>Body, pointer or nothing per span.</li>
+<li>The agent's hooks, the re-query tool, the stop check and the outcome log.</li>
+<li>No teacher in the first run, by the hour arithmetic; base weights chosen by licence.</li></ul></div>
+<div class="card"><span class="tag">Estimates and open measurements</span><ul>
+<li>Every time on the PC except the measured rates and the readers' speed.</li>
+<li>The rented card's speed (2.5 × is an assumption).</li>
+<li>C is now measured at the median (1,900 tokens), on our own sessions only; the cost of a task where the file is never found is not in it.</li>
+<li>How much of the needed set the shortlist holds on unseen repositories, with the trained encoder and merge. Untrained, on our three, 64 files hold 62 to 91 %.</li>
+<li>Whether the second pass helps: the count could not tell, and the same idea in a cheap form gave no gain on our data. The reader form is untested.</li>
+<li>How well the small reader judges against the 0.6 B one: only their speed was measured.</li>
+<li>How many error questions with a known fix exist.</li>
+<li>Files a fix adds cannot be answers; context the agent only reads is not in the labels.</li></ul></div>
+</div>
+</section>
+</div>
