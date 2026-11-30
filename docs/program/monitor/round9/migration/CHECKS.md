@@ -503,6 +503,44 @@ condition, as that entry writes it) in `checks/fm.mjs`, under its own id. A test
 fails if an `FM-nn` with a check has none in `fm.mjs`. Entries that no check can catch are a reviewer's rules, not run.
 Pass: every `FM-nn` check of the level passes.
 
+### 3.I The plan view (level 2)
+
+The bodies are in `checks/pv-plan.mjs` (its `checks` list; `run.mjs --extra checks/pv-plan.mjs` runs them until the
+registry takes them); its oracle tests `checks/pv-plan.test.mjs` plant each lie and confirm today's tool fails.
+What the build gives (adds to 2.4): `window.__tool.plan(path)` opens the view at `path` (`[]` the group, `[session]`,
+`[session, part]`, `[session, part, step]`, or `'all'`) and returns its state: `level`, `path`, `form` (`tree`, `dag`,
+`graph`), `data` (the level unfolded from the reader: `nodes` with `parent` or `parents`, `status`, `outside`; `links`
+with `from`, `to`, `kind`), `boxes` (`key`, `status`, `folded`, `hides`, `stub`, `enter`), `links` (drawn), and by level
+`session`, `live`, `steps` (`key`, `names`, `status`) with `extras`, or `detail` (`files` with `how`, `commands`,
+`helpers`, `ms`, `tokens`). The walk: the group view, then into the first box that can be entered, down to a step; then
+`'all'` when the build has it. The truth of a session's plan is read from its transcript by the check, never from the
+build's reader. Today's tool has no `plan`: every check fails with "no plan view".
+owner: r58-0039
+
+**C-081 The shape comes from the data.** Covers R-081. Level 2. Exists: yes (body and oracle; the page walk at the gate).
+Pass: at every state of the walk the form drawn equals the form measured from `data.links` (a cycle: graph; else a node
+with two parents: DAG; else tree); every node drawn or inside a folded box; every link between two drawn nodes drawn; no
+drawn link without one in the data.
+
+**C-082 Folding never hides a link.** Covers R-082. Level 2. Exists: yes.
+Pass: at least one folded box in the walk; 0 links from a folded box's hidden nodes to outside it without a drawn line
+to the box.
+
+**C-083 A summary never claims done.** Covers R-083. Level 2. Exists: yes.
+Pass: at least one box with children in the walk; 0 boxes saying done (or ticked) over a node under them that is not.
+
+**C-084 The plan against what happened.** Covers R-084. Level 2. Exists: yes.
+Pass: against the session's transcript: every step drawn (a step may carry the names of steps a rename joined) with its
+status; every pair of the last written list drawn as a `plan` link; every move in time drawn as a `time` link; no `plan`
+link that no written list had; `extras` = calls made while no step was in progress.
+
+**C-085 A step up close.** Covers R-085. Level 2. Exists: yes.
+Pass: every file the step changed (and how), every command and every helper it started, as in the transcript, shown; time
+within 1 s of the transcript's; tokens shown.
+
+**C-086 One level at a time.** Covers R-086. Level 2. Exists: yes.
+Pass: at least two levels reached; below the group view a path back; only the opened box's nodes shown, others as stubs.
+
 ## 4. Reference screenshots (for a person; never pixel targets)
 
 - The approved picture: `round9/shots/level0.png`, `level1.png`, `level2.png`, `level3.png`, `level3-1303.png`.
@@ -582,6 +620,8 @@ Pass: every `FM-nn` check of the level passes.
 | C-063 | R-025 | 1 on | a person, once F-01 is known |
 | C-064 | R-021 | 1, 2 | a person |
 | C-070 | R-080 | per entry | to build |
+| C-081 to C-086 | R-081 to R-086 | 2 | bodies built (pv-plan.mjs); run at level 2's gate |
+owner: r58-0039
 
 54 checks: 49 run by the script, 4 by a person (C-060, C-061, C-063, C-064), and C-062 half by each. 23 exist today, at
 least in part, as code that drives today's tool or its hooks (C-001 to C-020, C-023, C-024, C-050); 6 of those judge pass
