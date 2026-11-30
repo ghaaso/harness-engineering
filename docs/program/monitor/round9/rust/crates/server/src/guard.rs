@@ -1,7 +1,9 @@
 //! The fences of the session tool's server, ported from today's `tool/server` script (step 1.3 of the Rust migration): `GET /file`
 //! (one file's text for the side panel), `GET /fail` (what a hook failed on or refused for a session), `GET /open`
 //! (VS Code on a file) and `POST /outbox` (`outbox.rs`). Framework-neutral: a [`Request`] in, a [`Reply`] out; `None`
-//! from [`Fences::handle`] means the route is not a fence and the HTTP server answers it as today.
+//! from [`Fences::handle`] means the route is not a fence and the HTTP server answers it as today. With a relay attached
+//! ([`Fences::with_relay`], `answer.rs`) two more routes pass the same fence: `GET /relay` (a session's mod takes what
+//! the page queued for it) and `POST /relay/report` (the mod says what each call gave); without one they stay 404.
 //!
 //! Where the port answers differently from today's server, on purpose (each case is in the oracle replay): a path that
 //! reaches `.git` or an env file by another spelling (`.GIT`, an 8.3 name such as `GIT~1`, an NTFS stream suffix) is
@@ -13,9 +15,10 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
+use crate::answer::Relay;
 use crate::js::{self, Json};
 use crate::outbox;
 
@@ -181,11 +184,13 @@ struct Transcript {
 }
 
 #[derive(Debug, Clone, Copy)]
-enum Route {
+enum Route<'r> {
     File,
     Fail,
     Open,
     Outbox,
+    RelayTake(&'r Relay),
+    RelayReport(&'r Relay),
 }
 
 /// The four fences, with what they need to know.
@@ -199,6 +204,7 @@ pub struct Fences<L> {
     outbox: PathBuf,
     launcher: L,
     transcripts: Mutex<HashMap<PathBuf, Transcript>>,
+    relay: Option<Arc<Relay>>,
 }
 
 impl<L: Launcher> Fences<L> {
@@ -216,7 +222,15 @@ impl<L: Launcher> Fences<L> {
             outbox: config.outbox,
             launcher,
             transcripts: Mutex::new(HashMap::new()),
+            relay: None,
         }
+    }
+
+    /// The fences with the live relay: each entry the outbox writes is also queued for its session's mod.
+    #[must_use]
+    pub fn with_relay(mut self, relay: Arc<Relay>) -> Self {
+        self.relay = Some(relay);
+        self
     }
 
     /// The launcher given at start.
@@ -227,11 +241,14 @@ impl<L: Launcher> Fences<L> {
     /// The reply of a fence, or `None` when the request is for no fence (the HTTP server answers it as today:
     /// the page, `/data.json`, `/live`, else 404 `{"ok":false}`).
     pub fn handle(&self, req: &Request<'_>) -> Option<Reply> {
-        let route = match (req.method, pathname(req.path).as_str()) {
-            ("GET", "/file") => Route::File,
-            ("GET", "/fail") => Route::Fail,
-            ("GET", "/open") => Route::Open,
-            ("POST", "/outbox") => Route::Outbox,
+        let relay = self.relay.as_deref();
+        let route = match (req.method, pathname(req.path).as_str(), relay) {
+            ("GET", "/file", _) => Route::File,
+            ("GET", "/fail", _) => Route::Fail,
+            ("GET", "/open", _) => Route::Open,
+            ("POST", "/outbox", _) => Route::Outbox,
+            ("GET", "/relay", Some(r)) => Route::RelayTake(r),
+            ("POST", "/relay/report", Some(r)) => Route::RelayReport(r),
             _ => return None,
         };
         if !same_site(req.host, req.origin, req.sec_fetch_site) {
@@ -241,7 +258,14 @@ impl<L: Launcher> Fences<L> {
             Route::File => self.file(req.query),
             Route::Fail => self.fail(req.query),
             Route::Open => self.open(req.query),
-            Route::Outbox => outbox::queue(&self.outbox, req.body),
+            Route::Outbox => match relay {
+                Some(r) => outbox::queue_then(&self.outbox, req.body, |e| {
+                    r.accept(e);
+                }),
+                None => outbox::queue(&self.outbox, req.body),
+            },
+            Route::RelayTake(r) => r.take_reply(req.query),
+            Route::RelayReport(r) => r.report_reply(req.body),
         })
     }
 

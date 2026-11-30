@@ -4,6 +4,8 @@
 //! - `GET /data.json`: the latest page data; 503 until the first read step has finished.
 //! - `GET /live`: server-sent events: `data {madeMs}`, `hook {t, ms, session, part, result}`, `tick` every 15 s.
 //! - `GET /file`, `GET /fail`, `GET /open`, `POST /outbox`: the fences ([`Fences::handle`]).
+//! - `GET /relay`, `POST /relay/report`: the live answer and stop for the sessions' mods ([`Relay`]), behind the same
+//!   fence; its log is `<front>/live/relay.jsonl`, next to the outbox.
 //! - `GET /settings`, `POST /settings`: the page's stored settings ([`settings`]), only when started by [`serve_window`].
 //! - anything else: 404 `{"ok":false}`.
 //!
@@ -17,6 +19,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::answer::Relay;
 use crate::error::ServeError;
 use crate::guard::{self, CACHE_CONTROL, CONTENT_TYPE, Config, Fences, Reply, Request, VsCode};
 use crate::http::{self, Incoming};
@@ -289,8 +292,9 @@ fn serve_with(
         folders,
         outbox: opts.front.join("live").join("outbox.jsonl"),
     };
+    let relay = Relay::new(clock, Some(opts.front.join("live").join("relay.jsonl")));
     let ctx = Arc::new(Ctx {
-        fences: Fences::new(config, VsCode),
+        fences: Fences::new(config, VsCode).with_relay(Arc::new(relay)),
         page,
         feed,
         hub: hub_tx,

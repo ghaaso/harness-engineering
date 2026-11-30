@@ -1,7 +1,8 @@
 //! `POST /outbox`: an answer, a stop, an undo of a stop or a prompt for a session, queued as one JSON line in
 //! `tool/live/outbox.jsonl` for the app to pick up. The checks and the line are today's; what differs: a write that
 //! another program blocks for a moment (Windows errors 5, 32 and 33) is tried again, and a write that still fails is
-//! answered with 500 and its cause, where today's server ends.
+//! answered with 500 and its cause, where today's server ends. With a relay attached to the fences, an entry written
+//! here is also handed to it ([`queue_then`], `answer.rs`); the reply stays today's.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -27,9 +28,26 @@ const HELD_ERRORS: [i32; 3] = [5, 32, 33];
 const ATTEMPTS: u32 = 5;
 const RETRY_GAP: Duration = Duration::from_millis(40);
 
+/// One entry the page queued, after the body's checks: `kind` is one of answer, stop, undo-stop and prompt; `text` is
+/// empty when the body had none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entry<'a> {
+    /// answer, stop, undo-stop or prompt.
+    pub kind: &'a str,
+    /// The session as the page names it.
+    pub session: &'a str,
+    /// The answer's or prompt's text.
+    pub text: &'a str,
+}
+
 /// Today's outbox handler: the body's checks, then one appended line `{"t","kind","session","text"}` and
 /// `{"ok":true,"queued":true}`.
 pub fn queue(outbox: &Path, body: &[u8]) -> Reply {
+    queue_then(outbox, body, |_| ())
+}
+
+/// [`queue`], and `then` is given the entry once its line is written (never for a refused body or a failed write).
+pub fn queue_then(outbox: &Path, body: &[u8], then: impl FnOnce(Entry<'_>)) -> Reply {
     let text = String::from_utf8_lossy(body);
     if js::utf16_len(&text) > LIMIT_UTF16 {
         return Reply::CloseWithoutAnswer;
@@ -56,10 +74,17 @@ pub fn queue(outbox: &Path, body: &[u8]) -> Reply {
         ("text".to_string(), Json::Str(said.to_string())),
     ]));
     match append_line(outbox, &line) {
-        Ok(()) => answer(
-            200,
-            vec![("ok", Json::Bool(true)), ("queued", Json::Bool(true))],
-        ),
+        Ok(()) => {
+            then(Entry {
+                kind,
+                session,
+                text: said,
+            });
+            answer(
+                200,
+                vec![("ok", Json::Bool(true)), ("queued", Json::Bool(true))],
+            )
+        }
         Err(e) => refuse(500, &format!("the outbox could not be written: {e}")),
     }
 }
@@ -74,7 +99,7 @@ fn now_ms() -> f64 {
 
 /// Appends `line` and a newline in one write, with the default share mode (FM-23); a write another program blocks is
 /// tried again a few times.
-fn append_line(path: &Path, line: &str) -> std::io::Result<()> {
+pub(crate) fn append_line(path: &Path, line: &str) -> std::io::Result<()> {
     let mut bytes = Vec::with_capacity(line.len().saturating_add(1));
     bytes.extend_from_slice(line.as_bytes());
     bytes.push(b'\n');
