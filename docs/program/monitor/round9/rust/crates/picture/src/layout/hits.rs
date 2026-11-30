@@ -2,6 +2,8 @@
 //! (`anchors`), the areas a result label must not cover (`keep`), and the picture's extent (`bb`, grown by `ext`).
 //! The clickable shapes themselves are the elements with `class="hit"` in the draw list.
 
+use super::js;
+
 /// A rectangle by its corners.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bounds {
@@ -25,7 +27,12 @@ impl Default for Bounds {
 
 impl Bounds {
     /// `ext(x0, y0, x1, y1)`: grows the extent with `Math.min` and `Math.max`.
-    pub fn ext(&mut self, _x0: f64, _y0: f64, _x1: f64, _y1: f64) {}
+    pub fn ext(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
+        self.x0 = js::min(self.x0, x0);
+        self.y0 = js::min(self.y0, y0);
+        self.x1 = js::max(self.x1, x1);
+        self.y1 = js::max(self.y1, y1);
+    }
 }
 
 /// What a dragged box can select.
@@ -89,4 +96,32 @@ pub struct Anchors {
     pub sess: Vec<(String, SessAnchor)>,
     pub hook: Vec<(String, HookAnchor)>,
     pub file: Vec<(String, FileAnchor)>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ext_grows_from_the_empty_extent() {
+        let mut b = Bounds::default();
+        b.ext(5.0, 6.0, 7.0, 8.0);
+        b.ext(1.0, 9.0, 3.0, 2.0);
+        assert_eq!(
+            b,
+            Bounds {
+                x0: 1.0,
+                y0: 6.0,
+                x1: 7.0,
+                y1: 8.0
+            }
+        );
+    }
+
+    #[test]
+    fn ext_keeps_nan_as_javascript_does() {
+        let mut b = Bounds::default();
+        b.ext(f64::NAN, 0.0, 0.0, 0.0);
+        assert!(b.x0.is_nan());
+    }
 }

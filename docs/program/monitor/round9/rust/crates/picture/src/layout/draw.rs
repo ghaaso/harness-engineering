@@ -12,6 +12,8 @@
 //! `h` 1, `v` 1, `a` 7, `z` 0), as the `d` strings of draw.js write them.
 
 use super::error::LayoutError;
+use super::js;
+use std::collections::HashMap;
 
 /// Entry codes of a buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,6 +138,8 @@ pub struct DrawList {
     pub strings: Vec<String>,
     /// The buffer the builder writes to now.
     pub layer: Layer,
+    /// String table lookup, so a string is added once.
+    index: HashMap<String, usize>,
 }
 
 /// One decoded element: what the walker builds, and what the oracle's SVG parser gives for draw.js's html.
@@ -279,32 +283,426 @@ impl Attr {
     }
 }
 
+impl Code {
+    /// The number written for this code.
+    #[must_use]
+    pub fn value(self) -> f64 {
+        match self {
+            Self::Node => 1.0,
+            Self::Open => 2.0,
+            Self::End => 3.0,
+            Self::Content => 4.0,
+        }
+    }
+}
+
+impl ValueKind {
+    /// The number written for this kind.
+    #[must_use]
+    pub fn value(self) -> f64 {
+        match self {
+            Self::Num => 1.0,
+            Self::Str => 2.0,
+            Self::Path => 3.0,
+        }
+    }
+}
+
+impl Seg {
+    /// The command letter and its arguments.
+    fn parts(&self) -> (char, Vec<f64>) {
+        match *self {
+            Self::M(x, y) => ('M', vec![x, y]),
+            Self::L(x, y) => ('L', vec![x, y]),
+            Self::H(x) => ('H', vec![x]),
+            Self::V(y) => ('V', vec![y]),
+            Self::C(a, b, c, d, e, f) => ('C', vec![a, b, c, d, e, f]),
+            Self::Q(a, b, c, d) => ('Q', vec![a, b, c, d]),
+            Self::Z => ('Z', Vec::new()),
+            Self::RelL(x, y) => ('l', vec![x, y]),
+            Self::RelH(x) => ('h', vec![x]),
+            Self::RelV(y) => ('v', vec![y]),
+            Self::RelA(a, b, c, d, e, f, g) => ('a', vec![a, b, c, d, e, f, g]),
+            Self::RelZ => ('z', Vec::new()),
+        }
+    }
+}
+
+/// How many numbers follow a path command letter.
+fn arg_count(c: char) -> Option<usize> {
+    match c {
+        'Z' | 'z' => Some(0),
+        'H' | 'V' | 'h' | 'v' => Some(1),
+        'M' | 'L' | 'l' => Some(2),
+        'Q' => Some(4),
+        'C' => Some(6),
+        'a' => Some(7),
+        _ => None,
+    }
+}
+
+/// A walk over one buffer that reports a short entry as an error with its position.
+struct Reader<'a> {
+    buf: &'a [f64],
+    at: usize,
+    start: usize,
+}
+
+impl Reader<'_> {
+    fn bad(&self, why: &'static str) -> LayoutError {
+        LayoutError::BadList(self.start, why)
+    }
+
+    fn next(&mut self) -> Result<f64, LayoutError> {
+        let v = self
+            .buf
+            .get(self.at)
+            .copied()
+            .ok_or_else(|| self.bad("the entry is cut short"))?;
+        self.at = self.at.saturating_add(1);
+        Ok(v)
+    }
+
+    fn string(&mut self, strings: &[String]) -> Result<String, LayoutError> {
+        let v = self.next()?;
+        js::index(v)
+            .and_then(|i| strings.get(i))
+            .cloned()
+            .ok_or_else(|| self.bad("a string index is not in the table"))
+    }
+
+    fn path(&mut self) -> Result<Vec<(char, Vec<f64>)>, LayoutError> {
+        let k = self.next()?;
+        let k = js::index(k).ok_or_else(|| self.bad("a path length is not a count"))?;
+        let mut segs = Vec::new();
+        for _ in 0..k {
+            let c = self.next()?;
+            let letter = js::index(c)
+                .and_then(|i| u32::try_from(i).ok())
+                .and_then(char::from_u32)
+                .ok_or_else(|| self.bad("a path command is not a letter"))?;
+            let n = arg_count(letter).ok_or_else(|| self.bad("a path command is unknown"))?;
+            let mut args = Vec::new();
+            for _ in 0..n {
+                args.push(self.next()?);
+            }
+            segs.push((letter, args));
+        }
+        Ok(segs)
+    }
+}
+
 impl DrawList {
+    fn buffer_mut(&mut self) -> &mut Vec<f64> {
+        match self.layer {
+            Layer::Nodes => &mut self.nodes,
+            Layer::Lines => &mut self.lines,
+            Layer::Over => &mut self.over,
+        }
+    }
+
+    fn buffer(&self, layer: Layer) -> &[f64] {
+        match layer {
+            Layer::Nodes => &self.nodes,
+            Layer::Lines => &self.lines,
+            Layer::Over => &self.over,
+        }
+    }
+
     /// Empties the buffers and the strings, keeping their memory.
-    pub fn clear(&mut self) {}
+    pub fn clear(&mut self) {
+        self.nodes.clear();
+        self.lines.clear();
+        self.over.clear();
+        self.strings.clear();
+        self.index.clear();
+        self.layer = Layer::Nodes;
+    }
 
     /// Chooses the buffer the next entries go to.
-    pub fn set_layer(&mut self, _layer: Layer) {}
+    pub fn set_layer(&mut self, layer: Layer) {
+        self.layer = layer;
+    }
 
     /// The index of `s` in the string table, added once.
-    pub fn intern(&mut self, _s: &str) -> f64 {
-        0.0
+    pub fn intern(&mut self, s: &str) -> f64 {
+        if let Some(&i) = self.index.get(s) {
+            return js::num(i);
+        }
+        let i = self.strings.len();
+        self.strings.push(s.to_string());
+        self.index.insert(s.to_string(), i);
+        js::num(i)
     }
 
     /// Opens a keyed node in the nodes buffer.
-    pub fn begin_node(&mut self, _head: &NodeHead) {}
+    pub fn begin_node(&mut self, head: &NodeHead) {
+        self.layer = Layer::Nodes;
+        let entry = [
+            Code::Node.value(),
+            self.intern(&head.key),
+            self.intern(&head.kind),
+            head.x,
+            head.y,
+            self.intern(&head.act),
+            if head.back { 1.0 } else { 0.0 },
+            self.intern(&head.tip),
+        ];
+        self.nodes.extend_from_slice(&entry);
+    }
 
     /// Opens an element with its attributes.
-    pub fn open(&mut self, _tag: Tag, _attrs: &[(Attr, Val<'_>)]) {}
+    pub fn open(&mut self, tag: Tag, attrs: &[(Attr, Val<'_>)]) {
+        let mut entry = vec![Code::Open.value(), tag.code(), js::num(attrs.len())];
+        for (attr, val) in attrs {
+            entry.push(attr.code());
+            match val {
+                Val::Num(v) => {
+                    entry.push(ValueKind::Num.value());
+                    entry.push(*v);
+                }
+                Val::Str(s) => {
+                    entry.push(ValueKind::Str.value());
+                    entry.push(self.intern(s));
+                }
+                Val::Path(segs) => {
+                    entry.push(ValueKind::Path.value());
+                    entry.push(js::num(segs.len()));
+                    for seg in *segs {
+                        let (letter, args) = seg.parts();
+                        entry.push(f64::from(u32::from(letter)));
+                        entry.extend(args);
+                    }
+                }
+            }
+        }
+        self.buffer_mut().extend(entry);
+    }
 
     /// Text inside the open element.
-    pub fn content(&mut self, _text: &str) {}
+    pub fn content(&mut self, text: &str) {
+        let i = self.intern(text);
+        self.buffer_mut().extend([Code::Content.value(), i]);
+    }
 
     /// Closes the innermost open element or node.
-    pub fn end(&mut self) {}
+    pub fn end(&mut self) {
+        self.buffer_mut().push(Code::End.value());
+    }
 
     /// Decodes one buffer back into elements; an unknown code or a short entry is an error, never a panic (FM-30).
-    pub fn decode(&self, _layer: Layer) -> Result<Vec<Element>, LayoutError> {
-        Ok(Vec::new())
+    pub fn decode(&self, layer: Layer) -> Result<Vec<Element>, LayoutError> {
+        let mut r = Reader {
+            buf: self.buffer(layer),
+            at: 0,
+            start: 0,
+        };
+        let mut stack: Vec<Element> = Vec::new();
+        let mut out: Vec<Element> = Vec::new();
+        while r.at < r.buf.len() {
+            r.start = r.at;
+            let code = r.next()?;
+            if js::feq(code, Code::Node.value()) {
+                if layer != Layer::Nodes {
+                    return Err(r.bad("a node outside the nodes buffer"));
+                }
+                let mut attrs = Vec::new();
+                for name in ["k", "kind"] {
+                    attrs.push((name.to_string(), Decoded::Str(r.string(&self.strings)?)));
+                }
+                for name in ["x", "y"] {
+                    attrs.push((name.to_string(), Decoded::Num(r.next()?)));
+                }
+                attrs.push(("act".to_string(), Decoded::Str(r.string(&self.strings)?)));
+                attrs.push(("back".to_string(), Decoded::Num(r.next()?)));
+                attrs.push(("tip".to_string(), Decoded::Str(r.string(&self.strings)?)));
+                stack.push(Element {
+                    tag: "node".to_string(),
+                    attrs,
+                    ..Element::default()
+                });
+            } else if js::feq(code, Code::Open.value()) {
+                let tag = Tag::from_code(r.next()?).ok_or_else(|| r.bad("an unknown tag"))?;
+                let n = r.next()?;
+                let n = js::index(n).ok_or_else(|| r.bad("an attribute count is not a count"))?;
+                let mut attrs = Vec::new();
+                for _ in 0..n {
+                    let attr =
+                        Attr::from_code(r.next()?).ok_or_else(|| r.bad("an unknown attribute"))?;
+                    let kind = r.next()?;
+                    let value = if js::feq(kind, ValueKind::Num.value()) {
+                        Decoded::Num(r.next()?)
+                    } else if js::feq(kind, ValueKind::Str.value()) {
+                        Decoded::Str(r.string(&self.strings)?)
+                    } else if js::feq(kind, ValueKind::Path.value()) {
+                        Decoded::Path(r.path()?)
+                    } else {
+                        return Err(r.bad("an unknown value kind"));
+                    };
+                    attrs.push((attr.name().to_string(), value));
+                }
+                stack.push(Element {
+                    tag: tag.name().to_string(),
+                    attrs,
+                    ..Element::default()
+                });
+            } else if js::feq(code, Code::End.value()) {
+                let done = stack
+                    .pop()
+                    .ok_or_else(|| r.bad("an end with nothing open"))?;
+                match stack.last_mut() {
+                    Some(parent) => parent.children.push(done),
+                    None => out.push(done),
+                }
+            } else if js::feq(code, Code::Content.value()) {
+                let text = r.string(&self.strings)?;
+                let open = stack
+                    .last_mut()
+                    .ok_or_else(|| r.bad("content with nothing open"))?;
+                open.text.get_or_insert_with(String::new).push_str(&text);
+            } else {
+                return Err(r.bad("an unknown code"));
+            }
+        }
+        if stack.is_empty() {
+            Ok(out)
+        } else {
+            Err(LayoutError::BadList(r.at, "an element is not closed"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> DrawList {
+        let mut l = DrawList::default();
+        l.begin_node(&NodeHead {
+            key: "n1".into(),
+            kind: "card".into(),
+            x: 1.5,
+            y: -2.0,
+            act: "a".into(),
+            back: true,
+            tip: String::new(),
+        });
+        l.open(
+            Tag::Path,
+            &[
+                (
+                    Attr::D,
+                    Val::Path(&[
+                        Seg::M(1.0, 2.0),
+                        Seg::RelA(1.0, 2.0, 0.0, 0.0, 1.0, 3.0, 4.0),
+                        Seg::RelZ,
+                    ]),
+                ),
+                (Attr::Fill, Val::Str("none")),
+                (Attr::StrokeWidth, Val::Num(1.6)),
+            ],
+        );
+        l.end();
+        l.open(Tag::Text, &[(Attr::X, Val::Num(3.0))]);
+        l.content("hi <b>");
+        l.end();
+        l.end();
+        l
+    }
+
+    #[test]
+    fn a_node_round_trips() -> Result<(), LayoutError> {
+        let got = sample().decode(Layer::Nodes)?;
+        assert_eq!(got.len(), 1);
+        let node = got.first().ok_or(LayoutError::BadList(0, "empty"))?;
+        assert_eq!(node.tag, "node");
+        assert_eq!(node.children.len(), 2);
+        let path = node
+            .children
+            .first()
+            .ok_or(LayoutError::BadList(0, "empty"))?;
+        assert_eq!(
+            path.attrs.first().map(|a| a.1.clone()),
+            Some(Decoded::Path(vec![
+                ('M', vec![1.0, 2.0]),
+                ('a', vec![1.0, 2.0, 0.0, 0.0, 1.0, 3.0, 4.0]),
+                ('z', vec![]),
+            ]))
+        );
+        let text = node
+            .children
+            .get(1)
+            .ok_or(LayoutError::BadList(0, "empty"))?;
+        assert_eq!(text.text.as_deref(), Some("hi <b>"));
+        Ok(())
+    }
+
+    #[test]
+    fn strings_are_added_once() {
+        let mut l = DrawList::default();
+        assert!(
+            js::feq(l.intern("a"), 0.0)
+                && js::feq(l.intern("b"), 1.0)
+                && js::feq(l.intern("a"), 0.0)
+        );
+        assert_eq!(l.strings.len(), 2);
+    }
+
+    #[test]
+    fn lines_go_to_their_own_buffer() -> Result<(), LayoutError> {
+        let mut l = DrawList::default();
+        l.set_layer(Layer::Lines);
+        l.open(Tag::G, &[]);
+        l.end();
+        assert!(l.nodes.is_empty());
+        assert_eq!(l.decode(Layer::Lines)?.len(), 1);
+        assert!(l.decode(Layer::Over)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn an_unknown_code_is_an_error() {
+        let mut l = DrawList::default();
+        l.lines.push(9.0);
+        assert!(l.decode(Layer::Lines).is_err());
+    }
+
+    #[test]
+    fn a_short_entry_is_an_error() {
+        let mut l = DrawList::default();
+        l.lines.extend([2.0, 1.0, 1.0, 2.0]);
+        assert!(l.decode(Layer::Lines).is_err());
+    }
+
+    #[test]
+    fn a_bad_string_index_is_an_error() {
+        let mut l = DrawList::default();
+        l.lines.extend([4.0, 7.0]);
+        assert!(l.decode(Layer::Lines).is_err());
+    }
+
+    #[test]
+    fn an_unclosed_or_extra_end_is_an_error() {
+        let mut l = DrawList::default();
+        l.lines.extend([2.0, 6.0, 0.0]);
+        assert!(l.decode(Layer::Lines).is_err());
+        l.lines.clear();
+        l.lines.push(3.0);
+        assert!(l.decode(Layer::Lines).is_err());
+    }
+
+    #[test]
+    fn a_bad_path_command_is_an_error() {
+        let mut l = DrawList::default();
+        l.lines.extend([2.0, 3.0, 1.0, 11.0, 3.0, 1.0, 88.0, 0.0]);
+        assert!(l.decode(Layer::Lines).is_err());
+    }
+
+    #[test]
+    fn clear_empties_everything() {
+        let mut l = sample();
+        l.clear();
+        assert!(l.nodes.is_empty() && l.strings.is_empty());
+        assert!(js::feq(l.intern("x"), 0.0));
     }
 }
