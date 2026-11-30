@@ -21,22 +21,24 @@
 //! Points given to [`input`] are px from the picture's top left. The text strings of the draw lists are in `state()`'s
 //! `strings`; the strings of the `top` list are written into it as UTF-16 code units, so a frame needs no second call.
 
+pub mod planview;
+
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use picture::layout::hits::{Bounds, BoxKind, HitBox};
+use picture::layout::input::Part;
 use picture::layout::input::{Config, Day, FileFacts, FileUse, Level, Memory, State};
 use picture::layout::js;
-use picture::layout::input::Part;
 use picture::layout::parts::{part_has_file, part_is_file};
 use picture::layout::text::{ApproxMeasure, tw};
 use picture::layout::{Ctx, Picture, layout_picture};
 use picture::logic::aim;
 use picture::logic::arrows::{ArrowInput, Arrows};
 use picture::logic::calls::{Call, CallResult, Calls, Event};
-use picture::logic::jump::{JumpItem, jump_go, jump_items, session_using};
 use picture::logic::camera::{Stage, moved, next_cam};
 use picture::logic::clock::Clock;
+use picture::logic::jump::{JumpItem, jump_go, jump_items, session_using};
 use picture::logic::page::{Key, KeyOutcome, Overlays, Page};
 use picture::logic::query::{self, Answer};
 use picture::logic::views::{Effect, PageName, Pick};
@@ -325,7 +327,10 @@ fn parse_data(text: &str) -> Result<Data, String> {
             .collect(),
         t0: num_of(&d, "replayStart"),
         t1: num_of(&d, "replayEnd"),
-        part_order: list_of(&d, "parts").iter().map(|p| str_of(p, "id")).collect(),
+        part_order: list_of(&d, "parts")
+            .iter()
+            .map(|p| str_of(p, "id"))
+            .collect(),
         day,
         events,
         by_session,
@@ -901,9 +906,7 @@ impl Glue {
         self.now_ms = now_ms;
         self.stage = Stage { w, h };
         self.flags = 0.0;
-        let now_m = self
-            .live_offset
-            .map_or(0.0, |o| o + self.now_ms / 60_000.0);
+        let now_m = self.live_offset.map_or(0.0, |o| o + self.now_ms / 60_000.0);
         let again = self
             .page
             .clock
@@ -1187,10 +1190,7 @@ impl Glue {
     /// The tags at a point given in px from the picture's top left (`aim`); none while no picture is on show.
     fn aim_at(&self, p: [f64; 2]) -> Vec<String> {
         self.page.cam.as_ref().map_or_else(Vec::new, |c| {
-            let at = [
-                (p[0] - c.tx) / c.s,
-                (p[1] - c.ty) / c.s,
-            ];
+            let at = [(p[0] - c.tx) / c.s, (p[1] - c.ty) / c.s];
             aim::aim(at, &self.page.boxes)
         })
     }
@@ -1564,11 +1564,20 @@ mod tests {
     #[test]
     fn the_jump_list_the_pushed_calls_and_the_aim_answer() -> Result<(), String> {
         let mut g = glue()?;
-        g.input("set", 0.0, 0.0, 0.0, &json!({ "t": "03:29", "level": 0, "paused": true }).to_string())?;
+        g.input(
+            "set",
+            0.0,
+            0.0,
+            0.0,
+            &json!({ "t": "03:29", "level": 0, "paused": true }).to_string(),
+        )?;
         g.frame(1.0, 1900.0, 900.0, 1000.0)?;
         let listed = g.input("jump", 0.0, 0.0, 0.0, "tier")?;
         let items = at(&listed, &["items"]).as_array().ok_or("no items")?;
-        let hook = items.iter().find(|i| i.get("c").and_then(Value::as_str) == Some("hook")).ok_or("no hook item")?;
+        let hook = items
+            .iter()
+            .find(|i| i.get("c").and_then(Value::as_str) == Some("hook"))
+            .ok_or("no hook item")?;
         assert!(items.len() <= 9);
         g.input("jumpgo", 0.0, 0.0, 0.0, &hook.to_string())?;
         assert_eq!(g.page.view.level, Level::Hooks);

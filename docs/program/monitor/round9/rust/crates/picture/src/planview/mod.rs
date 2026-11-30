@@ -11,6 +11,7 @@
 //! `Result` (FM-30).
 
 pub mod data;
+pub mod draw;
 pub mod levels;
 pub mod screen;
 pub mod shape;

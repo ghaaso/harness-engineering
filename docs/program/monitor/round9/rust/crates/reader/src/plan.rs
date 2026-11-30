@@ -201,6 +201,9 @@ pub struct FileOut {
     pub short: String,
     pub how: &'static str,
     pub times: usize,
+    /// Of the changes, how many by `Write` and how many by `Edit` (the step up close names each way, C-085).
+    pub writes: usize,
+    pub edits: usize,
     pub add: usize,
     pub del: usize,
 }
@@ -209,7 +212,10 @@ pub struct FileOut {
 #[derive(Debug, Clone, Serialize)]
 pub struct Command {
     pub t: f64,
+    /// What it did, in words: its description, or the start of its command line (the drawing's `workOf`).
     pub text: String,
+    /// The command line as it was run (the step up close shows every command, C-085).
+    pub line: String,
     pub check: bool,
     pub failed: bool,
 }
@@ -933,6 +939,8 @@ fn work_of<'a>(
                         path,
                         how,
                         times: 0,
+                        writes: 0,
+                        edits: 0,
                         add: 0,
                         del: 0,
                     });
@@ -940,6 +948,11 @@ fn work_of<'a>(
                 };
                 if let Some(e) = files.get_mut(k) {
                     e.times = e.times.saturating_add(1);
+                    if c.name == "Write" {
+                        e.writes = e.writes.saturating_add(1);
+                    } else {
+                        e.edits = e.edits.saturating_add(1);
+                    }
                     e.add = e.add.saturating_add(add);
                     e.del = e.del.saturating_add(del);
                     if how == "edited" && e.how != "created" {
@@ -957,6 +970,7 @@ fn work_of<'a>(
                     t: c.t,
                     check: pats.check.is_match(&d),
                     text: d,
+                    line: text_or_empty(js::get(&c.input, "command")),
                     failed: res.is_some_and(|r| r.err),
                 });
             }
