@@ -8,8 +8,9 @@
 //! Where the port answers differently from today's server, on purpose (each case is in the oracle replay): a path that
 //! reaches `.git` or an env file by another spelling (`.GIT`, an 8.3 name such as `GIT~1`, an NTFS stream suffix) is
 //! refused, because the check reads the real names; a request without a Host header is refused here (Node answers 400
-//! before its handler); a transcript whose `hookErrors` is a number no longer ends the server; `/open` starts `Code.exe`
-//! itself, never through a shell, and says so when VS Code cannot be started.
+//! before its handler); a transcript whose `hookErrors` is a number no longer ends the server; `/open` starts the `code`
+//! first on the PATH as today, but with the target as one argument the standard library quotes (no command line of its
+//! own), and says so when VS Code cannot be started.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -126,49 +127,103 @@ pub trait Launcher {
     fn open_in_editor(&self, target: &str) -> std::io::Result<()>;
 }
 
-/// Starts VS Code's `Code.exe` directly with `-g <target>`: no shell, so no character of a path can start anything else.
+/// Starts the `code` found first on the PATH with `-g` and `<target>`, as today's `code -g "<target>"` does, without
+/// a command line of its own: the target is one argument. When that `code` is a `.cmd` (VS Code's `bin\code.cmd`, or a
+/// shim put first on the PATH) the standard library starts it through `cmd.exe` and quotes the target itself (it refuses
+/// an argument it cannot quote safely), so `&`, `|` and `;` in a name stay in the name; `"`, `%`, `` ` ``, CR, LF and NUL
+/// never reach here ([`Fences::handle`] refuses them on `/open`). With no `code` on the PATH, `Code.exe` from its two
+/// usual install folders.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct VsCode;
 
 impl Launcher for VsCode {
     fn open_in_editor(&self, target: &str) -> std::io::Result<()> {
-        let exe = code_exe().ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::NotFound, "Code.exe was not found")
-        })?;
-        let mut child = Command::new(exe)
-            .arg("-g")
-            .arg(target)
-            .env_remove("ELECTRON_RUN_AS_NODE")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
+        let path = std::env::var_os("PATH");
+        let pathext = std::env::var_os("PATHEXT");
+        let program = code_on_path(path.as_deref(), pathext.as_deref())
+            .or_else(installed_code_exe)
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::NotFound, "VS Code was not found")
+            })?;
+        let mut child = start_code(&program, target, None)?;
         std::thread::spawn(move || child.wait().is_ok());
         Ok(())
     }
 }
 
-/// `code` on the PATH is `bin\code.cmd` beside `..\Code.exe`; else the two usual install folders.
-fn code_exe() -> Option<PathBuf> {
-    let on_path = std::env::var_os("PATH").and_then(|paths| {
-        std::env::split_paths(&paths).find_map(|dir| {
-            if !dir.join("code.cmd").is_file() {
-                return None;
-            }
-            let exe = dir.parent()?.join("Code.exe");
-            exe.is_file().then_some(exe)
+/// The kinds of file `Command` can start: programs, and batch files through `cmd.exe`.
+const STARTABLE: [&str; 4] = [".com", ".exe", ".bat", ".cmd"];
+
+/// The `code` a shell would start: the first folder of `path` holding `code` with an extension of `pathext`, tried in
+/// `pathext`'s order (`.COM;.EXE;.BAT;.CMD` when it is not set), only the kinds in [`STARTABLE`]. The current folder is
+/// not searched (a file dropped in it cannot be started this way).
+fn code_on_path(
+    path: Option<&std::ffi::OsStr>,
+    pathext: Option<&std::ffi::OsStr>,
+) -> Option<PathBuf> {
+    let listed: Vec<String> = pathext
+        .map(|p| {
+            p.to_string_lossy()
+                .split(';')
+                .map(|e| e.trim().to_ascii_lowercase())
+                .filter(|e| STARTABLE.contains(&e.as_str()))
+                .collect()
         })
-    });
-    on_path.or_else(|| {
-        [
-            ("LOCALAPPDATA", r"Programs\Microsoft VS Code\Code.exe"),
-            ("ProgramFiles", r"Microsoft VS Code\Code.exe"),
-        ]
-        .into_iter()
-        .filter_map(|(var, rel)| std::env::var_os(var).map(|base| PathBuf::from(base).join(rel)))
-        .find(|exe| exe.is_file())
-    })
+        .unwrap_or_default();
+    let exts = if listed.is_empty() {
+        STARTABLE.iter().map(|e| (*e).to_string()).collect()
+    } else {
+        listed
+    };
+    std::env::split_paths(path?)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .find_map(|dir| {
+            exts.iter()
+                .map(|e| dir.join(format!("code{e}")))
+                .find(|f| f.is_file())
+        })
 }
+
+/// `Code.exe` in the per-user or the machine-wide install folder.
+fn installed_code_exe() -> Option<PathBuf> {
+    [
+        ("LOCALAPPDATA", r"Programs\Microsoft VS Code\Code.exe"),
+        ("ProgramFiles", r"Microsoft VS Code\Code.exe"),
+    ]
+    .into_iter()
+    .filter_map(|(var, rel)| std::env::var_os(var).map(|base| PathBuf::from(base).join(rel)))
+    .find(|exe| exe.is_file())
+}
+
+/// Starts `program -g <target>` with no window and no inherited input or output; `dir` is the child's folder (tests).
+fn start_code(
+    program: &Path,
+    target: &str,
+    dir: Option<&Path>,
+) -> std::io::Result<std::process::Child> {
+    let mut cmd = Command::new(program);
+    cmd.arg("-g")
+        .arg(target)
+        .env_remove("ELECTRON_RUN_AS_NODE")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(d) = dir {
+        cmd.current_dir(d);
+    }
+    no_window(&mut cmd);
+    cmd.spawn()
+}
+
+#[cfg(windows)]
+fn no_window(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn no_window(_cmd: &mut Command) {}
 
 #[derive(Debug, Clone)]
 struct HookError {
@@ -1270,5 +1325,78 @@ mod tests {
         assert_eq!(split_target("/file?path=a.md#x"), ("/file", "path=a.md"));
         assert_eq!(split_target("/file#x?y"), ("/file", ""));
         assert_eq!(split_target("/file"), ("/file", ""));
+    }
+
+    /// A fresh, empty folder under the temp folder for one test.
+    fn fresh_dir(name: &str) -> std::io::Result<PathBuf> {
+        let d = std::env::temp_dir().join(format!("guard-{name}-{}", std::process::id()));
+        if d.exists() {
+            std::fs::remove_dir_all(&d)?;
+        }
+        std::fs::create_dir_all(&d)?;
+        Ok(d)
+    }
+
+    /// C-046 f: the `code` first on the PATH is the one started, even a lone `code.cmd` with no `Code.exe` beside it,
+    /// before VS Code's own `bin\code.cmd` later on the PATH; extensions in PATHEXT's order, only startable kinds.
+    #[test]
+    fn code_on_path_takes_the_first_code() -> std::io::Result<()> {
+        let d = fresh_dir("path")?;
+        let (shim, vscode_bin, empty) = (
+            d.join("shim"),
+            d.join("VS Code").join("bin"),
+            d.join("empty"),
+        );
+        for f in [&shim, &vscode_bin, &empty] {
+            std::fs::create_dir_all(f)?;
+        }
+        std::fs::write(shim.join("code.cmd"), "@echo off\r\n")?;
+        std::fs::write(shim.join("code.js"), "")?;
+        std::fs::write(vscode_bin.join("code.cmd"), "@echo off\r\n")?;
+        std::fs::write(d.join("VS Code").join("Code.exe"), "")?;
+        let path = std::env::join_paths([&empty, &shim, &vscode_bin])
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let ext = std::ffi::OsStr::new(".JS;.COM;.EXE;.BAT;.CMD");
+        assert_eq!(
+            code_on_path(Some(&path), Some(ext)),
+            Some(shim.join("code.cmd"))
+        );
+        assert_eq!(code_on_path(Some(&path), None), Some(shim.join("code.cmd")));
+        let later = std::env::join_paths([&empty, &vscode_bin])
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        assert_eq!(
+            code_on_path(Some(&later), Some(ext)),
+            Some(vscode_bin.join("code.cmd"))
+        );
+        let none =
+            std::env::join_paths([&empty]).map_err(|e| std::io::Error::other(e.to_string()))?;
+        assert_eq!(code_on_path(Some(&none), Some(ext)), None);
+        assert_eq!(code_on_path(None, Some(ext)), None);
+        std::fs::remove_dir_all(&d)
+    }
+
+    /// C-046 f end to end: a recording `code.cmd` started for a file named with `&`, `|` and `;` is called once with
+    /// exactly `-g` and the quoted path and line, and no second command runs.
+    #[cfg(windows)]
+    #[test]
+    fn start_code_keeps_odd_names_harmless() -> std::io::Result<()> {
+        let d = fresh_dir("shim")?;
+        let log = d.join("calls.txt");
+        let shim = d.join("code.cmd");
+        std::fs::write(
+            &shim,
+            format!("@echo off\r\necho %*>>\"{}\"\r\n", log.display()),
+        )?;
+        for name in ["f & mkdir chkpwnd & x;y.txt", "g | mkdir chkpwnd2 ; z.txt"] {
+            let target = format!("{}:3", d.join(name).display());
+            let status = start_code(&shim, &target, Some(&d))?.wait()?;
+            assert!(status.success(), "{name}: {status}");
+            let calls = std::fs::read_to_string(&log)?;
+            let last = calls.lines().last().unwrap_or_default();
+            assert_eq!(last, format!("-g \"{target}\""), "{name}");
+            std::fs::remove_file(&log)?;
+        }
+        assert!(!d.join("chkpwnd").exists() && !d.join("chkpwnd2").exists());
+        std::fs::remove_dir_all(&d)
     }
 }
