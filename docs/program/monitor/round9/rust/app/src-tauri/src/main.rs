@@ -9,6 +9,10 @@
 //! FM-33: when 7419 is taken by another program, the server takes another free port on 127.0.0.1 and the window loads
 //! that. The page's origin then differs, so what the page keeps in `localStorage` also lives in a file the program
 //! owns (`page-settings.json` in its data folder): restored into the page before its scripts run, saved on each change.
+//!
+//! Started with `SESSION_TOOL_WINDOW=background` (the checks and builders do; owner: r58-0050), the window opens out of
+//! sight: placed wholly left of every monitor, shown without taking the focus, left out of the taskbar, and never brought
+//! forward by a second start. It stays a normal shown window, so WebView2 keeps drawing and its debugging port answers.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::Write;
@@ -74,8 +78,75 @@ fn single_addr() -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, SINGLE_PORT))
 }
 
-/// Brings the open window forward.
-fn bring_forward(app: &AppHandle) {
+/// The variable that starts the window out of sight, and its value (owner: r58-0050).
+const WINDOW_VAR: &str = "SESSION_TOOL_WINDOW";
+const BACKGROUND: &str = "background";
+
+/// The window's size, in logical pixels.
+const WIDTH: f64 = 1600.0;
+const HEIGHT: f64 = 1000.0;
+
+/// Physical pixels kept between the out-of-sight window (its frame included) and the leftmost monitor.
+const MARGIN: f64 = 2000.0;
+
+/// What wry passes to WebView2 when no arguments are given; kept when the background start gives its own.
+const WRY_FEATURES: &str = "msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
+/// Keeps an out-of-sight window drawing: Chromium's own occlusion count would otherwise mark it hidden and slow its
+/// timers and frames.
+const AWAKE_FEATURES: &str = "CalculateNativeWinOcclusion";
+const AWAKE_SWITCHES: &str = "--disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding";
+
+/// Whether this start is a background one (`SESSION_TOOL_WINDOW=background`).
+fn background() -> bool {
+    std::env::var(WINDOW_VAR).is_ok_and(|v| v == BACKGROUND)
+}
+
+/// The logical position that puts the whole window left of every monitor, given each monitor's left edge in physical
+/// pixels and its scale factor. Tao turns the position into physical pixels with the scale of the window's monitor, so
+/// the smallest scale is divided by (the result only moves further left) and the widest window (the largest scale) is
+/// cleared. Tao drops a position on no monitor when it creates a window, so this one is given to the window after.
+fn out_of_sight(monitors: &[(i32, f64)]) -> (f64, f64) {
+    let left = monitors
+        .iter()
+        .map(|&(x, _)| f64::from(x))
+        .fold(0.0, f64::min);
+    let largest = monitors.iter().map(|&(_, s)| s).fold(1.0, f64::max);
+    let smallest = monitors
+        .iter()
+        .map(|&(_, s)| s)
+        .filter(|s| *s > 0.0)
+        .fold(largest, f64::min);
+    let physical = left - WIDTH * largest - MARGIN;
+    (physical / smallest, 0.0)
+}
+
+/// The browser arguments of a background start: wry's own, the ones that keep an out-of-sight window drawing, and
+/// whatever `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` gives (the checks' `--remote-debugging-port`), its
+/// `--disable-features` lists merged into one (Chromium keeps only the last of a repeated switch).
+fn background_args(given: Option<&str>) -> String {
+    let mut features = vec![WRY_FEATURES.to_owned(), AWAKE_FEATURES.to_owned()];
+    let mut rest = Vec::new();
+    for word in given.unwrap_or_default().split_whitespace() {
+        match word.strip_prefix("--disable-features=") {
+            Some(list) if !list.is_empty() => features.push(list.to_owned()),
+            Some(_) => {}
+            None => rest.push(word),
+        }
+    }
+    let mut args = format!("--disable-features={} {AWAKE_SWITCHES}", features.join(","));
+    for word in rest {
+        args.push(' ');
+        args.push_str(word);
+    }
+    args
+}
+
+/// Brings the open window forward; a background window stays where it is.
+fn bring_forward(app: &AppHandle, quiet: bool) {
+    if quiet {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         window.show().ok();
         window.unminimize().ok();
@@ -147,10 +218,13 @@ fn start_server(opts: &Options, settings: &Path) -> u16 {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let quiet = background();
     let Ok(single) = TcpListener::bind(single_addr()) else {
-        TcpStream::connect(single_addr())
-            .and_then(|mut stream| stream.write_all(b"show"))
-            .ok();
+        if !quiet {
+            TcpStream::connect(single_addr())
+                .and_then(|mut stream| stream.write_all(b"show"))
+                .ok();
+        }
         return Ok(());
     };
     tauri::Builder::default()
@@ -161,15 +235,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 for _connection in single.incoming().flatten() {
-                    bring_forward(&handle);
+                    bring_forward(&handle, quiet);
                 }
             });
             let url = page_url(port).parse()?;
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("Session tool")
-                .inner_size(1600.0, 1000.0)
-                .initialization_script(KEEP_SETTINGS)
+                .inner_size(WIDTH, HEIGHT)
+                .initialization_script(KEEP_SETTINGS);
+            if !quiet {
+                window.build()?;
+                return Ok(());
+            }
+            // Made hidden and unable to take the focus (WS_EX_NOACTIVATE, so showing it never activates it), moved
+            // out of sight, then shown: a shown window keeps WebView2 drawing and keeps its title for C-043.
+            let given = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
+            let window = window
+                .visible(false)
+                .focused(false)
+                .focusable(false)
+                .skip_taskbar(true)
+                .additional_browser_args(&background_args(given.as_deref()))
                 .build()?;
+            let monitors: Vec<(i32, f64)> = app
+                .available_monitors()?
+                .iter()
+                .map(|m| (m.position().x, m.scale_factor()))
+                .collect();
+            let (x, y) = out_of_sight(&monitors);
+            window.set_position(tauri::LogicalPosition::new(x, y))?;
+            window.show()?;
+            // The taskbar adds a button when a window is shown; take it off again.
+            window.set_skip_taskbar(true)?;
             Ok(())
         })
         .run(tauri::generate_context!())?;
@@ -178,7 +275,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Options, PAGE, Page, app, bind_or_free};
+    use super::{
+        MARGIN, Options, PAGE, Page, WIDTH, app, background_args, bind_or_free, out_of_sight,
+    };
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::path::Path;
@@ -251,7 +350,9 @@ mod tests {
             let Ok(listener) = listener else { return 0 };
             let port = port_of(&listener);
             let (opts, file) = (opts.clone(), file.to_path_buf());
-            std::thread::spawn(move || app::serve_window(&listener, &opts, Page::Built(PAGE), &file));
+            std::thread::spawn(move || {
+                app::serve_window(&listener, &opts, Page::Built(PAGE), &file)
+            });
             port
         };
         let first = start(&file);
@@ -261,7 +362,51 @@ mod tests {
         assert!(ask(first, "POST", "[1]").starts_with("HTTP/1.1 400"));
         let second = start(&file);
         assert_ne!(first, second);
-        assert_eq!(body_of(&ask(second, "GET", "")), r#"{"__checks_kept":"yes"}"#);
+        assert_eq!(
+            body_of(&ask(second, "GET", "")),
+            r#"{"__checks_kept":"yes"}"#
+        );
         std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn the_background_window_lies_left_of_every_monitor() {
+        let sets: [&[(i32, f64)]; 4] = [
+            &[],
+            &[(0, 1.0)],
+            &[(0, 1.5), (-2560, 1.0)],
+            &[(1920, 2.0), (0, 1.25), (-3840, 1.5)],
+        ];
+        for monitors in sets {
+            let (x, _) = out_of_sight(monitors);
+            let left = monitors
+                .iter()
+                .map(|&(l, _)| f64::from(l))
+                .fold(0.0, f64::min);
+            let scales = monitors.iter().map(|&(_, s)| s);
+            for scale in scales.chain(monitors.is_empty().then_some(1.0)) {
+                let right = x * scale + WIDTH * scale;
+                assert!(
+                    right <= left - MARGIN + 0.5,
+                    "{monitors:?} at scale {scale}: {right} vs {left}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn background_arguments_keep_the_debugging_port_and_merge_features() {
+        let none = background_args(None);
+        assert!(none.starts_with(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion "
+        ));
+        assert!(none.contains("--disable-backgrounding-occluded-windows"));
+        let given = background_args(Some("--remote-debugging-port=9342 --disable-features=Foo"));
+        assert!(given.ends_with(" --remote-debugging-port=9342"), "{given}");
+        assert_eq!(given.matches("--disable-features=").count(), 1, "{given}");
+        assert!(
+            given.contains(",CalculateNativeWinOcclusion,Foo "),
+            "{given}"
+        );
     }
 }
