@@ -6,10 +6,5 @@
 //! imports changed only; `canonicalize` sits in [`shared::guard`] alone (FM-22). [`hooks`] holds one module a hook and
 //! the table `harness-hooks <name>` dispatches on.
 
-/// The `regex` crate (version 1): `harness_hooks::regex::Regex`. Its classes are Unicode-wide where JavaScript's are
-/// ASCII; see `harness-kit/rust/DESIGN.md` ("JavaScript behaviours that are easy to get wrong") before porting a
-/// pattern.
-pub use regex;
-
 pub mod hooks;
 pub mod shared;
