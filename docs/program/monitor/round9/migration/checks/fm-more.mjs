@@ -31,21 +31,35 @@ const findKey = (o, k) => { if (!o || typeof o !== 'object') return undefined; i
 const withFixture = (ctx, dir) => ({ ...ctx, opts: { ...ctx.opts, fixture: dir } });
 function runReader(ctx, dir) { const fx = fixtureOf(withFixture(ctx, dir)), cmd = readerCmd(ctx); return timeRun(fill(cmd, fx), [], { shell: true, env: { USERPROFILE: fx.home } }); }
 
+// l2-checks-3: the element sets of FM-01.picture, once a process (FM-01.picture and FM-01.breakit share them in one run):
+// js the frozen JavaScript sets (l2-baselines.mjs --sets, run B1), wasm the sets the Wasm build draws for the same frozen
+// configurations (targets.json build.wasmLayoutCmd, l2-sets.mjs --pkg). Never today's tool live: it is not committed (F-08).
+let setsMemo = null;
+async function pictureSets() {
+  if (setsMemo) return setsMemo;
+  const b = targets().build || {}; if (!b.wasmLayoutCmd) cannot('not built: targets.json build.wasmLayoutCmd (reads {configs} on stdin, prints the element set of each configuration as JSON)');
+  const { ORACLE } = await import('./l2-baselines.mjs'), { missingElements } = await import('./l2-sets.mjs'), file = path.join(ORACLE, 'l2-sets.json');
+  const rec = readJson(file, null); if (!rec || !Array.isArray(rec.sets) || !Array.isArray(rec.configs) || rec.sets.length !== rec.configs.length) cannot('no frozen element lists at ' + file + ' (l2-baselines.mjs --sets, run B1)');
+  const w = run(b.wasmLayoutCmd, [], { shell: true, input: JSON.stringify({ configs: rec.configs }) + '\n', timeout: 600e3 }); let c;
+  try { c = JSON.parse(w.out.split('\n').find((l) => l.startsWith('['))); } catch { cannot('the Wasm layout printed no JSON (exit ' + w.code + ': ' + String(w.err || '').trim().split('\n').slice(-1)[0] + ')'); }
+  if (!Array.isArray(c) || c.length !== rec.sets.length) cannot('the Wasm layout gave ' + (Array.isArray(c) ? c.length : 'no') + ' sets for ' + rec.sets.length + ' configurations');
+  setsMemo = { js: rec.sets, wasm: c, missingElements }; return setsMemo;
+}
+
 export const FM_BODIES = {
   'FM-01.picture': async (ctx) => {
-    const b = targets().build || {}; if (!b.wasmLayoutCmd) cannot('not built: targets.json build.wasmLayoutCmd (reads the 88 configurations of layouts.mjs --configs on stdin, prints the element set of each as JSON)');
-    const js = run(process.execPath, [path.join(HERE, 'layouts.mjs'), '--sets'], { timeout: 140e3 }); let a; try { a = JSON.parse(js.out.split('\n').find((l) => l.startsWith('['))); } catch { cannot('layouts.mjs --sets printed no sets'); }
-    const cfg = run(process.execPath, [path.join(HERE, 'layouts.mjs'), '--configs'], { timeout: 60e3 }).out, w = run(b.wasmLayoutCmd, [], { shell: true, input: cfg, timeout: 600e3 }); let c; try { c = JSON.parse(w.out); } catch { cannot('the Wasm layout printed no JSON'); }
-    const miss = []; a.forEach((s, i) => { const have = new Set((c[i] || [])); for (const k of s) if (!have.has(k)) miss.push(i + ': ' + k); });
+    const { js: a, wasm: c, missingElements } = await pictureSets(), miss = missingElements(a, c);
     const f = judgeFix((await fixRun(ctx)).text), fixOk = ['C-001', 'C-002', 'C-003', 'C-004'].every((k) => f[k].pass);
-    return { value: miss.length + ' elements of the JavaScript layouts missing in the Wasm ones' + (miss.length ? ' (' + miss.slice(0, 3).join('; ') + ')' : '') + '; the 36 behaviour checks ' + (fixOk ? 'pass' : 'fail'), pass: !miss.length && fixOk };
+    return { value: miss.length + ' elements of the ' + a.length + ' frozen JavaScript layouts missing in the Wasm ones' + (miss.length ? ' (' + miss.slice(0, 3).join('; ') + ')' : '') + '; the 36 behaviour checks ' + (fixOk ? 'pass' : 'fail'), pass: !miss.length && fixOk };
   },
   'FM-01.hooks': (ctx) => c051(ctx, { reasons: false }),
-  'FM-01.breakit': (ctx) => {
+  'FM-01.breakit': async (ctx) => {
     const { today, build } = bothReads(ctx), clone = () => JSON.parse(JSON.stringify(build)), caught = [], missed = [];
     const tries = [['a session removed', (x) => { x.sessions = (x.sessions || []).slice(1); return (today.sessions || []).length > 0; }], ['an event removed', (x) => { const e = (today.events || [])[0]; if (!e) return false; const k = JSON.stringify(e), i = (x.events || []).findIndex((y) => JSON.stringify([y.session, y.part, y.result, y.ms]) === JSON.stringify([e.session, e.part, e.result, e.ms])); x.events.splice(i < 0 ? 0 : i, 1); void k; return true; }],
       ['a session value changed', (x) => { const s = (x.sessions || [])[0]; if (!s) return false; s.tag = String(s.tag) + '-changed'; return true; }], ['a wait removed', (x) => { if (!(today.waiting || []).length) return false; x.waiting = (x.waiting || []).slice(1); return true; }]];
     for (const [label, brk] of tries) { const x = clone(); if (!brk(x)) continue; const c = compareData(today, x); ((c.missing.length || waitDiff(today, x).length) ? caught : missed).push(label); }
+    // l2-checks-3: at level 2 the picture's parity judgement, run once on the Wasm sets with one element removed (dropOne)
+    if (ctx.level === 2) { const { js, wasm, missingElements } = await pictureSets(), { dropOne } = await import('./l2-page.mjs'), d = dropOne(wasm); ((d.dropped && missingElements(js, d.sets).length > missingElements(js, wasm).length) ? caught : missed).push('a picture element removed' + (d.dropped ? ' (' + d.dropped + ')' : ' (the Wasm sets are empty)')); }
     return { value: caught.length + ' breaks caught' + (missed.length ? ', missed: ' + missed.join(', ') : ''), pass: caught.length >= 2 && !missed.length };
   },
   'FM-04.cases': (ctx) => {
@@ -97,12 +111,8 @@ export const FM_BODIES = {
     return { value: bad.length + ' panics' + (bad.length ? ' (' + bad.slice(0, 3).join(', ') + ')' : '') + (hb ? '' : '; the hooks program is not built (level 3)'), pass: !bad.length };
   },
   'FM-14.load': async (ctx) => { const b = base(ctx, 'C-041'), r = await feedDelays(ctx, { duringRead: true }); if (r.p95Pg === null) return { value: 'a line never reached the page during the read', pass: false }; return { value: 'p95 to the page during a read step ' + r.p95Pg + ' ms (floor ' + b.b + ')', pass: r.p95Pg <= b.b }; },
-  'FM-15.calls': async (ctx) => {
-    needBuild(); const d = await replay(ctx); if (await d.js('window.__wasmCalls===undefined')) return { value: 'the glue does not count its calls (window.__wasmCalls)', pass: false };
-    await d.set({ page: 'now', t: '03:00', level: 1, paused: false, speed: 60, instant: true }, 300);
-    const most = await d.js('new Promise(function(r){var m=0,last=null,end=performance.now()+6000;function f(){var c=window.__wasmCalls;var n=typeof c==="number"?(last===null?0:c-last):(c&&c.lastFrame)||0;if(typeof c==="number")last=c;if(n>m)m=n;if(performance.now()<end)requestAnimationFrame(f);else r(c&&c.max!==undefined?Math.max(m,c.max):m)}requestAnimationFrame(f)})');
-    await d.home(); return { value: 'at most ' + most + ' boundary calls in one frame', pass: most <= 3 };
-  },
+  // l2-checks-3: the page's samples judged in node (l2-page.mjs); the glue's own count of its worst frame is not the verdict
+  'FM-15.calls': async (ctx) => { needBuild(); const { fm15calls } = await import('./l2-page.mjs'); return fm15calls(ctx); },
   'FM-19.guard': async (ctx) => {
     const s = await target(ctx, 'replay'), fr = (await fileRefusals(s.origin)).filter((g) => ['..', 'C:/Windows', '.git/config'].includes(g.label)), sr = (await siteRefusals(s.origin)).filter((g) => g.label === 'Sec-Fetch-Site');
     const big = 'docs/program/monitor/round9/tool/data/links.json', size = fs.statSync(path.join(ROOT, big)).size; let shown = size; try { const j = await (await fetch(s.origin + '/file?path=' + encodeURIComponent(big))).json(); shown = j.ok ? (j.text || '').length : 0; } catch { shown = 0; }
@@ -157,10 +167,8 @@ export const FM_BODIES = {
       return { value: bad.length + ' hooks fail with stdout closed' + (bad.length ? ' (' + bad.slice(0, 3).join('; ') + ')' : ''), pass: !bad.length };
     })();
   },
-  'FM-29.grow': async (ctx) => {
-    needBuild(); const d = await replay(ctx); if (await d.js('typeof (window.__tool.growTest)!=="function"')) return { value: 'the test build offers no __tool.growTest(mb)', pass: false };
-    const r = await d.js('Promise.resolve(window.__tool.growTest(64))'); return { value: 'after 64 MB of growth the draw list ' + (r && r.equal ? 'equals' : 'differs from') + " a fresh instance's", pass: !!(r && r.equal) };
-  },
+  // l2-checks-3: the check grows the memory itself and compares the two draw lists in node (l2-page.mjs), not __tool.growTest
+  'FM-29.grow': async (ctx) => { needBuild(); const { fm29grow } = await import('./l2-page.mjs'); return fm29grow(ctx); },
   'FM-30.errors': async (ctx) => {
     needBuild(); const d = await replay(ctx); const n0 = d.consoleLines.filter((l) => /unreachable/.test(l)).length;
     const r = await d.js('(function(){var w=window.__wasm;if(!w)return null;var out=[];Object.keys(w).forEach(function(k){if(typeof w[k]!=="function"||k==="memory")return;[[],[null],["{"],[-1],[1e308],[{}]].forEach(function(a){try{w[k].apply(null,a)}catch(e){if(/unreachable/.test(String(e)))out.push(k)}})});return out})()');
