@@ -220,7 +220,11 @@ pub fn running(now: f64, s: &Scan, gate: Option<&J>) -> Vec<Run> {
         }
         let t = json::number_or_zero(a.get("t"));
         let cont = json::truthy(a.get("cont"));
-        let back = if cont { s.resume_of(tu) } else { s.start_of(tu) };
+        let back = if cont {
+            s.resume_of(tu)
+        } else {
+            s.start_of(tu)
+        };
         let base = Run {
             unit: a.get("unit").cloned(),
             role: a.get("role").cloned(),

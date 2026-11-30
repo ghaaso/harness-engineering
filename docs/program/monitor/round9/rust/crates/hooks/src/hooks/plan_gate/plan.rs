@@ -43,7 +43,8 @@ pub fn read_plan(file: &Path) -> Result<Plan, Thrown> {
             read()?
         }
     };
-    let (Some(J::Arr(units)), Some(J::Arr(batches))) = (doc.get("units"), doc.get("batches")) else {
+    let (Some(J::Arr(units)), Some(J::Arr(batches))) = (doc.get("units"), doc.get("batches"))
+    else {
         return Err(Thrown("no \"units\" or \"batches\" list".to_owned()));
     };
     let (units, batches) = (units.clone(), batches.clone());
@@ -212,11 +213,7 @@ impl Plan {
                 }
             }
             let mut fields = Vec::new();
-            put(
-                &mut fields,
-                "unit",
-                ids.iter().find(|p| self.has(Some(p))),
-            );
+            put(&mut fields, "unit", ids.iter().find(|p| self.has(Some(p))));
             let named: Vec<String> = ids.iter().map(|p| json::text(Some(p))).collect();
             let plan_review = if reviews.is_empty() {
                 String::new()
@@ -313,7 +310,9 @@ fn covers_include(covers: Option<&J>, id: Option<&J>) -> Result<bool, Thrown> {
         None => Ok(false),
         Some(J::Arr(list)) => Ok(includes(list, id)),
         Some(J::Str(s)) => Ok(s.contains(&json::text(id))),
-        Some(_) => Err(Thrown("(u.covers || []).includes is not a function".to_owned())),
+        Some(_) => Err(Thrown(
+            "(u.covers || []).includes is not a function".to_owned(),
+        )),
     }
 }
 
@@ -540,7 +539,8 @@ pub fn slots<'a>(
     state_file: &Path,
 ) -> Result<Option<Slot<'a>>, Thrown> {
     let same = runs.iter().find(|x| {
-        json::strict_eq(x.unit.as_ref(), r.get("id")) && json::strict_eq(x.role.as_ref(), r.get("role"))
+        json::strict_eq(x.unit.as_ref(), r.get("id"))
+            && json::strict_eq(x.role.as_ref(), r.get("role"))
     });
     if let Some(s) = same {
         return Ok(Some(Slot::Same(s)));
@@ -555,7 +555,9 @@ pub fn slots<'a>(
     let w = width_of(b, &state);
     let busy: Vec<&Run> = runs
         .iter()
-        .filter(|x| json::is(x.role.as_ref(), "unit") && json::strict_eq(x.batch.as_ref(), b.get("id")))
+        .filter(|x| {
+            json::is(x.role.as_ref(), "unit") && json::strict_eq(x.batch.as_ref(), b.get("id"))
+        })
         .collect();
     Ok((runs::count(busy.len()) >= w.n).then_some(Slot::Full { b, w, busy }))
 }

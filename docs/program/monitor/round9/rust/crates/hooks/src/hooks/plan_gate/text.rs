@@ -42,7 +42,9 @@ fn run(cs: &[char], i: usize, keep: impl Fn(char) -> bool) -> usize {
 }
 
 fn collect(cs: &[char], from: usize, to: usize) -> String {
-    cs.get(from..to).map(|s| s.iter().collect()).unwrap_or_default()
+    cs.get(from..to)
+        .map(|s| s.iter().collect())
+        .unwrap_or_default()
 }
 
 /// `s.slice(0, units)`: the first `units` UTF-16 units; a pair cut in two leaves U+FFFD, as it is written out.
@@ -391,9 +393,7 @@ fn width_at(cs: &[char], i: usize) -> Option<(WidthLine, usize)> {
     }
     // `(.*\S)`: up to the last non-space before the end of this line.
     let line_stop = run(cs, rest_start, |c| !line_end(c));
-    let last = (rest_start..line_stop)
-        .rev()
-        .find(|p| !space(cs.get(*p)))?;
+    let last = (rest_start..line_stop).rev().find(|p| !space(cs.get(*p)))?;
     let rest_end = last.saturating_add(1);
     // `\s*$`: the white space after it, given back to the last line end inside it (or the end of the text).
     let ws_end = run(cs, rest_end, js::is_space);

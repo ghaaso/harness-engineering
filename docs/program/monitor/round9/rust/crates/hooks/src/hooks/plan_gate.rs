@@ -15,6 +15,9 @@ mod plan;
 mod runs;
 mod text;
 
+#[cfg(test)]
+mod tests;
+
 use crate::shared::context::Context;
 use crate::shared::js;
 use crate::shared::outcome::Outcome;
@@ -114,7 +117,11 @@ pub fn entry(ctx: &Context) -> Outcome {
         return Outcome::Pass;
     }
     if json::is(ev, "SubagentStart") || json::is(ev, "SubagentStop") {
-        let name = if json::is(ev, "SubagentStart") { "run" } else { "end" };
+        let name = if json::is(ev, "SubagentStart") {
+            "run"
+        } else {
+            "end"
+        };
         call.subagent(&files, name);
         return Outcome::Pass;
     }
@@ -268,7 +275,11 @@ impl<'a> Call<'a> {
         let agent = agent_text(self.j.get("agent_id"));
         field(&mut f, "agent", opt_str(agent.as_deref()));
         let kind = json::nullish(self.j.get("agent_type"), None);
-        field(&mut f, "type", kind.map_or_else(|| "null".to_owned(), json::stringify));
+        field(
+            &mut f,
+            "type",
+            kind.map_or_else(|| "null".to_owned(), json::stringify),
+        );
         field(&mut f, "keys", self.keys());
         runs::log(&files.logs, &f);
     }
@@ -310,7 +321,9 @@ fn revived_of(tr: Option<&J>) -> Option<String> {
 
 /// `target(ti.to)`.
 fn target(ti: Option<&J>) -> Option<String> {
-    json::get(ti, "to").and_then(J::as_str).and_then(text::target)
+    json::get(ti, "to")
+        .and_then(J::as_str)
+        .and_then(text::target)
 }
 
 /// The row being decided, with the texts its refusals use.
@@ -373,7 +386,11 @@ impl Gate<'_> {
                 ))
             })?;
             if !self.done(u, &mut memo)? && seen.insert(unit_key(u)) {
-                out.push(format!("{} ({})", json::text(u.get("id")), plan::done_text(u)));
+                out.push(format!(
+                    "{} ({})",
+                    json::text(u.get("id")),
+                    plan::done_text(u)
+                ));
             }
         }
         if let Some(n) = row.get("needs").filter(|n| json::truthy(Some(n)))
@@ -382,7 +399,10 @@ impl Gate<'_> {
         {
             let file = n.get("file").filter(|f| json::truthy(Some(f)));
             let shown = file.map_or_else(|| json::stringify(n), |f| json::text(Some(f)));
-            out.push(format!("{}'s builder result ({shown})", json::text(row.get("id"))));
+            out.push(format!(
+                "{}'s builder result ({shown})",
+                json::text(row.get("id"))
+            ));
         }
         let batch = self.plan.batch_of(row.get("batch"))?;
         for b in json::items(batch.get("after"), "batchOf(row.batch).after")? {
@@ -467,8 +487,16 @@ impl Gate<'_> {
         match sl {
             Slot::Same(r) => {
                 let age = js::round((runs::now() - r.since) / 60000.0).max(0.0);
-                let since = if r.again { "running again since" } else { "allowed" };
-                let next = if resume { "this one resumes" } else { "a successor starts" };
+                let since = if r.again {
+                    "running again since"
+                } else {
+                    "allowed"
+                };
+                let next = if resume {
+                    "this one resumes"
+                } else {
+                    "a successor starts"
+                };
                 format!(
                     "a helper for {} is still running ({}, {since} {} min ago); one per unit and role, and {next} once it has ended (its finish notice). If it died without ending (an app restart): node .claude/hooks/plan-gate.mjs --end {} \"<why>\".",
                     self.what,
@@ -547,7 +575,9 @@ fn agent_start(call: &Call<'_>, files: &Files) -> Outcome {
     };
     let token = text::trim_token(&raw).to_owned();
     let parts = text::parts(&token);
-    let model = json::get(call.ti, "model").and_then(J::as_str).and_then(text::family);
+    let model = json::get(call.ti, "model")
+        .and_then(J::as_str)
+        .and_then(text::family);
     let mut rec = call.rec();
     field(&mut rec, "kind", js::quote(&kind));
     field(&mut rec, "model", opt_str(model.as_deref()));
@@ -563,7 +593,9 @@ fn agent_start(call: &Call<'_>, files: &Files) -> Outcome {
     let plan = plan;
     let ids: Vec<J> = parts.iter().map(|p| plan.resolve(p)).collect();
     if !ids.iter().any(|p| plan.has(Some(p))) {
-        let near = parts.iter().find_map(|p| plan.lower(&p.to_lowercase()).map(|id| (p, id)));
+        let near = parts
+            .iter()
+            .find_map(|p| plan.lower(&p.to_lowercase()).map(|id| (p, id)));
         if let Some((p, id)) = near {
             let mut f = vec![("ev".to_owned(), js::quote("near"))];
             f.extend(rec.iter().cloned());
@@ -612,8 +644,17 @@ fn agent_start(call: &Call<'_>, files: &Files) -> Outcome {
         );
         return files.refuse(&rec, &unit_role(row), why);
     }
-    let root = Root { dir: files.root.clone() };
-    let gate = Gate { plan: &plan, row, what, says, root, files };
+    let root = Root {
+        dir: files.root.clone(),
+    };
+    let gate = Gate {
+        plan: &plan,
+        row,
+        what,
+        says,
+        root,
+        files,
+    };
     match gate.not_done() {
         Err(e) => {
             let why = format!(
@@ -666,7 +707,11 @@ fn runs_now(files: &Files, plan: Option<&Plan>) -> Result<Vec<Run>, Thrown> {
 
 /// Under the lock: what it needs that still has a helper running, then the same unit, then the width; the allow
 /// line when the start passes. `Ok(Some(why))` refuses.
-fn admit(gate: &Gate<'_>, rec: &Fields, busy_waits: &mut Option<Vec<String>>) -> Result<Option<String>, Thrown> {
+fn admit(
+    gate: &Gate<'_>,
+    rec: &Fields,
+    busy_waits: &mut Option<Vec<String>>,
+) -> Result<Option<String>, Thrown> {
     let list = if gate.plan.counting() {
         runs_now(gate.files, Some(gate.plan))?
     } else {
@@ -757,7 +802,10 @@ fn resume(
 ) -> Result<Option<String>, Thrown> {
     let list = runs_now(files, read.as_ref().ok())?;
     let to_value = J::Str(to.to_owned());
-    if list.iter().any(|r| json::strict_eq(r.agent.as_ref(), Some(&to_value))) {
+    if list
+        .iter()
+        .any(|r| json::strict_eq(r.agent.as_ref(), Some(&to_value)))
+    {
         return Ok(None);
     }
     let plan = match read {
@@ -783,8 +831,17 @@ fn resume(
             ))
         })?;
     let what = plan::what_of(row)?;
-    let root = Root { dir: files.root.clone() };
-    let gate = Gate { plan, row, what, says: String::new(), root, files };
+    let root = Root {
+        dir: files.root.clone(),
+    };
+    let gate = Gate {
+        plan,
+        row,
+        what,
+        says: String::new(),
+        root,
+        files,
+    };
     if let Some(sl) = plan::slots(plan, &list, row, &files.state)? {
         return Ok(Some(format!(
             "plan gate: SendMessage to {who} would resume it, which counts as a start: {}",

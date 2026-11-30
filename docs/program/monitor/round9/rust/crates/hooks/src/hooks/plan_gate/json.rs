@@ -270,7 +270,14 @@ pub fn string_to_number(s: &str) -> f64 {
         "-Infinity" => return f64::NEG_INFINITY,
         _ => {}
     }
-    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0o", 8), ("0O", 8), ("0b", 2), ("0B", 2)] {
+    for (prefix, radix) in [
+        ("0x", 16),
+        ("0X", 16),
+        ("0o", 8),
+        ("0O", 8),
+        ("0b", 2),
+        ("0B", 2),
+    ] {
         if let Some(ds) = t.strip_prefix(prefix) {
             return radix_value(ds, radix).unwrap_or(f64::NAN);
         }
@@ -287,7 +294,10 @@ pub fn string_to_number(s: &str) -> f64 {
 fn is_decimal(t: &str) -> bool {
     let body = t.strip_prefix(['+', '-']).unwrap_or(t);
     let (mantissa, exp) = match body.find(['e', 'E']) {
-        Some(i) => (body.get(..i).unwrap_or(""), body.get(i..).and_then(|e| e.get(1..))),
+        Some(i) => (
+            body.get(..i).unwrap_or(""),
+            body.get(i..).and_then(|e| e.get(1..)),
+        ),
         None => (body, None),
     };
     let mut digits = 0usize;
@@ -337,7 +347,10 @@ pub fn ordered(entries: &[Entry]) -> Vec<&Entry> {
 #[must_use]
 pub fn keys(v: &J) -> Vec<String> {
     match v {
-        J::Obj(entries) => ordered(entries).into_iter().map(|(k, _)| k.clone()).collect(),
+        J::Obj(entries) => ordered(entries)
+            .into_iter()
+            .map(|(k, _)| k.clone())
+            .collect(),
         _ => Vec::new(),
     }
 }
