@@ -126,6 +126,10 @@ pub struct FileFact {
     pub short: String,
     /// `created`, `edited` or `rewritten`.
     pub how: String,
+    /// Changes made by `Write` (0 in data that does not count them, as the drawing's own data).
+    pub writes: f64,
+    /// Changes made by `Edit`.
+    pub edits: f64,
     /// Lines added and removed.
     pub add: f64,
     /// Lines removed.
@@ -140,6 +144,8 @@ pub struct CommandFact {
     pub t: f64,
     /// What it did, in words.
     pub text: String,
+    /// The command line as it was run (empty in data that has none, as the drawing's own data).
+    pub line: String,
     /// A check (a test or a build).
     pub check: bool,
     /// It failed.
@@ -257,7 +263,8 @@ pub fn tokens_words(n: f64) -> String {
     if n >= 1e6 {
         format!("{:.1} M", n / 1e6)
     } else {
-        format!("{} K", js::round(n / 1e3))
+        // `+ 0.0` writes -0 as 0, as JavaScript's String does
+        format!("{} K", js::round(n / 1e3) + 0.0)
     }
 }
 
@@ -553,7 +560,7 @@ pub struct Detail {
     pub names: Vec<String>,
     /// Files changed.
     pub files: Vec<DetailFile>,
-    /// Commands run.
+    /// Commands run: each command line, or its words where the data has no line.
     pub commands: Vec<String>,
     /// Helpers started.
     pub helpers: Vec<DetailHelper>,
@@ -1120,14 +1127,35 @@ fn detail(s: &Session, f: Option<&SessionFacts>, n: u32) -> Detail {
         files: x.map_or_else(Vec::new, |x| {
             x.files
                 .iter()
-                .map(|f| DetailFile {
-                    path: f.path.replace('\\', "/"),
-                    how: how_of(&f.how).to_owned(),
+                .flat_map(|f| {
+                    let path = f.path.replace('\\', "/");
+                    let hows: Vec<&str> = if f.writes > 0.0 || f.edits > 0.0 {
+                        [("write", f.writes), ("edit", f.edits)]
+                            .into_iter()
+                            .filter(|&(_, n)| n > 0.0)
+                            .map(|(h, _)| h)
+                            .collect()
+                    } else {
+                        vec![how_of(&f.how)]
+                    };
+                    hows.into_iter().map(move |h| DetailFile {
+                        path: path.clone(),
+                        how: h.to_owned(),
+                    })
                 })
                 .collect()
         }),
         commands: x.map_or_else(Vec::new, |x| {
-            x.commands.iter().map(|c| c.text.clone()).collect()
+            x.commands
+                .iter()
+                .map(|c| {
+                    if c.line.is_empty() {
+                        c.text.clone()
+                    } else {
+                        c.line.clone()
+                    }
+                })
+                .collect()
         }),
         helpers: x.map_or_else(Vec::new, |x| {
             x.helpers

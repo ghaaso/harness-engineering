@@ -95,10 +95,86 @@ fn report(diffs: &[String]) -> String {
     s
 }
 
+/// Takes out the facts the drawing's extractor does not have, which the step up close shows (C-085): each command's `line`
+/// (its command line) and each file's `writes` and `edits` (its changes by each tool). Every other fact is compared; the
+/// lines are tested against the fixture on their own, the two counts against `times`.
+fn without_lines(v: &mut Value, lines: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            if let Some(Value::Array(fs)) = o.get_mut("files") {
+                for f in fs.iter_mut().filter_map(Value::as_object_mut) {
+                    let n = |k: &str| f.get(k).and_then(Value::as_u64).unwrap_or(u64::MAX);
+                    assert_eq!(
+                        n("writes").saturating_add(n("edits")),
+                        n("times"),
+                        "writes and edits make up the changes of {:?}",
+                        f.get("path")
+                    );
+                    f.remove("writes");
+                    f.remove("edits");
+                }
+            }
+            if let Some(Value::Array(cs)) = o.get_mut("commands") {
+                for c in cs.iter_mut() {
+                    if let Some(Value::String(l)) = c.as_object_mut().and_then(|c| c.remove("line"))
+                    {
+                        lines.push(l);
+                    }
+                }
+            }
+            for x in o.values_mut() {
+                without_lines(x, lines);
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                without_lines(x, lines);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Every command line the fixture's transcripts ran (Bash and `PowerShell` inputs), the main files and the helpers'.
+fn fixture_lines(dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
+    for e in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.is_dir() {
+            fixture_lines(&p, out)?;
+            continue;
+        }
+        if p.extension().and_then(|x| x.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        for line in text.lines() {
+            let Ok(o) = serde_json::from_str::<Value>(line) else {
+                continue;
+            };
+            for c in o
+                .pointer("/message/content")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let name = c.get("name").and_then(Value::as_str).unwrap_or_default();
+                if (name == "Bash" || name == "PowerShell")
+                    && let Some(cmd) = c.pointer("/input/command").and_then(Value::as_str)
+                {
+                    out.push(cmd.to_owned());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn plan_matches_the_drawings_extractor_on_the_frozen_fixture() -> Result<(), String> {
     let mut diffs = Vec::new();
-    differences(&expected()?, &actual()?, "", &mut diffs);
+    let mut got = actual()?;
+    without_lines(&mut got, &mut Vec::new());
+    differences(&expected()?, &got, "", &mut diffs);
     assert!(diffs.is_empty(), "{}", report(&diffs));
     Ok(())
 }
@@ -136,4 +212,22 @@ fn plan_of_the_long_session_has_nine_lists_and_twenty_steps() -> Result<(), Stri
 fn plan_read_of_a_missing_transcript_is_an_error() {
     let missing = vec![vec!["ffffffff"]];
     assert!(read_group(&oracle_dir().join("fixture"), &missing, GROUP_NAME, NOW).is_err());
+}
+
+#[test]
+fn plan_commands_keep_their_command_lines() -> Result<(), String> {
+    let mut got = actual()?;
+    let mut lines = Vec::new();
+    without_lines(&mut got, &mut lines);
+    let mut ran = Vec::new();
+    fixture_lines(&oracle_dir().join("fixture"), &mut ran)?;
+    assert!(lines.len() > 100, "{} command lines read", lines.len());
+    let missing: Vec<&String> = lines.iter().filter(|l| !ran.contains(l)).collect();
+    assert!(
+        missing.is_empty(),
+        "{} lines not run in the fixture: {:?}",
+        missing.len(),
+        missing.iter().take(3).collect::<Vec<_>>()
+    );
+    Ok(())
 }

@@ -8,7 +8,8 @@
 // view and the page goes on (FM-30, R-055).
 //
 // What it gives:
-//   __planview.update(text)   the plan data (the reader's reader::plan output; GET /plan.json is tried at the first open)
+//   __planview.update(text)   the plan data (the reader's reader::plan output; GET /plan.json?s=<picked ids> is read at the
+//                             first open and again when other sessions are picked)
 //   __planview.show(path)     opens the view at path: [] the group, [session], [session, part], [session, part, step],
 //                             'all' (everything at once from here), 'one', 'up'; sessions picked on the picture open the group
 //   __planview.hide()
@@ -24,9 +25,10 @@
   function tz() { return new Date().getTimezoneOffset(); }
   function count() { var G = window.__glue; if (G && G.calls) G.calls.now++; }
 
-  // the module glue.js loaded: the same URL gives the same instance, already started
+  // the module glue.js loaded (__glue.load: the wasm-bindgen pair picture.js and picture_bg.wasm in the same folder): the
+  // same URL gives the same instance, already started
   function module() {
-    if (!ready) ready = import(dir + '/glue.js').then(function (m) {
+    if (!ready) ready = import(new URL(dir + '/picture.js', location.href).href).then(function (m) {
       if (typeof m.plan_open !== 'function') throw new Error('the Wasm module has no plan view (plan_open is missing)');
       mod = m; return m;
     });
@@ -50,7 +52,7 @@
     return out;
   }
 
-  var raw = null;
+  var raw = null, rawFor = null;
   function give(text) {
     raw = text;
     var t = text;
@@ -60,10 +62,11 @@
 
   function data() {
     if (hasData) return Promise.resolve();
-    return fetch('/plan.json', { cache: 'no-store' }).then(function (r) {
+    var q = picked && picked.length ? '?s=' + picked.map(encodeURIComponent).join(',') : '';
+    return fetch('/plan.json' + q, { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('no plan data: GET /plan.json answered ' + r.status);
       return r.text();
-    }).then(give);
+    }).then(function (t) { rawFor = String(picked); give(t); });
   }
 
   function build() {
@@ -159,7 +162,11 @@
 
   // the sessions picked on the picture open the group level of those sessions
   function show(path, sessions) {
-    if (sessions && String(sessions) !== String(picked)) { picked = sessions.slice(); if (raw && mod) give(raw); }
+    if (sessions && String(sessions) !== String(picked)) {
+      picked = sessions.slice();
+      // data read for other sessions is read again; data given by update() is cut to the picked ones
+      if (rawFor != null) hasData = false; else if (raw && mod) give(raw);
+    }
     return go(path == null ? [] : path);
   }
 
@@ -181,7 +188,7 @@
   });
 
   window.__planview = {
-    update: function (text) { return module().then(function () { give(text); }); },
+    update: function (text) { return module().then(function () { rawFor = null; give(text); }); },
     show: show, hide: hide, go: go, fromPicture: fromPicture,
     state: function () { return last; },
   };

@@ -199,6 +199,8 @@ struct Ctx {
     settings: Option<PathBuf>,
     /// The page folder: `wasm/` in it holds scripts built after the program (the plan view).
     front: PathBuf,
+    /// The session folders: `/plan.json` reads its transcripts from them.
+    folders: Vec<PathBuf>,
 }
 
 /// [`Page`] as a request thread keeps it.
@@ -220,6 +222,8 @@ impl PageSource {
 const WASM_PICTURE_JS: &[u8] = include_bytes!("../../../app/src-tauri/front/wasm/picture.js");
 const WASM_PICTURE: &[u8] = include_bytes!("../../../app/src-tauri/front/wasm/picture_bg.wasm");
 const WASM_GLUE_JS: &[u8] = include_bytes!("../../../glue/js/glue.js");
+/// The plan view's script (the glue's second half; the page loads it once, after glue.js).
+const WASM_PLANVIEW_JS: &[u8] = include_bytes!("../../../glue/js/planview.js");
 
 /// `GET /wasm/<name>`: the module and its scripts; any other script of the page (the plan view) is read from
 /// `<front>/wasm/<name>` when the name is plain (letters, digits, `_`, `-`, `.`, no folder).
@@ -241,6 +245,7 @@ fn serve_wasm<W: std::io::Write>(stream: &mut W, ctx: &Ctx, name: &str) -> std::
         "picture.js" => Some(std::borrow::Cow::Borrowed(WASM_PICTURE_JS)),
         "picture_bg.wasm" => Some(std::borrow::Cow::Borrowed(WASM_PICTURE)),
         "glue.js" => Some(std::borrow::Cow::Borrowed(WASM_GLUE_JS)),
+        "planview.js" => Some(std::borrow::Cow::Borrowed(WASM_PLANVIEW_JS)),
         _ => std::fs::read(ctx.front.join("wasm").join(name))
             .ok()
             .map(std::borrow::Cow::Owned),
@@ -331,6 +336,7 @@ fn serve_with(
     if sig_tx.send(()).is_err() {
         live::log("the read thread has stopped");
     }
+    let plan_folders = folders.clone();
     let config = Config {
         repo: PathBuf::from(&opts.repo),
         home: PathBuf::from(&opts.home),
@@ -347,6 +353,7 @@ fn serve_with(
         clock,
         settings,
         front: opts.front.clone(),
+        folders: plan_folders,
     });
     for stream in listener.incoming() {
         let Ok(stream) = stream else {
@@ -376,6 +383,94 @@ fn connection(mut stream: TcpStream, ctx: &Ctx) {
     if sent.is_ok() {
         stream.shutdown(std::net::Shutdown::Write).ok();
     }
+}
+
+/// The most sessions `/plan.json` reads when the page names none.
+const PLAN_AT_MOST: usize = 12;
+
+/// `GET /plan.json?s=<id>,<id>...`: the plan view's data (`reader::plan::read_group`) of the sessions picked on the
+/// picture, each named by the start of its transcript name; without `s`, of the latest transcripts (at most
+/// [`PLAN_AT_MOST`]). The sessions are read from the folder that holds the first.
+fn plan_json(stream: &mut TcpStream, ctx: &Ctx, query: &str) -> std::io::Result<()> {
+    let named: Vec<String> = crate::js::query_get(query, "s")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        .map(str::to_owned)
+        .collect();
+    match plan_of(&ctx.folders, &named, ctx.clock.now_ms()) {
+        Ok(text) => json(stream, 200, &text, false),
+        Err(why) => json(
+            stream,
+            404,
+            &serde_json::json!({ "ok": false, "reason": why }).to_string(),
+            false,
+        ),
+    }
+}
+
+/// A transcript in a session folder: the folder's place in the list, its name without `.jsonl`, when last written (ms).
+struct Transcript {
+    folder: usize,
+    name: String,
+    written: f64,
+}
+
+fn transcripts(folders: &[PathBuf]) -> Vec<Transcript> {
+    let mut found = Vec::new();
+    for (folder, dir) in folders.iter().enumerate() {
+        let Ok(list) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for e in list.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let Some(name) = p.file_stem().and_then(|x| x.to_str()) else {
+                continue;
+            };
+            let written = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0.0, |d| d.as_secs_f64() * 1000.0);
+            found.push(Transcript {
+                folder,
+                name: name.to_owned(),
+                written,
+            });
+        }
+    }
+    found
+}
+
+/// The plan data of the sessions `named` (or the latest ones), as JSON text.
+fn plan_of(folders: &[PathBuf], named: &[String], now: f64) -> Result<String, String> {
+    let mut found = transcripts(folders);
+    let pick: Vec<&Transcript> = if named.is_empty() {
+        found.sort_by(|a, b| b.written.total_cmp(&a.written));
+        let mut latest: Vec<&Transcript> = found.iter().take(PLAN_AT_MOST).collect();
+        latest.reverse();
+        latest
+    } else {
+        named
+            .iter()
+            .filter_map(|n| found.iter().find(|t| t.name.starts_with(n.as_str())))
+            .collect()
+    };
+    let first = pick.first().ok_or("no session to read")?;
+    let root = folders.get(first.folder).ok_or("no session folder")?;
+    let group: Vec<Vec<&str>> = pick
+        .iter()
+        .filter(|t| t.folder == first.folder)
+        .map(|t| vec![t.name.as_str()])
+        .collect();
+    let data = reader::plan::read_group(root, &group, "Sessions picked on the picture", now)
+        .map_err(|e| e.to_string())?;
+    serde_json::to_string(&data).map_err(|e| e.to_string())
 }
 
 fn json(stream: &mut TcpStream, status: u16, body: &str, head_only: bool) -> std::io::Result<()> {
@@ -435,7 +530,10 @@ fn route(stream: &mut TcpStream, ctx: &Ctx, head: &http::Head, body: &[u8]) -> s
                 false,
             ),
         },
-        ("GET", p) if p.starts_with("/wasm/") => serve_wasm(stream, ctx, p.get(6..).unwrap_or_default()),
+        ("GET", p) if p.starts_with("/wasm/") => {
+            serve_wasm(stream, ctx, p.get(6..).unwrap_or_default())
+        }
+        ("GET", "/plan.json") => plan_json(stream, ctx, query),
         ("GET", "/data.json") => {
             let data = live::lock(&ctx.feed).data.clone();
             match data {
