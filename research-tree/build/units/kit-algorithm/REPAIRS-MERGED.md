@@ -34,6 +34,16 @@ of stuff out there. Those things would help out. Those things would be actually 
 algorithm is not that good to make up for it. So we can have the perfect pipeline set up. What do you think about
 that?" (Section 6 is the reviewer's answer.)
 
+1 December, after the reviewer said a clash in meaning is caught by no algorithm and that a task's size is known only
+when it ends: "To what extent would this pipeline algorithm stuff we're making would be good with, and if whether
+you're saying that the model plus the algorithm plus the including the rules, etc., is better, or whether we don't
+need the model at all. So, like, is the worst case being worked around here or not? Like, what's going on? This is a
+kind of a weird thing. I'm a bit out. Also, you're seeing a clash in meaning. Isn't that compiler construction side
+job, meaning clash, parsing, or stuff like that, or like graph rag algorithms, I, stuff like that. And task size is
+only known once it ends. Still, I'm pretty sure like you're still underutilizing your ability and your the knowledge
+that you have. So like, what are you getting at? Why are you not like getting to the point?" (Section 7 takes this up;
+he is right on both counts.)
+
 His earlier words are in `HANDOVER.md` section 1 and `REVIEW-HANDOFF.md` section 2.
 
 ## 1. The diagnosis
@@ -254,7 +264,90 @@ function, the same answer for the same input: it is not the run-time decision by
 expansion and two trained text models). `docs/program/learning/` was not read for this section, so nothing here
 judges a model's design (rule 9).
 
-## 7. Limits of this file
+## 7. The layer the design lacks: facts read from the code (the owner's point of 1 December)
+
+**The point.** The scheduling rule is not where the gain is; it has to be small and safe. The gain is in knowledge
+about the code, and most of that knowledge is a fact a program can read by parsing the repository, with no trained
+model. The document decides blind by choice (it removed round one's forecasts), and that choice produces the worst
+cases both reviews list. Three layers, each for one kind of question:
+
+1. **Guard rules** (repairs 2, 3, 6): whatever the other layers get wrong costs speed only.
+2. **Facts from the code's structure** (compiler-style analysis and a code graph: definitions, references, calls,
+   imports, which tests reach which code). Exact, repeatable, the same on any codebase that can be parsed. Where a
+   language has no such tooling the kit still runs, on layer 1 alone.
+3. **A trained model** (section 6), only for what the code cannot tell: from plain words to a place in the code.
+
+**What layer 2 supplies, and to which repair.**
+
+| what the algorithm lacks | the fact | feeds |
+|---|---|---|
+| which items can run side by side | their code neighbourhoods do not meet | repair 4, the batches |
+| a clash in meaning between two changes | one change alters a symbol the other reads or calls: that pair is checked again or re-read. This is the read-set check git's merge does not make (Fa C6, Cx 4 on I2) | repair 3, at the commit point |
+| which tests a change can affect | the tests that reach the changed code | repair 5, a shorter check |
+| how large an item is | how much code it touches; the job's own earlier items | repair 2, the size of a bet |
+| what a helper must read first | the part of the graph around its item | section 3, the start cost |
+
+**Two statements of the reviewer corrected.**
+- "A clash in meaning that no test sees is caught by no algorithm" was too strong. It is a program-analysis problem
+  with tools. In the library: a verifier judged merges for meaning in about half a second each and found textual
+  merges that were wrong (w1-0347; Java, one method at a time, a filtered set of 52); generated tests found 9 of 28
+  known clashes in meaning (w1-0348, a preprint). Against over-trust, measured here: a lint and strict type check
+  caught 0 of 10 located defects in the clinic (t7-0105; one form, one repository). So analysis narrows the gap most
+  when it asks "which changes touch connected code" and sends that pair to a check; it does not prove a merge right.
+- "No scheduler can promise better than about twice the best schedule" holds for a scheduler that knows nothing.
+  With sizes known and items independent the bound of longest-first is 4/3 - 1/(3n) (r57-0309). Rough sizes lie
+  between [memory]. Blindness is a choice of this design, not a fact of the problem.
+
+**Not in the library.** Interference from a call graph or from symbol-level read and write sets ("static analysis",
+"call graph": not recorded). That part is from the reviewer's memory. Teaching material on program analysis and
+compiler front ends would have to be read before a design rests on it, and reading needs the owner's word (rule 3).
+
+## 8. What the speed-up figure is, and what raises it (the owner's question of 1 December)
+
+His words: "Okay, so given that we have completed this pipeline, made it, all of that is set and done, the expected
+speed up being 1.2 to 1.7 times is very low speed up considering the amount of work and systems we're building.
+Understood? So the speed up is a bit disappointing. How are we going to handle that? How are we going to cater that?
+Because are you talking speed up in terms of the specific pipeline itself, or like the overall speed up of installing
+the harness kit compared with the normal serial progression or the dynamic workflows of Claude Code itself, like
+stock work?"
+
+**What 1.2 to 1.7 is.** The best case of the document's blind split rule alone, against one session working in
+sequence, for a 40-minute job, with a 596-second check (1.2) or a 120-second check (1.7). A calculation (Fa C3), not
+a measurement, and not the kit against stock Claude Code. No comparison of the kit with stock exists.
+
+**Why it is low.** The rule splits only after the holder has worked 214 s plus one check run (810 s at this
+repository's suite) and then gives away half. On a 40-minute job most of the work is over before the helpers exist.
+That wait is the price of deciding blind. It is not owed when the parts are known at the start (a list of issues or
+failing tests) or when layer 2 shows them separate.
+
+**The time of a job whose parts are known and separate:** helper start + work / workers + one check. Best case, no
+redo; each row is against one session that does the same work and runs the same check [script, 1 December].
+
+| 40 minutes of work | time | speed-up |
+|---|---|---|
+| the blind rule as designed, check 596 s | 2,402 s | 1.25 |
+| split at once into 8, start 214 s, check 596 s | 1,110 s | 2.7 |
+| the same with a 120-second check | 634 s | 4.0 |
+| the same with a 60-second check (only the tests a change reaches) | 574 s | 4.3 |
+| the same with a 30-second start (the helper handed its code) | 390 s | 6.3 |
+| the same with 16 workers | 240 s | 10.3 |
+
+For four hours of work the first row of splitting at once is already 5.7 and the last 14.6. The 30-second start and
+the 60-second check are targets, not measurements. Redo lowers every row; token windows cap the workers; each helper
+costs its start in tokens.
+
+**What follows for the design.**
+1. Split by knowledge first, at once and to the width the check and the windows allow; keep the blind rule as the
+   fall-back for work whose shape is unknown.
+2. The check and the start are the two terms that do not shrink with workers. They set the floor (3.7 times with
+   endless workers at 214 s and 596 s; 27 times at 30 s and 60 s). Layer 2 is what lowers both.
+3. The baseline that decides whether the kit is worth installing is stock Claude Code, not one session. In his large
+   jobs the model already kept 2.2 threads busy by hand (work over wall time; section 4 of the document), and its
+   usual test command takes about one second, not a full suite (`constants.json`). A kit at 1.2 to 1.7 against one
+   session adds no speed over that. The three-arm comparison (one session, stock, the kit) on the same tasks has not
+   been run; it needs the owner's word and a cap.
+
+## 9. Limits of this file
 
 The seven repairs are the reviewers' reading of two reviews. They name requirements and existing mechanisms; they do
 not choose forms or constants. Nothing here was run on the kit. The points marked [memory] and the two topics named
