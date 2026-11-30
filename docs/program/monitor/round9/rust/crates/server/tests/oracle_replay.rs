@@ -11,14 +11,20 @@
 //! - A `/file` path is compared without case and without a `::$DATA` suffix: the Rust fence names the file by its real
 //!   name on disk, today by the spelling of the request.
 //!
+//! The fences are replayed as the program builds them: with the live relay attached (`answer.rs`), which must change
+//! no recorded answer.
+//!
 //! A case today answers outside the fences (404 `{"ok":false}`, the page's "index.html not there", a `HEAD`) must give
 //! `None`: the HTTP server of a later step answers those.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use server::answer::Relay;
 use server::guard::{CACHE_CONTROL, CONTENT_TYPE};
 use server::js::{self, Json};
+use server::live::Clock;
 use server::{Config, Fences, Launcher, Reply, Request, split_target};
 
 const CASES: usize = 195;
@@ -145,7 +151,10 @@ fn setup(dir: &Path) -> Result<Setup, String> {
         outbox: outbox.clone(),
     };
     Ok(Setup {
-        fences: Fences::new(config, Recorder::default()),
+        fences: Fences::new(config, Recorder::default()).with_relay(Arc::new(Relay::new(
+            Clock::system(),
+            Some(work.join("relay.jsonl")),
+        ))),
         outbox,
     })
 }
