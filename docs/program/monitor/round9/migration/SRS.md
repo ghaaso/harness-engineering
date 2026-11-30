@@ -429,6 +429,61 @@ refuse, fail) and the same reason as today's hook script for the same input, and
   Today: not measured.
 - Check: C-051 part c. Level 3.
 
+### 6.9 The plan view (level 2)
+
+His words on the second drawing (research-tree/build/briefs/PLANVIEW-POC-2.md, both messages in full) set these; the
+approved picture is `C:/planview-poc/v2/` with its HANDBACK.md. "The plan" is a session's task list as the app's plan tool
+records it in the transcript (`items`, `advance`, `done`, `start`); a step's work is the tool calls made while it was in
+progress (PLANVIEW-POC.md). Today's tool has no plan view: every floor below is "no" today.
+owner: r58-0039
+
+**R-081 The shape comes from the data.** At every level the form drawn is the form the data has: a tree only where every
+node has one parent and there is no cross-link or cycle, a DAG where a node has two parents, a graph with its cycles shown
+where work went back. Nothing drawn that the data lacks; nothing left out.
+- Source: his second message: "will it always take the form of a tree, or can it also take the form of the graph? ...
+  the visualizations are accurate shapes that properly represent what's going on behind it. We cannot misrepresent."
+- Floor: at every level of the walk, form drawn = form measured; 0 nodes neither drawn nor folded; 0 links missing or
+  invented. Today: no plan view.
+- Check: C-081. Level 2.
+
+**R-082 Folding never hides a link.** A folded box that hides children keeps every link that leaves or enters it, drawn
+to the box's edge.
+- Source: his second message (above); PLANVIEW-POC-2.md "Collapsing must not lie".
+- Floor: 0 links of a folded box's children to outside it without a line to the box. Today: no plan view.
+- Check: C-082. Level 2.
+
+**R-083 A summary never claims done over unfinished work.** A box says done only when every step under it is done
+(ticked without a start counts as done).
+- Source: as R-082.
+- Floor: 0 boxes saying done over a child that is not done. Today: no plan view.
+- Check: C-083. Level 2.
+
+**R-084 The plan as defined against what happened.** One session's plan drawn as written, every step marked by what
+happened: done, ticked without starting, dropped unfinished, left in progress, not reached (now and next while it runs);
+work the plan never named shown as extras beside it; order in the plan and order in time kept apart, a return drawn as
+a return.
+- Source: PLANVIEW-POC.md "One session: plan against reality"; his first message: "boxes that contain a brief summary of
+  that section of the plan, and then a line linking it to the next step ... the differentiation between like the
+  categories and the statuses"; PLANVIEW-POC-2.md on his second: "Order in time and order in the plan are kept apart".
+- Floor: every step of the transcript drawn with its status; the last written list's order drawn; every move in time
+  drawn; no plan line the lists never had; extras = calls outside every step. Today: no plan view.
+- Check: C-084. Level 2.
+
+**R-085 A step up close.** The bottom level shows one step: the files changed and how, the commands and checks run, the
+helpers started, its time and its tokens.
+- Source: his first message: "Image number 3 is good, I like that"; PLANVIEW-POC-2.md "keep it as the bottom level".
+- Floor: every file, command and helper of the step in the transcript shown; time within 1 s; tokens shown. Today: no
+  plan view.
+- Check: C-085. Level 2.
+
+**R-086 One level at a time, entered like a tree.** The top shows few boxes; going into one shows its children only, the
+rest hidden, with a path back up.
+- Source: his first message: "we have one abstraction, and we could take off that layer of abstraction by going into some
+  section ... the owner picks an option to see something and goes into that, and the rest is hidden from him."
+- Floor: below the group view a path back; only the opened box's nodes shown (others only as stubs); at least two levels
+  reached. Today: no plan view.
+- Check: C-086 (and C-060, C-061 for his look). Level 2.
+
 ## 7. Non-functional requirements
 
 **R-040 Frames.** The picture never stutters, in any view, page or speed, with the panel open or closed.
@@ -625,7 +680,8 @@ Each is measured, never guessed, and never put to him as a choice (CLAUDE.md rul
 ## 12. Count
 
 54 requirements in sections 6 and 7 (R-001 to R-036, R-040 to R-057), 15 in section 8 (R-060 to R-074), and R-080:
-70 in all. Floors with a value measured today (by script, by a measurement in the notes, or read from a file):
+70 in all; with the plan view's six of section 6.9 (R-081 to R-086), 76.
+owner: r58-0039 Floors with a value measured today (by script, by a measurement in the notes, or read from a file):
 30 of the 54 in sections 6 and 7 (R-002, R-003, R-004 (a), R-005, R-006, R-009, R-010, R-011, R-012, R-013, R-014, R-015,
 R-016, R-017, R-018, R-019, R-020, R-023, R-024, R-026, R-027, R-028, R-030, R-032, R-040, R-042, R-044 (live), R-047,
 R-053, R-055). The rest have no measured value today and name the measurement that gives one; the yes-or-no floors of
