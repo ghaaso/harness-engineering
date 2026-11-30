@@ -35,6 +35,8 @@ for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = 
 if (opts.targets) { if (opts.targets === true || !fs.existsSync(opts.targets)) { console.log('FAIL --targets floor a readable targets file found ' + (opts.targets === true ? 'no file named' : 'no file at ' + opts.targets)); process.exit(1); } useTargets(opts.targets); }
 const level = opts.level ? Number(opts.level) : null;
 const ctx = { opts, target: opts.target || 'build', level };
+// owner: r58-0050: every program a check starts opens its window out of sight (main.rs, SESSION_TOOL_WINDOW); children inherit it
+if (!process.env.SESSION_TOOL_WINDOW) process.env.SESSION_TOOL_WINDOW = 'background';
 if (opts.lane) await useLane(Number(opts.lane) - 1);
 if (LANE.error) { console.log('FAIL --lane floor a lane of 1 to 4 found ' + LANE.error); process.exit(1); }
 
