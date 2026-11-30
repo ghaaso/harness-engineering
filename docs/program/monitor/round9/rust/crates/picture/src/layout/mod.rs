@@ -234,14 +234,22 @@ pub fn layout_picture(ctx: &Ctx<'_>, mem: &mut Memory) -> Result<Picture, Layout
         });
     }
     let wall = wall::lay_wall(ctx, &mut tree, mem, &mut out)?;
+    lines::draw_tree_lines(ctx, &tree, &wall, &mut out);
+    lines::draw_hook_lines(ctx, &tree, &wall, &mut out);
+    lines::draw_waiting(ctx, &tree, &mut out);
+    cards::draw_sessions(ctx, &mut tree, &mut out);
+    cards::draw_focus_ops(ctx, &tree, &mut out);
     wall::draw_wall(ctx, &wall, &mut out);
+    let rel = group::draw_group(ctx, &tree, &wall, &mut out);
+    let mut header = header(ctx, &tree);
+    header.rel = rel;
     Ok(Picture {
         list: out.list,
         bb: out.bb,
         anchors: out.anchors,
         boxes: out.boxes,
         keep: out.keep,
-        header: header(ctx, &tree),
+        header,
         missing: false,
     })
 }
