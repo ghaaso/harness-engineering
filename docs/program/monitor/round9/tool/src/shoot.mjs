@@ -17,7 +17,7 @@ const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', POR
 const page = 'file:///' + path.join(tool, 'index.html').split(path.sep).join('/');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(shots, { recursive: true });
-const edge = spawn(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile.split(path.sep).join('/'), '--window-size=1870,1050', 'about:blank'], { stdio: 'ignore' });
+const edge = spawn(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--disable-extensions', '--disable-sync', '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile.split(path.sep).join('/'), '--window-size=1870,1050', 'about:blank'], { stdio: 'ignore' });
 let ws, seq = 0; const waits = new Map();
 const send = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; waits.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
 const evalJs = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result.value; };

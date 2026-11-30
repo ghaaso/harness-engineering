@@ -1031,10 +1031,10 @@ impl Glue {
                 .page
                 .on_key(Key::Minus, Overlays::default(), now)
                 .into_steps(),
-            "narrower" => self
-                .page
-                .on_key(Key::Plus, Overlays::default(), now)
-                .into_steps(),
+            "narrower" => {
+                let e = self.page.view.zoom_in(None, &self.page.sessions, m);
+                self.settle(e, now)
+            }
             "page" => {
                 let page = match text {
                     "history" => PageName::History,
