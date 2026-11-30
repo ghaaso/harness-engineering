@@ -51,43 +51,168 @@ impl MeasureText for ApproxMeasure {
 
 /// `tw(t, size, weight)`.
 #[must_use]
-pub fn tw(_m: &dyn MeasureText, _t: &str, _size: f64, _weight: f64) -> f64 {
-    0.0
+pub fn tw(m: &dyn MeasureText, t: &str, size: f64, weight: f64) -> f64 {
+    let weight = if js::truthy(weight) { weight } else { 400.0 };
+    m.width(t, Font::new(size, weight))
 }
 
 /// `fit(t, size, weight, maxW)`: the text, or its longest head that fits with `…` (separators trimmed).
 #[must_use]
-pub fn fit(_m: &dyn MeasureText, _t: &str, _size: f64, _weight: f64, _max_w: f64) -> String {
-    String::new()
+pub fn fit(m: &dyn MeasureText, t: &str, size: f64, weight: f64, max_w: f64) -> String {
+    if tw(m, t, size, weight) <= max_w {
+        return t.to_string();
+    }
+    let mut s = t;
+    while js::utf16_len(s) > 1.0 && tw(m, &format!("{s}…"), size, weight) > max_w {
+        s = js::drop_last(s);
+    }
+    format!("{}…", js::trim_fit_tail(s))
 }
 
 /// `wrap(t, size, weight, maxW, maxLines)`: words into lines no wider than `maxW`; the last allowed line is `fit`.
 #[must_use]
 pub fn wrap(
-    _m: &dyn MeasureText,
-    _t: &str,
-    _size: f64,
-    _weight: f64,
-    _max_w: f64,
-    _max_lines: f64,
+    m: &dyn MeasureText,
+    t: &str,
+    size: f64,
+    weight: f64,
+    max_w: f64,
+    max_lines: f64,
 ) -> Vec<String> {
-    Vec::new()
+    let words = js::split_spaces(t);
+    let mut lines: Vec<String> = Vec::new();
+    let mut i = 0_usize;
+    while i < words.len() {
+        if js::feq(js::num(lines.len()), max_lines - 1.0) {
+            let rest = words.get(i..).unwrap_or(&[]).join(" ");
+            lines.push(fit(m, &rest, size, weight, max_w));
+            break;
+        }
+        let mut cur = words.get(i).copied().unwrap_or("").to_string();
+        i = i.saturating_add(1);
+        while let Some(next) = words.get(i) {
+            if tw(m, &format!("{cur} {next}"), size, weight) > max_w {
+                break;
+            }
+            cur.push(' ');
+            cur.push_str(next);
+            i = i.saturating_add(1);
+        }
+        lines.push(cur);
+    }
+    lines
 }
 
 /// `dur(m)`: `12 min`, `1 h`, `2 h 05 min` (at least one minute, `Math.round`).
 #[must_use]
-pub fn dur(_minutes: f64) -> String {
-    String::new()
+pub fn dur(minutes: f64) -> String {
+    let m = js::max(1.0, js::round(minutes));
+    if m < 60.0 {
+        return format!("{m} min");
+    }
+    let h = (m / 60.0).floor();
+    let r = m % 60.0;
+    if js::truthy(r) {
+        let pad = if r < 10.0 { "0" } else { "" };
+        format!("{h} h {pad}{r} min")
+    } else {
+        format!("{h} h")
+    }
 }
 
 /// `D.hm(m)`: `HH:MM` within the day of minute `m`.
 #[must_use]
-pub fn hm(_day: &Day, _minute: f64) -> String {
-    String::new()
+pub fn hm(day: &Day, minute: f64) -> String {
+    let m = js::round(minute);
+    let d = (m / day.wk_day).floor();
+    let r = m - d * day.wk_day;
+    let two = |v: f64| -> String {
+        let s = format!("0{v}");
+        let mut last: Vec<char> = s.chars().rev().take(2).collect();
+        last.reverse();
+        last.into_iter().collect()
+    };
+    format!("{}:{}", two((r / 60.0).floor()), two(r % 60.0))
 }
 
 /// `D.dayName(m)`: for example `Tue 24 Nov`.
 #[must_use]
-pub fn day_name(_day: &Day, _minute: f64) -> String {
-    String::new()
+pub fn day_name(day: &Day, minute: f64) -> String {
+    let d = (minute / day.wk_day).floor();
+    js::index(d)
+        .and_then(|i| day.day_names.get(i))
+        .cloned()
+        .unwrap_or_else(|| "undefined undefined Nov".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day() -> Day {
+        Day {
+            wk_day: 1440.0,
+            day_names: vec!["Wed 18 Nov".into(), "Thu 19 Nov".into()],
+            ..Day::default()
+        }
+    }
+
+    #[test]
+    fn fit_keeps_text_that_fits() {
+        assert_eq!(fit(&ApproxMeasure, "abc", 10.0, 400.0, 100.0), "abc");
+    }
+
+    #[test]
+    fn fit_cuts_with_an_ellipsis() {
+        assert_eq!(
+            fit(&ApproxMeasure, "abcdefghij", 10.0, 400.0, 26.0),
+            "abcd…"
+        );
+    }
+
+    #[test]
+    fn fit_trims_separators_before_the_ellipsis() {
+        assert_eq!(
+            fit(&ApproxMeasure, "ab, cdefghij", 10.0, 400.0, 31.0),
+            "ab…"
+        );
+    }
+
+    #[test]
+    fn wrap_breaks_between_words() {
+        let got = wrap(&ApproxMeasure, "aa bb cc dd", 10.0, 400.0, 30.0, 5.0);
+        assert_eq!(got, vec!["aa bb", "cc dd"]);
+    }
+
+    #[test]
+    fn wrap_fits_the_last_allowed_line() {
+        let got = wrap(&ApproxMeasure, "aa bb cc dd ee", 10.0, 400.0, 30.0, 2.0);
+        assert_eq!(got, vec!["aa bb", "cc d…"]);
+    }
+
+    #[test]
+    fn wrap_of_empty_gives_one_empty_line() {
+        assert_eq!(wrap(&ApproxMeasure, "", 10.0, 400.0, 30.0, 2.0), vec![""]);
+    }
+
+    #[test]
+    fn dur_words() {
+        assert_eq!(dur(0.2), "1 min");
+        assert_eq!(dur(12.0), "12 min");
+        assert_eq!(dur(60.0), "1 h");
+        assert_eq!(dur(125.0), "2 h 05 min");
+        assert_eq!(dur(130.0), "2 h 10 min");
+    }
+
+    #[test]
+    fn hm_is_the_time_in_the_day() {
+        assert_eq!(hm(&day(), 1440.0 + 9.0 * 60.0 + 5.0), "09:05");
+        assert_eq!(hm(&day(), 0.0), "00:00");
+    }
+
+    #[test]
+    fn day_name_reads_the_table() {
+        assert_eq!(day_name(&day(), 1500.0), "Thu 19 Nov");
+        assert_eq!(day_name(&day(), 99999.0), "undefined undefined Nov");
+    }
 }
