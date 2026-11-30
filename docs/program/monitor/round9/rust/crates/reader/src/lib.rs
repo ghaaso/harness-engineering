@@ -6,6 +6,7 @@ pub mod error;
 pub mod hooks;
 pub mod js;
 pub mod lines;
+pub mod measure;
 pub mod model;
 pub mod paths;
 pub mod plan;
