@@ -1,0 +1,19 @@
+# Data read by rules.rs (include_str!): the strings the migration hook's FM-02.allow and FM-03.grep look for in added
+# .rs lines, and the context line that names them. A .rs line holding them is refused by that hook, so they live here.
+# One entry a line: <tag><TAB><text>.
+FM-02	#[allow(
+FM-02	#![allow(
+FM-02	#[expect(
+FM-02	#![expect(
+FM-02	#[ignore
+FM-02	.skip(
+FM-03	todo!
+FM-03	unimplemented!
+FM-03	not implemented
+FM-03	similarly
+FM-03	same as above
+FM-03	TODO
+FM-03	FIXME
+FM-03	HACK
+FM-03	workaround
+REFUSES	This hook refuses: changes to SRS.md, CHECKS.md, FAILURE-MODES.md, SKILLS.md or checks/baseline.json without an owner record; changes to checks/*.mjs from a helper that is not build-invariant or that drop a listed check id; edits of .claude/hooks, the settings and the commit hook; git stash, reset --hard, checkout --, clean, restore . and cargo clean (FM-05); a cargo run after two runs in a row without fewer errors (FM-06: stop and report); .rs edits after an environment error until the preflight passes (FM-07); added .rs lines with #[allow( #[expect( #[ignore .skip( todo! unimplemented! TODO FIXME HACK workaround "similarly" "same as above" "not implemented" (FM-02, FM-03) unless checks/allow-list.txt holds them; a commit touching rust/ or migration/ while its level's floor check fails or while those folders hold unstaged changes.
