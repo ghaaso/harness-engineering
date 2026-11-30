@@ -28,6 +28,7 @@ import { FM_CHECKS, testsNow } from './fm.mjs';
 import { PAGE, BASELINE_IDS, c062build } from './page.mjs';
 const TODAY_FILES = ['round9/tool/index.html', 'round9/tool/server.mjs', 'round9/tool/live/convert.mjs', 'round9/tool/live/asks.mjs', 'round9/tool/src/app.js', 'round9/tool/src/draw.js', 'build/snapshot.mjs'];   // CHECKS.md 2.6, under monitor/
 import { MISC } from './misc.mjs';
+import { checks as PV_CHECKS } from './pv-plan.mjs';                        // the plan view, C-081 to C-086 (CHECKS.md 3.I; r58-0039)
 
 const args = process.argv.slice(2), opts = {};
 for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = args[i].slice(2); opts[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }
@@ -144,7 +145,8 @@ add('C-070', A, 'every FM-nn of FAILURE-MODES.md with a check has one in fm.mjs'
   const missing = fmMissing(); return { value: missing.length + ' failure modes without a check' + (missing.length ? ' (' + missing.join(', ') + ')' : ''), pass: missing.length === 0 };
 });
 for (const f of FM_CHECKS) add(f.id, f.levels, 'passes as FAILURE-MODES.md writes it', f.title, f.run);
-if (opts.extra) { const m = await import(pathToFileURL(path.resolve(String(opts.extra))).href); for (const c of m.checks) checks.push({ kind: 'auto', floor: 'test', title: 'test', ...c }); }
+for (const c of PV_CHECKS) add(c.id, c.levels, c.floor, c.title, c.run);     // run at level 2's gate (unit pv-view-2)
+if (opts.extra) { const m = await import(pathToFileURL(path.resolve(String(opts.extra))).href); for (const c of m.checks) if (!checks.some((k) => k.id === c.id)) checks.push({ kind: 'auto', floor: 'test', title: 'test', ...c }); }
 
 // the FM ids of FAILURE-MODES.md that have a check (its "Checks" lines) and are not in fm.mjs
 export function fmMissing() {
