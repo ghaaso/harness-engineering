@@ -175,11 +175,12 @@ pub fn schedule(calls: &[Call], rate: f64, cap: usize, prefix: char) -> Schedule
     let mut groups: Vec<Flight> = Vec::new();
     for c in calls {
         let key = (c.sid.as_str(), c.part.as_str(), c.result);
-        if let Some(&gi) = last.get(&key) {
-            if c.t - groups[gi].t <= lag {
-                groups[gi].n += 1;
-                continue;
-            }
+        if let Some(&gi) = last.get(&key)
+            && let Some(g) = groups.get_mut(gi)
+            && c.t - g.t <= lag
+        {
+            g.n = g.n.saturating_add(1);
+            continue;
         }
         last.insert(key, groups.len());
         groups.push(Flight {
@@ -211,10 +212,10 @@ pub fn schedule(calls: &[Call], rate: f64, cap: usize, prefix: char) -> Schedule
 /// The busiest minute's count of sessions that called a hook (`CAP`, at least 1).
 #[must_use]
 pub fn busiest_minute(hook: &[Call]) -> usize {
-    let mut per: BTreeMap<i64, BTreeSet<&str>> = BTreeMap::new();
+    let mut per: BTreeMap<u64, BTreeSet<&str>> = BTreeMap::new();
     for c in hook {
-        // The minute is `Math.floor` of the time; the day's times are far inside i64.
-        per.entry(c.t.floor() as i64)
+        // The minute is `Math.floor` of the time; `+ 0.0` folds -0 into 0, and the bits are an exact key.
+        per.entry((c.t.floor() + 0.0).to_bits())
             .or_default()
             .insert(c.sid.as_str());
     }
