@@ -8,6 +8,7 @@ pub mod js;
 pub mod lines;
 pub mod model;
 pub mod paths;
+pub mod plan;
 pub mod snapshot;
 pub mod transcript;
 
