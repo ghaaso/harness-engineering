@@ -3,17 +3,19 @@
 // Every EVERY_MS it asks the session tool's program on 127.0.0.1 for what the owner queued for this session
 // (GET /relay?session=<this session's id>; the program hands each item out once) and acts on it:
 //   answer, prompt -> $.prompt.submit({ text, asUser: true })   the owner's own message (mods api.md, "Start a turn
-//                     from a background job"); not awaited, it waits until the session is idle
+//                     from a background job"); not awaited, it resolves once the session is idle
 //   stop           -> $.turn.abort({ turnId })                  the running turn's id from its turn.start (the probe of
 //                     2026-11-30: abort without it throws "$.turn.abort takes { turnId }"); with no turn running, nothing
-// What each call gave goes back on POST /relay/report, where the program logs it (the delays of R-025 are read there).
+// What each call gave goes back on POST /relay/report, where the program logs it with its own clock (the delays of R-025
+// are read there); the mod sends no times of its own and calls only the timers, local HTTP, $.prompt.submit and
+// $.turn.abort (owner: r57-0086), and $.session.id for its own session's items.
 // When the program is not running the asks fail quietly and the next tick tries again.
 //
 // A prompt refused after a stop ("the session was stopped and nobody has sent input since") or dropped from the queue
 // ("was removed from the queue before it ran") is kept and submitted again at the next turn.complete, as api.md,
 // "Retry a refused or dropped call", says; nothing else is retried.
 //
-// Helpers that take $ are declared above register: validation refuses $ passed to a function declared inside it.
+// Helpers that take $ are declared above register: validation refuses $ passed to a function declared in its body.
 
 const BASE = 'http://127.0.0.1:7419'
 const EVERY_MS = 2000
@@ -44,11 +46,10 @@ function retryable(reason) {
 
 async function report($, fields) {
   try {
-    const at = await $.clock.now()
     await $.http.fetch(BASE + '/relay/report', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ session: sessionId, at, ...fields }),
+      body: JSON.stringify({ session: sessionId, ...fields }),
     })
   } catch {
     // The program went away: the report is lost, the relay goes on.
@@ -56,7 +57,6 @@ async function report($, fields) {
 }
 
 async function submit($, item) {
-  const t0 = await $.clock.now()
   report($, { item: item.id, kind: item.kind, step: 'submit-called' })
   // Not awaited by the caller: it resolves when the new turn starts (api.md).
   let fields
@@ -71,12 +71,10 @@ async function submit($, item) {
     retry.push(item)
     fields.kept = true
   }
-  const ms = (await $.clock.now()) - t0
-  return report($, { item: item.id, kind: item.kind, ms, ...fields })
+  return report($, { item: item.id, kind: item.kind, ...fields })
 }
 
 async function stop($, item) {
-  const t0 = await $.clock.now()
   let fields
   if (turnId === null) {
     fields = { step: 'stop-idle' }
@@ -88,18 +86,15 @@ async function stop($, item) {
       fields = { step: 'abort-threw', turnId, reason: errorText(error) }
     }
   }
-  const ms = (await $.clock.now()) - t0
-  return report($, { item: item.id, kind: 'stop', ms, ...fields })
+  return report($, { item: item.id, kind: 'stop', ...fields })
 }
 
 async function act($, item) {
   if ((item.kind === 'answer' || item.kind === 'prompt') && typeof item.text === 'string' && item.text !== '') {
-    $.ui.log('a message from the session tool')
     submit($, item)
     return
   }
   if (item.kind === 'stop') {
-    $.ui.log('a stop from the session tool')
     await stop($, item)
     return
   }

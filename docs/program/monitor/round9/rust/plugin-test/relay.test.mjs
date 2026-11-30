@@ -16,12 +16,12 @@ async function freshMod() {
 const settle = () => new Promise((r) => setTimeout(r, 5))
 
 function stand(queue = [], opts = {}) {
-  const calls = { fetches: [], reports: [], submits: [], aborts: [], timers: [], logs: [] }
+  const calls = { fetches: [], reports: [], submits: [], aborts: [], timers: [] }
   const submitResults = opts.submitResults ?? []
+  // Only the calls the mod may make (owner: r57-0086, C-047 a), and $.session.id: no $.clock.now, no $.ui.
   const $ = {
     session: { id: async () => SESSION },
     clock: {
-      now: async () => 1_796_000_000_000,
       every: (ms, fn) => {
         const t = { ms, fn, cancelled: false, cancel() { this.cancelled = true } }
         calls.timers.push(t)
@@ -57,7 +57,6 @@ function stand(queue = [], opts = {}) {
         return undefined
       },
     },
-    ui: { log: (t) => calls.logs.push(t), status: () => {} },
   }
   return { $, calls }
 }
@@ -158,4 +157,15 @@ test('an item of an unknown kind is reported, not acted on', async () => {
   assert.deepEqual(calls.submits, [])
   assert.deepEqual(calls.aborts, [])
   assert.deepEqual(steps(calls.reports), ['unknown-item', 'unknown-item'])
+})
+
+test('the reports carry no times of the mod: the program stamps each line with its own clock', async () => {
+  const { calls, fire, tick } = await loaded([{ id: 'r8', kind: 'answer', text: 'Go on' }, { id: 'r9', kind: 'stop' }])
+  await fire('turn.start', { turnId: 'turn-1' })
+  await tick()
+  assert.deepEqual(steps(calls.reports).sort(), ['abort-returned', 'submit-called', 'submit-resolved'])
+  for (const r of calls.reports) {
+    assert.equal(r.at, undefined)
+    assert.equal(r.ms, undefined)
+  }
 })

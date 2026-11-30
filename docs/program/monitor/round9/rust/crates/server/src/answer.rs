@@ -6,8 +6,9 @@
 //! is queued for its session and acts on it: an answer or a prompt becomes the owner's own message
 //! (`$.prompt.submit({ text, asUser: true })`), a stop aborts the running turn (`$.turn.abort({ turnId })` with the id
 //! the turn's `turn.start` carried, as the probe of 2026-11-30 found). The mod says what each call gave on
-//! `POST /relay/report`. Every queue, hand-out, expiry and report is one line of `relay.jsonl` next to the outbox: the
-//! delays R-025 asks for are read there.
+//! `POST /relay/report`. Every queue, hand-out, expiry and report is one line of `relay.jsonl` next to the outbox,
+//! stamped `t` by this program's clock: the delays R-025 asks for are read there. The mod sends no times of its own
+//! (C-047 a allows it no clock reading), so a report needs only `session` and `step`.
 //!
 //! What the queue keeps true:
 //! - Only the page puts anything in. The relay is fed from `POST /outbox` after its body checks and the same-site
