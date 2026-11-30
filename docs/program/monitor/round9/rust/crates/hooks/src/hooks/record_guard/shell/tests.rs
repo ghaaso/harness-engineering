@@ -99,6 +99,7 @@ fn mode_name(mode: Mode) -> &'static str {
         Mode::Append => "append",
         Mode::Delete => "delete",
         Mode::Restore => "restore",
+        Mode::Touch => "touch",
     }
 }
 
@@ -152,10 +153,6 @@ impl World for Fake {
         verb: &str,
     ) -> Option<Refusal> {
         record_hit(self, call, target, mode_name(mode), cwd, verb)
-    }
-
-    fn touch(&mut self, call: &mut Call, target: &Word, cwd: &Path, verb: &str) -> Option<Refusal> {
-        record_hit(self, call, target, "touch", cwd, verb)
     }
 
     fn canonical(&mut self, p: &str, cwd: &Path) -> Result<PathBuf, Refusal> {

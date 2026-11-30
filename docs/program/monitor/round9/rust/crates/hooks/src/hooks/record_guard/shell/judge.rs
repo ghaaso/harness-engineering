@@ -23,9 +23,6 @@ pub trait World: Environ {
         cwd: &Path,
         verb: &str,
     ) -> Option<Refusal>;
-    /// The JavaScript's `hit(w, 'touch', ...)` (touch, `New-Item` without `-Force`): refused only under
-    /// `library/journal/` or on the journal tool's seal.
-    fn touch(&mut self, call: &mut Call, target: &Word, cwd: &Path, verb: &str) -> Option<Refusal>;
     /// `protect::canonical`; an empty path stands for the JavaScript's `null`.
     ///
     /// # Errors
@@ -856,7 +853,7 @@ impl<W: World> Judge<'_, W> {
             }
             "touch" => {
                 for t in operands(args, &["-r", "--reference", "-d", "--date", "-t"], false) {
-                    check(self.world.touch(self.call, &t, cwd, n))?;
+                    self.hit(&t, Mode::Touch, cwd, n)?;
                 }
             }
             "sed" => self.in_place(args, cwd, "sed")?,
