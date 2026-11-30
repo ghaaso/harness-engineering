@@ -1,6 +1,7 @@
 //! Unit cases of the rule family's matchers; each expected value is what the JavaScript hook's own pattern gives on
 //! the same input (the hook's test file, run by the oracle, is the judge of the whole program).
 
+use super::super::shell;
 use super::text;
 use super::{classify, plan_steps};
 use std::path::Path;
@@ -110,4 +111,80 @@ fn plan_rows_give_kinds_and_skills() {
 fn one_line_cuts_in_utf16_units() {
     assert_eq!(text::one_line("  a \n\t b  ", 10), "a b");
     assert_eq!(text::one_line("abcdef", 4), "abc…");
+}
+
+/// The caller's state after the cargo runs `runs` (kind, error count), as the hook's PostToolUse records them.
+fn after_runs(runs: &[(&str, u64)]) -> serde_json::Value {
+    let mut st = Vec::new();
+    for (kind, errors) in runs {
+        super::entry::record_cargo(&mut st, kind, *errors);
+    }
+    serde_json::Value::Object(st.into_iter().collect())
+}
+
+/// The FM-06 refusal of `cmd` after `runs`, as the hook's PreToolUse decides it.
+fn fm06_after(runs: &[(&str, u64)], cmd: &str) -> Option<String> {
+    shell::fm06_refusal(cmd, &shell::cargo_err_of(&after_runs(runs)))
+}
+
+#[test]
+fn fm06_passes_as_the_node_tests_pass() {
+    // the cases of `.claude/hooks/migration-gate.test.mjs` (r58-0044) that must pass
+    assert_eq!(
+        fm06_after(&[("build", 0), ("build", 0), ("build", 6)], "cargo build"),
+        None
+    );
+    let f2 = [("clippy", 3), ("test", 5), ("clippy", 2)];
+    assert_eq!(fm06_after(&f2, "cargo clippy -- -D warnings"), None);
+    assert_eq!(fm06_after(&f2, "cargo test"), None);
+    assert_eq!(
+        fm06_after(&[("build", 3), ("build", 2)], "cargo build"),
+        None
+    );
+    let reset = [("build", 4), ("build", 6), ("build", 6), ("build", 0)];
+    assert_eq!(fm06_after(&reset, "cargo build"), None);
+    // another kind's series does not count
+    assert_eq!(
+        fm06_after(&[("test", 5), ("test", 5), ("test", 5)], "cargo build"),
+        None
+    );
+}
+
+#[test]
+fn fm06_refuses_as_the_node_tests_refuse() {
+    let why = |runs: &[(&str, u64)], cmd: &str| fm06_after(runs, cmd).unwrap_or_default();
+    assert_eq!(
+        why(&[("test", 5), ("test", 5), ("test", 5)], "cargo test"),
+        "FM-06: the last cargo test runs left 5, 5, 5 errors, two runs in a row without fewer; stop and report, a restart from the brief with the error added beats more repair."
+    );
+    assert!(
+        why(&[("build", 4), ("build", 6), ("build", 6)], "cargo build")
+            .contains("build runs left 4, 6, 6")
+    );
+    assert!(why(&[("check", 3), ("check", 3), ("check", 4)], "cargo check").starts_with("FM-06"));
+    // a clean run of another kind between them does not reset this kind
+    let mixed = [
+        ("test", 5),
+        ("check", 0),
+        ("test", 5),
+        ("clippy", 1),
+        ("test", 7),
+    ];
+    assert!(why(&mixed, "cargo test").contains("test runs left 5, 5, 7"));
+}
+
+#[test]
+fn fm06_series_keep_five_and_reset() {
+    let runs: Vec<(&str, u64)> = (1..=7).map(|n| ("check", n)).collect();
+    let st = after_runs(&runs);
+    assert_eq!(
+        st.get("cargoErr").and_then(|a| a.get("check")),
+        Some(&serde_json::json!([3, 4, 5, 6, 7]))
+    );
+    let st = after_runs(&[("check", 2), ("build", 1), ("check", 0)]);
+    assert_eq!(
+        st.get("cargoErr"),
+        Some(&serde_json::json!({ "check": [], "build": [1] }))
+    );
+    assert_eq!(st.get("cargo"), None);
 }

@@ -24,6 +24,7 @@ use super::Decision;
 use super::rules::Caller;
 use crate::shared::context::Context;
 use crate::shared::{js, paths};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The branches a migration commit or merge is gated on (rule 3, r58-0037).
@@ -53,8 +54,9 @@ pub struct ShellCaller {
     pub kind: String,
     /// Its first prompt (`caller.prompt`), searched for an owner record line.
     pub prompt: String,
-    /// The error counts of its last cargo runs (`st.cargo`).
-    pub cargo: Vec<f64>,
+    /// The error counts of its last cargo runs, one series per kind (`st.cargoErr`, r58-0044): a run with errors
+    /// appends its count, a clean run empties its kind's series, at most 5 kept.
+    pub cargo_err: BTreeMap<String, Vec<f64>>,
 }
 
 /// What `shellDecision` returns: the refusal, if any, and whether the call concerned the migration.
@@ -386,11 +388,69 @@ pub fn is_fm05(cmd: &str) -> bool {
     scan::fm05(cmd)
 }
 
+/// The cargo command kinds FM-06 counts, one series each (`CARGO`'s group).
+pub const CARGO_KINDS: [&str; 4] = ["check", "build", "clippy", "test"];
+
 /// The JavaScript's `CARGO` test: a cargo check, build, clippy or test.
 #[must_use]
 pub fn is_cargo_run(cmd: &str) -> bool {
+    cargo_kind(cmd).is_some()
+}
+
+/// `cmd.match(CARGO)[1]`, lower case: the kind (check, build, clippy or test) of the first cargo run the command
+/// names.
+#[must_use]
+pub fn cargo_kind(cmd: &str) -> Option<&'static str> {
     let c: Vec<char> = cmd.chars().map(|ch| ch.to_ascii_lowercase()).collect();
-    scan::cargo_sub(&c, &["check", "build", "clippy", "test"])
+    scan::cargo_word(&c, &CARGO_KINDS)
+}
+
+/// The JavaScript's `fm06Stuck(st, kind)` on the kind's series (r58-0044): its last three error counts a, b, c when
+/// a > 0, b >= a and c >= b (two runs in a row without fewer errors, after errors).
+#[must_use]
+pub fn fm06_stuck(series: &[f64]) -> Option<[f64; 3]> {
+    let c = series.get(series.len().saturating_sub(3)..).unwrap_or(&[]);
+    match *c {
+        [a, b, d] if a > 0.0 && b >= a && d >= b => Some([a, b, d]),
+        _ => None,
+    }
+}
+
+/// FM-06 at the call (`shellDecision`'s cargo branch): the refusal of a cargo run whose kind is stuck, if any.
+#[must_use]
+pub fn fm06_refusal(cmd: &str, cargo_err: &BTreeMap<String, Vec<f64>>) -> Option<String> {
+    let kind = cargo_kind(cmd)?;
+    let c = fm06_stuck(cargo_err.get(kind).map_or(&[][..], Vec::as_slice))?;
+    let shown: Vec<String> = c.iter().map(|x| js::number_to_string(*x)).collect();
+    Some(format!(
+        "FM-06: the last cargo {kind} runs left {} errors, two runs in a row without fewer; stop and report, a restart from the brief with the error added beats more repair.",
+        shown.join(", ")
+    ))
+}
+
+/// `st.cargoErr` as `fm06Stuck` reads it: only an object counts, and in it only the arrays; a number is kept as it
+/// is, `null` and `false` as 0 and `true` as 1 (what `>=` makes of them), anything else as NaN (no comparison
+/// holds; only the hook writes this state, and always numbers). The old mixed series `st.cargo` is not read.
+#[must_use]
+pub fn cargo_err_of(state: &serde_json::Value) -> BTreeMap<String, Vec<f64>> {
+    let Some(serde_json::Value::Object(all)) = state.get("cargoErr") else {
+        return BTreeMap::new();
+    };
+    all.iter()
+        .filter_map(|(k, v)| {
+            let items = v.as_array()?;
+            let series = items
+                .iter()
+                .map(|x| match x {
+                    serde_json::Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+                    serde_json::Value::Null => 0.0,
+                    serde_json::Value::Bool(b) => f64::from(u8::from(*b)),
+                    _ => f64::NAN,
+                })
+                .collect();
+            Some((k.clone(), series))
+        })
+        .collect()
 }
 
 /// The JavaScript's `inScope(branch)`: `None` (cannot be read) or one of [`PROTECTED`].
@@ -511,20 +571,8 @@ fn decide(
     }
     if is_cargo_run(text) {
         *related = true;
-        let c = caller
-            .cargo
-            .get(caller.cargo.len().saturating_sub(3)..)
-            .unwrap_or(&[]);
-        if let [c0, c1, c2] = *c
-            && c1 >= c0
-            && c2 >= c1
-            && c2 > 0.0
-        {
-            let shown: Vec<String> = c.iter().map(|x| js::number_to_string(*x)).collect();
-            return Ok(Some(format!(
-                "FM-06: the last cargo runs left {} errors, two runs in a row without fewer; stop and report, a restart from the brief with the error added beats more repair.",
-                shown.join(", ")
-            )));
+        if let Some(why) = fm06_refusal(text, &caller.cargo_err) {
+            return Ok(Some(why));
         }
     }
     let hits = shell_writes_at(root, text, cwd);
@@ -576,7 +624,7 @@ pub fn rule_of(why: &str) -> String {
 }
 
 /// The caller as `shellDecision` reads it: the skeleton's [`Caller`] (a helper when its key does not end in
-/// `-main`) with the cargo counts of its state file (`caller-<key>.json` under the gate's state folder). The first
+/// `-main`) with the cargo error series of its state file (`caller-<key>.json` under the gate's state folder). The first
 /// prompt is not in [`Caller`]; give it in [`ShellCaller::prompt`] through [`shell_decision_at`] when it is known.
 #[must_use]
 pub fn shell_caller(root: &Path, caller: Option<&Caller>) -> ShellCaller {
@@ -589,28 +637,15 @@ pub fn shell_caller(root: &Path, caller: Option<&Caller>) -> ShellCaller {
         .join("migration-gate")
         .join(format!("caller-{}.json", c.key));
     let body = std::fs::read(state).unwrap_or_default();
-    let counts = serde_json::from_slice::<serde_json::Value>(&body)
-        .ok()
-        .and_then(|v| {
-            v.get("cargo")
-                .and_then(serde_json::Value::as_array)
-                .cloned()
-        })
+    let cargo_err = serde_json::from_slice::<serde_json::Value>(&body)
+        .map(|v| cargo_err_of(&v))
         .unwrap_or_default();
-    let cargo = counts
-        .iter()
-        .map(|x| match x {
-            serde_json::Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
-            serde_json::Value::Null => 0.0,
-            _ => f64::NAN,
-        })
-        .collect();
     ShellCaller {
         migration: c.migration,
         agent: !c.key.ends_with("-main"),
         kind: c.kind.clone(),
         prompt: String::new(),
-        cargo,
+        cargo_err,
     }
 }
 
