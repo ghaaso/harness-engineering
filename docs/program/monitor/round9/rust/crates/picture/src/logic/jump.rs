@@ -7,7 +7,7 @@
 
 use serde::Serialize;
 
-use crate::layout::input::{Helper, Part, Session};
+use crate::layout::input::{Part, Session};
 use crate::logic::calls::Calls;
 use crate::logic::views::{Effect, View};
 
@@ -48,6 +48,7 @@ pub fn jump_go(_view: &mut View, _item: &JumpItem, _using: Option<&str>, _sessio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::input::Helper;
     use crate::logic::calls::tests::fixture;
     use crate::logic::testing::{oracle, same};
     use serde_json::{Value, json};
