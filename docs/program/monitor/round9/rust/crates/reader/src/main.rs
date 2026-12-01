@@ -1,4 +1,6 @@
-//! `reader --now <ms> --home <dir> --repo <dir> --logs <dir>`: the page's data as JSON on stdout.
+//! `reader --now <ms> --home <dir> --repo <dir> --logs <dir> [--app-data <dir>]`: the page's data as JSON on stdout.
+//! `--app-data` is the user's `LOCALAPPDATA`, which holds the desktop app's records of its sessions; without it they
+//! are read under `<home>/AppData/Local`, so the records read always belong to the home read.
 //! `reader measure --repo <dir> --home <dir>`: the links and the reads and writes, as JSON on stdout.
 use reader::error::Diag;
 use std::io::Write;
@@ -36,8 +38,10 @@ fn main() -> ExitCode {
         .stack_size(reader::lines::STACK_BYTES)
         .spawn(move || {
             let mut diag = Diag::default();
-            let result =
-                reader::parse_args(&argv).and_then(|args| reader::read_all(&args, &mut diag));
+            let result = reader::parse_args(&argv).and_then(|args| {
+                let app_data = reader::parse_app_data(&argv, &args.home)?;
+                reader::read_all_from(&args, &app_data, &mut diag)
+            });
             (result, diag)
         });
     let mut err = std::io::stderr().lock();

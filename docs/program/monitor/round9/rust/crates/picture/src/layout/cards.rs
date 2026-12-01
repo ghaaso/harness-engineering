@@ -780,7 +780,7 @@ fn draw_times(ctx: &Ctx<'_>, tree: &Tree, foc_w: f64, ops_w: f64, out: &mut Out)
         let xr = if Some(i) == focus {
             -foc_w / 2.0 - 14.0 - ops_w - 12.0
         } else {
-            -n.pill_w / 2.0 - 12.0
+            -(if n.card { n.w } else { n.pill_w }) / 2.0 - 12.0
         };
         out.begin_put(&Put {
             key: &format!("tm:{}", n.id),
