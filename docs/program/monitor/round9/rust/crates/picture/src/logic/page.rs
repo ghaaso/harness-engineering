@@ -791,7 +791,11 @@ pub(crate) mod tests {
                 a.iter()
                     .map(|x| Session {
                         tag: s(x.get("tag")),
-                        start: x.get("start").and_then(Value::as_f64).unwrap_or_default(),
+                        times: crate::layout::input::Times::read::<()>(
+                            x.get("start").and_then(Value::as_f64),
+                            None,
+                            None,
+                        ),
                         ..Session::default()
                     })
                     .collect()

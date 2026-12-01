@@ -22,7 +22,8 @@ pub struct SessionNode {
     pub id: String,
     pub tag: String,
     pub name: String,
-    pub start: f64,
+    /// Its start; `None` when its times are not known (R-090): no time is written for it.
+    pub start: Option<f64>,
     /// `working`, `waiting`, `quiet` or `ended`.
     pub state: String,
     pub open: bool,
@@ -140,6 +141,13 @@ impl Tree {
     }
 }
 
+/// The start of the first shown session whose times are known; `None` when none is.
+fn first_known_start(tree: &Tree, shown: &[usize]) -> Option<f64> {
+    shown
+        .iter()
+        .find_map(|&i| tree.all.get(i).and_then(|n| n.start))
+}
+
 /// The state of a session at `now` (`n.x`), if it has one.
 fn state_of<'a>(ctx: &Ctx<'a>, n: &SessionNode) -> Option<&'a super::input::SessionState> {
     n.x.and_then(|i| ctx.state.sessions.get(i))
@@ -179,9 +187,9 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
         .sessions
         .iter()
         .enumerate()
-        .filter(|(_, s)| s.start <= cfg.now && s.end.is_none_or(|e| e >= day0))
+        .filter(|(_, s)| s.times.on_show(cfg.now, day0))
         .collect();
-    list.sort_by(|a, b| js::cmp_num(a.1.start, b.1.start));
+    list.sort_by(|a, b| a.1.times.cmp_start(&b.1.times));
     let mut by_id: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for (k, (_, s)) in list.iter().enumerate() {
         by_id.insert(s.id.as_str(), k);
@@ -212,7 +220,7 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
             id: s.id.clone(),
             tag: s.tag.clone(),
             name: s.name.clone(),
-            start: s.start,
+            start: s.times.start(),
             open: matches!(state.as_str(), "working" | "waiting" | "quiet"),
             state,
             x,
@@ -532,12 +540,17 @@ fn place_bands(tree: &mut Tree, gaps: &[Band]) {
     let shown = tree.shown.clone();
     let mut bands: Vec<Band> = Vec::new();
     let mut bottom = tree.tree_bottom;
-    let first_start = shown.first().map(|&i| tree.val(i, |n| n.start));
+    let first_start = first_known_start(tree, &shown);
     for g in gaps {
         let edge = g.gap.to - 0.05;
         let top = shown
             .iter()
-            .filter(|&&i| tree.val(i, |n| n.start) >= edge)
+            .filter(|&&i| {
+                tree.all
+                    .get(i)
+                    .and_then(|n| n.start)
+                    .is_some_and(|s| s >= edge)
+            })
             .map(|&i| tree.val(i, |n| n.y))
             .reduce(js::min);
         match top {
@@ -684,7 +697,7 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         }
     }
     let mut gaps: Vec<Band> = Vec::new();
-    let first_start = shown.first().map(|&i| tree.val(i, |s| s.start));
+    let first_start = first_known_start(tree, &shown);
     if let (true, None, Some(first_start)) = (hist, &group, first_start) {
         let q = quiet_gaps(ctx.day, 30.0);
         for g in q.gaps {
@@ -758,6 +771,8 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     let mut last_ly = -1e9_f64;
     for &i in &shown {
         let Some(n) = tree.all.get(i) else { continue };
+        // a session whose times are not known gets no time on the clock (R-090)
+        let Some(start) = n.start else { continue };
         let ly = n.y + if n.card { 25.5 } else { 17.8 };
         if ly - last_ly < 18.0 {
             continue;
@@ -765,15 +780,15 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         last_ly = ly;
         let lab = format!(
             "{}{}",
-            if n.start < tree.day0 {
+            if start < tree.day0 {
                 format!(
                     "{} ",
-                    day_name(day, n.start).chars().take(3).collect::<String>()
+                    day_name(day, start).chars().take(3).collect::<String>()
                 )
             } else {
                 String::new()
             },
-            hm(day, n.start)
+            hm(day, start)
         );
         let w = tw(m, &lab, 15.0, 400.0) + 8.0;
         out.begin_put(&Put {
@@ -783,7 +798,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
             y: ly - 17.0,
             w,
             h: 22.0,
-            act: &format!("t:{}", n.start),
+            act: &format!("t:{start}"),
             back: false,
             tip: &format!("Play back from {lab}"),
         });
@@ -812,11 +827,11 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     if tree.group.is_some() {
         return;
     }
-    let first_start = shown.first().map_or(0.0, |&i| tree.val(i, |s| s.start));
+    let first_start = first_known_start(tree, &shown).unwrap_or(0.0);
     let mut pts: Vec<(f64, f64)> = shown
         .iter()
         .filter_map(|&i| tree.all.get(i))
-        .map(|n| (n.start, n.y + if n.card { 20.0 } else { 13.0 }))
+        .filter_map(|n| Some((n.start?, n.y + if n.card { 20.0 } else { 13.0 })))
         .collect();
     for b in &tree.bands {
         pts.push((b.gap.from, b.y));
@@ -1155,7 +1170,7 @@ mod tests {
             .map(|(k, p)| SessionNode {
                 id: format!("s{k}"),
                 parent: *p,
-                start: js::num(k),
+                start: Some(js::num(k)),
                 w,
                 pill_w: w,
                 h: PILL_H,

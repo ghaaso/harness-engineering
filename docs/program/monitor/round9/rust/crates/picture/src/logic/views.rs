@@ -73,7 +73,10 @@ pub const HINT_EVERY_MS: f64 = 5000.0;
 /// `known(tag)`: a session with that tag has started by `m`.
 #[must_use]
 pub fn known(sessions: &[Session], tag: &str, m: f64) -> bool {
-    sessions.iter().any(|s| s.tag == tag && s.start <= m)
+    // a session whose start is not known is on the page at every minute (R-090)
+    sessions
+        .iter()
+        .any(|s| s.tag == tag && s.times.start().is_none_or(|t| t <= m))
 }
 
 /// The text of the notice for a box with no session in it.
@@ -407,7 +410,7 @@ mod tests {
         REASON_PICK, REASON_SEVERAL, REASON_WIDEST, Switch, View,
     };
     use crate::layout::boxes::BoxId;
-    use crate::layout::input::{Level, Session};
+    use crate::layout::input::{Level, Session, Times};
     use crate::logic::page::tests::run_views_case;
     use crate::logic::testing::oracle;
     use serde_json::Value;
@@ -420,7 +423,7 @@ mod tests {
             .zip([10.0, 20.0])
             .map(|(t, start)| Session {
                 tag: (*t).to_owned(),
-                start,
+                times: Times::Dated { start, end: None },
                 ..Session::default()
             })
             .collect()

@@ -536,7 +536,8 @@ fn the_planted_session_h4_with_no_dated_record_is_kept_with_its_status_not_known
 
 /// The converter keeps H4 (no dated record): its last activity is not known, and the shown filter may not read that as
 /// 0, a time before today (the filter that did dropped it from `sessions`). Its status is not known and its start and
-/// end are no time: null over JSON, never 0 or any other value. As C-090's reader half judges `sessions`.
+/// end are no time and not open: neither key is written, and `times` says not known (fp-R9). As C-090's reader half
+/// judges `sessions`.
 #[test]
 fn h4_is_in_the_converted_sessions_with_its_times_and_status_not_known() -> Res<()> {
     let o = plant("fp-r8")?;
@@ -555,10 +556,17 @@ fn h4_is_in_the_converted_sessions_with_its_times_and_status_not_known() -> Res<
     if key_of(status) != "not known" || status.and_then(|s| s.get("value")).is_some() {
         wrong.push(format!("status {status:?}"));
     }
+    // fp-R9: no start and no end at all (`end: null` is read as open), and `times` says not known
     for k in ["start", "end"] {
-        if let Some(v) = h4.get(k).filter(|v| !v.is_null()) {
-            wrong.push(format!("{k} given as {v}, a time that is not known"));
+        if let Some(v) = h4.get(k) {
+            wrong.push(format!(
+                "{k} given as {v}: not known is neither a time nor open"
+            ));
         }
+    }
+    let times = h4.get("times");
+    if key_of(times) != "not known" || times.and_then(|t| t.get("value")).is_some() {
+        wrong.push(format!("times {times:?}, not \"not known\""));
     }
     verdict(
         &wrong
@@ -567,4 +575,22 @@ fn h4_is_in_the_converted_sessions_with_its_times_and_status_not_known() -> Res<
             .collect::<Vec<_>>(),
         1,
     )
+}
+
+/// fp-R9: on the real fixture every converted session has a dated record, so each keeps today's `start` and `end` and
+/// carries no `times`: the not-known form is written only where the times are not known.
+#[test]
+fn every_session_of_the_fixture_keeps_its_start_and_end() -> Res<()> {
+    let (_, run) = the_run()?;
+    let sessions = list(&run.out, "sessions")?;
+    let wrong: Vec<String> = sessions
+        .iter()
+        .filter(|s| {
+            !s.get("start").is_some_and(Value::is_number)
+                || s.get("end").is_none()
+                || s.get("times").is_some()
+        })
+        .map(|s| text(s, "id").to_string())
+        .collect();
+    verdict(&wrong, sessions.len())
 }

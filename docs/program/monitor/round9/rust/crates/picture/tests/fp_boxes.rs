@@ -7,7 +7,7 @@
 use picture::layout::boxes::{
     BoxId, BoxLevel, LEVEL_LIMIT, TookOver, WorkBox, box_level, box_level_with,
 };
-use picture::layout::input::{Helper, Session, SessionState};
+use picture::layout::input::{Helper, Session, SessionState, Times};
 use std::collections::BTreeSet;
 use truth::{AppField, Known, Place, Rule, Starter, Status, Why};
 
@@ -705,7 +705,7 @@ fn rule_of(s: Status) -> Rule {
 fn session(id: &str, start: f64, helpers: usize) -> Session {
     Session {
         id: id.to_string(),
-        start,
+        times: Times::Dated { start, end: None },
         helpers: vec![Helper::default(); helpers],
         ..Session::default()
     }

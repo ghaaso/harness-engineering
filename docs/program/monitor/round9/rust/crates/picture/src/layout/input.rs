@@ -8,9 +8,10 @@
 //! key stay maps.
 
 use super::boxes::TookOver;
+use super::js;
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use truth::{Known, Rule, Starter, Status};
+use truth::{Known, Rule, Starter, Status, Why};
 
 /// The day's data: sessions, parts and the owner's absences (`D`).
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -57,14 +58,13 @@ impl Day {
 
 /// One session of `D.sessions`.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(from = "SessionWire")]
 pub struct Session {
     pub id: String,
     pub tag: String,
     pub name: String,
-    pub start: f64,
-    /// `null` while it runs.
-    pub end: Option<f64>,
+    /// When it ran, or not known (R-090).
+    pub times: Times,
     /// The id of the session that started it.
     pub parent: Option<String>,
     /// `[from, to]` minutes in a turn.
@@ -72,6 +72,111 @@ pub struct Session {
     pub helpers: Vec<Helper>,
     /// `[from, to, sentence]`: only the two minutes are read by the layout.
     pub waits: Vec<Wait>,
+}
+
+/// A session as the data writes it: `start` and `end` (`null` while it runs) where its times are known, else a
+/// `times` that says not known (the reader's `model::Times`).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionWire {
+    id: String,
+    tag: String,
+    name: String,
+    start: Option<f64>,
+    end: Option<f64>,
+    times: Option<Known<serde::de::IgnoredAny>>,
+    parent: Option<String>,
+    segs: Vec<[f64; 2]>,
+    helpers: Vec<Helper>,
+    waits: Vec<Wait>,
+}
+
+impl From<SessionWire> for Session {
+    fn from(w: SessionWire) -> Self {
+        Self {
+            times: Times::read(w.start, w.end, w.times),
+            id: w.id,
+            tag: w.tag,
+            name: w.name,
+            parent: w.parent,
+            segs: w.segs,
+            helpers: w.helpers,
+            waits: w.waits,
+        }
+    }
+}
+
+/// When a session ran (R-090). Not known is not open: a session whose times are not known has neither a start nor an
+/// end, so no reader can draw it as running or place it at a time; the readers keep it on the page (nothing places it
+/// outside the day).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Times {
+    /// Its start, and its end (`None` while it runs), in minutes.
+    Dated { start: f64, end: Option<f64> },
+    /// Not known, for the reason the data gives (`Why::NotSent` when it gives none).
+    NotKnown(Why),
+}
+
+/// A session made with no times was sent none: not known, never minute 0.
+impl Default for Times {
+    fn default() -> Self {
+        Self::NotKnown(Why::NotSent)
+    }
+}
+
+impl Times {
+    /// The times as the data gives them: a `times` that says not known wins; else a `start`, with `end` (`null` while it
+    /// runs); else not sent (a `start` of `null` is no time, and its `end: null` does not say open).
+    #[must_use]
+    pub fn read<T>(start: Option<f64>, end: Option<f64>, times: Option<Known<T>>) -> Self {
+        match (times, start) {
+            (Some(Known::NotKnown { why }), _) => Self::NotKnown(why),
+            (_, Some(start)) if start.is_finite() => Self::Dated { start, end },
+            _ => Self::NotKnown(Why::NotSent),
+        }
+    }
+
+    /// Its start, where its times are known.
+    #[must_use]
+    pub const fn start(&self) -> Option<f64> {
+        match self {
+            Self::Dated { start, .. } => Some(*start),
+            Self::NotKnown(_) => None,
+        }
+    }
+
+    /// When it ended, where its times are known and it has ended. `None` both while it runs and when not known: a reader
+    /// that must tell those apart matches on `Times`.
+    #[must_use]
+    pub const fn ended(&self) -> Option<f64> {
+        match self {
+            Self::Dated { end, .. } => *end,
+            Self::NotKnown(_) => None,
+        }
+    }
+
+    /// On the page at `now` (draw.js: `s.start <= now && (s.end == null || s.end >= day0)`): started by `now` and not
+    /// ended before the day began. A session whose times are not known is kept: no time places it outside.
+    #[must_use]
+    pub fn on_show(&self, now: f64, day0: f64) -> bool {
+        match self {
+            Self::Dated { start, end } => *start <= now && end.is_none_or(|e| e >= day0),
+            Self::NotKnown(_) => true,
+        }
+    }
+
+    /// The order of `sort((a, b) => a.start - b.start)` for dated sessions; a session whose times are not known comes
+    /// after every dated one (no time places it among them), and those keep their order (a total order).
+    #[must_use]
+    pub fn cmp_start(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match (self, other) {
+            (Self::Dated { start: a, .. }, Self::Dated { start: b, .. }) => js::cmp_num(*a, *b),
+            (Self::Dated { .. }, Self::NotKnown(_)) => Ordering::Less,
+            (Self::NotKnown(_), Self::Dated { .. }) => Ordering::Greater,
+            (Self::NotKnown(_), Self::NotKnown(_)) => Ordering::Equal,
+        }
+    }
 }
 
 /// One wait of a session for the owner.

@@ -161,7 +161,7 @@ pub fn first_page_inputs(form: FpState) -> Result<FirstPageInputs, String> {
             .day
             .sessions
             .iter()
-            .filter(|s| s.start <= now && s.end.is_none_or(|e| e >= day0))
+            .filter(|s| s.times.on_show(now, day0))
         {
             if l.state.sessions.iter().any(|x| x.id == s.id) {
                 continue;

@@ -37,7 +37,8 @@ pub fn jump_items(
     let q = q.trim().to_lowercase();
     let mut out: Vec<JumpItem> = Vec::new();
     for s in sessions {
-        if s.start <= m + 0.01
+        // a session whose start is not known is listed: no time says it starts after `m` (R-090)
+        if s.times.start().is_none_or(|t| t <= m + 0.01)
             && (q.is_empty() || format!("{} {}", s.tag, s.name).to_lowercase().contains(&q))
         {
             out.push(JumpItem {
@@ -80,14 +81,20 @@ pub fn session_using(
     open: &str,
     m: f64,
 ) -> Option<String> {
-    let mut c: Vec<&Session> = sessions.iter().filter(|s| s.start <= m).collect();
+    let mut c: Vec<&Session> = sessions
+        .iter()
+        .filter(|s| s.times.start().is_none_or(|t| t <= m))
+        .collect();
+    // the newest first; a session whose start is not known after every dated one
     c.sort_by(|a, b| {
         let (ao, bo) = (a.tag == open, b.tag == open);
-        bo.cmp(&ao).then_with(|| {
-            b.start
-                .partial_cmp(&a.start)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })
+        bo.cmp(&ao)
+            .then_with(|| match (a.times.start(), b.times.start()) {
+                (Some(x), Some(y)) => y.partial_cmp(&x).unwrap_or(std::cmp::Ordering::Equal),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            })
     });
     c.into_iter()
         .find(|s| {
@@ -152,7 +159,7 @@ pub fn jump_go(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::input::Helper;
+    use crate::layout::input::{Helper, Times};
     use crate::logic::calls::tests::fixture;
     use crate::logic::testing::{oracle, same};
     use serde_json::{Value, json};
@@ -199,7 +206,11 @@ mod tests {
                 id: s(x.get("id")),
                 tag: s(x.get("tag")),
                 name: s(x.get("name")),
-                start: x.get("start").and_then(Value::as_f64).unwrap_or_default(),
+                times: Times::read::<()>(
+                    x.get("start").and_then(Value::as_f64),
+                    x.get("end").and_then(Value::as_f64),
+                    None,
+                ),
                 helpers: helpers(x.get("helpers")),
                 ..Session::default()
             })
