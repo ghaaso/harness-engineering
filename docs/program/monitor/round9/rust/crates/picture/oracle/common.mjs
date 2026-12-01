@@ -124,3 +124,5 @@ export function writeGroup(group, pick) {
   fs.writeFileSync(path.join(OUT, group + '.json'), JSON.stringify({ group, layouts: out }));
   console.log(group + ':', out.length, 'layouts written to', path.join(OUT, group + '.json'));
 }
+// for fp-common.mjs (fp-B3): the same measure, links and normal form, used on the first-page fixture
+export { approx, links, inn, normal };
