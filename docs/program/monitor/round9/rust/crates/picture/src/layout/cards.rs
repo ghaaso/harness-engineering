@@ -12,7 +12,7 @@ use super::shapes::{TextSpec, colors, text as put_text, tri};
 use super::text::{day_name, dur, hm, tw};
 use super::tree::{SessionNode, Tree};
 use super::{Ctx, Out, Put};
-use truth::{Basis, Known, Rule, Status};
+use truth::{Basis, Known, Rule, Statement, Status};
 
 /// The session's state at the minute on show, if the day's state has one for it.
 fn state_of<'a>(ctx: &Ctx<'a>, n: &SessionNode) -> Option<&'a SessionState> {
@@ -79,6 +79,13 @@ fn said(
     anchor: Option<&str>,
     under: &[Known<()>],
 ) {
+    open_said(list, at, style, anchor);
+    list.say(t, under);
+    list.end();
+}
+
+/// Opens the `<text>` a said text is drawn in; the caller says the text and ends it.
+fn open_said(list: &mut DrawList, at: (f64, f64), style: (f64, f64, &str), anchor: Option<&str>) {
     let mut attrs = vec![
         (Attr::X, Val::Num(js::r1(at.0))),
         (Attr::Y, Val::Num(js::r1(at.1))),
@@ -90,8 +97,6 @@ fn said(
         attrs.push((Attr::TextAnchor, Val::Str(a)));
     }
     list.open(Tag::Text, &attrs);
-    list.say(t, under);
-    list.end();
 }
 
 /// The mark under a word by its basis: a dashed underline for worked out, a dotted one for not known, none for recorded.
@@ -266,14 +271,12 @@ fn card_status(
         None => (13.5, 400.0, colors::FAINT),
     };
     let w = tw(m, &t, size, weight);
-    said(
-        list,
-        (stx, 25.5),
-        &t,
-        (size, weight, color),
-        Some("end"),
-        &[k.ground()],
-    );
+    let whose = bx
+        .and_then(|b| ctx.day.sessions.get(b.holder))
+        .map_or(n.id.as_str(), |h| h.id.as_str());
+    open_said(list, (stx, 25.5), (size, weight, color), Some("end"));
+    list.say_about(&t, &[], whose, k);
+    list.end();
     mark_under(list, stx - w, stx, 29.0, k.basis(), color);
     match st {
         Some(Status::WaitsForYou) => {
@@ -513,14 +516,26 @@ pub fn card(ctx: &Ctx<'_>, n: &SessionNode, bx: Option<&WorkBox>, list: &mut Dra
     }
 }
 
-/// The mark at the left of a pill: a triangle, a dot or the two bars of a wait.
-fn pill_mark(list: &mut DrawList, n: &SessionNode, st: Option<Status>) {
+/// The mark at the left of a pill: a triangle, a dot or the two bars of a wait. A dot or the bars state the status:
+/// that statement is listed, about the session (C-090). A status that is not known gets no mark and no statement.
+fn pill_mark(list: &mut DrawList, n: &SessionNode, k: &Known<Status>) {
+    let st = status_word(k);
+    if pill_status_mark(list, n, st) {
+        let word = st.map_or("not known", Status::word);
+        list.say_by_mark(Statement::new(word, Vec::new()).about(n.id.as_str(), k));
+    }
+}
+
+/// Draws the pill's mark; whether the mark drawn stands for its status (not a failure's triangle, not nothing).
+fn pill_status_mark(list: &mut DrawList, n: &SessionNode, st: Option<Status>) -> bool {
     let fails = !n.unseen_fail_names.is_empty();
     let past = !n.past_fail.is_empty();
     if fails {
         tri(list, 16.0, 13.0, 5.5, colors::FAIL, None);
+        false
     } else if past {
         tri(list, 16.0, 13.0, 5.2, "#fff", Some(colors::FAIL));
+        false
     } else if st == Some(Status::Working) {
         circle(
             list,
@@ -531,6 +546,7 @@ fn pill_mark(list: &mut DrawList, n: &SessionNode, st: Option<Status>) {
                 (Attr::Fill, Val::Str(colors::WORK)),
             ],
         );
+        true
     } else if st == Some(Status::WaitsForYou) {
         for x in [11.0, 17.0] {
             rect(
@@ -544,6 +560,7 @@ fn pill_mark(list: &mut DrawList, n: &SessionNode, st: Option<Status>) {
                 ],
             );
         }
+        true
     } else if going(st) {
         circle(
             list,
@@ -556,6 +573,9 @@ fn pill_mark(list: &mut DrawList, n: &SessionNode, st: Option<Status>) {
                 (Attr::StrokeWidth, Val::Num(1.6)),
             ],
         );
+        true
+    } else {
+        false
     }
 }
 
@@ -564,7 +584,8 @@ pub fn pill(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
     let m = ctx.measure;
     let fails = !n.unseen_fail_names.is_empty();
     let past = !n.past_fail.is_empty();
-    let st = status_value(ctx, n);
+    let known = status_known(ctx, n);
+    let st = status_word(&known);
     let working = st == Some(Status::Working);
     let waiting = st == Some(Status::WaitsForYou);
     let stroke = if fails || past {
@@ -600,7 +621,7 @@ pub fn pill(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
             (Attr::StrokeWidth, Val::Num(if strong { 1.6 } else { 1.0 })),
         ],
     );
-    pill_mark(list, n, st);
+    pill_mark(list, n, &known);
     let tc = if going(st) { colors::INK } else { colors::GREY };
     label(list, (10.0 + n.mark, 17.8), &n.tag, (13.0, 700.0, tc), None);
     label(
@@ -637,9 +658,16 @@ pub fn pill(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
     }
 }
 
-/// The rails' dot at the session's line, inside its node.
-fn rail_dot(out: &mut Out, n: &SessionNode, st: Option<Status>, x: f64) {
+/// The rails' dot at the session's line, inside its node. A dot in a status's colour states the status: that statement
+/// is listed, about the session (C-090).
+fn rail_dot(out: &mut Out, n: &SessionNode, k: &Known<Status>, x: f64) {
+    let st = status_word(k);
     let unseen = !n.unseen_fail_names.is_empty();
+    if !unseen && going(st) {
+        let word = st.map_or("not known", Status::word);
+        out.list
+            .say_by_mark(Statement::new(word, Vec::new()).about(n.id.as_str(), k));
+    }
     let dc = if unseen {
         colors::FAIL
     } else if st == Some(Status::Working) {
@@ -721,7 +749,7 @@ pub fn draw_sessions(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
             pill(ctx, &n, &mut out.list);
         }
         if tree.rails {
-            rail_dot(out, &n, status_value(ctx, &n), x);
+            rail_dot(out, &n, &status_known(ctx, &n), x);
         }
         out.list.end();
         if let Some(t) = tree.all.get_mut(i) {
