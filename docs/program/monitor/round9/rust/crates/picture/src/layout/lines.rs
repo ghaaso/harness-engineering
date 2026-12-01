@@ -11,7 +11,7 @@ use super::text::tw;
 use super::tree::{SessionNode, Tree};
 use super::wall::{Gate, HookResult, Wall};
 use super::{Ctx, Out, Put};
-use truth::{Known, Starter, Status};
+use truth::{Known, Starter, Statement, Status};
 
 /// The height of a session's pill at level 2 (draw.js `PILL_H`).
 const PILL_H: f64 = 26.0;
@@ -97,6 +97,28 @@ fn kind_line(out: &mut Out, d: &[Seg], kind: LineKind) {
     }
 }
 
+/// Lists what a line to `child` says about its starter (C-090): "started by you" (no `from`), "started by A1" or "took
+/// over from A1", about `child`, resting on its starter's record. Only a drawn line is stated; a starter that is not
+/// known gets no line, so no statement gives it a value.
+fn say_line(
+    ctx: &Ctx<'_>,
+    out: &mut Out,
+    from: Option<&SessionNode>,
+    child: &SessionNode,
+    kind: LineKind,
+) {
+    let Some(k) = starter_of(ctx, child) else {
+        return;
+    };
+    let by = from.map_or("you", |p| p.tag.as_str());
+    let text = match kind {
+        LineKind::Started => format!("{} started by {by}", child.tag),
+        LineKind::TookOver => format!("{} took over from {by}", child.tag),
+    };
+    out.list
+        .say_by_mark(Statement::new(text, Vec::new()).about(child.id.as_str(), k));
+}
+
 /// A stroked, unfilled path written straight to the `lines` buffer (`L.push('<path ...')`).
 fn push_path(
     out: &mut Out,
@@ -147,6 +169,7 @@ fn rails_lines(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
                 &[Seg::M(n.rx, tree.y_bus), Seg::V(n.y + n.dy - 8.0)],
                 ARROW,
             );
+            say_line(ctx, out, None, n, LineKind::Started);
         }
     }
     for p in &sh {
@@ -169,6 +192,7 @@ fn rails_lines(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
                     kind,
                 );
             }
+            say_line(ctx, out, Some(*p), k, kind);
         }
         push_path(
             out,
@@ -250,6 +274,9 @@ fn plain_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, out: &mut Out) {
     let sh = shown(tree);
     let roots: Vec<&&SessionNode> = sh.iter().filter(|n| started_by_you(ctx, n)).collect();
     root_lines(tree, &sh, &roots, out);
+    for n in &roots {
+        say_line(ctx, out, None, n, LineKind::Started);
+    }
     for &pi in &tree.shown {
         let Some(p) = node(tree, pi) else {
             continue;
@@ -287,8 +314,14 @@ fn plain_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, out: &mut Out) {
         if end_y > p.y + p.h && carrier.is_none() {
             let stop = if to_heir { end_y - 2.0 } else { end_y };
             let d = [Seg::M(p.cx, p.y + p.h), Seg::V(stop)];
-            match heir.and_then(|h| line_kind(ctx, p, h)).filter(|_| to_heir) {
-                Some(kind) => kind_line(out, &d, kind),
+            match heir
+                .and_then(|h| line_kind(ctx, p, h).map(|kind| (h, kind)))
+                .filter(|_| to_heir)
+            {
+                Some((h, kind)) => {
+                    kind_line(out, &d, kind);
+                    say_line(ctx, out, Some(p), h, kind);
+                }
                 None => shapes::vline(&mut out.list, &d, None),
             }
         }
@@ -313,6 +346,7 @@ fn plain_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, out: &mut Out) {
                 Seg::V(k.y - 2.0),
             ]);
             kind_line(out, &d, kind);
+            say_line(ctx, out, Some(p), k, kind);
         }
     }
 }
@@ -333,6 +367,7 @@ fn opened_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, foc: &SessionNode, out:
         };
         if let Some(kind) = kind {
             kind_line(out, &[Seg::M(0.0, prev_b), Seg::V(n.y - 2.0)], kind);
+            say_line(ctx, out, prev, n, kind);
         }
         prev_b = n.y + n.h;
         prev = Some(n);
@@ -351,6 +386,7 @@ fn opened_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, foc: &SessionNode, out:
         }
         d.push(Seg::H(x1));
         kind_line(out, &d, kind);
+        say_line(ctx, out, Some(foc), k, kind);
     }
     if wall.on || ctx.cfg.level == Level::Files {
         shapes::vline(
@@ -535,6 +571,11 @@ pub fn draw_waiting(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
             )
         };
         push_path(out, &d, colors::WAIT, 2.6, Some("7 5"), Some("url(#arw)"));
+        let text = format!("{} waits for your answer", n.tag);
+        out.list.say_by_mark(
+            Statement::new(text, Vec::new())
+                .about(n.id.as_str(), &super::cards::status_known(ctx, n)),
+        );
         tags.push(n.tag.as_str());
         out.bb.ext(x_you, y_you - 26.0, right, n.y);
     }
@@ -751,6 +792,49 @@ mod tests {
             "bus, you to p, the stem with a, b: nothing for c and d"
         );
         Ok(())
+    }
+
+    #[test]
+    fn every_line_drawn_is_listed_about_its_child_and_no_line_gives_a_guess() {
+        let (day, state, tree) = fixture();
+        let (cfg, files, measure) = (Config::default(), FileFacts::default(), ApproxMeasure);
+        let ctx = Ctx {
+            day: &day,
+            state: &state,
+            cfg: &cfg,
+            files: &files,
+            measure: &measure,
+        };
+        let mut out = Out::default();
+        plain_lines(&ctx, &tree, &Wall::default(), &mut out);
+        let said: Vec<_> = out
+            .list
+            .statements()
+            .iter()
+            .map(|s| {
+                let a = s.topic();
+                (
+                    a.map(truth::About::session),
+                    a.map(truth::About::fact),
+                    a.and_then(truth::About::value),
+                    s.mark,
+                )
+            })
+            .collect();
+        let (st, rec, wo) = (
+            truth::Fact::Starter,
+            truth::Basis::Recorded,
+            truth::Basis::WorkedOut,
+        );
+        assert_eq!(
+            said,
+            vec![
+                (Some("p"), Some(st), Some("you"), rec),
+                (Some("a"), Some(st), Some("p"), rec),
+                (Some("b"), Some(st), Some("p"), wo),
+            ],
+            "p from him, a started by p, b took over from p; nothing about c (not known) or d (not on show)"
+        );
     }
 
     #[test]

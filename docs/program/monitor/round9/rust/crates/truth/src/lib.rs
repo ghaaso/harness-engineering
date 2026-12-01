@@ -341,23 +341,122 @@ pub enum Starter {
     Session { id: String },
 }
 
-/// One statement the page makes: its text, its mark (the weakest basis under it) and the facts it rests on (C-090).
+/// The fact of a session a statement is about, as C-090 names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fact {
+    /// Who started it: a line to it, or a line from him.
+    Starter,
+    /// Its status word, or the mark that stands for it.
+    Status,
+}
+
+/// A kind of value a statement can be about: it names its fact and gives the value in the words C-090 reads.
+pub trait Stated {
+    /// The fact a value of this kind is.
+    const FACT: Fact;
+    /// The value in words: `"you"` or the starting session's id for a starter, the word for a status.
+    fn words(&self) -> String;
+}
+
+impl Stated for Starter {
+    const FACT: Fact = Fact::Starter;
+    fn words(&self) -> String {
+        match self {
+            Self::You => "you".to_string(),
+            Self::Session { id } => id.clone(),
+        }
+    }
+}
+
+impl Stated for Status {
+    const FACT: Fact = Fact::Status;
+    fn words(&self) -> String {
+        self.word().to_string()
+    }
+}
+
+/// What a statement says about one session: `{"session", "fact", "value"?}` over JSON (C-090 reads it). It is made only
+/// from the fact's [`Known`] ([`About::of`]), whose `NotKnown` arm gives no value: "not known" never becomes a value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct About {
+    session: String,
+    fact: Fact,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    value: Option<String>,
+}
+
+impl About {
+    /// What a statement says about `session`'s fact `known`: its value in words when it is recorded or worked out,
+    /// none when it is not known.
+    pub fn of<T: Stated>(session: impl Into<String>, known: &Known<T>) -> Self {
+        let value = match known {
+            Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => Some(value.words()),
+            Known::NotKnown { .. } => None,
+        };
+        Self {
+            session: session.into(),
+            fact: T::FACT,
+            value,
+        }
+    }
+
+    /// The session the statement is about.
+    pub fn session(&self) -> &str {
+        &self.session
+    }
+
+    /// Which of its facts.
+    pub const fn fact(&self) -> Fact {
+        self.fact
+    }
+
+    /// The value said, in words; `None` when the fact is not known.
+    pub fn value(&self) -> Option<&str> {
+        self.value.as_deref()
+    }
+}
+
+/// One statement the page makes: its text, its mark (the weakest basis under it), the facts it rests on and, for a
+/// starter or a status, the session and fact it is about (C-090).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Statement {
     pub text: String,
     pub mark: Basis,
     pub under: Vec<Known<()>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    about: Option<About>,
 }
 
 impl Statement {
-    /// A statement resting on `under`; its mark is the weakest of them.
+    /// A statement resting on `under`; its mark is the weakest of them. It is about no one fact (see [`Self::about`]).
     pub fn new(text: impl Into<String>, under: Vec<Known<()>>) -> Self {
         let mark = weakest(&under);
         Self {
             text: text.into(),
             mark,
             under,
+            about: None,
         }
+    }
+
+    /// The statement as one about `session`'s fact `known` (a starter or a status). The fact's record joins those under
+    /// it, once, and the mark is taken again, so the statement is never marked stronger than the fact it states; the
+    /// value is said only when the fact is known ([`About::of`]).
+    #[must_use]
+    pub fn about<T: Stated>(mut self, session: impl Into<String>, known: &Known<T>) -> Self {
+        let ground = known.ground();
+        if !self.under.contains(&ground) {
+            self.under.push(ground);
+        }
+        self.mark = weakest(&self.under);
+        self.about = Some(About::of(session, known));
+        self
+    }
+
+    /// The session and fact it is about, when it is about one.
+    pub const fn topic(&self) -> Option<&About> {
+        self.about.as_ref()
     }
 
     /// Whether a record lies under it. A statement without one fails C-090.
@@ -501,6 +600,81 @@ mod tests {
             let text = serde_json::to_string(&r).unwrap_or_default();
             assert_eq!(text, format!("\"{}\"", r.name()));
         }
+    }
+
+    #[test]
+    fn a_new_statement_is_about_nothing_and_writes_no_about() {
+        let s = Statement::new("Kit build", vec![Known::recorded((), line(1))]);
+        assert!(s.topic().is_none());
+        let text = serde_json::to_string(&s).unwrap_or_default();
+        assert!(!text.contains("about"), "{text}");
+    }
+
+    #[test]
+    fn a_known_starter_is_said_with_its_value() {
+        let k = Known::recorded(
+            Starter::Session {
+                id: "s1".to_string(),
+            },
+            line(2),
+        );
+        let s = Statement::new("started by A1", Vec::new()).about("c1", &k);
+        assert_eq!(s.mark, Basis::Recorded);
+        assert_eq!(s.under, vec![Known::recorded((), line(2))]);
+        let text = serde_json::to_string(&s).unwrap_or_default();
+        assert!(
+            text.ends_with(r#""about":{"session":"c1","fact":"starter","value":"s1"}}"#),
+            "{text}"
+        );
+        let you = Statement::new("started by you", Vec::new())
+            .about("c2", &Known::recorded(Starter::You, line(3)));
+        assert_eq!(you.topic().and_then(About::value), Some("you"));
+    }
+
+    #[test]
+    fn not_known_never_becomes_a_value() {
+        let k: Known<Starter> = Known::not_known(Why::StarterHasNoFile {
+            id: "x".to_string(),
+        });
+        let s = Statement::new("A1", vec![Known::recorded((), line(1))]).about("k1", &k);
+        assert_eq!(
+            s.mark,
+            Basis::NotKnown,
+            "the statement takes the fact's gap"
+        );
+        let about = s.topic();
+        assert_eq!(about.map(About::fact), Some(Fact::Starter));
+        assert_eq!(about.and_then(About::value), None);
+        let text = serde_json::to_string(&s).unwrap_or_default();
+        assert!(
+            text.ends_with(r#""about":{"session":"k1","fact":"starter"}}"#),
+            "{text}"
+        );
+        let st: Known<Status> = Known::not_known(Why::NoRecord);
+        let s = Statement::new("not known", Vec::new()).about("h4", &st);
+        assert_eq!(s.topic().and_then(About::value), None);
+        assert_eq!(s.mark, Basis::NotKnown);
+    }
+
+    #[test]
+    fn a_fact_already_under_the_statement_is_not_added_twice() {
+        let k = Known::worked_out(Status::Quiet, Rule::JustStopped);
+        let s = Statement::new("quiet 4 min", vec![k.ground()]).about("q1", &k);
+        assert_eq!(s.under.len(), 1);
+        assert_eq!(s.mark, Basis::WorkedOut);
+        assert_eq!(s.topic().and_then(About::value), Some("quiet"));
+        assert_eq!(s.topic().map(About::fact), Some(Fact::Status));
+    }
+
+    #[test]
+    fn a_statement_with_its_about_round_trips() {
+        let s = Statement::new("waits for you", Vec::new()).about(
+            "w1",
+            &Known::worked_out(Status::WaitsForYou, Rule::AskedYou),
+        );
+        let text = serde_json::to_string(&s).unwrap_or_default();
+        let back: Result<Statement, _> = serde_json::from_str(&text);
+        assert!(back.is_ok_and(|b| b == s));
     }
 
     #[test]
