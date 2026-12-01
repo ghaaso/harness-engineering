@@ -9,7 +9,8 @@
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use truth::{Known, Starter, Status};
+use super::boxes::TookOver;
+use truth::{Known, Rule, Starter, Status};
 
 /// The day's data: sessions, parts and the owner's absences (`D`).
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -25,6 +26,33 @@ pub struct Day {
     pub parts: BTreeMap<String, Part>,
     /// `D.owner.away`.
     pub away: Vec<Away>,
+    /// The reader's take-overs (always worked out, never recorded): who took over whose job, by which rule. Absent
+    /// when the data carries none; then every box's holder is its root.
+    #[serde(default)]
+    pub take_overs: Vec<TakeOverFact>,
+}
+
+/// One take-over as the reader sends it: session `by` took over the job of session `from`, by the named `rule`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct TakeOverFact {
+    pub by: String,
+    pub from: String,
+    pub rule: Rule,
+}
+
+impl Day {
+    /// The take-overs as `box_level_with` takes them.
+    #[must_use]
+    pub fn took_over(&self) -> Vec<TookOver> {
+        self.take_overs
+            .iter()
+            .map(|t| TookOver {
+                by: t.by.clone(),
+                from: t.from.clone(),
+                rule: t.rule,
+            })
+            .collect()
+    }
 }
 
 /// One session of `D.sessions`.
@@ -224,6 +252,10 @@ pub struct Config {
     /// `cfg.filesOf(focusId)`.
     #[serde(default)]
     pub files_of: Vec<FileUse>,
+    /// His places for boxes, by session id: the offset in px from where the layout puts a box (R-013, R-041). A box
+    /// not in the list stays where the layout put it.
+    #[serde(default)]
+    pub places: BTreeMap<String, [f64; 2]>,
 }
 
 /// What the files view reads that does not change with the minute: `cfg.links` and `cfg.rw`.

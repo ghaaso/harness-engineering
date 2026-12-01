@@ -658,6 +658,7 @@ impl Page {
             files_of: id_of_open.map_or_else(Vec::new, |id| {
                 query::files_of(&self.calls, id, m, self.clock.t0)
             }),
+            places: self.places.clone(),
         }
     }
 
