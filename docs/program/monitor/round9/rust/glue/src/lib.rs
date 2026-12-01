@@ -357,6 +357,7 @@ fn parse_data(text: &str) -> Result<Data, String> {
         .and_then(|o| o.get("away"))
         .cloned()
         .unwrap_or_else(|| json!([]));
+    let (facts, history, take_overs) = first_page_facts(&d)?;
     let day_names: Vec<String> = (0..7).map(|i| day_name(f64::from(i) * WK_DAY)).collect();
     let day: Day = serde_json::from_value(json!({
         "wkDay": WK_DAY,
@@ -367,7 +368,6 @@ fn parse_data(text: &str) -> Result<Data, String> {
         "takeOvers": take_overs,
     }))
     .map_err(|e| format!("the sessions are not readable: {e}"))?;
-    let (facts, history, take_overs) = first_page_facts(&d)?;
     let events: Vec<Event> = list_of(&d, "events")
         .iter()
         .map(|e| Event {
@@ -1827,6 +1827,64 @@ mod tests {
         assert!(g.input("live", 0.0, 0.0, f64::NAN, "").is_err());
         g.input("live", 0.0, 0.0, 8000.0, "")?;
         assert!(g.page.clock.live);
+        Ok(())
+    }
+    #[test]
+    fn status_comes_from_the_readers_facts_and_a_gap_stays_a_gap() -> Result<(), String> {
+        let mut d: Value = serde_json::from_str(&data_text()?).map_err(|e| e.to_string())?;
+        let id = str_of(list_of(&d, "sessions").first().ok_or("no session")?, "id");
+        let waits = json!({ "how": "worked out", "value": "waits for you", "rule": "asked you" });
+        let quiet = json!({ "how": "worked out", "value": "quiet", "rule": "just stopped" });
+        let first_page = json!([{ "id": id, "status": waits,
+            "changes": [{ "fromMs": 1_000_000.0 + 60_000.0 * 50.0, "status": quiet },
+                        { "fromMs": 1_000_000.0 + 60_000.0 * 80.0, "status": waits }] }]);
+        let o = d.as_object_mut().ok_or("not an object")?;
+        o.insert("baseMs".into(), json!(1_000_000.0));
+        o.insert("madeMs".into(), json!(1_000_000.0 + 60_000.0 * 100.0));
+        o.insert("firstPage".into(), first_page);
+        let mut g = Glue::default();
+        g.update(&d.to_string())?;
+        let data = g.data()?;
+        let known = |st: &State| -> Vec<(String, bool)> {
+            st.sessions
+                .iter()
+                .map(|x| (x.id.clone(), x.status.is_known()))
+                .collect()
+        };
+        // Now: the one the reader listed has its status; every other session is not known
+        let now = data.state_with_facts(200.0, false)?;
+        assert!(known(&now).iter().all(|(i, k)| *k == (*i == id)));
+        assert!(now.sessions.iter().all(|x| !x.starter.is_known()));
+        // History: no change by minute 10 is no record, never a word; after 50 it is quiet; after 80 it waits
+        let at = |m: f64| -> Result<Vec<Known<Status>>, String> {
+            let st = data.state_with_facts(m, true)?;
+            Ok(st
+                .sessions
+                .iter()
+                .filter(|x| x.id == id)
+                .map(|x| x.status.clone())
+                .collect())
+        };
+        assert!(at(10.0)?.iter().all(|s| !s.is_known()));
+        assert!(at(60.0)?.iter().all(|s| matches!(
+            s,
+            Known::WorkedOut {
+                value: Status::Quiet,
+                ..
+            }
+        )));
+        assert!(at(90.0)?.iter().all(|s| matches!(
+            s,
+            Known::WorkedOut {
+                value: Status::WaitsForYou,
+                ..
+            }
+        )));
+        // the clock got the origin and the track; the hooks reading is recorded at the time the data was made
+        assert!(js::feq(g.page.clock.origin_ms, 1_000_000.0));
+        assert_eq!(g.page.clock.tracks.len(), 1);
+        let r = g.data()?.readings();
+        assert!(r.sources.iter().all(|s| s.read_at.is_known()));
         Ok(())
     }
 }

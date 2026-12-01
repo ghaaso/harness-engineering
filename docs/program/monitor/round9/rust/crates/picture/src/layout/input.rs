@@ -7,9 +7,9 @@
 //! (`serde_json` maps are sorted, which would change the order of rows, files and lines). Objects only looked up by
 //! key stay maps.
 
+use super::boxes::TookOver;
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use super::boxes::TookOver;
 use truth::{Known, Rule, Starter, Status};
 
 /// The day's data: sessions, parts and the owner's absences (`D`).

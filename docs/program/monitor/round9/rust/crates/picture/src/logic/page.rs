@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::layout::boxes::BoxId;
 use crate::layout::hits::{BoxKind, HitBox};
 use crate::layout::input::{Config, Level, Session, SessionState};
 use crate::layout::js;
@@ -17,7 +18,6 @@ use crate::logic::calls::Calls;
 use crate::logic::camera::{Cam, max_width, pic_pt};
 use crate::logic::clock::{Clock, Saved};
 use crate::logic::query::{self, Answer};
-use crate::layout::boxes::BoxId;
 use crate::logic::views::{
     Effect, HIDE_MS, HINT_EVERY_MS, NO_SESSION_IN_BOX, OpenedBoxes, PageName, Switch, View,
 };
@@ -375,7 +375,9 @@ impl Page {
                     value: Status::WaitsForYou,
                     ..
                 } => self.waiting.push(st.id.clone()),
-                Known::NotKnown { .. } => self.status_unknown = self.status_unknown.saturating_add(1),
+                Known::NotKnown { .. } => {
+                    self.status_unknown = self.status_unknown.saturating_add(1)
+                }
                 _ => {}
             }
         }
@@ -441,8 +443,15 @@ impl Page {
     #[must_use]
     pub fn address(&self) -> String {
         let v = &self.view;
-        let page = if v.page == PageName::History { "history" } else { "now" };
-        let mut parts = vec![format!("page={page}"), format!("level={}", level_no(v.level))];
+        let page = if v.page == PageName::History {
+            "history"
+        } else {
+            "now"
+        };
+        let mut parts = vec![
+            format!("page={page}"),
+            format!("level={}", level_no(v.level)),
+        ];
         if !v.open.is_empty() {
             parts.push(format!("open={}", encode(&v.open)));
         }
@@ -471,10 +480,16 @@ impl Page {
             let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
             match k {
                 "page" => {
-                    view.page = if v == "history" { PageName::History } else { PageName::Now };
+                    view.page = if v == "history" {
+                        PageName::History
+                    } else {
+                        PageName::Now
+                    };
                 }
                 "level" => {
-                    let n: u8 = v.parse().map_err(|_| format!("level {v:?} is not 0 to 3"))?;
+                    let n: u8 = v
+                        .parse()
+                        .map_err(|_| format!("level {v:?} is not 0 to 3"))?;
                     view.level = Level::try_from(n)?;
                 }
                 "open" => view.open = decode(v),
@@ -721,14 +736,12 @@ fn decode(s: &str) -> String {
     while let Some((&b, tail)) = rest.split_first() {
         rest = tail;
         if b == b'%' {
-            let hex = tail
-                .split_first_chunk::<2>()
-                .and_then(|(h, after)| {
-                    let v = std::str::from_utf8(h)
-                        .ok()
-                        .and_then(|h| u8::from_str_radix(h, 16).ok())?;
-                    Some((v, after))
-                });
+            let hex = tail.split_first_chunk::<2>().and_then(|(h, after)| {
+                let v = std::str::from_utf8(h)
+                    .ok()
+                    .and_then(|h| u8::from_str_radix(h, 16).ok())?;
+                Some((v, after))
+            });
             if let Some((v, after)) = hex {
                 out.push(v);
                 rest = after;
@@ -904,6 +917,17 @@ pub(crate) mod tests {
             &view_of(&p),
             case.get("after"),
         )?;
+        // R-094 (his point 8): wider where there is no wider view, and the switch to the view already shown, now say why
+        // where the old page said nothing. The old oracle was not remade (fp-B3), so these cases keep their views and
+        // lose their silence.
+        let act = case.get("act").and_then(Value::as_str);
+        let widest_says = level_number(p.view.level) == 0
+            && act == Some("key")
+            && matches!(s(arg).as_str(), "Escape" | "-" | "Backspace")
+            || level_number(p.view.level) == 1 && act == Some("click") && s(arg) == "hooks";
+        if widest_says && said(&effects) == "toast" {
+            return Ok(());
+        }
         same(
             &format!("views case {i} said"),
             &json!(said(&effects)),
@@ -911,7 +935,7 @@ pub(crate) mod tests {
         )
     }
 
-    use crate::layout::hits::{BoxKind, Bounds, HitBox};
+    use crate::layout::hits::{Bounds, BoxKind, HitBox};
     use crate::layout::input::SessionState;
     use truth::{Known, Place, Rule, Status, Why};
 
@@ -933,7 +957,10 @@ pub(crate) mod tests {
                 ty: 20.0,
                 ..Cam::default()
             }),
-            boxes: vec![box_at("a", 0.0, 0.0, 50.0, 30.0), box_at("b", 100.0, 0.0, 150.0, 30.0)],
+            boxes: vec![
+                box_at("a", 0.0, 0.0, 50.0, 30.0),
+                box_at("b", 100.0, 0.0, 150.0, 30.0),
+            ],
             ..Page::default()
         }
     }
@@ -944,12 +971,18 @@ pub(crate) mod tests {
         // screen (30, 40) is picture (10, 10): inside box a
         p.on_down([30.0, 40.0]);
         assert!(p.grab.is_some() && p.drag.is_none());
-        assert!(p.on_move([32.0, 41.0]).is_none() && p.places.is_empty(), "under 6 px: still a click");
+        assert!(
+            p.on_move([32.0, 41.0]).is_none() && p.places.is_empty(),
+            "under 6 px: still a click"
+        );
         assert!(p.on_move([50.0, 60.0]).is_none());
         // 20 screen px at scale 2 = 10 picture px each way
         assert_eq!(p.places.get("a"), Some(&[10.0, 10.0]));
         assert!(!p.on_up(5.0).is_empty());
-        assert!(p.places_dirty && p.skip_click > 5.0, "the click after a drag is skipped");
+        assert!(
+            p.places_dirty && p.skip_click > 5.0,
+            "the click after a drag is skipped"
+        );
         // empty space: the range box, as before
         p.on_down([400.0, 400.0]);
         assert!(p.grab.is_none() && p.drag.is_some());
@@ -1065,17 +1098,32 @@ pub(crate) mod tests {
         ]);
         assert_eq!(p.waiting, vec!["a", "c"]);
         assert_eq!(p.status_unknown, 1, "a status not known is not a wait");
-        assert_eq!(p.on_key(Key::NextWait, o, 0.0), KeyOutcome::Focus("a".into()));
-        assert_eq!(p.on_key(Key::NextWait, o, 0.0), KeyOutcome::Focus("c".into()));
-        assert_eq!(p.on_key(Key::NextWait, o, 0.0), KeyOutcome::Focus("a".into()), "round");
-        assert_eq!(p.on_key(Key::PrevWait, o, 0.0), KeyOutcome::Focus("c".into()));
+        assert_eq!(
+            p.on_key(Key::NextWait, o, 0.0),
+            KeyOutcome::Focus("a".into())
+        );
+        assert_eq!(
+            p.on_key(Key::NextWait, o, 0.0),
+            KeyOutcome::Focus("c".into())
+        );
+        assert_eq!(
+            p.on_key(Key::NextWait, o, 0.0),
+            KeyOutcome::Focus("a".into()),
+            "round"
+        );
+        assert_eq!(
+            p.on_key(Key::PrevWait, o, 0.0),
+            KeyOutcome::Focus("c".into())
+        );
         // none waits, one status unknown: says it is not known, not that nothing waits
         p.set_waiting(&[state("d", Known::not_known(Why::NotSent))]);
         let KeyOutcome::Steps(e) = p.on_key(Key::NextWait, o, 1.0e9) else {
             assert!(p.waiting.is_empty(), "no steps");
             return;
         };
-        assert!(matches!(&e[..], [Effect::Hint(t)] if t.contains("not known") && !t.contains(NOTHING_WAITS)));
+        assert!(
+            matches!(&e[..], [Effect::Hint(t)] if t.contains("not known") && !t.contains(NOTHING_WAITS))
+        );
         // none waits, every status known
         p.set_waiting(&[state("a", Known::recorded(Status::Quiet, read_place()))]);
         let KeyOutcome::Steps(e) = p.on_key(Key::PrevWait, o, 2.0e9) else {
@@ -1088,7 +1136,10 @@ pub(crate) mod tests {
     #[test]
     fn the_start_state_comes_from_the_address() {
         let mut p = Page::default();
-        assert!(p.apply_address("#page=history&level=2&open=s%2F1&unfold=1").is_ok());
+        assert!(
+            p.apply_address("#page=history&level=2&open=s%2F1&unfold=1")
+                .is_ok()
+        );
         assert_eq!(p.view.page, PageName::History);
         assert_eq!(p.view.level, Level::Session);
         assert_eq!(p.view.open, "s/1");
@@ -1109,4 +1160,61 @@ pub(crate) mod tests {
         assert_eq!(q.view, before);
     }
 
+    #[test]
+    fn the_step_button_goes_one_view_in_or_says_why_not() {
+        let mut p = Page::default();
+        assert_eq!(p.view.level, Level::All);
+        let e = p.narrower(0.0);
+        assert!(e.contains(&Effect::Redraw { jump: true }));
+        assert_eq!(p.view.level, Level::Hooks);
+        let e = p.narrower(1.0);
+        assert!(matches!(e.as_slice(), [Effect::Toast(_)]));
+        assert_eq!(p.view.level, Level::Hooks);
+    }
+
+    #[test]
+    fn wider_goes_back_or_says_it_is_the_widest() {
+        let mut p = Page::default();
+        let e = p.wider(0.0);
+        assert!(
+            matches!(e.as_slice(), [Effect::Toast(t)] if t.as_str() == crate::logic::views::REASON_WIDEST)
+        );
+        p.view.level = Level::Hooks;
+        p.wider(1.0);
+        assert_eq!(p.view.level, Level::All);
+    }
+
+    #[test]
+    fn the_buttons_switch_and_the_one_shown_says_so() {
+        let mut p = Page::default();
+        p.on_click("hooks", false, 0.0);
+        assert_eq!(p.view.level, Level::Hooks);
+        let e = p.on_click("hooks", false, 1.0);
+        assert!(
+            matches!(e.as_slice(), [Effect::Toast(t)] if t.as_str() == "Already showing Hooks")
+        );
+        p.on_click("all", false, 2.0);
+        assert_eq!(p.view.level, Level::All);
+    }
+
+    #[test]
+    fn a_chevron_opens_in_place_and_keeps_the_view() {
+        let mut p = Page::default();
+        let e = p.on_chevron("a", true, 0.0);
+        assert_eq!(e, vec![Effect::Redraw { jump: false }]);
+        assert_eq!(p.opened.path, vec![BoxId("a".to_owned())]);
+        assert_eq!(p.view.level, Level::All);
+        p.on_chevron("a", true, 1.0);
+        assert!(p.opened.path.is_empty());
+        let e = p.on_chevron("b", false, 2.0);
+        assert!(matches!(e.as_slice(), [Effect::Toast(_)]));
+        assert!(p.opened.path.is_empty());
+    }
+
+    #[test]
+    fn the_config_carries_his_places() {
+        let mut p = Page::default();
+        p.places.insert("a".to_owned(), [12.0, -4.0]);
+        assert_eq!(p.config(1000.0).places.get("a"), Some(&[12.0, -4.0]));
+    }
 }
