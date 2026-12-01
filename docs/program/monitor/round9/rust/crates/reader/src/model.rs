@@ -11,6 +11,8 @@
 //! The JavaScript files are the truth: where this model and them disagree, follow them and say so
 //! in the report.
 
+use crate::app_records::AppRecord;
+use crate::status::HelperSpan;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -26,6 +28,8 @@ pub struct Snapshot {
     pub base: f64,
     /// Sorted by `t0`.
     pub sessions: Vec<SnapSession>,
+    /// What the first page reads (empty when the read was made without the app's records and today's files).
+    pub first_page: FirstPageInput,
 }
 
 /// One session of the read step (`slim` in snapshot).
@@ -60,6 +64,68 @@ pub struct SnapSession {
     pub ev: Vec<Visit>,
     pub marks: Vec<Mark>,
     pub helpers: Vec<SnapHelper>,
+}
+
+// ---- what the read step gives the first page (R-090, R-091; filled by `snapshot::read_snapshot_with`) ---------------
+
+/// The session files the first page reads, and the app's records: today's files joined into sessions, and every
+/// other file a launch record or the app's record may name as a starter.
+#[derive(Debug, Clone, Default)]
+pub struct FirstPageInput {
+    /// Local midnight of the read's "now" (epoch ms): a file is today's when it was written and last dated since.
+    pub day0: f64,
+    /// Today's files and the files that may be named as a starter, in the order of their first record.
+    pub files: Vec<FileFacts>,
+    /// Today's sessions (`snapshot::join_files` over today's files), as indices into `files`, in its order.
+    pub sessions: Vec<FileSession>,
+    /// The app's records, as read (`app_records::read_records`).
+    pub apps: Vec<AppRecord>,
+}
+
+/// One session of today: its files, the first and then the one that continues it.
+#[derive(Debug, Clone, Default)]
+pub struct FileSession {
+    /// Indices into `FirstPageInput::files`.
+    pub files: Vec<usize>,
+    /// Its app record (its last file's), as an index into `FirstPageInput::apps`.
+    pub app: Option<usize>,
+}
+
+/// What one session file holds for the first page, read as `first-page-poc/measure.mjs` `readSession` reads it.
+#[derive(Debug, Clone, Default)]
+pub struct FileFacts {
+    /// The file's id: its name without `.jsonl`.
+    pub id: String,
+    /// Written and last dated since local midnight of now (`measure.mjs`'s day filter).
+    pub today: bool,
+    /// The first and last dated record (epoch ms).
+    pub t0: f64,
+    pub t1: f64,
+    /// Where the last dated record is (the latest one, the first of equal times).
+    pub t1_place: Option<Place>,
+    /// The time of the last message, tool result or reply (`lastT`; 0 when it had none dated).
+    pub last_msg: f64,
+    /// Inside a turn at its last message (`turnOpen`).
+    pub turn_open: bool,
+    /// The last `custom-title` and the last `agent-name`.
+    pub title: String,
+    pub agent_name: String,
+    /// The first message's text, system reminders removed, at most 14,000 UTF-16 units (`firstUser.text`).
+    pub first_text: String,
+    /// Where the first message is marked as typed by him, when it is (`transcript::FirstMessage`).
+    pub typed_by_you: Option<Place>,
+    /// Its `derived-from` entries (`transcript::Transcript::launches`).
+    pub launches: Vec<Launch>,
+    /// The times of his messages (`turnOrigin`, else `origin`, is `human`).
+    pub humans: Vec<f64>,
+    /// Its last closing report (`wrap_up`): time, the question asked (empty when none) and where.
+    pub wrap: Option<(f64, String, Place)>,
+    /// Pauses between a turn's end and the next message, in ms.
+    pub pauses_ms: Vec<f64>,
+    /// Silences over a minute inside its turns, on the timeline of the file and its helpers, in ms.
+    pub silences_ms: Vec<f64>,
+    /// Its helpers: last record and whether the meta file says finished.
+    pub helpers: Vec<HelperSpan>,
 }
 
 /// One helper of a session.
@@ -167,6 +233,10 @@ pub struct ToolData {
     pub waiting: Vec<Waiting>,
     /// Lines skipped while reading (bad JSON); an addition to the JavaScript output (FM-21).
     pub skipped: u64,
+    /// Every session of the first page, with how each fact is known (R-090 to R-092).
+    pub first_page: Vec<FirstPageFacts>,
+    /// The two times the status rules used, with their samples.
+    pub status_times: StatusTimes,
 }
 
 /// A shown session.
@@ -176,8 +246,10 @@ pub struct Session {
     pub id: String,
     pub tag: String,
     pub name: String,
-    /// `null` when the parent is not shown.
-    pub parent: Option<String>,
+    /// Who started it, recorded or not known (R-090); a starter that is not on show is kept.
+    pub starter: Known<Starter>,
+    /// Its status now, worked out by the named rules or not known (R-092).
+    pub status: Known<Status>,
     pub model: String,
     pub start: f64,
     /// `null` while open.
