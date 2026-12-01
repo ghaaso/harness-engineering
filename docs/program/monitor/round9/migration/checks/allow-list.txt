@@ -1,0 +1,12 @@
+# The added lines in rust/**/*.rs that FM-02.allow and FM-03.grep let pass (FAILURE-MODES.md: "except a line listed in
+# CK/allow-list.txt"). One entry a line: the line's text as it stands, trimmed; the migration hook and checks/fm.mjs both
+# compare the trimmed line for equality, so an entry passes that one line and nothing that merely contains it. A line
+# starting "# " is not an entry: it gives the reason of the entry below it. Written 2026-12-01 by l2-fix-fm-scans (owner
+# r58-0054, item d of RUST-OWNER-REPORT-2026-12-01.md); protected (FM-02), entries are added by the coordinator.
+#
+# crates/picture/src/logic/views.rs: Iterator::skip(1) passes over the action's name before its parts; not a test skipped.
+let mut parts = action.split(':').skip(1);
+# crates/reader/src/lines.rs: the reader's own Diagnostics::skip (error.rs) counts a bad JSON line as skipped (FM-21); not a test skipped.
+Err(e) => diag.skip(path, n.saturating_add(1), &format!("bad JSON line: {e}")),
+# crates/reader/src/main.rs: Iterator::skip(1) passes over the program's own name in its arguments; not a test skipped.
+let argv: Vec<String> = std::env::args().skip(1).collect();

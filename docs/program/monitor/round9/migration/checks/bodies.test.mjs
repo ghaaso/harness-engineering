@@ -15,8 +15,33 @@ import { searchBytes, wasmHasNames, decisionOf, median, p95 } from './misc.mjs';
 import { countCases } from './cases.mjs';
 import { makeSample, makeEmpty, makeMain, lastLine } from './make-fixture.mjs';
 
-import { FM16_METADATA_ARGS, unlistedDeps } from './fm.mjs';
+import { FM16_METADATA_ARGS, unlistedDeps, nodeStarts } from './fm.mjs';
+import { mainCheckout } from './fm-more.mjs';
 import { RW } from './lib.mjs';
+
+// l2-fix-fm-scans (owner r58-0054): FM-09.grep counts process starts of node, not .mjs names; FM-05/06/07/27 read the main checkout.
+test('FM-09.grep: node started by a literal, a bound name or a wrapper is found; names in text, other programs and tests are not', () => {
+  const f = (p, text) => ({ path: p, text });
+  const r = nodeStarts([
+    f('crates/a/src/lit.rs', 'fn a() { let _ = Command::new("node").arg(&run); }\n'),
+    f('crates/a/src/exe.rs', 'fn b() {\n    Command::new(r"C:\\Program Files\\nodejs\\node.exe");\n}\n'),
+    f('crates/a/src/bound.rs', 'const NODE: &str = "node";\nfn c() { Command::new(NODE).status(); }\n'),
+    f('crates/a/src/wrap.rs', 'pub fn run(program: &str, args: &[String]) -> u8 {\n    let mut c = Command::new(program);\n    0\n}\nfn d() { run("git", &[]); run("node", &[]); }\n'),
+    f('crates/a/src/text.rs', '/// the port of tier-hook.mjs; node.exe is not started\nconst WORDS: [&str; 2] = ["node", "x.mjs"];\nfn e() { Command::new("git"); Command::new(&exe); }\n'),
+    f('crates/a/src/inline.rs', 'fn g() {}\n#[cfg(test)]\nmod tests {\n    fn t() { Command::new("node"); }\n}\n'),
+    f('glue/tests/planview.rs', 'fn h() { Command::new("node").output(); }\n'),
+  ]);
+  assert.deepEqual(r.hits.map((h) => h.file + ':' + h.line).sort(), ['crates/a/src/bound.rs:2', 'crates/a/src/exe.rs:2', 'crates/a/src/lit.rs:1', 'crates/a/src/wrap.rs:5']);
+  assert.deepEqual(r.tests.map((h) => h.file + ':' + h.line).sort(), ['crates/a/src/inline.rs:4', 'glue/tests/planview.rs:1']);
+});
+test('FM-05/06/07/27: the main checkout is found from a worktree of it, and is itself from the main checkout', () => {
+  const d = tmp(), m = path.join(d, 'main'), w = path.join(d, 'copy'), g = (a, cwd = m) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+  fs.mkdirSync(m); g(['init', '-q']); g(['config', 'user.email', 'x@x']); g(['config', 'user.name', 'x']); fs.writeFileSync(path.join(m, 'a'), 'a'); g(['add', '.']); g(['commit', '-q', '-m', 'a']);
+  g(['worktree', 'add', '-q', w]);
+  const same = (a, b) => assert.equal(fs.realpathSync(a).toLowerCase(), fs.realpathSync(b).toLowerCase());
+  same(mainCheckout(w), m); same(mainCheckout(m), m);
+  fs.rmSync(d, { recursive: true, force: true });
+});
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'checks-break-'));
 
