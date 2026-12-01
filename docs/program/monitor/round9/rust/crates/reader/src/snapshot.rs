@@ -1,16 +1,18 @@
 //! The read step: the stored sessions, their helpers, who started whom, the marks pinned where they happened
 //! (port of the part of the read step that reaches the page's data).
 
+use crate::app_records::AppRecord;
 use crate::embedded::PartsIndex;
 use crate::error::{Diag, ReadError};
 use crate::js::{self, display_or_empty, get, truthy};
 use crate::lines::read_jsonl;
-use crate::model::{Mark, SnapHelper, SnapSession, Snapshot, Visit};
+use crate::model::{Launch, LaunchVia, Mark, SnapHelper, SnapSession, Snapshot, Visit};
 use crate::transcript::{RawVisit, Transcript, TranscriptCtx, read_transcript, word_before_colon};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use truth::{AppField, Place};
 
 /// Where the read starts.
 #[derive(Debug, Clone)]
@@ -298,29 +300,115 @@ fn assemble_session(
     })
 }
 
+/// Each session's parent: the session its own launch record names, when that session was read; otherwise none.
+/// Nothing guesses a parent (R-090): a session with no launch record has none, whatever titles other sessions
+/// started (today's read step took the last session that started one of the same title within 60 s).
 fn find_parents(sessions: &mut [Full]) {
-    let parents: Vec<String> = sessions
-        .iter()
-        .map(|s| {
-            if !s.t.launched_by.is_empty() && sessions.iter().any(|p| p.id == s.t.launched_by) {
-                return s.t.launched_by.clone();
-            }
-            sessions
-                .iter()
-                .rfind(|p| {
-                    p.id != s.id
-                        && p.t.starts.iter().any(|x| {
-                            x.ok && !x.title.is_empty()
-                                && x.title == s.t.title
-                                && x.t <= s.t.t0 + 60_000.0
-                        })
-                })
-                .map_or_else(String::new, |p| p.id.clone())
-        })
-        .collect();
-    for (s, p) in sessions.iter_mut().zip(parents) {
-        s.parent = p;
+    let read: HashSet<String> = sessions.iter().map(|s| s.id.clone()).collect();
+    for s in sessions.iter_mut() {
+        s.parent = if read.contains(&s.t.launched_by) {
+            s.t.launched_by.clone()
+        } else {
+            String::new()
+        };
     }
+}
+
+// ---- One session per app record, its files joined (R-091) --------------------------------------------------------------
+
+/// The furthest the app record's creation may lie from the first file's first record for a fork or clear record to
+/// join the two files (`first-page-poc/build.mjs`, section 1: five minutes).
+const JOIN_WINDOW_MS: f64 = 5.0 * 60_000.0;
+
+/// One session file as the join reads it.
+#[derive(Debug, Clone, Copy)]
+pub struct FileLink<'a> {
+    /// The file's id: its name without `.jsonl`.
+    pub id: &'a str,
+    /// Its first dated record, epoch ms.
+    pub t0: f64,
+    /// Its `derived-from` entries. An entry with no `started` names the file it was read in.
+    pub launches: &'a [Launch],
+    /// The app record of this file (its `cliSessionId`, or its `lastAssistantCliSessionId` where no record has the
+    /// file as `cliSessionId`), as an index into the records given with it.
+    pub app: Option<usize>,
+}
+
+/// One session: its files, the first and then the one that continues it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Joined {
+    /// The session's id: the id of its last file, the one the app's record now names.
+    pub id: String,
+    /// Its file ids in order.
+    pub files: Vec<String>,
+    /// Its app record (its last file's), as an index into the records.
+    pub app: Option<usize>,
+    /// Where the join is recorded: the fork or clear record in the second file, and the key of the app's record that
+    /// names the second file. `None` for a session of one file.
+    pub joined_by: Option<Place>,
+}
+
+/// True when a `derived-from` entry says this file continues another: a fork or a clear that started this file.
+fn continues(l: &Launch, file: &str) -> bool {
+    matches!(l.via, LaunchVia::Fork | LaunchVia::Clear)
+        && (l.started.is_empty() || l.started == file)
+}
+
+/// The record's key that names `file`, as the app's record holds it.
+fn app_place(rec: &AppRecord, file: &str) -> Place {
+    Place::AppRecord {
+        file: rec.file.clone(),
+        field: if rec.cli == file {
+            AppField::CliSessionId
+        } else {
+            AppField::LastAssistantCliSessionId
+        },
+    }
+}
+
+/// The sessions of `files`, in their order: a file is joined after the file it continues when (`build.mjs`, section 1)
+/// its last fork or clear record names a file that was read, that file has no app record of its own, this file has
+/// one, and the app record was created within five minutes of that file's first record. The joined pair is one
+/// session at the place of the second file; every other file is a session of its own.
+pub fn join_files(files: &[FileLink<'_>], records: &[AppRecord]) -> Vec<Joined> {
+    let by_id: HashMap<&str, &FileLink<'_>> = files.iter().map(|f| (f.id, f)).collect();
+    let mut first_of: HashMap<&str, (&str, &Launch, &AppRecord)> = HashMap::new();
+    for f in files {
+        let Some(d) = f.launches.iter().rfind(|l| continues(l, f.id)) else {
+            continue;
+        };
+        let Some(first) = by_id.get(d.id.as_str()) else {
+            continue;
+        };
+        let Some(rec) = f.app.and_then(|k| records.get(k)) else {
+            continue;
+        };
+        if first.app.is_none() && (rec.created_ms - first.t0).abs() < JOIN_WINDOW_MS {
+            first_of.insert(f.id, (first.id, d, rec));
+        }
+    }
+    let firsts: HashSet<&str> = first_of.values().map(|(first, _, _)| *first).collect();
+    files
+        .iter()
+        .filter(|f| !firsts.contains(f.id))
+        .map(|f| match first_of.get(f.id) {
+            Some((first, d, rec)) => Joined {
+                id: f.id.to_string(),
+                files: vec![(*first).to_string(), f.id.to_string()],
+                app: f.app,
+                joined_by: Some(Place::Both {
+                    first: Box::new(d.place.clone()),
+                    second: Box::new(app_place(rec, f.id)),
+                }),
+            },
+            None => Joined {
+                id: f.id.to_string(),
+                files: vec![f.id.to_string()],
+                app: f.app,
+                joined_by: None,
+            },
+        })
+        .collect()
 }
 
 fn read_hook_logs_of(repo: &Path) -> HashMap<&'static str, HookLog> {
@@ -629,4 +717,288 @@ pub fn read_snapshot(
         base,
         sessions: slim,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transcript::StartCall;
+
+    const MIN: f64 = 60_000.0;
+    const T0: f64 = 1_796_100_000_000.0;
+
+    fn full(id: &str, title: &str, t0: f64, launched_by: &str, starts: Vec<StartCall>) -> Full {
+        Full {
+            id: id.to_string(),
+            folder: String::new(),
+            t: Transcript {
+                t0,
+                t1: t0 + MIN,
+                title: title.to_string(),
+                launched_by: launched_by.to_string(),
+                starts,
+                ..Transcript::default()
+            },
+            helpers: Vec::new(),
+            parent: String::new(),
+            hooks_on: None,
+        }
+    }
+
+    fn started(title: &str, t: f64) -> Vec<StartCall> {
+        vec![StartCall {
+            t,
+            title: title.to_string(),
+            ok: true,
+        }]
+    }
+
+    fn parent_of<'a>(sessions: &'a [Full], id: &str) -> Option<&'a str> {
+        sessions
+            .iter()
+            .find(|s| s.id == id)
+            .map(|s| s.parent.as_str())
+    }
+
+    mod find_parents {
+        use super::*;
+
+        /// The planted "parent guessed" case of C-090: two sessions each started one with G's title within 60 s.
+        fn twins() -> Vec<Full> {
+            vec![
+                full(
+                    "ga",
+                    "twin starter one",
+                    T0,
+                    "",
+                    started("twin job", T0 + 34.0 * MIN),
+                ),
+                full(
+                    "gb",
+                    "twin starter two",
+                    T0 + MIN,
+                    "",
+                    started("twin job", T0 + 34.2 * MIN),
+                ),
+                full("g", "twin job", T0 + 34.5 * MIN, "", Vec::new()),
+            ]
+        }
+
+        #[test]
+        fn a_session_with_no_launch_record_has_no_parent_whatever_was_started_with_its_title() {
+            let mut s = twins();
+            find_parents(&mut s);
+            assert_eq!(parent_of(&s, "g"), Some(""));
+        }
+
+        #[test]
+        fn the_session_its_launch_record_names_is_its_parent() {
+            let mut s = twins();
+            if let Some(g) = s.get_mut(2) {
+                g.t.launched_by = "gb".to_string();
+            }
+            find_parents(&mut s);
+            assert_eq!(parent_of(&s, "g"), Some("gb"));
+        }
+
+        #[test]
+        fn a_launch_record_naming_a_session_not_read_gives_no_parent() {
+            let mut s = twins();
+            if let Some(g) = s.get_mut(2) {
+                g.t.launched_by = "not-read".to_string();
+            }
+            find_parents(&mut s);
+            assert_eq!(parent_of(&s, "g"), Some(""));
+        }
+    }
+
+    mod join_files {
+        use super::*;
+
+        fn line(file: &str, line: u64) -> Place {
+            Place::SessionLine {
+                file: format!("{file}.jsonl"),
+                line,
+            }
+        }
+
+        fn launch(via: LaunchVia, id: &str, started: &str, at: u64) -> Launch {
+            Launch {
+                via,
+                id: id.to_string(),
+                started: started.to_string(),
+                place: line(started, at),
+            }
+        }
+
+        fn record(cli: &str, created_ms: f64) -> AppRecord {
+            AppRecord {
+                file: format!("sessions/local_{cli}.json"),
+                local: format!("local_{cli}"),
+                cli: cli.to_string(),
+                created_ms,
+                ..AppRecord::default()
+            }
+        }
+
+        /// File `a` (no app record) and file `b`, forked from `a`, whose app record was made `created_after` after
+        /// `a` began.
+        fn fork(via: LaunchVia, created_after: f64) -> (Vec<Vec<Launch>>, Vec<AppRecord>) {
+            (
+                vec![Vec::new(), vec![launch(via, "a", "", 1)]],
+                vec![record("b", T0 + created_after)],
+            )
+        }
+
+        fn files(launches: &[Vec<Launch>], apps: [Option<usize>; 2]) -> Vec<FileLink<'_>> {
+            ["a", "b"]
+                .iter()
+                .zip(launches)
+                .zip(apps)
+                .map(|((id, l), app)| FileLink {
+                    id,
+                    t0: T0,
+                    launches: l,
+                    app,
+                })
+                .collect()
+        }
+
+        fn ids(j: &[Joined]) -> Vec<Vec<String>> {
+            j.iter().map(|s| s.files.clone()).collect()
+        }
+
+        fn one(files: &[&str]) -> Vec<String> {
+            files.iter().map(ToString::to_string).collect()
+        }
+
+        #[test]
+        fn a_fork_whose_app_record_began_with_the_first_file_is_one_session() {
+            let (l, r) = fork(LaunchVia::Fork, 2.0 * MIN);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a", "b"])]);
+        }
+
+        #[test]
+        fn a_clear_joins_as_a_fork_does() {
+            let (l, r) = fork(LaunchVia::Clear, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a", "b"])]);
+        }
+
+        #[test]
+        fn the_joined_session_bears_the_last_files_id_and_app_record() {
+            let (l, r) = fork(LaunchVia::Fork, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(
+                j.first().map(|s| (s.id.as_str(), s.app)),
+                Some(("b", Some(0)))
+            );
+        }
+
+        #[test]
+        fn the_join_names_the_fork_record_and_the_app_records_key() {
+            let (l, r) = fork(LaunchVia::Fork, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            let want = Place::Both {
+                first: Box::new(line("", 1)),
+                second: Box::new(Place::AppRecord {
+                    file: "sessions/local_b.json".to_string(),
+                    field: AppField::CliSessionId,
+                }),
+            };
+            assert_eq!(j.first().and_then(|s| s.joined_by.clone()), Some(want));
+        }
+
+        #[test]
+        fn a_first_file_with_its_own_app_record_stays_a_session() {
+            let (l, mut r) = fork(LaunchVia::Fork, 0.0);
+            r.push(record("a", T0));
+            let j = join_files(&files(&l, [Some(1), Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn an_app_record_made_five_minutes_or_more_after_the_first_file_does_not_join() {
+            let (l, r) = fork(LaunchVia::Fork, 5.0 * MIN);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn an_app_record_made_before_the_first_file_counts_by_its_distance() {
+            let (l, r) = fork(LaunchVia::Fork, -4.0 * MIN);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a", "b"])]);
+        }
+
+        #[test]
+        fn a_second_file_without_an_app_record_does_not_join() {
+            let (l, r) = fork(LaunchVia::Fork, 0.0);
+            let j = join_files(&files(&l, [None, None]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_launch_record_does_not_join() {
+            let (l, r) = fork(LaunchVia::Launch, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_compact_record_does_not_join() {
+            let (l, r) = fork(LaunchVia::Compact, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_fork_record_that_started_another_file_does_not_join() {
+            let l = vec![Vec::new(), vec![launch(LaunchVia::Fork, "a", "c", 1)]];
+            let r = vec![record("b", T0)];
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_fork_from_a_file_not_read_does_not_join() {
+            let l = vec![Vec::new(), vec![launch(LaunchVia::Fork, "x", "", 1)]];
+            let r = vec![record("b", T0)];
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn the_last_fork_record_of_the_file_is_the_one_read() {
+            let l = vec![
+                Vec::new(),
+                vec![
+                    launch(LaunchVia::Fork, "a", "", 1),
+                    launch(LaunchVia::Fork, "x", "", 2),
+                ],
+            ];
+            let r = vec![record("b", T0)];
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_record_naming_the_file_by_its_last_assistant_id_is_named_so() {
+            let (l, mut r) = fork(LaunchVia::Fork, 0.0);
+            if let Some(x) = r.get_mut(0) {
+                x.cli = "other".to_string();
+                x.last_cli = "b".to_string();
+            }
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            let field = j.first().and_then(|s| match &s.joined_by {
+                Some(Place::Both { second, .. }) => match second.as_ref() {
+                    Place::AppRecord { field, .. } => Some(*field),
+                    _ => None,
+                },
+                _ => None,
+            });
+            assert_eq!(field, Some(AppField::LastAssistantCliSessionId));
+        }
+    }
 }
