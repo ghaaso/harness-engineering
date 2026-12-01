@@ -3,6 +3,13 @@
  "emptyRustMs": 9,
  "emptyNodeP95Ms": 101.6,
  "emptyRustP95Ms": 21.1,
+ "sizeCap": {
+  "bytes": 94709377,
+  "measures": "FM-26.size: session-tool.exe (targets.json build.exe) plus every page file (html, js, mjs, wasm, css) in build.frontDir; a page the program also embeds is counted twice, so the sum is an upper bound",
+  "basis": "The floor FM-26.size protects is R-047 (SRS.md; C-045): what must be on the machine for the tool to run, beyond Windows 11 and WebView2, at most today's 94,709,377 bytes (node.exe 93,915,464 + the files the running tool reads 793,913, measured 2026-11-24). The program and its page are part of that, so above this cap R-047 fails whatever else the build installs; at or under it, C-045 judges the whole. The former 500,000 was 'the app pane's limit' for a page opened from disk (tool/NOTES.md); facts/F1-F3.md found no source for it (the only 500,000 in the docs is an MCP result's characters), and the Rust page is served by its own program, not opened from disk in the pane; R-047's pane-page clause stays C-045's. Computed 2026-12-01 by l2-fix-fm-scans (owner r58-0054, r57-0002); at the level 3 gate: session-tool.exe 12,863,488 + page 1,475,043 (picture_bg.wasm 1,158,715 of it) = 14,338,531 bytes; on 544bf657 with target-l2-fix-layout (sizes below): 12,739,584 + 1,509,813 = 14,249,397 bytes, 15 % of the cap."
+ },
+ "hooksTree": 6,
+ "hooksTreeBasis": "FM-26.tree, level 3 (rule: std, serde, serde_json, thiserror and nothing async). The number is the count at the first pass, as FAILURE-MODES.md FM-26 sets it ('set at the first pass; raised only with a journal record'): `cargo tree -p harness-hooks -e normal --prefix none --offline`, distinct lines, on build 544bf657 (2026-12-01): harness-hooks 0.1.0, serde_json 1.0.154 and what serde_json pulls in at the locked versions (serde_core 1.0.229, itoa 1.0.19, memchr 2.8.3, zmij 1.0.23); every line is within the rule's crates. Written by l2-fix-fm-scans (owner r58-0054).",
  "testsAtBase": {
   "date": "2026-11-24",
   "base": "11288a0c",
@@ -42,6 +49,20 @@
     }
    },
    "page": 1570169
+  },
+  "544bf657": {
+   "at": "2026-12-01T13:21:29.868Z",
+   "files": {
+    "session-tool.exe": {
+     "bytes": 12739584,
+     "gzip": 4211249
+    },
+    "picture_bg.wasm": {
+     "bytes": 1160039,
+     "gzip": 429676
+    }
+   },
+   "page": 1509813
   }
  },
  "step3_0": {

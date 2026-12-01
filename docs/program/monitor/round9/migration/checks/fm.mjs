@@ -6,7 +6,7 @@ import os from 'node:os';
 import { dataCheck } from './data.mjs';
 import { FM_BODIES } from './fm-more.mjs';
 import path from 'node:path';
-import { HERE, RW, ROOT, run, cannot, needCargo, needWorkspace, needFile, grepRust, hitText, toolVersion, readJson, rel, targets } from './lib.mjs';
+import { HERE, RW, ROOT, run, cannot, needCargo, needWorkspace, needFile, grepRust, hitText, toolVersion, readJson, rel, targets, walk } from './lib.mjs';
 
 const ALL = [1, 2, 3];
 const out = [];
@@ -23,20 +23,127 @@ function cargo(args, label, env) {
 function none(re, dirs, opts) {                                          // pass when no line matches
   needWorkspace(); const h = grepRust(re, dirs, opts); return { value: hitText(h) + ' matches', pass: h.length === 0 };
 }
-function allowList() { try { return fs.readFileSync(path.join(HERE, 'allow-list.txt'), 'utf8').split('\n').map((x) => x.trim()).filter(Boolean); } catch { return []; } }
-function addedLines(re, ctx) {                                           // added lines of RW since BASE that match
+// l2-fix-fm-scans (owner r58-0054, item d): CK/allow-list.txt holds whole lines, as the migration hook reads it (a line
+// passes when its trimmed text equals an entry); a line starting "# " (or a bare "#") is the reason of the entry below it.
+export function parseAllow(text) { return text.split('\n').map((x) => x.trim()).filter((x) => x && x !== '#' && !x.startsWith('# ')); }
+function allowList() { try { return parseAllow(fs.readFileSync(path.join(HERE, 'allow-list.txt'), 'utf8')); } catch { return []; } }
+function addedLines(re, ctx, o = {}) {                                   // added lines of RW/**/*.rs since BASE that match
   needWorkspace();
   const base = ctx.opts.base || targets().base; if (!base) cannot('no BASE commit given (--base <commit>, the commit the step started from)');
-  return addedIn({ cwd: ROOT, dir: rel(RW), base, re, allow: allowList() });
+  return addedIn({ cwd: ROOT, dir: rel(RW), base, re, allow: allowList(), ...o });
 }
 // step 0.4 (the coordinator): git diff shows no untracked file, and nothing of the workspace is committed during level 1, so
 // every line of an untracked file under dir counts as added; the allow list applies the same way.
-export function addedIn({ cwd, dir, base, re, allow = [] }) {
-  const r = run('git', ['diff', base, '--', dir], { cwd, timeout: 60e3 }); if (r.code !== 0) cannot('git diff failed: ' + lastLine(r));
-  const lines = r.out.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++'));
+// l2-fix-fm-scans (owner r58-0054, item d): the rules of FM-02.allow, FM-03.grep and FM-25.grep name added lines in
+// RW/**/*.rs, so only files whose path matches `files` are read (fixtures, word lists and scripts under RW are not Rust
+// code); an entry of the allow list passes a line whose trimmed text equals it (no longer any line containing it); with
+// `code` the line is tested without its comments and string or character literals (rustCode), for a rule about a keyword.
+// Returns [{ file, line, text }] (line: the line number in the file as it is now).
+export function addedIn({ cwd, dir, base, re, allow = [], files = /\.rs$/, code = false }) {
+  const r = run('git', ['diff', '--no-color', '--no-ext-diff', base, '--', dir], { cwd, timeout: 60e3 }); if (r.code !== 0) cannot('git diff failed: ' + lastLine(r));
+  const added = new Map(), put = (f, n, t) => { if (!added.has(f)) added.set(f, []); added.get(f).push({ file: f, line: n, text: t.replace(/\r$/, '') }); };
+  let file = null, n = 0, oldLeft = 0, newLeft = 0;
+  for (const l of r.out.split('\n')) {
+    if (oldLeft <= 0 && newLeft <= 0) {                                  // between hunks: file and hunk headers
+      if (l.startsWith('+++ ')) { file = l.startsWith('+++ b/') && files.test(l.slice(6)) ? l.slice(6) : null; continue; }
+      const h = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l); if (h) { oldLeft = h[1] === undefined ? 1 : +h[1]; n = +h[2]; newLeft = h[3] === undefined ? 1 : +h[3]; }
+      continue;
+    }
+    if (l.startsWith('+')) { if (file) put(file, n, l.slice(1)); n++; newLeft--; } else if (l.startsWith('-')) oldLeft--; else if (l.startsWith(' ') || l === '') { n++; oldLeft--; newLeft--; }
+  }
   const u = run('git', ['ls-files', '--others', '--exclude-standard', '-z', '--', dir], { cwd, timeout: 60e3 }); if (u.code !== 0) cannot('git ls-files failed: ' + lastLine(u));
-  for (const f of u.out.split('\0').filter(Boolean)) { let b; try { b = fs.readFileSync(path.join(cwd, f)); } catch { continue; } if (b.length > 4e6 || b.includes(0)) continue; for (const l of b.toString('utf8').split('\n')) lines.push('+' + l); }
-  return lines.filter((l) => re.test(l) && !allow.some((a) => l.includes(a)));
+  for (const f of u.out.split('\0').filter((x) => x && files.test(x))) { let b; try { b = fs.readFileSync(path.join(cwd, f)); } catch { continue; } if (b.length > 4e6 || b.includes(0)) continue; b.toString('utf8').split('\n').forEach((l, i) => put(f, i + 1, l)); }
+  const hits = [];
+  for (const [f, list] of added) {
+    let lines = null; if (code) { try { lines = rustCode(fs.readFileSync(path.join(cwd, f), 'utf8')).split('\n'); } catch { lines = null; } }
+    for (const h of list) if (re.test(lines ? (lines[h.line - 1] || '') : h.text) && !allow.includes(h.text.trim())) hits.push(h);
+  }
+  return hits;
+}
+// The text of a Rust source with every comment (line, block, nested block) and every string, raw string, byte string and
+// character literal replaced by spaces; line breaks and offsets are kept, so a position or line number in the result is one
+// in the source. Lifetimes ('a) stay code.
+export function rustCode(src) {
+  const o = src.split(''), len = src.length, word = (k) => k >= 0 && /\w/.test(src[k]);
+  const blank = (a, b) => { for (let k = a; k < b && k < len; k++) if (o[k] !== '\n' && o[k] !== '\r') o[k] = ' '; return Math.min(b, len); };
+  const CH = /'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]{1,6}\}|[^\n])|[^\\'\n])'/y, RAW = /(?:b|c)?r(#*)"/y, STR = /(?:b|c)?"/y;
+  let i = 0;
+  while (i < len) {
+    const c = src[i], d = src[i + 1];
+    if (c === '/' && d === '/') { const j = src.indexOf('\n', i); i = blank(i, j < 0 ? len : j); continue; }
+    if (c === '/' && d === '*') { let depth = 1, j = i + 2; while (j < len && depth) { if (src[j] === '/' && src[j + 1] === '*') { depth++; j += 2; } else if (src[j] === '*' && src[j + 1] === '/') { depth--; j += 2; } else j++; } i = blank(i, j); continue; }
+    if (!word(i - 1) || c === '"') {
+      RAW.lastIndex = i; let m = RAW.exec(src);
+      if (m) { const close = '"' + m[1], j = src.indexOf(close, i + m[0].length); i = blank(i, j < 0 ? len : j + close.length); continue; }
+      STR.lastIndex = i; m = STR.exec(src);
+      if (m) { let j = i + m[0].length; while (j < len && src[j] !== '"') j += src[j] === '\\' ? 2 : 1; i = blank(i, j + 1); continue; }
+      if (c === 'b' && d === '\'') { CH.lastIndex = i + 1; m = CH.exec(src); if (m) { i = blank(i, i + 1 + m[0].length); continue; } }
+    }
+    if (c === '\'') { CH.lastIndex = i; const m = CH.exec(src); if (m) { i = blank(i, i + m[0].length); continue; } }
+    i++;
+  }
+  return o.join('');
+}
+// FM-09.grep: the process starts of node in Rust sources ([{ path (/), text }]). A start is `Command::new(<program>)`; the
+// program is resolved when it is a string literal, a const, static or let bound to one in the same file, or a parameter
+// of the enclosing function (then each call of that function, in any file, gives its literal in that place). A program is
+// node when the last part of its path is node or nodejs, with or without .exe. Test code (a tests.rs or a tests/ folder,
+// an item under #[cfg(test)]) is returned apart. Returns { hits, tests }: [{ file, line }].
+const NODE_PROGRAM = /^node(js)?(\.exe)?$/i;
+export function nodeStarts(files) {
+  const fs2 = files.map((f) => { const code = rustCode(f.text); return { ...f, code, test: /(^|\/)tests(\/|\.rs$)/.test(f.path) ? [[0, f.text.length]] : testSpans(code) }; });
+  const lineOf = (f, p) => f.text.slice(0, p).split('\n').length, inTest = (f, p) => f.test.some(([a, b]) => p >= a && p < b);
+  const litAt = (f, p) => { const m = /^\s*&?\s*(?:r(#*)"([\s\S]*?)"\1|"((?:[^"\\]|\\.)*)")/.exec(f.text.slice(p, p + 400)); return !m ? null : m[2] !== undefined ? m[2] : m[3].replace(/\\\\/g, '\\'); };
+  const isNode = (s) => NODE_PROGRAM.test(s.split(/[\\/]/).pop());
+  const hits = [], tests = [], wrappers = [], seen = new Set();
+  const found = (f, p) => { const k = f.path + ':' + p; if (seen.has(k)) return; seen.add(k); (inTest(f, p) ? tests : hits).push({ file: f.path, line: lineOf(f, p) }); };
+  for (const f of fs2) for (const m of f.code.matchAll(/\bCommand::new\s*\(/g)) {
+    const [arg] = argSpans(f.code, m.index + m[0].length); if (!arg) continue;
+    let lit = litAt(f, arg[0]);
+    if (lit === null) {
+      const id = /^\s*&?\s*([A-Za-z_]\w*)\s*$/.exec(f.code.slice(arg[0], arg[1])); if (!id) continue;
+      const b = new RegExp('\\b(?:const|static|let)\\s+(?:mut\\s+)?' + id[1] + '\\b\\s*(?::[^=;]*)?=', 'g');
+      for (const x of f.code.slice(0, m.index).matchAll(b)) { const v = litAt(f, x.index + x[0].length); if (v !== null) lit = v; }
+      if (lit === null) { const w = enclosingParam(f.code, m.index, id[1]); if (w) wrappers.push(w); continue; }
+    }
+    if (isNode(lit)) found(f, m.index);
+  }
+  for (const w of wrappers) for (const f of fs2) for (const m of f.code.matchAll(new RegExp('\\b' + w.name + '\\s*\\(', 'g'))) {
+    if (/\bfn\s+$/.test(f.code.slice(Math.max(0, m.index - 12), m.index))) continue;     // the definition itself
+    const a = argSpans(f.code, m.index + m[0].length)[w.index]; const lit = a ? litAt(f, a[0]) : null; if (lit !== null && isNode(lit)) found(f, m.index);
+  }
+  return { hits, tests };
+}
+// The spans [start, end) of the top-level arguments of a call whose "(" ends just before p (code text: literals blanked).
+function argSpans(code, p) {
+  const out = []; let depth = 0, s = p;
+  for (let i = p; i < code.length; i++) {
+    const c = code[i];
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) { if (depth === 0) { if (i > s) out.push([s, i]); return out; } depth--; }
+    else if (c === ',' && depth === 0) { out.push([s, i]); s = i + 1; }
+  }
+  return out;
+}
+// The function around position p whose parameter list holds `id`: { name, index } (index: the parameter's place), or null.
+function enclosingParam(code, p, id) {
+  let best = null; for (const m of code.slice(0, p).matchAll(/\bfn\s+([A-Za-z_]\w*)/g)) best = m;
+  if (!best) return null;
+  const open = code.indexOf('(', best.index + best[0].length); if (open < 0 || open > p) return null;
+  const ps = argSpans(code, open + 1).map(([a, b]) => code.slice(a, b).trim());
+  const index = ps.findIndex((x) => new RegExp('^(?:mut\\s+)?' + id + '\\s*:').test(x));
+  return index < 0 ? null : { name: best[1], index: ps[0] && /^&?\s*(mut\s+)?self\b/.test(ps[0]) ? index - 1 : index };
+}
+// The spans of the items under #[cfg(test)] in code text: from the attribute to the end of the item's { } block or its ";".
+function testSpans(code) {
+  const out = [];
+  for (const m of code.matchAll(/#\[cfg\(test\)\]/g)) {
+    const i = m.index + m[0].length, b = code.indexOf('{', i), s = code.indexOf(';', i);
+    if (b < 0 || (s >= 0 && s < b)) { out.push([m.index, s < 0 ? code.length : s + 1]); continue; }
+    let depth = 0, j = b; for (; j < code.length; j++) { if (code[j] === '{') depth++; else if (code[j] === '}' && --depth === 0) break; }
+    out.push([m.index, j + 1]);
+  }
+  return out;
 }
 // step 0.4: FM-02.count. The test cases of the checks' own test files and the #[test] functions per crate of the workspace,
 // now, at the BASE commit (read from git) and as kept in budgets.json testsAtBase (put there at a step's start from
@@ -99,7 +206,7 @@ add('FM-02.hash', ALL, 'protected files equal CK/protected.sha256', () => {
   }
   return { value: bad.length + ' protected files changed (' + bad.slice(0, 3).join(', ') + ')', pass: bad.length === 0 };
 });
-add('FM-02.allow', ALL, 'no allow, expect, ignore or skip added', (ctx) => { const h = addedLines(/#!?\[(allow|expect)\(|#\[ignore|\.skip\(/, ctx); return { value: h.length + ' added lines', pass: h.length === 0 }; });
+add('FM-02.allow', ALL, 'no allow, expect, ignore or skip added', (ctx) => { const h = addedLines(/#!?\[(allow|expect)\(|#\[ignore|\.skip\(/, ctx); return { value: hitText(h) + ' added lines', pass: h.length === 0 }; });
 add('FM-02.count', ALL, 'the test count per crate is not below BASE', (ctx) => {
   const kept = (readJson(path.join(HERE, 'budgets.json'), {}) || {}).testsAtBase; if (!kept) cannot('no count at BASE: budgets.json testsAtBase is missing');
   const base = ctx.opts.base || targets().base, atBase = base ? testsAt(base) : {}, now = testsNow(), f = testsFloor(now, kept.counts || kept, atBase);
@@ -107,7 +214,7 @@ add('FM-02.count', ALL, 'the test count per crate is not below BASE', (ctx) => {
   return { value: total + ' tests now (' + Object.entries(now).map(([k, n]) => k + ' ' + n).join(', ') + ')' + (f.fell.length ? '; fell: ' + f.fell.join(', ') : '; none below BASE') + (fs.existsSync(path.join(RW, 'Cargo.toml')) ? '' : '; no Rust workspace yet'), pass: f.pass };
 });
 export const STUB_RE = /todo!|unimplemented!|not implemented|similarly|same as above|TODO|FIXME|HACK|workaround/;
-add('FM-03.grep', ALL, 'no stub words added', (ctx) => { const h = addedLines(STUB_RE, ctx); return { value: h.length + ' added lines', pass: h.length === 0 }; });
+add('FM-03.grep', ALL, 'no stub words added', (ctx) => { const h = addedLines(STUB_RE, ctx); return { value: hitText(h) + ' added lines', pass: h.length === 0 }; });
 add('FM-04.grep', ALL, 'no rounding, narrowing cast or f32 in the logic crates', () => none(/\.round\(\)|\bas (i|u)(8|16|32|64|size)\b|\bf32\b/, ['crates/reader/src', 'crates/picture/src', 'crates/hooks/src'], { skip: /\/js\.rs$/ }));
 todo('FM-04.cases', ALL, 'the fixture holds a negative half, NaN, -0, an empty and a non-ASCII string', 'checks/cases.mjs and the fixture');
 todo('FM-05.refuse', ALL, 'the migration hook refuses git stash, reset --hard, clean, cargo clean', 'the migration hook (built by another helper in .claude/hooks/) and its log');
@@ -139,7 +246,14 @@ add('FM-08.floor', ALL, 'the empty-Node and empty-Rust start times are recorded 
   const b = readJson(path.join(HERE, 'budgets.json'), null); if (!b) cannot('not built: ' + rel(path.join(HERE, 'budgets.json')) + ' is missing (written by step 0.1 once Rust is installed)');
   return { value: 'node ' + b.emptyNodeMs + ' ms, rust ' + b.emptyRustMs + ' ms', pass: Number.isFinite(b.emptyNodeMs) && Number.isFinite(b.emptyRustMs) };
 });
-add('FM-09.grep', ALL, 'no node, .mjs or node.exe named in the Rust code', () => none(/Command::new\("node|node\.exe|\.mjs\b/, ['.']));
+// l2-fix-fm-scans (owner r58-0054, item d): the rule is that the Rust program does not call the JavaScript, so the check
+// counts process starts of node in RW/**/*.rs (nodeStarts), not .mjs file names in comments, strings and word lists.
+// Test code (FM-09.nonode: "the test driver may use node") is listed, not counted.
+add('FM-09.grep', ALL, 'no process start of node (node, node.exe) in the Rust code outside its tests', () => {
+  needWorkspace(); const files = walk(RW, (x) => x.endsWith('.rs')).map((f) => ({ path: path.relative(RW, f).split(path.sep).join('/'), text: fs.readFileSync(f, 'utf8') }));
+  const { hits, tests } = nodeStarts(files);
+  return { value: hitText(hits) + ' node process starts' + (tests.length ? '; in test code, not counted: ' + hitText(tests) : ''), pass: hits.length === 0 };
+});
 todo('FM-09.nonode', ALL, "the level's checks pass with node off the PATH", 'the built program and a PATH without node (the test driver may use it)');
 todo('FM-09.install', ALL, 'the installed folder holds no .mjs and no .js beyond the page', 'the installer output (targets.json build.installedDir)');
 todo('FM-10.tail', [1], 'cargo test -p server tail_', 'crates/server');
@@ -209,7 +323,9 @@ todo('FM-23.held', [1, 3], 'reads succeed while another process holds the file o
 add('FM-23.grep', [1, 3], 'no share_mode( in the Rust code', () => none(/share_mode\(/, ['.']));
 add('FM-24.features', ALL, 'cargo check with all features and with none', () => { const a = cargo(['check', '--workspace', '--all-targets', '--all-features', '--locked']); if (!a.pass) return a; return cargo(['check', '--workspace', '--all-targets', '--no-default-features', '--locked']); });
 add('FM-24.wasm', [2], 'clippy on the picture crate for wasm32', () => cargo(['clippy', '-p', 'picture', '--target', 'wasm32-unknown-unknown', '--locked', '--', '-D', 'warnings']));
-add('FM-25.grep', ALL, 'no unsafe added', (ctx) => { const h = addedLines(/\bunsafe\b/, ctx); return { value: h.length + ' added lines', pass: h.length === 0 }; });
+// l2-fix-fm-scans (owner r58-0054, item d): the rule is about the keyword, so each added line is read without its comments
+// and literals: the content policy string 'wasm-unsafe-eval' (which FM-20 requires) and a comment naming it are not `unsafe`.
+add('FM-25.grep', ALL, 'no unsafe added', (ctx) => { const h = addedLines(/\bunsafe\b/, ctx, { code: true }); return { value: hitText(h) + ' added lines', pass: h.length === 0 }; });
 add('FM-26.tree', [3], 'the hooks program has no more dependencies than CK/budgets.json allows', () => {
   const b = readJson(path.join(HERE, 'budgets.json'), null); if (!b || !Number.isFinite(b.hooksTree)) cannot('not built: budgets.json has no hooksTree number (set at the first pass)');
   const r = cargo(['tree', '-p', 'harness-hooks', '-e', 'normal', '--prefix', 'none']); const n = new Set(r.r.out.split('\n').filter(Boolean)).size; return { value: n + ' (budget ' + b.hooksTree + ')', pass: n <= b.hooksTree };

@@ -14,10 +14,21 @@ import { readerTimes, chainTimes, c051, timeRun, fileRefusals, siteRefusals, cor
 import { feedDelays, base } from './page.mjs';
 import { target, stopTarget, replay, openEdge, until, fill } from './drive.mjs';
 
-const LOG = path.join(ROOT, '.claude', 'logs', 'migration-gate.jsonl');
+// l2-fix-fm-scans (owner r58-0054, item b): the sessions run in the main checkout, so the migration hook in force, its test
+// and its log are there, not in a unit's copy (a git worktree of it). The main checkout is the folder that holds the common
+// git folder of ROOT (`git rev-parse --git-common-dir`); in the main checkout itself that is ROOT. Found here, once.
+let mainMemo = null;
+export function mainCheckout(root = ROOT) {
+  if (root === ROOT && mainMemo) return mainMemo;
+  const r = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, timeout: 20e3 }), d = r.code === 0 ? r.out.trim() : '';
+  if (!d || path.basename(d) !== '.git') cannot('the main checkout could not be found from ' + root + ' (git rev-parse --git-common-dir gave ' + (d || 'exit ' + r.code) + ')');
+  const m = path.dirname(path.resolve(d)); if (root === ROOT) mainMemo = m; return m;
+}
+const hookFile = (name) => path.join(mainCheckout(), '.claude', 'hooks', name);
 const logLines = (ctx) => {
   let t0 = 0; const b = ctx.opts.base || targets().base; if (b) { const r = run('git', ['show', '-s', '--format=%ct', b], { timeout: 20e3 }); if (r.code === 0) t0 = Number(r.out.trim()) * 1000; }
-  let text = ''; try { text = fs.readFileSync(LOG, 'utf8'); } catch { cannot('no log of the migration hook at .claude/logs/migration-gate.jsonl'); }
+  const LOG = path.join(mainCheckout(), '.claude', 'logs', 'migration-gate.jsonl');
+  let text = ''; try { text = fs.readFileSync(LOG, 'utf8'); } catch { cannot('no log of the migration hook at ' + LOG); }
   return text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((o) => o && o.t >= t0);
 };
 function needBuild() { const b = targets().build || {}; if (!b.exe) cannot('not built: the Rust program is not built (targets.json build.exe is empty)'); if (!fs.existsSync(b.exe)) cannot('not built: ' + b.exe + ' does not exist'); return b; }
@@ -68,7 +79,7 @@ export const FM_BODIES = {
     return { value: Object.entries(c).map(([k, n]) => k + ' ' + n).join(', '), pass: !lack.length };
   },
   'FM-05.refuse': (ctx) => {
-    const t = run(process.execPath, [path.join(ROOT, '.claude', 'hooks', 'migration-gate.test.mjs')], { timeout: 140e3 }), src = fs.readFileSync(path.join(ROOT, '.claude', 'hooks', 'migration-gate.test.mjs'), 'utf8');
+    const t = run(process.execPath, [hookFile('migration-gate.test.mjs')], { cwd: mainCheckout(), timeout: 140e3 }), src = fs.readFileSync(hookFile('migration-gate.test.mjs'), 'utf8');
     const forms = ['git stash', 'reset --hard', 'checkout --', 'git clean', 'restore .', 'cargo clean'].filter((f) => !src.includes(f));
     const denied = logLines(ctx).filter((o) => o.decision === 'deny' && /FM-05/.test(String(o.why || o.rule || ''))).length;
     return { value: 'hook test exit ' + t.code + (forms.length ? ', forms not tested: ' + forms.join(', ') : ', every form tested') + '; ' + denied + ' refused in the step', pass: t.code === 0 && !forms.length };
@@ -148,7 +159,11 @@ export const FM_BODIES = {
     const sizes = {}; for (const f of files.concat(page.filter((x) => x.endsWith('.wasm')))) { const buf = fs.readFileSync(f); sizes[path.basename(f)] = { bytes: buf.length, gzip: zlib.gzipSync(buf).length }; }
     const pageBytes = page.filter((f) => /\.(html?|js|mjs|wasm|css)$/.test(f)).reduce((n, f) => n + fs.statSync(f).size, 0);
     const bf = path.join(HERE, 'budgets.json'), bj = readJson(bf, {}); const commit = run('git', ['rev-parse', '--short', 'HEAD'], { timeout: 20e3 }).out.trim(); bj.sizes = { ...(bj.sizes || {}), [commit]: { at: new Date().toISOString(), files: sizes, page: pageBytes } }; fs.writeFileSync(bf, JSON.stringify(bj, null, 1));
-    return { value: Object.entries(sizes).map(([k, v]) => k + ' ' + v.bytes + ' (' + v.gzip + ' gzip)').join(', ') + '; the page ' + (fd ? pageBytes + ' bytes' : 'not given (targets.json build.frontDir)'), pass: !!fd && pageBytes <= 500000 };
+    // l2-fix-fm-scans (owner r58-0054, item d): the cap is budgets.json sizeCap.bytes, computed from the floor it protects
+    // (its basis beside it); the 500,000 of before had no source (facts/F1-F3.md). Measured against it: the program plus its page.
+    const cap = (bj.sizeCap || {}).bytes; if (!Number.isFinite(cap)) cannot('no size cap: budgets.json sizeCap.bytes (with its basis) is missing');
+    const total = sizes[path.basename(b.exe)].bytes + pageBytes;
+    return { value: Object.entries(sizes).map(([k, v]) => k + ' ' + v.bytes + ' (' + v.gzip + ' gzip)').join(', ') + '; the page ' + (fd ? pageBytes + ' bytes; program and page ' + total + ' of the cap ' + cap : 'not given (targets.json build.frontDir)'), pass: !!fd && total <= cap };
   },
   'FM-27.count': (ctx) => {
     needWorkspace(); const L = logLines(ctx).filter((o) => o.ev === 'cargo' && o.sub === 'build'), by = {}; for (const o of L) by[o.caller || o.agent || o.session] = (by[o.caller || o.agent || o.session] || 0) + 1;

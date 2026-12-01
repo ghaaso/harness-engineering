@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sides, runsOf, timesFloor, framesFloor, sweepsFloor, memoryFloor } from './floors.mjs';
-import { addedIn, STUB_RE, countTests, testsFloor } from './fm.mjs';
+import { addedIn, STUB_RE, countTests, testsFloor, parseAllow, rustCode } from './fm.mjs';
 
 test('timing: the median of five no slower than the slowest of today\'s five; slower, or a run lost, fails', () => {
   assert.equal(timesFloor([300, 310, 320, 900, 950], [290, 300, 330, 340, 345]).pass, true);
@@ -56,4 +56,27 @@ test('FM-02.count: a test removed from a checks file or a crate fails; more pass
   assert.equal(testsFloor({ 'checks a.test.mjs': 1, 'crate reader': 2 }, base).pass, false);
   assert.equal(testsFloor({ 'checks a.test.mjs': 2 }, base).pass, false);
   assert.equal(testsFloor({ 'checks a.test.mjs': 2, 'crate reader': 2 }, base, { 'crate picture': 1 }).pass, false);
+});
+// l2-fix-fm-scans (owner r58-0054, item d): the added-lines checks read what their rules name.
+test('added lines: only .rs files are read; an allow entry passes the equal line only; with code, comments and literals are not the keyword', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'checks-scope-')), g = (a) => spawnSync('git', a, { cwd: d, encoding: 'utf8' }), src = path.join(d, 'rust', 'src');
+  g(['init', '-q']); g(['config', 'user.email', 'x@x']); g(['config', 'user.name', 'x']); fs.mkdirSync(src, { recursive: true });
+  fs.writeFileSync(path.join(src, 'a.rs'), 'fn a() {}\n'); g(['add', '.']); g(['commit', '-q', '-m', 'base']); const base = g(['rev-parse', 'HEAD']).stdout.trim();
+  fs.writeFileSync(path.join(src, 'a.rs'), 'fn a() {}\n// unsafe is not used here\nconst P: &str = "script-src \'wasm-unsafe-eval\'";\nlet s = r#"an "unsafe" word"#;\nlet n = it.skip(1);\nunsafe { x() }\n');
+  fs.writeFileSync(path.join(src, 'words.txt'), 'todo!\nunsafe\n.skip(\n');                  // not Rust code: not read
+  const U = /\bunsafe\b/;
+  assert.deepEqual(addedIn({ cwd: d, dir: 'rust', base, re: U }).map((h) => h.line), [2, 3, 4, 6]);
+  assert.deepEqual(addedIn({ cwd: d, dir: 'rust', base, re: U, code: true }).map((h) => h.file + ':' + h.line), ['rust/src/a.rs:6']);
+  assert.equal(addedIn({ cwd: d, dir: 'rust', base, re: STUB_RE }).length, 0);
+  assert.equal(addedIn({ cwd: d, dir: 'rust', base, re: /\.skip\(/, allow: ['skip(1)'] }).length, 1);   // a part of the line is not the line
+  assert.equal(addedIn({ cwd: d, dir: 'rust', base, re: /\.skip\(/, allow: ['let n = it.skip(1);'] }).length, 0);
+  fs.rmSync(d, { recursive: true, force: true });
+});
+test('allow list: reason lines ("# ...") are not entries; a Rust attribute line is', () => {
+  assert.deepEqual(parseAllow('# why\n#[allow(dead_code)]\n#\n  x.skip(1);  \n\n'), ['#[allow(dead_code)]', 'x.skip(1);']);
+});
+test('rustCode: comments, strings, raw and byte strings and chars are blanked; lifetimes and code stay; offsets kept', () => {
+  const s = "fn f<'a>(x: &'a str) { /* unsafe /* nested */ */ let c = '\"'; let b = b\"unsafe\"; unsafe {} }";
+  const c = rustCode(s); assert.equal(c.length, s.length); assert.equal((c.match(/\bunsafe\b/g) || []).length, 1); assert.match(c, /fn f<'a>\(x: &'a str\)/);
+  assert.equal(rustCode('let q = "a\\"unsafe";\nunsafe'), 'let q = ' + ' '.repeat(11) + ';\nunsafe');
 });
