@@ -534,14 +534,31 @@ async function c034(ctx) {
 }
 
 // ---- C-041 A hook call reaches the page; also FM-14.load (during a read step)
+// l2-fin-close (owner r58-0055): whether the target is in a read step now, from the tick /live sends at once on connecting
+// (today's server.mjs and the Rust app.rs stream_live both do); null when no tick came within 5 s.
+async function readingNow(origin) {
+  const fd = await feed(origin); let r = null;
+  fd.on((ev, txt) => { if (ev === 'tick' && r === null) { try { r = !!JSON.parse(txt).reading; } catch { /* not JSON */ } } });
+  await until(async () => r !== null, 5e3, 50); fd.close(); return r;
+}
+const readingIs = (origin, want, max) => until(async () => (await readingNow(origin)) === want, max, 100);
 export async function feedDelays(ctx, { duringRead = false, lines = 12 } = {}) {
   const dir = fixCopy(ctx), { d, s } = await live(ctx, dir); if ((await liveReady(d)) === null) cannot('the live page showed no data in 90 s');
+  // l2-fin-close (owner r58-0055): the lines are added once the program's first read step has ended (its tick says reading
+  // false). Before, they were added while that read still ran: the page took them in only with the read's data, so the check
+  // timed the end of the first read (3 to 5 s on both tools, rust-handback/l2-fin-checks.md), not a hook line reaching the page.
+  if ((await readingIs(s.origin, false, 120e3)) === null) cannot('the first read step had not ended after 120 s');
   const logs = path.join(dir, 'repo', '.claude', 'logs'); let src = null, file = null;
   for (const f of fs.readdirSync(logs).filter((x) => x.endsWith('.jsonl'))) { const ls = fs.readFileSync(path.join(logs, f), 'utf8').split('\n').filter(Boolean).reverse(); for (const l of ls) { try { const o = JSON.parse(l); if (typeof o.t === 'number') { src = o; file = path.join(logs, f); break; } } catch { /* skip */ } } if (src) break; }
   if (!src) cannot('the fixture has no hook log line to copy');
   const f = await feed(s.origin), evAt = []; f.on((ev, data, at) => { if (ev === 'hook') evAt.push(at); });
   await d.js('(function(){window.__chk=[];var n=window.__tool.state().calls;function w(){var c=window.__tool.state(),k=c.calls;if(k>n){for(var i=n;i<k;i++)window.__chk.push(c.lastCallAt||(performance.timeOrigin+performance.now()));n=k}requestAnimationFrame(w)}requestAnimationFrame(w)})()');
-  if (duringRead) { const proj = path.join(dir, 'home', '.claude', 'projects'), fo = fs.readdirSync(proj).map((x) => path.join(proj, x)).find((x) => fs.statSync(x).isDirectory()); fs.writeFileSync(path.join(fo, '00000000-0000-4000-8000-0000000f1414.jsonl'), ''); await sleep(1200); }
+  // FM-14.load: a new session file starts a second read step (at most one read in 30 s on both tools); the lines are added
+  // once it runs (the tick says reading true), so they are added while a read step runs, which a fixed 1.2 s did not make sure of
+  if (duringRead) {
+    const proj = path.join(dir, 'home', '.claude', 'projects'), fo = fs.readdirSync(proj).map((x) => path.join(proj, x)).find((x) => fs.statSync(x).isDirectory()); fs.writeFileSync(path.join(fo, '00000000-0000-4000-8000-0000000f1414.jsonl'), '');
+    if ((await readingIs(s.origin, true, 45e3)) === null) { f.close(); await stopTarget(); fs.rmSync(dir, { recursive: true, force: true }); cannot('no read step began within 45 s of a new session file'); }
+  }
   const appendAt = [];
   for (let i = 0; i < lines; i++) { const o = { ...src, t: s.now + (Date.now() - s.t0) }; fs.appendFileSync(file, JSON.stringify(o) + '\n'); appendAt.push(Date.now()); await sleep(500); }
   await sleep(2500); const pageAt = await d.js('window.__chk'); f.close(); await stopTarget(); fs.rmSync(dir, { recursive: true, force: true });

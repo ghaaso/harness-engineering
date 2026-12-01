@@ -329,9 +329,15 @@ export function scratch() {
   return d;
 }
 export const decisionOf = (r) => { let j = null; try { j = JSON.parse(r.out); } catch { /* not JSON */ } const h = (j && j.hookSpecificOutput) || {}; return { code: r.code, decision: h.permissionDecision || (j && j.decision) || (r.code === 2 ? 'deny' : 'allow'), reason: String(h.permissionDecisionReason || (j && j.reason) || (r.code === 2 ? r.err : '') || '').trim() }; };
+// l2-fin-close (owner r58-0055): the command's hooks folder, whatever root the settings name (an absolute path, another
+// checkout's, or $CLAUDE_PROJECT_DIR), is pointed at the scratch folder's copy. Before, only this checkout's ROOT was replaced;
+// in a unit's copy the settings name the main checkout, so today's hooks ran from there and wrote their logs there, not into
+// the scratch folder, and the Rust program's writes looked like extra ones (C-051, FM-01.hooks: "97 runs changed files").
+const HOOKS_AT = /[^"'\s]*[\\/]\.claude[\\/]hooks[\\/]/g;
+export const inScratch = (cmd, dir) => String(cmd).replace(HOOKS_AT, () => dir.split(path.sep).join('/') + '/.claude/hooks/');
 export function runHook(kind, hk, payloadText, dir, hookBin) {
   const env = { CLAUDE_PROJECT_DIR: dir };
-  if (kind === 'node') return timeRun(String(hk.cmd).replaceAll(ROOT, dir).replaceAll(ROOT.split(path.sep).join('/'), dir.split(path.sep).join('/')), [], { shell: true, cwd: dir, input: payloadText, env, timeout: 60e3 });
+  if (kind === 'node') return timeRun(inScratch(hk.cmd, dir), [], { shell: true, cwd: dir, input: payloadText, env, timeout: 60e3 });
   return timeRun(hookBin, [hk.name], { cwd: dir, input: payloadText, env, timeout: 60e3 });
 }
 const hashTree = (d) => { const o = {}; for (const f of filesUnder(d)) o[path.relative(d, f)] = sha(fs.readFileSync(f)); return o; };

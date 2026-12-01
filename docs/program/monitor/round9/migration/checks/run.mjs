@@ -36,6 +36,16 @@ for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = 
 if (opts.targets) { if (opts.targets === true || !fs.existsSync(opts.targets)) { console.log('FAIL --targets floor a readable targets file found ' + (opts.targets === true ? 'no file named' : 'no file at ' + opts.targets)); process.exit(1); } useTargets(opts.targets); }
 const level = opts.level ? Number(opts.level) : null;
 const ctx = { opts, target: opts.target || 'build', level };
+// owner r58-0056 ("Yes, drop them"): the checks in checks/accepted.json still run and are shown as ACCEPTED with their owner
+// record and what they found, but they are not counted (not in the totals, not in the exit code). Every other check counts.
+// Each entry names an owner record; a list that cannot be read stops the run (never a silent empty list).
+const ACCEPTED = (() => {
+  const f = path.join(HERE, 'accepted.json'), m = new Map(); if (!fs.existsSync(f)) return m;
+  const stop = (why) => { console.log('FAIL accepted.json floor a list of ids each with an owner record found ' + why); process.exit(1); };
+  let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { stop(String(e.message || e)); }
+  for (const a of (j && j.accepted) || []) { if (!a || typeof a.id !== 'string' || !/^r\d\d-\d{4}$/.test(String(a.record))) stop(JSON.stringify(a)); m.set(a.id, a); }
+  return m;
+})();
 // owner: r58-0050: every program a check starts opens its window out of sight (main.rs, SESSION_TOOL_WINDOW); children inherit it
 if (!process.env.SESSION_TOOL_WINDOW) process.env.SESSION_TOOL_WINDOW = 'background';
 if (opts.lane) await useLane(Number(opts.lane) - 1);
@@ -124,11 +134,15 @@ add('C-046', A, '5 of 5 refused, 3 of 3 refused, loopback only, VS Code shim as 
 add('C-047', A, '0 hits for identifiers and paths; no source files given but one relay mod to 127.0.0.1 with the mod calls only (owner: r57-0086)','The code is not exposed', pageTodo('the installed folder and the plugin folder'));
 add('C-048', A, 'one command installs and starts, no node or python', 'One step to install and start', pageTodo('Windows Sandbox (his word first, F-10) and the installer'));
 add('C-049', A, 'the sample project shows two sessions and two hooks', 'Works for another person', pageTodo('Windows Sandbox and the sample project'));
+// l2-fin-close (owner r58-0055): Node 24 takes no folder after --test (it answered "Cannot find module"), and its default
+// reporter prints "pass N" without the "# " the count is read by. So the hook tests are named by their glob and printed as TAP,
+// whose count lines are "# pass N" and "# fail N" (130 and 0 for node and for HOOK_BIN on 1 Dec, rust-handback/l3-fin-hooks.md).
+const HOOK_TESTS = ['--test', '--test-reporter=tap', '.claude/hooks/*.test.mjs'];
 add('C-050', [3], 'every hook test passes; the count >= the baseline', 'The hook tests pass against the Rust program', () => {
-  const r = run(process.execPath, ['--test', '.claude/hooks/'], { timeout: 600e3 }), pass = Number((/# pass (\d+)/.exec(r.out) || [])[1]), fail = Number((/# fail (\d+)/.exec(r.out) || [])[1]);
+  const r = run(process.execPath, HOOK_TESTS, { timeout: 600e3 }), pass = Number((/# pass (\d+)/.exec(r.out) || [])[1]), fail = Number((/# fail (\d+)/.exec(r.out) || [])[1]);
   if (!(pass >= 0)) cannot('the hook tests printed no count');
   const hb = (targets().build || {}).hookBin; if (!hb) cannot('not built: HOOK_BIN (the Rust hooks program; targets.json build.hookBin); the tests alone pass ' + pass + ', fail ' + fail);
-  const r2 = run(process.execPath, ['--test', '.claude/hooks/'], { timeout: 600e3, env: { HOOK_BIN: hb } }), p2 = Number((/# pass (\d+)/.exec(r2.out) || [])[1]), f2 = Number((/# fail (\d+)/.exec(r2.out) || [])[1]);
+  const r2 = run(process.execPath, HOOK_TESTS, { timeout: 600e3, env: { HOOK_BIN: hb } }), p2 = Number((/# pass (\d+)/.exec(r2.out) || [])[1]), f2 = Number((/# fail (\d+)/.exec(r2.out) || [])[1]);
   return { value: 'node pass ' + pass + ', fail ' + fail + '; Rust pass ' + p2 + ', fail ' + f2, pass: f2 === 0 && p2 >= pass };
 });
 add('C-051', [3], 'decision, exit code and reason equal for 100% of recorded inputs', 'The same decisions on real inputs', pageTodo('a corpus of recorded hook inputs (F-05) and the Rust hooks program'));
@@ -238,7 +252,7 @@ async function lanesRun(list) {
 // other lanes never take them); phase Q runs <dir>/q.json in order on lane 1 and exits 3 on any other lane
 async function laneWorker(dir, phase) {
   const label = process.env.CHECKS_LANE_LABEL || 'x', out = path.join(dir, 'res-' + label + '.jsonl');
-  const say = (r) => { fs.appendFileSync(out, JSON.stringify({ ...r, lane: LANE.slot + 1 }) + '\n'); console.log('lane ' + (LANE.slot + 1) + ' ' + (r.pass ? 'holds' : 'FAIL') + ' ' + r.id + ' in ' + Math.round(r.ms / 1000) + ' s: ' + String(r.value).replace(/\s+/g, ' ').slice(0, 200)); };
+  const say = (r) => { fs.appendFileSync(out, JSON.stringify({ ...r, lane: LANE.slot + 1 }) + '\n'); console.log('lane ' + (LANE.slot + 1) + ' ' + (r.accepted ? 'accepted (owner ' + r.accepted + ', not counted)' : r.pass ? 'holds' : 'FAIL') + ' ' + r.id + ' in ' + Math.round(r.ms / 1000) + ' s: ' + String(r.value).replace(/\s+/g, ' ').slice(0, 200)); };
   console.log('lane worker ' + label + ' phase ' + phase + ' on lane ' + (LANE.slot + 1) + ' (server port ' + LANE.server + ', Edge port ' + LANE.edge + ')' + (LANE.error ? ': ' + LANE.error : ''));
   if (LANE.error) return 4;
   if (phase === 'Q') {
@@ -315,15 +329,17 @@ async function runOne(c) {
     try { r = await Promise.race([Promise.resolve(c.run(ctx)), new Promise((_, rej) => setTimeout(() => rej(new CannotRun('timed out after 1900 s')), 1900e3).unref())]); }
     catch (e) { r = { value: e instanceof CannotRun ? 'did not run (' + e.message + ')' : 'did not run (' + (e && e.message ? e.message : e) + ')', pass: false }; }
   }
-  return { id: c.id, floor: c.floor, value: r.value, pass: !!r.pass, ms: Date.now() - t0 };
+  return { id: c.id, floor: c.floor, value: r.value, pass: !!r.pass, ms: Date.now() - t0, ...(ACCEPTED.has(c.id) ? { accepted: ACCEPTED.get(c.id).record } : {}) };
 }
 const failLine = (r) => 'FAIL ' + r.id + ' floor ' + r.floor + ' found ' + String(r.value).replace(/\s+/g, ' ');
+const acceptedLine = (r) => { const a = ACCEPTED.get(r.id); return 'ACCEPTED ' + r.id + ' (owner ' + a.record + ', not counted: ' + a.why + ') ' + (r.pass ? 'holds' : 'found ' + String(r.value).replace(/\s+/g, ' ')); };
+const report = (r) => { if (ACCEPTED.has(r.id)) console.log(acceptedLine(r)); else if (!r.pass) console.log(failLine(r)); };
 if (opts['lane-worker']) process.exit(await laneWorker(String(opts['lane-worker']), String(opts.phase || 'P')));
 if (opts.lanes) {
   results = await lanesRun(order.filter((x) => x.kind === 'auto'));
-  for (const r of results) if (!r.pass) console.log(failLine(r));
+  for (const r of results) report(r);
 } else {
-  for (const c of order.filter((x) => x.kind === 'auto')) { const r = await runOne(c); results.push(r); if (!r.pass) console.log(failLine(r)); }
+  for (const c of order.filter((x) => x.kind === 'auto')) { const r = await runOne(c); results.push(r); report(r); }
 }
 // person checks: a reminder; with --gate a person check of the level with no passing record fails
 const persons = order.filter((x) => x.kind === 'person'), records = [];
@@ -334,8 +350,10 @@ for (const p of persons) {
   if (opts.gate && !done) { gateFail++; console.log('FAIL ' + p.id + ' floor ' + p.floor + ' found no passing record in checks/person.jsonl'); }
   else console.log('PENDING (by a person) ' + p.id + ' ' + p.title + ' | floor: ' + p.floor + (done ? ' | a passing record exists' : ''));
 }
-const failed = results.filter((r) => !r.pass).length + gateFail;
-console.log((failed ? 'FAILED ' + failed : 'PASSED') + ': ' + results.filter((r) => r.pass).length + ' of ' + results.length + ' automatic checks hold; ' + persons.length + ' person checks listed (' + Math.round((Date.now() - t00) / 1000) + ' s)');
+const counted = results.filter((r) => !ACCEPTED.has(r.id)), acc = results.filter((r) => ACCEPTED.has(r.id));
+const failed = counted.filter((r) => !r.pass).length + gateFail;
+const accText = acc.length ? acc.length + ' accepted by the owner and not counted (' + [...new Set(acc.map((r) => ACCEPTED.get(r.id).record))].join(', ') + '); ' : '';
+console.log((failed ? 'FAILED ' + failed : 'PASSED') + ': ' + counted.filter((r) => r.pass).length + ' of ' + counted.length + ' automatic checks hold; ' + accText + persons.length + ' person checks listed (' + Math.round((Date.now() - t00) / 1000) + ' s)');
 // the run record
 try {
   if (only) throw new Error('a partial run (--only) leaves no record: it would overwrite the last whole level');
