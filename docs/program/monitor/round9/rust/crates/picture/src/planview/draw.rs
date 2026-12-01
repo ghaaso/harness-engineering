@@ -354,6 +354,14 @@ pub fn part_key(n: u32) -> String {
     format!("part {n}")
 }
 
+/// The key of a part row in the group view: the session's id, a slash, the part's key (a box key, not a file path).
+fn session_part_key(session: &str, part: u32) -> String {
+    let mut key = String::from(session);
+    key.push('/');
+    key.push_str(&part_key(part));
+    key
+}
+
 /// The key of step `n` of a session: its text, and `#k` for the k-th step of the same text in the order the steps were
 /// added (the list that added it, then its place in the plan), as the checks number them (pv-plan.mjs
 /// `planOfTranscript`).
@@ -1191,7 +1199,7 @@ fn whole_boxes(plan: &Plan, facts: &Facts, screen: &Screen) -> Vec<BoxState> {
             BlockKind::PartRow { part, summary, .. } => {
                 let sh = b.target.as_ref().and_then(|t| t.session.clone())?;
                 Some(BoxState {
-                    key: format!("{}/{}", session_id(facts, &sh), part_key(*part)),
+                    key: session_part_key(&session_id(facts, &sh), *part),
                     status: Some(summary_name(*summary).to_owned()),
                     folded: true,
                     hides: Vec::new(),

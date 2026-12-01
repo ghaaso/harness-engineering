@@ -720,7 +720,11 @@ impl Scan<'_> {
         if let Some(c) = cwd.filter(|c| !c.is_empty())
             && !self.abs.is_match(&path)
         {
-            path = format!("{}/{}", norm(c), path.strip_prefix("./").unwrap_or(&path));
+            path = norm(
+                &Path::new(c)
+                    .join(path.strip_prefix("./").unwrap_or(&path))
+                    .to_string_lossy(),
+            );
         }
         let mut ids = parts_of_path(self.parts, self.repo, self.memory, &path);
         if ids.is_empty() {

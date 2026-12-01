@@ -32,7 +32,7 @@ use picture::layout::input::{Config, Day, FileFacts, FileUse, Level, Memory, Sta
 use picture::layout::js;
 use picture::layout::parts::{part_has_file, part_is_file};
 use picture::layout::text::{ApproxMeasure, tw};
-use picture::layout::{Ctx, Picture, layout_picture};
+use picture::layout::{Ctx, Picture, SelInfo, layout_picture};
 use picture::logic::aim;
 use picture::logic::arrows::{ArrowInput, Arrows};
 use picture::logic::calls::{Call, CallResult, Calls, Event};
@@ -523,6 +523,12 @@ fn put_str(out: &mut Vec<f64>, s: &str) {
 
 fn place(v: &[f64]) -> [f64; 2] {
     [js::num(v.as_ptr().addr()), js::num(v.len())]
+}
+
+/// `r.sel` of today's page: the picked file's link counts at level 3 (`__tool.state().links`, C-018).
+fn sel_json(s: &SelInfo) -> Value {
+    json!({ "id": s.id, "out": s.out, "inn": s.inn, "lines": s.lines, "marked": s.marked, "folded": s.folded,
+            "most": s.most })
 }
 
 fn bounds_json(b: &Bounds) -> Value {
@@ -1238,7 +1244,8 @@ impl Glue {
             "header": { "clock": h.clock, "day": h.day, "working": h.working, "helpers": h.helpers,
                 "waitingTags": h.waiting_tags, "failHooks": h.fail_hooks, "failTags": h.fail_tags,
                 "group": h.group, "rel": h.rel, "fails": h.fails, "focus": h.focus,
-                "focusState": h.focus_state, "rails": h.rails, "tags": h.tags },
+                "focusState": h.focus_state, "rails": h.rails, "sel": h.sel.as_ref().map(sel_json),
+                "tags": h.tags },
             "view": { "page": v.page, "level": level_no(v.level), "open": v.open, "group": v.group, "sel": v.sel,
                 "unfold": v.unfold },
             "clock": { "m": c.m, "t0": c.t0, "t1": c.t1, "playing": c.playing, "speed": c.speed, "follow": c.follow },
