@@ -123,7 +123,11 @@ pub fn read_json<T: DeserializeOwned>(name: &str) -> Result<T, String> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// `fp-input.json`, each layout's sessions given their starter and status from the oracle's facts.
+/// `fp-input.json`, each session a layout draws given its starter and status from the oracle's facts. The layout draws
+/// the day's sessions started by its minute and not ended before its day began (draw.js's list); today's state holds
+/// only some of them (a finished one has no entry), so a drawn session with facts and no entry gets one made from its
+/// facts and the day's tag, nothing else. A drawn session with no facts gets no entry: its starter and status stay not
+/// known.
 pub fn first_page_inputs() -> Result<FirstPageInputs, String> {
     let mut fp: FirstPageInputs = read_json("fp-input.json")?;
     for l in &mut fp.layouts {
@@ -135,6 +139,28 @@ pub fn first_page_inputs() -> Result<FirstPageInputs, String> {
                 .ok_or_else(|| format!("fp-input.json: session {} has no facts", x.id))?;
             x.starter = f.starter.clone();
             x.status = f.status.clone();
+        }
+        let now = l.cfg.now;
+        let day0 = (now / 1440.0).floor() * 1440.0;
+        for s in fp
+            .day
+            .sessions
+            .iter()
+            .filter(|s| s.start <= now && s.end.is_none_or(|e| e >= day0))
+        {
+            if l.state.sessions.iter().any(|x| x.id == s.id) {
+                continue;
+            }
+            let Some(f) = fp.facts.iter().find(|f| f.id == s.id) else {
+                continue;
+            };
+            l.state.sessions.push(SessionState {
+                id: s.id.clone(),
+                tag: s.tag.clone(),
+                starter: f.starter.clone(),
+                status: f.status.clone(),
+                ..SessionState::default()
+            });
         }
     }
     Ok(fp)
