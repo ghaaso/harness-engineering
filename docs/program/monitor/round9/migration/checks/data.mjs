@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HERE, TOOL, run, cannot, readJson, targets } from './lib.mjs';
+import { HERE, run, cannot, readJson, targets } from './lib.mjs';
+import { ORACLE, verifyFixture, todayMeasure } from './make-fixture.mjs';
 
 const SKIP = new Set(['generated', 'madeMs', 'week']);                  // not compared: the time the data was made; nothing reads week
 const near = (x, y) => (typeof x === 'number' && typeof y === 'number' ? Math.abs(x - y) < 1e-9 : x === y);
@@ -93,11 +94,20 @@ export function waitCheck(ctx) {
   return { value: d.length + ' differences in who waits' + (d.length ? ' (' + d[0] + ')' : ''), pass: d.length === 0 };
 }
 // C-033: every link pair and every (session, part, read or write) of today's measured files is in the build's.
+// owner: r58-0054: both sides measure one frozen tree in the oracle, one after the other (CHECKS.md C-033): today's links.mjs
+// and rw.mjs (make-fixture.mjs todayMeasure) and the build's measure command with {repo} and {home} filled in. The stored
+// tool/data/ files were measured on a working tree and transcripts that have changed since, so they are not the reference.
+// The tree (make-fixture.mjs --measure) is proved to match its line, the sha256 of its fixture.json, before it is read.
+export const MEASURE_TREE = { dir: ORACLE + '/measure-20261201', sha256: 'fd70066d8e5e8fccdd97b684e2319afd8a7848b77ffa1d0f4fa4e233b1d3ff6b' };
 export function linksCheck() {
   const rc = (targets().build || {}).measureCmd; if (!rc) cannot('not built: no Rust measure command (targets.json build.measureCmd; prints {links, rw} as JSON)');
-  const r = run(rc, [], { shell: true, timeout: 600e3 }); if (r.missing || r.code !== 0) cannot('the Rust measure command did not run: exit ' + r.code);
+  if (!rc.includes('{repo}') || !rc.includes('{home}')) cannot('targets.json build.measureCmd names no {repo} and {home}: C-033 measures the frozen tree ' + MEASURE_TREE.dir + ', not the live one');
+  if (!fs.existsSync(MEASURE_TREE.dir)) cannot('no frozen tree at ' + MEASURE_TREE.dir + ' (make-fixture.mjs --measure <dir>)');
+  const v = verifyFixture(MEASURE_TREE.dir, MEASURE_TREE.sha256); if (v.bad.length) return { value: 'the frozen tree does not match its line: ' + v.bad.slice(0, 3).join(', '), pass: false };
+  const repo = path.join(MEASURE_TREE.dir, 'repo').split(path.sep).join('/'), home = path.join(MEASURE_TREE.dir, 'home').split(path.sep).join('/');
+  let a; try { a = todayMeasure({ repo, proj: home + '/.claude/projects' }); } catch (e) { cannot(e.message); }
+  const r = run(rc.replaceAll('{repo}', repo).replaceAll('{home}', home), [], { shell: true, timeout: 600e3 }); if (r.missing || r.code !== 0) cannot('the Rust measure command did not run: exit ' + r.code);
   let b; try { b = JSON.parse(r.out); } catch { cannot('the Rust measure command printed no JSON'); }
-  const a = { links: readJson(path.join(TOOL, 'data', 'links.json')), rw: readJson(path.join(TOOL, 'data', 'rw.json')) };
   const miss = []; contains(a.links, b.links || {}, 'links', miss); contains(a.rw, b.rw || {}, 'rw', miss);
-  return { value: miss.length + " of today's link or read/write facts missing", pass: miss.length === 0 };
+  return { value: miss.length + " of today's link or read/write facts missing" + (miss.length ? ' (' + miss.slice(0, 3).join('; ') + ')' : '') + ', on the frozen tree ' + path.basename(MEASURE_TREE.dir), pass: miss.length === 0 };
 }

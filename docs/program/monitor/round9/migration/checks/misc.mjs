@@ -128,6 +128,25 @@ export function searchBytes(files, words) {
   for (const f of files) { const b = fs.readFileSync(f); for (let i = 0; i < pats.length; i++) if (b.indexOf(pats[i]) >= 0) { hits.push(path.basename(f) + ': ' + words[i >> 1]); break; } }
   return hits;
 }
+// The export names of a WebAssembly module (its export section, id 7: name, kind byte, index).
+export function wasmExports(buf) {
+  let i = 8; const leb = () => { let r = 0, s = 0, b; do { b = buf[i++]; r |= (b & 0x7f) << s; s += 7; } while (b & 0x80); return r >>> 0; }, names = new Set();
+  while (i < buf.length) { const id = buf[i++], size = leb(), end = i + size; if (id === 7) for (let n = leb(); n > 0; n--) { const len = leb(); names.add(buf.subarray(i, i + len).toString('utf8')); i += len + 1; leb(); } i = end; }
+  return names;
+}
+// C-047 b (owner: r58-0054): a source file is the tool's own code in plain form (R-048: JavaScript, HTML, CSS, Rust), not a
+// file a compiler made. The script a binding generator writes beside a WebAssembly module (wasm-bindgen's picture.js) is that
+// module's interface: it names the module's file and every function it exports is an export of the module. Such a script is
+// judged as JavaScript given (part e: none of the logic's identifiers), not counted here. Every other file with a source
+// extension counts, and so does a binding whose module is not given with it.
+const SOURCE = /\.(js|mjs|cjs|ts|html?|css|rs|map)$/i;
+export function isModuleBinding(file, given) {
+  if (!/\.(js|mjs)$/i.test(file)) return false;
+  const text = fs.readFileSync(file, 'utf8'), own = [...text.matchAll(/^export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  if (!own.length) return false;
+  return given.filter((w) => w.endsWith('.wasm') && text.includes(path.basename(w))).some((w) => { const ex = wasmExports(fs.readFileSync(w)); return own.every((n) => ex.has(n)); });
+}
+export const sourceFiles = (given, plugin = []) => given.filter((f) => SOURCE.test(f) && !plugin.includes(f) && !isModuleBinding(f, given));
 export function wasmHasNames(buf) {
   let i = 8; const leb = () => { let r = 0, s = 0, b; do { b = buf[i++]; r |= (b & 0x7f) << s; s += 7; } while (b & 0x80); return r >>> 0; };
   while (i < buf.length) { const id = buf[i++], size = leb(), end = i + size; if (id === 0) { const n = leb(), name = buf.subarray(i, i + n).toString('utf8'); if (name === 'name') return true; } i = end; }
@@ -137,7 +156,9 @@ export function wasmHasNames(buf) {
 // the program's local server into live sessions. It is searched for today's identifiers and field names like every plugin file
 // (c047); here: it talks only to 127.0.0.1 and calls nothing but the documented mod calls for timers ($.clock.every,
 // $.clock.after), local HTTP ($.http.fetch), $.prompt.submit and $.turn.abort. A second script in the plugin fails.
-export const MOD_CALLS = ['$.clock.every', '$.clock.after', '$.http.fetch', '$.prompt.submit', '$.turn.abort'];
+// owner: r58-0049 (C-047 a, 2026-12-01): and $.session.id, its own session's id, to ask the program for that session's items.
+// The list is the owner's records, one entry per approved call (r58-0054 approved holding the body to both).
+export const MOD_CALLS = ['$.clock.every', '$.clock.after', '$.http.fetch', '$.prompt.submit', '$.turn.abort', '$.session.id'];
 const SCRIPT = /\.(js|mjs|cjs|ts|mts|cts|jsx|tsx)$/i;
 export function modFaults(text, name = 'the mod') {
   // comments are not code: block comments, and line comments not inside a URL (a ':' before the '//')
@@ -160,7 +181,7 @@ function c047(ctx) {
   const plugin = filesUnder(b.pluginDir); if (!b.pluginDir) bad.push('a: no plugin folder named (targets.json build.pluginDir)');
   const ph = searchBytes(plugin, [...ids, 'tokensTotal', 'waits', 'segs']); if (ph.length) bad.push('a: ' + ph.length + ' hits (' + ph.slice(0, 3).join(', ') + ')');
   bad.push(...pluginScriptFaults(plugin).map((x) => 'a: ' + x));   // owner: r57-0086, one mod script allowed
-  const ext = given.filter((f) => /\.(js|mjs|cjs|ts|html?|css|rs|map)$/i.test(f) && !plugin.includes(f)); if (ext.length) bad.push('b: ' + ext.length + ' source files (' + ext.slice(0, 3).map((f) => path.basename(f)).join(', ') + ')');
+  const ext = sourceFiles(given, plugin); if (ext.length) bad.push('b: ' + ext.length + ' source files (' + ext.slice(0, 3).map((f) => path.basename(f)).join(', ') + ')');
   const home = os.homedir(), words = [home, home.split(path.sep).join('/'), path.basename(ROOT), ROOT, ROOT.split(path.sep).join('/')]; const ch = searchBytes(given, words); if (ch.length) bad.push('c: ' + ch.length + ' hits (' + ch.slice(0, 3).join(', ') + ')');
   const prof = (() => { try { const t = fs.readFileSync(path.join(RW, 'Cargo.toml'), 'utf8'), i = t.indexOf('[profile.release]'); return i < 0 ? '' : t.slice(i).split(/\n\[/)[0]; } catch { return ''; } })();
   if (!/^strip\s*=\s*(true|"symbols"|"debuginfo")/m.test(prof) || /^debug\s*=\s*(true|[12]|"full"|"limited")/m.test(prof)) bad.push('d: the release profile keeps symbols or debug data'); if (given.some((f) => /\.pdb$/i.test(f))) bad.push('d: a .pdb file is given');
