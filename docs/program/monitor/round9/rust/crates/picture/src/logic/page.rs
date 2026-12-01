@@ -17,7 +17,10 @@ use crate::logic::calls::Calls;
 use crate::logic::camera::{Cam, max_width, pic_pt};
 use crate::logic::clock::{Clock, Saved};
 use crate::logic::query::{self, Answer};
-use crate::logic::views::{Effect, HIDE_MS, HINT_EVERY_MS, NO_SESSION_IN_BOX, PageName, View};
+use crate::layout::boxes::BoxId;
+use crate::logic::views::{
+    Effect, HIDE_MS, HINT_EVERY_MS, NO_SESSION_IN_BOX, OpenedBoxes, PageName, Switch, View,
+};
 use truth::{Known, Status};
 
 /// A point far off the picture: where `+` aims with no cursor on it.
@@ -133,6 +136,8 @@ pub struct Page {
     /// Where he put each box, by box id: how far from where the layout drew it (picture px). Kept across a refresh and
     /// a change of view (the page lives on), and across a restart through [`Page::places_text`] (FM-33).
     pub places: BTreeMap<String, [f64; 2]>,
+    /// The boxes opened in place, from the top (R-093): not part of the view, so a view change does not close them.
+    pub opened: OpenedBoxes,
     /// `places` changed since the glue last took it to the settings file.
     pub places_dirty: bool,
     /// The box that has the keyboard focus.
@@ -224,8 +229,21 @@ impl Page {
         self.settle(e, now_ms)
     }
 
-    fn narrower(&mut self, now_ms: f64) -> Vec<Effect> {
-        let e = self.view.wider(&self.sessions, self.clock.m);
+    /// Wider: one view back, or the reason where there is none (Esc, `-`, the wheel out, the Wider button).
+    pub fn wider(&mut self, now_ms: f64) -> Vec<Effect> {
+        let e = self.view.wider_step(&self.sessions, self.clock.m);
+        self.settle(e, now_ms)
+    }
+
+    /// The one step button: where it goes from here, or a visible reason (R-094).
+    pub fn narrower(&mut self, now_ms: f64) -> Vec<Effect> {
+        let e = self.view.step(&self.sessions, self.clock.m);
+        self.settle(e, now_ms)
+    }
+
+    /// A click on a box's chevron: opens it in place or closes it with what is opened below it (the view is kept).
+    pub fn on_chevron(&mut self, id: &str, has_children: bool, now_ms: f64) -> Vec<Effect> {
+        let e = self.opened.chevron(&BoxId(id.to_owned()), has_children);
         self.settle(e, now_ms)
     }
 
@@ -249,7 +267,7 @@ impl Page {
         if delta_y < 0.0 {
             self.zoom(client, now_ms)
         } else {
-            self.narrower(now_ms)
+            self.wider(now_ms)
         }
     }
 
@@ -268,7 +286,7 @@ impl Page {
             if open.unkept_pane {
                 return KeyOutcome::ClosePane;
             }
-            return KeyOutcome::Steps(self.narrower(now_ms));
+            return KeyOutcome::Steps(self.wider(now_ms));
         }
         if open.typing {
             return KeyOutcome::Nothing;
@@ -288,7 +306,7 @@ impl Page {
                 let at = self.mouse.unwrap_or(OFF_PICTURE);
                 KeyOutcome::Steps(self.zoom(at, now_ms))
             }
-            Key::Minus => KeyOutcome::Steps(self.narrower(now_ms)),
+            Key::Minus => KeyOutcome::Steps(self.wider(now_ms)),
             Key::Space if !self.clock.follow => {
                 self.clock.playing = !self.clock.playing;
                 KeyOutcome::Steps(Vec::new())
@@ -486,9 +504,17 @@ impl Page {
         if now_ms < self.skip_click {
             return Vec::new();
         }
-        let e = self
-            .view
-            .click(action, panes_open, &self.sessions, self.clock.m);
+        let to = match action {
+            "all" => Some(Switch::All),
+            "hooks" => Some(Switch::Hooks),
+            _ => None,
+        };
+        let e = match to {
+            Some(to) => self.view.switch(to, &self.sessions, self.clock.m),
+            None => self
+                .view
+                .click(action, panes_open, &self.sessions, self.clock.m),
+        };
         self.settle(e, now_ms)
     }
 
