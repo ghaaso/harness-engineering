@@ -1,20 +1,18 @@
 //! The sessions of the day (draw.js "the sessions of the day", "the tree", "one session"): which sessions are drawn,
 //! card or pill and their sizes, rows in start order, columns where a child that takes over keeps its parent's line,
-//! the rails when the tree is wider than `maxW` (`rails`), the clock down the side with the owner's absences and the
+//! wrapped rows under a parent when the tree is wider than `maxW`, the clock down the side with the owner's absences and the
 //! folded quiet stretches (history), and the one-session view with its chain of ancestors and its children beside it.
 //! Also the helpers of the opened session (`hs`), which levels 2 and 3 read.
 
-pub mod rails;
-
 use super::draw::{Attr, Tag, Val};
 use super::error::LayoutError;
-use super::input::Level;
+use super::input::{Level, SessionState};
 use super::js;
 use super::parts::{Gap, quiet_gaps};
 use super::shapes::{TextSpec, colors, text as put_text};
 use super::text::{day_name, dur, fit, hm, tw, wrap};
 use super::{Ctx, Out, Put, uniq};
-use std::collections::HashSet;
+use truth::{Known, Status};
 
 /// One session as the tree lays it out (`n` of draw.js). Indices point into `Tree::all`; `state` into `st.sessions`.
 #[derive(Debug, Clone, Default)]
@@ -124,8 +122,16 @@ pub struct Tree {
 const CW: f64 = 232.0;
 const WW: f64 = 300.0;
 const PILL_H: f64 = 26.0;
+/// A box grows with its name: a card up to this width, then its name wraps to up to `TITLE_LINES` lines; a pill's name
+/// is cut only past `PILL_NAME_W`.
+const CARD_MAX_W: f64 = 340.0;
+const TITLE_LINES: f64 = 6.0;
+const PILL_NAME_W: f64 = 260.0;
 /// Height of a folded stretch's band.
 pub const BAND_H: f64 = 28.0;
+/// Text sizes of a folded stretch in History: larger than the 13 px it had (his point 9); the band is 28 px high.
+const BAND_T: f64 = 15.0;
+const BAND_P: f64 = 14.0;
 
 impl Tree {
     /// A node's number by a reader; `0` for an index that is not there (draw.js would read `undefined`).
@@ -137,6 +143,23 @@ impl Tree {
 /// The state of a session at `now` (`n.x`), if it has one.
 fn state_of<'a>(ctx: &Ctx<'a>, n: &SessionNode) -> Option<&'a super::input::SessionState> {
     n.x.and_then(|i| ctx.state.sessions.get(i))
+}
+
+/// The word the cards read for a session at this minute. The reader's status when it is known; else the state the page
+/// made today while the reader does not send a status; else no word at all (`""`), never `"ended"`: a session the
+/// data does not describe is not drawn as finished (R-090, his point 10).
+fn word_of(x: Option<&SessionState>) -> String {
+    let Some(x) = x else { return String::new() };
+    match &x.status {
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => match value {
+            Status::Working => "working",
+            Status::WaitsForYou => "waiting",
+            Status::Quiet => "quiet",
+            Status::Finished | Status::Abandoned => "ended",
+        }
+        .to_string(),
+        Known::NotKnown { .. } => x.state.clone(),
+    }
 }
 
 /// `hookName(id)`.
@@ -167,7 +190,7 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
     for (si, s) in &list {
         let x = ctx.state.sessions.iter().rposition(|t| t.id == s.id);
         let xs = x.and_then(|i| ctx.state.sessions.get(i));
-        let state = xs.map_or("ended", |t| t.state.as_str());
+        let state = word_of(xs);
         let failed: Vec<&super::input::Mark> = xs
             .map(|t| t.marks.iter().filter(|m| m.result == "failed").collect())
             .unwrap_or_default();
@@ -190,8 +213,8 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
             tag: s.tag.clone(),
             name: s.name.clone(),
             start: s.start,
-            state: state.to_string(),
-            open: state != "ended",
+            open: matches!(state.as_str(), "working" | "waiting" | "quiet"),
+            state,
             x,
             parent: s.parent.as_deref().and_then(|p| by_id.get(p).copied()),
             fail_ids: uniq(failed.iter().map(|m| m.part.clone()).collect()),
@@ -244,8 +267,9 @@ pub fn size_card(ctx: &Ctx<'_>, n: &mut SessionNode) {
     let m = ctx.measure;
     let waiting = n.state == "waiting";
     n.card = true;
-    n.w = if waiting { WW } else { CW };
-    n.title_lines = wrap(m, &n.name, 15.5, 600.0, n.w - 24.0, 2.0);
+    let base = if waiting { WW } else { CW };
+    n.w = js::min(js::max(base, tw(m, &n.name, 15.5, 600.0) + 24.0), CARD_MAX_W);
+    n.title_lines = wrap(m, &n.name, 15.5, 600.0, n.w - 24.0, TITLE_LINES);
     let mut h = 37.0 + js::num(n.title_lines.len()) * 19.0;
     let xs = state_of(ctx, n);
     if waiting {
@@ -282,7 +306,7 @@ pub fn size_pill(ctx: &Ctx<'_>, n: &mut SessionNode) {
     let m = ctx.measure;
     n.card = false;
     n.h = PILL_H;
-    n.title_fit = fit(m, &n.name, 13.0, 400.0, 122.0);
+    n.title_fit = fit(m, &n.name, 13.0, 400.0, PILL_NAME_W);
     n.mark = if !n.unseen_fail_names.is_empty() || !n.past_fail.is_empty() {
         17.0
     } else if n.open {
@@ -301,156 +325,231 @@ pub fn size_pill(ctx: &Ctx<'_>, n: &mut SessionNode) {
     n.w = n.pill_w + n.badge_w;
 }
 
-/// `layRows(rails)`: rows in start order, bands for the quiet stretches; sets `tree_bottom`.
-pub fn lay_rows(tree: &mut Tree, gaps: &[Band], rails: bool) {
-    const ROW: f64 = 29.0;
-    const CARD_GAP: f64 = 26.0;
-    let (mut row_y, mut row_t) = (0.0_f64, -1e9_f64);
-    let mut row_ids: HashSet<usize> = HashSet::new();
-    let (mut first, mut bottom, mut tb, mut min_y) = (true, 0.0_f64, 0.0_f64, 0.0_f64);
-    let (mut gi, mut prev_card) = (0_usize, false);
-    let mut bands: Vec<Band> = Vec::new();
-    let shown = tree.shown.clone();
-    for &ni in &shown {
-        let Some(n) = tree.all.get(ni) else { continue };
-        let (start, card, h, parent) = (n.start, n.card, n.h, n.parent);
-        let unseen = !n.unseen_fail_names.is_empty();
-        while let Some(g) = gaps.get(gi).filter(|g| g.gap.to <= start + 0.05) {
-            if !first {
-                bands.push(Band {
-                    y: bottom + 12.0,
-                    ..*g
-                });
-                min_y = bottom + 12.0 + BAND_H + 14.0;
-            }
-            gi = gi.saturating_add(1);
-        }
-        let same = !rails
-            && !first
-            && min_y <= row_y
-            && (start - row_t) <= 3.0
-            && !parent.is_some_and(|p| row_ids.contains(&p));
-        let mut y = if first {
-            0.0
-        } else if same {
-            row_y
-        } else if rails {
-            bottom + if card || prev_card { 12.0 } else { 5.0 }
-        } else {
-            row_y + ROW
-        };
-        if let (false, Some(pi)) = (rails, parent)
-            && let Some(p) = tree.all.get(pi)
-        {
-            let gap = if p.card {
-                CARD_GAP
-            } else if p.heir == Some(ni) {
-                5.0
+/// Gap between two sibling blocks in a row (draw.js `CG`).
+const CG: f64 = 26.0;
+/// How far a wrapped row starts to the right of its parent's line, so no box stands on the line.
+const INDENT: f64 = 14.0;
+/// Gap from a parent to the row of its children: a card's room for its line and failure label, or a pill's.
+const CARD_GAP: f64 = 26.0;
+const PILL_GAP: f64 = 12.0;
+/// Gap between two wrapped rows of children.
+const ROW_GAP: f64 = 12.0;
+
+/// Where one block's boxes stand, relative to the block's top left: node, box centre, top.
+type Placed = Vec<(usize, f64, f64)>;
+
+/// A node and everything below it laid out as one block (a tree of its own).
+#[derive(Debug, Default)]
+struct Block {
+    w: f64,
+    h: f64,
+    placed: Placed,
+}
+
+impl Tree {
+    /// How far a node's box reaches left and right of its centre (a pill's failure badge hangs to the right).
+    fn reach(&self, i: usize) -> (f64, f64) {
+        self.all.get(i).map_or((0.0, 0.0), |n| {
+            let a = if n.card { n.w / 2.0 } else { n.pill_w / 2.0 };
+            (a, n.w - a)
+        })
+    }
+
+    /// Height of a node with the failure label hung under a card.
+    fn extent_h(&self, i: usize) -> f64 {
+        self.all.get(i).map_or(0.0, |n| {
+            n.h + if n.card && !n.unseen_fail_names.is_empty() {
+                14.0
             } else {
-                12.0
-            };
-            y = js::max(y, p.y + p.h + gap);
-            for &si in &p.kids {
-                if si == ni {
-                    break;
-                }
-                let (sc, sy, sh) = (
-                    tree.all.get(si).is_some_and(|s| s.card),
-                    tree.val(si, |s| s.y),
-                    tree.val(si, |s| s.h),
-                );
-                if sc && !js::feq(y, sy) && y < sy + sh + CARD_GAP {
-                    y = sy + sh + CARD_GAP;
-                }
+                0.0
             }
-        }
-        y = js::max(y, min_y);
-        if !same || !js::feq(y, row_y) {
-            row_y = y;
-            row_t = start;
-            row_ids.clear();
-        }
-        row_ids.insert(ni);
-        if let Some(n) = tree.all.get_mut(ni) {
-            n.y = y;
-        }
-        tb = js::max(tb, y + h);
-        bottom = js::max(bottom, y + h + if card && unseen { 14.0 } else { 0.0 });
-        first = false;
-        prev_card = card;
+        })
     }
-    while let Some(g) = gaps.get(gi) {
-        bands.push(Band {
-            y: bottom + 12.0,
-            ..*g
-        });
-        bottom += 12.0 + BAND_H;
-        tb = bottom;
-        gi = gi.saturating_add(1);
+
+    /// The room a parent leaves above its children.
+    fn gap_below(&self, i: usize) -> f64 {
+        if self.all.get(i).is_some_and(|n| n.card) {
+            CARD_GAP
+        } else {
+            PILL_GAP
+        }
     }
-    tree.bands = bands;
-    tree.tree_bottom = tb;
+
+    /// The width of the children of `i` side by side in one row, with the gaps between.
+    fn kids_row_w(&self, i: usize, depth: usize) -> f64 {
+        let kids: &[usize] = self.all.get(i).map_or(&[], |n| n.kids.as_slice());
+        kids.iter()
+            .map(|&k| self.ideal_w(k, depth.saturating_add(1)))
+            .sum::<f64>()
+            + CG * js::num(kids.len().saturating_sub(1))
+    }
+
+    /// The width of a block with all of its children in one row (no wrapping anywhere below).
+    fn ideal_w(&self, i: usize, depth: usize) -> f64 {
+        let (a, r) = self.reach(i);
+        if depth > self.all.len() || self.all.get(i).is_none_or(|n| n.kids.is_empty()) {
+            return a + r;
+        }
+        js::max(a + r, self.kids_row_w(i, depth))
+    }
+
+    /// A node and the sessions below it in at most `avail` width. Children stand in one row under their parent, the
+    /// parent above the middle of them (a normal tree). When the row would be wider than `avail` they wrap: the
+    /// parent at the left, its line down the left side, and the children in rows to the right of that line, each row
+    /// as wide as fits. A box is never narrower than itself, so one wider than `avail` still stands alone.
+    fn block(&self, i: usize, avail: f64, depth: usize) -> Block {
+        let (a, r) = self.reach(i);
+        let kids: Vec<usize> = self.all.get(i).map_or_else(Vec::new, |n| n.kids.clone());
+        let own_h = self.extent_h(i);
+        if kids.is_empty() || depth > self.all.len() {
+            return Block {
+                w: a + r,
+                h: own_h,
+                placed: vec![(i, a, 0.0)],
+            };
+        }
+        let top = self.val(i, |n| n.h) + self.gap_below(i);
+        let mut placed: Placed = Vec::new();
+        if self.kids_row_w(i, depth) <= avail {
+            let mut x = 0.0_f64;
+            let (mut first_cx, mut last_cx, mut h) = (0.0_f64, 0.0_f64, 0.0_f64);
+            for (n, &k) in kids.iter().enumerate() {
+                let w = self.ideal_w(k, depth.saturating_add(1));
+                let b = self.block(k, w, depth.saturating_add(1));
+                let kcx = b.placed.first().map_or(0.0, |p| p.1);
+                if n == 0 {
+                    first_cx = x + kcx;
+                }
+                last_cx = x + kcx;
+                h = js::max(h, b.h);
+                for (ni, cx, y) in b.placed {
+                    placed.push((ni, x + cx, y + top));
+                }
+                x += b.w + CG;
+            }
+            let rows_w = js::max(0.0, x - CG);
+            let pcx = (first_cx + last_cx) / 2.0;
+            let shift = js::max(0.0, a - pcx);
+            for p in &mut placed {
+                p.1 += shift;
+            }
+            placed.insert(0, (i, pcx + shift, 0.0));
+            return Block {
+                w: js::max(rows_w + shift, pcx + shift + r),
+                h: js::max(own_h, top + h),
+                placed,
+            };
+        }
+        let x0 = a + INDENT;
+        let room = js::max(0.0, avail - x0);
+        let (mut x, mut y, mut row_h, mut width) = (0.0_f64, top, 0.0_f64, a + r);
+        let mut row_card = false;
+        for &k in &kids {
+            let b = self.block(k, room, depth.saturating_add(1));
+            if x > 0.0 && x + b.w > room {
+                y += row_h + if row_card { CARD_GAP } else { ROW_GAP };
+                x = 0.0;
+                row_h = 0.0;
+                row_card = false;
+            }
+            row_h = js::max(row_h, b.h);
+            row_card = row_card || self.all.get(k).is_some_and(|n| n.card);
+            width = js::max(width, x0 + x + b.w);
+            for (ni, cx, by) in b.placed {
+                placed.push((ni, x0 + x + cx, y + by));
+            }
+            x += b.w + CG;
+        }
+        placed.insert(0, (i, a, 0.0));
+        Block {
+            w: width,
+            h: js::max(own_h, y + row_h),
+            placed,
+        }
+    }
 }
 
-/// `take(c, a, b)` of `layCols`.
-fn take(occ: &mut Vec<Vec<(f64, f64)>>, c: usize, a: f64, b: f64) {
-    while occ.len() <= c {
-        occ.push(Vec::new());
-    }
-    if let Some(v) = occ.get_mut(c) {
-        v.push((a, b));
-    }
-}
-
-/// `isFree(c, a, b)` of `layCols`.
-fn is_free(occ: &[Vec<(f64, f64)>], c: usize, a: f64, b: f64) -> bool {
-    occ.get(c)
-        .is_none_or(|v| !v.iter().any(|p| a < p.1 && b > p.0))
-}
-
-/// `place(n, col)` of `layCols`.
-fn place(tree: &mut Tree, occ: &mut Vec<Vec<(f64, f64)>>, ni: usize, col: usize) {
-    let Some(n) = tree.all.get_mut(ni) else {
-        return;
-    };
-    n.col = col;
-    let (y, h, deep, heir, kids) = (n.y, n.h, n.deep, n.heir, n.kids.clone());
-    tree.max_col = Some(tree.max_col.map_or(col, |m| m.max(col)));
-    take(occ, col, y - 8.0, if deep { 1e9 } else { y + h + 8.0 });
-    if let Some(hi) = heir {
-        take(occ, col, y, tree.val(hi, |s| s.y));
-        place(tree, occ, hi, col);
-    }
-    for k in kids {
-        if Some(k) == heir {
-            continue;
-        }
-        let (ky, kh) = (tree.val(k, |s| s.y), tree.val(k, |s| s.h));
-        let kdeep = tree.all.get(k).is_some_and(|s| s.deep);
-        let b = if kdeep { 1e9 } else { ky + kh + 8.0 };
-        let mut c = col.saturating_add(1);
-        while !is_free(occ, c, ky - 22.0, b) {
-            c = c.saturating_add(1);
-        }
-        place(tree, occ, k, c);
-    }
-}
-
-/// `layCols()`: a column per line of the tree, the heir in its parent's column.
-pub fn lay_cols(tree: &mut Tree) {
-    let mut occ: Vec<Vec<(f64, f64)>> = Vec::new();
-    tree.max_col = None;
+/// Puts the shown sessions in a normal tree: roots in a row (wrapping into rows when they do not fit), each with its children below it (see `Tree::block`).
+/// Sets `y`, `cx` (centred on 0), `tree_l`, `tree_r`, `tree_bottom`. No rails and no sideways scroll for any box
+/// that fits. `avail` is the width the picture may have.
+fn lay_normal(tree: &mut Tree, avail: f64) {
     let roots: Vec<usize> = tree
         .shown
         .iter()
         .copied()
         .filter(|&i| tree.all.get(i).is_some_and(|n| n.parent.is_none()))
         .collect();
-    for r in roots {
-        let col = tree.max_col.map_or(0, |m| m.saturating_add(1));
-        place(tree, &mut occ, r, col);
+    let mut placed: Placed = Vec::new();
+    let (mut x, mut y, mut row_h, mut tree_w) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    for &r in &roots {
+        let b = tree.block(r, js::min(tree.ideal_w(r, 0), avail), 0);
+        if x > 0.0 && x + b.w > avail {
+            y += row_h + CARD_GAP;
+            x = 0.0;
+            row_h = 0.0;
+        }
+        for (ni, cx, by) in b.placed {
+            placed.push((ni, x + cx, y + by));
+        }
+        row_h = js::max(row_h, b.h);
+        tree_w = js::max(tree_w, x + b.w);
+        x += b.w + CG;
     }
+    let tb = y + row_h;
+    for (ni, cx, y) in placed {
+        if let Some(n) = tree.all.get_mut(ni) {
+            n.cx = cx - tree_w / 2.0;
+            n.y = y;
+        }
+    }
+    tree.tree_l = -tree_w / 2.0;
+    tree.tree_r = tree_w / 2.0;
+    tree.tree_bottom = tb;
 }
+
+/// Makes room for each folded quiet stretch: the band stands above the first session that started after it, and that
+/// session and everything level with or below it move down. A stretch after the last session stands under the tree.
+/// The sessions stay a tree; only the clock down the side reads their times.
+fn place_bands(tree: &mut Tree, gaps: &[Band]) {
+    const ROOM: f64 = 12.0 + BAND_H + 14.0;
+    let shown = tree.shown.clone();
+    let mut bands: Vec<Band> = Vec::new();
+    let mut bottom = tree.tree_bottom;
+    let first_start = shown.first().map(|&i| tree.val(i, |n| n.start));
+    for g in gaps {
+        let edge = g.gap.to - 0.05;
+        let top = shown
+            .iter()
+            .filter(|&&i| tree.val(i, |n| n.start) >= edge)
+            .map(|&i| tree.val(i, |n| n.y))
+            .reduce(js::min);
+        match top {
+            Some(t) => {
+                if first_start.is_some_and(|s| s < edge) {
+                    for &i in &shown {
+                        if let Some(n) = tree.all.get_mut(i)
+                            && n.y >= t
+                        {
+                            n.y += ROOM;
+                        }
+                    }
+                    bands.push(Band { y: t + 12.0, ..*g });
+                    bottom += ROOM;
+                }
+            }
+            None => {
+                bands.push(Band {
+                    y: bottom + 12.0,
+                    ..*g
+                });
+                bottom += 12.0 + BAND_H;
+            }
+        }
+    }
+    tree.bands = bands;
+    tree.tree_bottom = bottom;
+}
+
 
 /// `hasOpen(n)`: the session or any session it started is not ended.
 fn has_open(all: &[SessionNode], i: usize, depth: usize) -> bool {
@@ -536,7 +635,7 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
             size_pill(ctx, &mut n);
         }
         n.deep = n.open && n.card;
-        n.heir = if n.deep { None } else { n.kids.last().copied() };
+        n.heir = None;
         if let Some(slot) = tree.all.get_mut(i) {
             *slot = n;
         }
@@ -565,59 +664,20 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
             });
         }
     }
-    lay_rows(tree, &gaps, false);
-    lay_cols(tree);
-    let ncols = tree.max_col.map_or(0, |m| m.saturating_add(1));
-    let mut cols: Vec<(f64, f64, f64)> = vec![(40.0, 40.0, 0.0); ncols];
-    for &i in &shown {
-        let Some(n) = tree.all.get(i) else { continue };
-        if let Some(c) = cols.get_mut(n.col) {
-            c.0 = js::max(c.0, if n.card { n.w / 2.0 } else { n.pill_w / 2.0 });
-            c.1 = js::max(
-                c.1,
-                if n.card {
-                    n.w / 2.0
-                } else {
-                    n.w - n.pill_w / 2.0
-                },
-            );
-        }
-    }
-    const CG: f64 = 26.0;
-    let mut xx = 0.0_f64;
-    for c in &mut cols {
-        c.2 = xx + c.0;
-        xx += c.0 + c.1 + CG;
-    }
-    let tree_w = js::max(0.0, xx - CG);
-    tree.rails = tree_w + if hist { 170.0 } else { 0.0 } > max_w;
-    if tree.rails {
-        rails::lay_rails(tree, &gaps, hist);
+    let avail = js::max(0.0, max_w - if hist { 170.0 } else { 0.0 });
+    lay_normal(tree, avail);
+    place_bands(tree, &gaps);
+    let roots: Vec<f64> = shown
+        .iter()
+        .filter_map(|&i| tree.all.get(i))
+        .filter(|n| n.parent.is_none())
+        .map(|n| n.cx)
+        .collect();
+    tree.x_you = if roots.is_empty() {
+        0.0
     } else {
-        for &i in &shown {
-            let x = tree
-                .all
-                .get(i)
-                .and_then(|n| cols.get(n.col))
-                .map_or(0.0, |c| c.2);
-            if let Some(n) = tree.all.get_mut(i) {
-                n.cx = x - tree_w / 2.0;
-            }
-        }
-        tree.tree_l = -tree_w / 2.0;
-        tree.tree_r = tree_w / 2.0;
-        let roots: Vec<f64> = shown
-            .iter()
-            .filter_map(|&i| tree.all.get(i))
-            .filter(|n| n.parent.is_none())
-            .map(|n| n.cx)
-            .collect();
-        tree.x_you = if roots.is_empty() {
-            0.0
-        } else {
-            (js::min_of(&roots) + js::max_of(&roots)) / 2.0
-        };
-    }
+        (js::min_of(&roots) + js::max_of(&roots)) / 2.0
+    };
     if hist && !shown.is_empty() {
         draw_clock(ctx, tree, out);
     }
@@ -841,8 +901,8 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         })
         .map(|s| s.tag.as_str())
         .collect();
-    let w1 = tw(m, &t1, 13.0, 600.0);
-    let w2 = tw(m, &t2, 13.0, 400.0);
+    let w1 = tw(m, &t1, BAND_T, 600.0);
+    let w2 = tw(m, &t2, BAND_T, 400.0);
     let wt = if waited.is_empty() {
         String::new()
     } else {
@@ -851,7 +911,7 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
     let ww = if wt.is_empty() {
         0.0
     } else {
-        tw(m, &wt, 12.5, 600.0) + 34.0
+        tw(m, &wt, BAND_P, 600.0) + 36.0
     };
     let lw = 12.0 + w1 + 10.0 + w2 + 12.0;
     let tot = lw + if js::truthy(ww) { ww + 8.0 } else { 0.0 };
@@ -910,12 +970,12 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
             (Attr::Fill, Val::Str("#fff")),
         ],
     );
-    label(out, (12.0, 18.5), &t1, (13.0, 600.0, colors::INK), None);
+    label(out, (12.0, 19.5), &t1, (BAND_T, 600.0, colors::INK), None);
     label(
         out,
-        (12.0 + w1 + 10.0, 18.5),
+        (12.0 + w1 + 10.0, 19.5),
         &t2,
-        (13.0, 400.0, colors::GREY),
+        (BAND_T, 400.0, colors::GREY),
         None,
     );
     if js::truthy(ww) {
@@ -947,9 +1007,9 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         }
         label(
             out,
-            (px + 24.0, 18.2),
+            (px + 25.0, 19.2),
             &wt,
-            (12.5, 600.0, colors::WAIT),
+            (BAND_P, 600.0, colors::WAIT),
             None,
         );
     }
@@ -1031,4 +1091,116 @@ pub fn focus_helpers(ctx: &Ctx<'_>, tree: &Tree) -> Vec<HelperSlot> {
             ..HelperSlot::default()
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use truth::Why;
+
+    /// A tree of pills: `parents[k]` is the parent of node `k`.
+    fn pills(parents: &[Option<usize>], w: f64) -> Tree {
+        let mut all: Vec<SessionNode> = parents
+            .iter()
+            .enumerate()
+            .map(|(k, p)| SessionNode {
+                id: format!("s{k}"),
+                parent: *p,
+                start: js::num(k),
+                w,
+                pill_w: w,
+                h: PILL_H,
+                open: true,
+                ..SessionNode::default()
+            })
+            .collect();
+        for (k, p) in parents.iter().enumerate() {
+            if let Some(pi) = p
+                && let Some(n) = all.get_mut(*pi)
+            {
+                n.kids.push(k);
+            }
+        }
+        Tree {
+            shown: (0..all.len()).collect(),
+            all,
+            ..Tree::default()
+        }
+    }
+
+    fn at(t: &Tree, i: usize) -> Result<&SessionNode, String> {
+        t.all.get(i).ok_or_else(|| format!("no node {i}"))
+    }
+
+    #[test]
+    fn children_hang_below_their_parent_and_it_stands_over_them() -> Result<(), String> {
+        let mut t = pills(&[None, Some(0), Some(0), Some(1)], 100.0);
+        lay_normal(&mut t, 1e9);
+        let (p, a, b, c) = (at(&t, 0)?, at(&t, 1)?, at(&t, 2)?, at(&t, 3)?);
+        assert!(p.y < a.y && js::feq(a.y, b.y) && a.y < c.y, "levels go down");
+        assert!(a.y >= p.y + p.h + PILL_GAP);
+        assert!(a.cx < b.cx);
+        assert!(js::feq(p.cx, (a.cx + b.cx) / 2.0), "parent over its children");
+        assert!(!t.rails);
+        Ok(())
+    }
+
+    #[test]
+    fn narrow_rows_wrap_under_the_parent_inside_the_width() -> Result<(), String> {
+        let parents: Vec<Option<usize>> = std::iter::once(None)
+            .chain((0..6).map(|_| Some(0)))
+            .collect();
+        let mut t = pills(&parents, 100.0);
+        lay_normal(&mut t, 330.0);
+        let (l, r) = (t.tree_l, t.tree_r);
+        assert!(r - l <= 330.0 + 1e-6, "no sideways scroll: {}", r - l);
+        let p = at(&t, 0)?;
+        let mut rows: Vec<f64> = (1..7)
+            .map(|i| at(&t, i).map(|n| n.y))
+            .collect::<Result<_, _>>()?;
+        rows.dedup_by(|a, b| js::feq(*a, *b));
+        assert!(rows.len() >= 2, "children wrapped into rows: {rows:?}");
+        for i in 1..7 {
+            let n = at(&t, i)?;
+            assert!(n.y > p.y + p.h, "every child below its parent");
+            assert!(n.cx - n.w / 2.0 > p.cx, "no box stands on the parent's line");
+            assert!(n.cx - n.w / 2.0 >= l - 1e-6 && n.cx + n.w / 2.0 <= r + 1e-6);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn several_roots_share_the_width() -> Result<(), String> {
+        let mut t = pills(&[None, None, None, Some(0), Some(0), Some(1)], 120.0);
+        lay_normal(&mut t, 420.0);
+        assert!(t.tree_r - t.tree_l <= 420.0 + 1e-6);
+        assert!(js::feq(at(&t, 0)?.y, 0.0));
+        Ok(())
+    }
+
+    fn state(status: Known<Status>, word: &str) -> SessionState {
+        SessionState {
+            status,
+            state: word.to_string(),
+            ..SessionState::default()
+        }
+    }
+
+    #[test]
+    fn a_session_the_data_does_not_describe_is_not_drawn_as_ended() {
+        assert_eq!(word_of(None), "");
+        let unknown = state(Known::not_known(Why::NoRecord), "");
+        assert_eq!(word_of(Some(&unknown)), "");
+        let page_word = state(Known::not_known(Why::NotSent), "working");
+        assert_eq!(word_of(Some(&page_word)), "working");
+    }
+
+    #[test]
+    fn the_readers_status_decides_when_it_is_known() {
+        let w = |s| word_of(Some(&state(Known::worked_out(s, truth::Rule::NamesTheSessionItFollows), "working")));
+        assert_eq!(w(Status::WaitsForYou), "waiting");
+        assert_eq!(w(Status::Finished), "ended");
+        assert_eq!(w(Status::Abandoned), "ended");
+        assert_eq!(w(Status::Quiet), "quiet");
+    }
 }
