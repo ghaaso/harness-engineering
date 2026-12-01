@@ -86,6 +86,11 @@ const BACKGROUND: &str = "background";
 const WIDTH: f64 = 1600.0;
 const HEIGHT: f64 = 1000.0;
 
+/// The size of a background window, in logical pixels: the page size every floor of SRS.md is measured at (1870 x 1050),
+/// so the whole page the checks emulate lies inside the window and an event anywhere on it reaches the page.
+const BACKGROUND_WIDTH: f64 = 1870.0;
+const BACKGROUND_HEIGHT: f64 = 1050.0;
+
 /// Physical pixels kept between the out-of-sight window (its frame included) and the leftmost monitor.
 const MARGIN: f64 = 2000.0;
 
@@ -124,7 +129,7 @@ fn out_of_sight(monitors: &[(i32, f64)]) -> (f64, f64) {
         .map(|&(_, s)| s)
         .filter(|s| *s > 0.0)
         .fold(largest, f64::min);
-    let physical = left - WIDTH * largest - MARGIN;
+    let physical = left - BACKGROUND_WIDTH * largest - MARGIN;
     (physical / smallest, 0.0)
 }
 
@@ -267,7 +272,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let given = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("Session tool")
-                .inner_size(WIDTH, HEIGHT)
+                .inner_size(
+                    if quiet { BACKGROUND_WIDTH } else { WIDTH },
+                    if quiet { BACKGROUND_HEIGHT } else { HEIGHT },
+                )
                 .initialization_script(KEEP_SETTINGS)
                 .additional_browser_args(&browser_args(given.as_deref(), quiet));
             if !quiet {
@@ -301,8 +309,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCOUNT_FEATURES, MARGIN, Options, PAGE, Page, WIDTH, app, bind_or_free, browser_args,
-        out_of_sight, repository_root,
+        ACCOUNT_FEATURES, BACKGROUND_WIDTH, MARGIN, Options, PAGE, Page, app, bind_or_free,
+        browser_args, out_of_sight, repository_root,
     };
     use std::io::{Read, Write};
     use std::net::TcpStream;
@@ -426,7 +434,7 @@ mod tests {
                 .fold(0.0, f64::min);
             let scales = monitors.iter().map(|&(_, s)| s);
             for scale in scales.chain(monitors.is_empty().then_some(1.0)) {
-                let right = x * scale + WIDTH * scale;
+                let right = x * scale + BACKGROUND_WIDTH * scale;
                 assert!(
                     right <= left - MARGIN + 0.5,
                     "{monitors:?} at scale {scale}: {right} vs {left}"

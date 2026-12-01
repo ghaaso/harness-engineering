@@ -624,7 +624,9 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     var tg = ev.target && ev.target.tagName;
     if (tg === 'TEXTAREA' && ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { var v = ev.target.value.trim(); if (v) sendAnswer(sheet.getAttribute('data-tag'), v); }
   });
-  function resized() { if (booted) G.set({}); }
+  // as today's page: a change under 2 px is no resize (each one is a new fit of the picture)
+  var lastW = 0, lastH = 0;
+  function resized() { var w = stg.clientWidth, h = stg.clientHeight; if (Math.abs(w - lastW) < 2 && Math.abs(h - lastH) < 2) return; lastW = w; lastH = h; if (booted) G.set({}); }
   if (window.ResizeObserver) new ResizeObserver(resized).observe(stg);
   window.addEventListener('resize', resized);
 
@@ -704,7 +706,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     },
     perf: function (reset) { var p = G.perf(reset); return { frames: p.frames, slowest: Math.round(p.slowest * 10) / 10, over34: p.over34 }; },
     schedule: function () { return G.tool.schedule('hook'); },
-    push: function (c) { pushed++; return G.tool.push(c); },
+    push: function (c) { pushed++; HOOKC.push(c); return G.tool.push(c); },   // as today's addCall: the failure pane reads the pushed calls too
     drawList: function () { return G.tool.drawList(); },
     freshDrawList: function () { return G.tool.freshDrawList(); },
     growTest: function (mb) { return G.tool.growTest(mb); }
