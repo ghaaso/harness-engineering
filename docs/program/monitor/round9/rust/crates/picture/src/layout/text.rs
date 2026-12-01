@@ -7,6 +7,7 @@
 
 use super::input::Day;
 use super::js;
+use truth::{AppField, Basis, Known, Place, Why};
 
 /// A font of the picture: `weight size "Segoe UI", system-ui, sans-serif` (`F` of draw.js).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -143,6 +144,145 @@ pub fn day_name(day: &Day, minute: f64) -> String {
         .and_then(|i| day.day_names.get(i))
         .cloned()
         .unwrap_or_else(|| "undefined undefined Nov".to_string())
+}
+
+/// One type scale for the page's text (N6 and N9 of SKILLS-RUN: one scale, not eight sizes; R-057, readable at about
+/// 1870 px): four sizes, none under 13 px, 16 px for body text such as the pop-up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextRole {
+    /// Captions and metadata: the key, a time beside a word.
+    Caption,
+    /// Box names, status words, buttons.
+    Label,
+    /// Body text: the pop-up.
+    Body,
+    /// The page's one heading.
+    Head,
+}
+
+impl TextRole {
+    /// Every role, smallest first.
+    pub const ALL: [Self; 4] = [Self::Caption, Self::Label, Self::Body, Self::Head];
+
+    /// The size in pixels.
+    #[must_use]
+    pub const fn size(self) -> f64 {
+        match self {
+            Self::Caption => 13.0,
+            Self::Label => 15.0,
+            Self::Body => 16.0,
+            Self::Head => 19.0,
+        }
+    }
+}
+
+/// The words a text of unknown basis carries, so "not known" is said, never shown as a value (R-090).
+pub const NOT_KNOWN: &str = "not known";
+
+/// The text as `say` draws it for its mark: recorded and worked out as given; not known with the words "not known"
+/// (alone when the text is empty, as given when it already says them). Fit and wrap this, not the bare text.
+#[must_use]
+pub fn said(text: &str, mark: Basis) -> String {
+    match mark {
+        Basis::Recorded | Basis::WorkedOut => text.to_string(),
+        Basis::NotKnown => {
+            let t = text.trim();
+            if t.is_empty() {
+                NOT_KNOWN.to_string()
+            } else if t.to_lowercase().contains(NOT_KNOWN) {
+                text.to_string()
+            } else {
+                format!("{t} ({NOT_KNOWN})")
+            }
+        }
+    }
+}
+
+/// A key of the app's session record, as the record names it.
+#[must_use]
+pub const fn field_name(field: AppField) -> &'static str {
+    match field {
+        AppField::SessionId => "sessionId",
+        AppField::CliSessionId => "cliSessionId",
+        AppField::LastAssistantCliSessionId => "lastAssistantCliSessionId",
+        AppField::Title => "title",
+        AppField::SpawnedFrom => "spawnedFrom",
+        AppField::IsArchived => "isArchived",
+        AppField::ArchiveSetAtMs => "archiveSetAtMs",
+        AppField::PostTurnSummary => "postTurnSummary",
+        AppField::LastTurnEdgeAt => "lastTurnEdgeAt",
+        AppField::LastActivityAt => "lastActivityAt",
+        AppField::CreatedAt => "createdAt",
+    }
+}
+
+/// Where a record was read, in words.
+#[must_use]
+pub fn place_words(place: &Place) -> String {
+    match place {
+        Place::SessionLine { file, line } => format!("{file}, line {line}"),
+        Place::AppRecord { file, field } => {
+            format!("the app's record {file}, {}", field_name(*field))
+        }
+        Place::HookLog { file, line } => format!("the hook log {file}, line {line}"),
+        Place::Read { source, .. } => format!("read from {source}"),
+        Place::Both { first, second } => {
+            format!("{} and {}", place_words(first), place_words(second))
+        }
+    }
+}
+
+/// Why a fact is not known, in words.
+#[must_use]
+pub fn why_words(why: &Why) -> String {
+    match why {
+        Why::NoRecord => "no record tells it".to_string(),
+        Why::NoStarterRecord => {
+            "no launch record, and the first message is not marked as typed by you".to_string()
+        }
+        Why::StarterHasNoFile { id } => format!("the launch record names {id}, found in no file"),
+        Why::RecordsDisagree { first, second } => format!(
+            "two records disagree: {} and {}",
+            place_words(first),
+            place_words(second)
+        ),
+        Why::NoRecordByThen { .. } => "no record dated by that time tells it".to_string(),
+        Why::NotSent => "not given to the page".to_string(),
+    }
+}
+
+/// How one fact under a statement is known, in words: its record's place, its rule's name, or why it is not known.
+#[must_use]
+pub fn ground_words(fact: &Known<()>) -> String {
+    match fact {
+        Known::Recorded { place, .. } => format!("recorded in {}", place_words(place)),
+        Known::WorkedOut { rule, .. } => format!("worked out by the rule \"{}\"", rule.name()),
+        Known::NotKnown { why } => format!("not known: {}", why_words(why)),
+    }
+}
+
+/// The records under a statement, in words, one after another; `None` when nothing is under it (no record).
+#[must_use]
+pub fn record_words(under: &[Known<()>]) -> Option<String> {
+    if under.is_empty() {
+        return None;
+    }
+    Some(
+        under
+            .iter()
+            .map(ground_words)
+            .collect::<Vec<_>>()
+            .join("; "),
+    )
+}
+
+/// How a said text is known, for a screen reader (I7): its mark, then the records under it.
+#[must_use]
+pub fn told(mark: Basis, under: &[Known<()>]) -> String {
+    match record_words(under) {
+        Some(records) => format!("{}: {records}", mark.word()),
+        None => format!("{}: no record under it", mark.word()),
+    }
 }
 
 #[cfg(test)]

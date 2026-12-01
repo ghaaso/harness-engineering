@@ -215,7 +215,18 @@ async function c012(ctx) {
 }
 
 // ---- C-013 The dragged box
-async function drag(d, p0, p1, hold = 400) {
+// fp-B4 (FIRST-PAGE-ORCH.md (b) 6; R-013 as approved): a press on a box now moves the box, so the range box starts on empty
+// space. A start on a box (or a control) is moved up and left in 4 px steps, which only widens the box, until the point is
+// empty; after 12 steps the box is not drawn and its label says why (the part fails with it).
+const ON_BOX = (p) => '(function(){var e=document.elementFromPoint(' + Math.round(p[0]) + ',' + Math.round(p[1]) + ');return !!(e&&e.closest(\'#stage [data-a], #stage .n[data-k], button, [role="button"]\'))})()';
+export async function emptyStart(d, p) {
+  const q = [p[0], p[1]];
+  for (let i = 0; i <= 12; i++) { if (!(await d.js(ON_BOX(q)))) return q; q[0] -= 4; q[1] -= 4; }
+  return null;
+}
+async function drag(d, p00, p1, hold = 400) {
+  const p0 = await emptyStart(d, p00);
+  if (!p0) return { label: 'no empty space to start the box near ' + p00.map(Math.round).join(','), release: async () => {} };
   await d.mouse('mouseMoved', p0[0], p0[1]); await d.mouse('mousePressed', p0[0], p0[1], { button: 'left', clickCount: 1 });
   for (let i = 1; i <= 6; i++) await d.mouse('mouseMoved', p0[0] + (p1[0] - p0[0]) * i / 6, p0[1] + (p1[1] - p0[1]) * i / 6, { button: 'left', buttons: 1 });
   await sleep(hold); const label = await d.js('(function(){var e=document.querySelector("#box span");return e?e.textContent:""})()');
@@ -293,21 +304,37 @@ async function c014(ctx) {
 
 // ---- C-015 and C-016 The pane's size; beside the panel
 const PROBE = '(function(){' + OP + 'var s=document.getElementById("stage"),h=[];document.querySelectorAll(\'.n[data-k^="h:"]\').forEach(function(e){if(op(e)>0.05&&e.getBoundingClientRect().width>0)h.push(e.getAttribute("data-k"))});return {sw:s.scrollWidth,cw:s.clientWidth,hooks:h,scale:window.__tool.state().scale}})()';
+// fp-B4 (R-009 as approved): sideways scroll is the stage's or the whole page's, whichever is more; the Tier hook by either key
+const SIDEWAYS = '(function(){var s=document.getElementById("stage"),de=document.documentElement;return Math.max(0,s.scrollWidth-s.clientWidth,de.scrollWidth-de.clientWidth)})()';
+const TIER = '[data-k="h:hook:tier-hook"], [data-a="h:hook:tier-hook"]';
+async function probe(d) { const p = await d.js(PROBE), x = await d.js(SIDEWAYS); p.sw = Math.max(p.sw, p.cw + x); return p; }
+// fp-B4 (R-009 as approved: "at 800 x 600 and at 600 px wide"): the same run at 800 x 600 and at 600 x 800
 async function c015(ctx) {
   const d = await replay(ctx), rows = [], bad = [];
-  await d.size(800, 600); await d.home();
-  const look = async (label) => { await d.paint(); await sleep(200); await d.paint(); const p = await d.js(PROBE), e = await d.err(); rows.push(label + ' ' + (Math.round(p.scale * 1000) / 1000) + (p.sw > p.cw + 1 ? ' scrolls ' + (p.sw - p.cw) + ' px' : '')); if (!(p.scale >= 0.95) || p.sw > p.cw + 1 || e) bad.push(label + (e ? ' page error ' + e : '')); };
+  for (const [w, h] of [[800, 600], [600, 800]]) {
+  await d.size(w, h); await d.home();
+  const look = async (label0) => { const label = label0 + ' at ' + w; await d.paint(); await sleep(200); await d.paint(); const p = await probe(d), e = await d.err(); rows.push(label + ' ' + (Math.round(p.scale * 1000) / 1000) + (p.sw > p.cw + 1 ? ' scrolls ' + (p.sw - p.cw) + ' px' : '')); if (!(p.scale >= 0.95) || p.sw > p.cw + 1 || e) bad.push(label + (e ? ' page error ' + e : '')); };
   for (const [l, st] of [['view 0', { level: 0 }], ['view 1', { level: 1 }], ['view 2 BR1', { level: 2, open: 'BR1' }], ['view 3 BR1', { level: 3, open: 'BR1' }], ['History', { page: 'history', level: 0, instant: true }]]) { await d.set(st, 1100); await look(l); }
   await d.set({ page: 'now', level: 2, open: 'UX', t: '03:29', paused: true, instant: true }, 900); await d.set({ answer: 'UX' }, 600); await look('the answer sheet'); await d.key('Escape', 400);
-  await d.home(); await d.set({ level: 1 }, 900); await d.clickAt('[data-k="h:hook:tier-hook"]', { top: true }); await look('view 1, Tier hook pane');
-  await d.set({ panes: 0 }, 300); await d.size(1870, 1050);
+  await d.home(); await d.set({ level: 1 }, 900); if (await d.clickAt(TIER, { top: true })) await look('view 1, Tier hook pane'); else bad.push('view 1 at ' + w + ': no Tier hook to open');
+  await d.set({ panes: 0 }, 300);
+  }
+  await d.size(1870, 1050);
   return { value: 'scale ' + rows.join(', ') + (bad.length ? ' | below the floor: ' + bad.join('; ') : ''), pass: !bad.length };
 }
+// fp-B4 (R-009 as approved: "at 1870 x 1050 and 800 x 600, panel closed and open"): beside the panel at both sizes
 async function c016(ctx) {
-  const d = await replay(ctx); await d.home(); await d.set({ level: 1 }, 1100); await d.paint();
-  const p0 = await d.js(PROBE); await d.clickAt('[data-k="h:hook:tier-hook"]', { top: true }); await d.paint(); await sleep(200); const p1 = await d.js(PROBE), s = await d.state();
-  const lost = p0.hooks.filter((h) => !p1.hooks.includes(h)), e = await errCheck(d, 'C-016'); await d.set({ panes: 0 }, 300);
-  return { value: 'pane ' + panesOf(s).length + ', scale ' + p1.scale + ', sideways ' + Math.max(0, p1.sw - p1.cw) + ' px, ' + p1.hooks.length + ' of ' + p0.hooks.length + ' hooks on show' + (lost.length ? ' (lost ' + lost.join(', ') + ')' : '') + (e ? '; page error ' + e : ''), pass: panesOf(s).length >= 1 && p1.scale >= 0.95 && p1.sw <= p1.cw + 1 && !lost.length && !e };
+  const d = await replay(ctx), out = []; let ok = true;
+  try {
+    for (const [w, h] of [[1870, 1050], [800, 600]]) {
+      await d.size(w, h); await d.home(); await d.set({ level: 1 }, 1100); await d.paint();
+      const p0 = await probe(d); await d.clickAt(TIER, { top: true }); await d.paint(); await sleep(200); const p1 = await probe(d), s = await d.state();
+      const lost = p0.hooks.filter((x) => !p1.hooks.includes(x)), e = await errCheck(d, 'C-016'); await d.set({ panes: 0 }, 300);
+      out.push(w + ' x ' + h + ': pane ' + panesOf(s).length + ', scale ' + p1.scale + ', sideways ' + Math.max(0, p1.sw - p1.cw) + ' px, ' + p1.hooks.length + ' of ' + p0.hooks.length + ' hooks on show' + (lost.length ? ' (lost ' + lost.join(', ') + ')' : '') + (e ? '; page error ' + e : ''));
+      ok = ok && panesOf(s).length >= 1 && p1.scale >= 0.95 && p1.sw <= p1.cw + 1 && p0.hooks.length > 0 && !lost.length && !e;
+    }
+  } finally { await d.size(1870, 1050); }
+  return { value: out.join('; '), pass: ok };
 }
 
 // ---- C-017 The views and the arrow
@@ -397,8 +424,27 @@ const MEASURE = '(function(){' + OP + 'var set=[],folds={},ev=[],min=1e9,minW=""
   'document.querySelectorAll("#pic text").forEach(function(t){if(!t.textContent.trim()||op(t)<0.05)return;var c=t.getScreenCTM();if(!c)return;var px=parseFloat(getComputedStyle(t).fontSize)*Math.hypot(c.a,c.b);if(px<min){min=px;minW=t.textContent.trim().slice(0,30)}});' +
   '["#lines","#over"].forEach(function(s){var g=document.querySelector(s);if(!g)return;g.querySelectorAll("path,line,polyline").forEach(function(p){if(op(p)>0.05&&p.getBoundingClientRect().width+p.getBoundingClientRect().height>0)lines++})});' +
   'var st=document.getElementById("stage");return {set:set,folds:folds,ev:ev,minText:Math.round(min*10)/10,minWhat:minW,lines:lines,sw:st.scrollWidth,cw:st.clientWidth,scale:window.__tool.state().scale,err:(document.getElementById("err")||{}).textContent||""}})()';
+// fp-B6 (PLAN.md step 7.8, found by fp-B2; R-008 as approved, owner: fp1-0011): view 0 shows the first level and what sits
+// inside a box is one opening away. In a view-0 state with nothing open (v0, history), each box on show (data-k "s:<id>") is
+// opened alone at the same size and panel, and each box that an opening shows is opened in turn (one level at a time) until no
+// new box appears; the sets go to the state's `opened` ({ <id>: {set, folds, ev, err} }), which C-021 unions for a baseline
+// state that carries "union". No box is skipped; one that shows nothing new costs its wait. `open` is put back afterwards.
+const VIEW0 = (st) => st !== 'arrow' && st.level === 0 && !st.open && !(st.group && st.group.length);
+async function openEach(d, st, panel, first) {
+  const was = (await d.state()).open, opened = {}, todo = first.filter((k) => k.startsWith('s:')), seen = new Set(todo);
+  while (todo.length) {
+    const id = todo.shift().slice(2);
+    await d.set({ ...st, open: id, paused: true, instant: true }, 0); await sleep(350);
+    if (panel && !(await d.js('document.querySelectorAll("#side .pane").length>0'))) { await d.set({ pane: 'doc:briefs' }, 0); await until(() => d.js('document.querySelectorAll("#side .pane").length>0'), 900, 100); await sleep(800); }
+    const v = await d.js(MEASURE); opened[id] = { set: v.set, folds: v.folds, ev: v.ev, err: v.err };
+    for (const k of v.set) if (k.startsWith('s:') && !seen.has(k)) { seen.add(k); todo.push(k); }
+  }
+  await d.set({ ...st, open: was || '', paused: true, instant: true }, 0);
+  return opened;
+}
 const walked = new Map();   // step 0.4: one walk per target and injected script; ctx.walkStates (a test) walks only those states
 export function statesWalk(ctx) {
+  if (ctx.walked) return Promise.resolve(ctx.walked);   // fp-B6: a planted walk (FM-01.breakit of C-021's judgement); run.mjs never sets it
   const key = ctx.target + '|' + (ctx.inject || '') + '|' + (ctx.walkStates || []).join(',');
   if (walked.has(key)) return walked.get(key);
   const LIST = ctx.walkStates ? STATES.filter(([n]) => ctx.walkStates.includes(n)) : STATES;
@@ -412,7 +458,8 @@ export function statesWalk(ctx) {
         if (st === 'arrow') await d.set({ m: f + 0.1, level: 1, paused: true, speed: 10, instant: true }, 0); else await d.set({ ...st, paused: true, instant: true }, 0);
         // RCHK3: waits cut from 700 + 900 ms to what the page needs (the walk took 90 to 150 s, over a command's 150 s)
         await sleep(350); if (panel) { await d.set({ pane: 'doc:briefs' }, 0); await until(() => d.js('document.querySelectorAll("#side .pane").length>0'), 900, 100); await sleep(800); }   // 150 ms caught the narrowing picture mid-move: today differed from today in 6 panel states await d.paint(); await d.frames();
-        out[name + ' | ' + w + 'x' + h + (panel ? ' | panel' : '')] = await d.js(MEASURE);
+        const v = await d.js(MEASURE); if (VIEW0(st)) v.opened = await openEach(d, st, panel, v.set);
+        out[name + ' | ' + w + 'x' + h + (panel ? ' | panel' : '')] = v;
         if (process.env.CHECKS_TRACE) console.error('walk', new Date().toISOString().slice(11, 19), name, w, panel ? 'panel' : '');
       }
     }
@@ -420,18 +467,29 @@ export function statesWalk(ctx) {
   })();
   walked.set(key, p); return p;
 }
-async function c021(ctx) {
-  const w = await statesWalk(ctx), m = {}; for (const [k, v] of Object.entries(w)) m[k] = { set: v.set, folds: v.folds, ev: [...new Set(v.ev)] };
-  const errsSeen = Object.entries(w).filter(([, v]) => v.err).map(([k, v]) => k + ': ' + v.err);
-  if (ctx.baselineMode) return res(ctx, Object.keys(m).length + ' states', true, m);
-  const b = base(ctx, 'C-021'), miss = [];
+// fp-B6: C-021's judgement. A baseline state that carries "union" (fp-B2: view 0, "boxes opened one level at a time") is judged
+// against the union of the walked state and its `opened` states: an element drawn in any of them, a mark shown in any, a fold
+// count reached in any. Every other state against itself alone, as before. A union state the walk did not open is a miss.
+export function judge021(b, m) {
+  const miss = [];
   for (const [k, bv] of Object.entries(b)) {
     const v = m[k]; if (!v) { miss.push(k + ': not walked'); continue; }
-    for (const x of bv.set) if (!v.set.includes(x)) miss.push(k + ': ' + x);
-    for (const [h, n] of Object.entries(bv.folds || {})) if ((v.folds[h] || 0) < n && !v.set.includes(h)) miss.push(k + ': fold ' + h + ' ' + (v.folds[h] || 0) + ' < ' + n);
-    for (const x of bv.ev) if (!v.ev.includes(x)) miss.push(k + ': mark ' + x);
+    if (bv.union && !v.opened) { miss.push(k + ': its boxes were not opened (union: ' + bv.union + ')'); continue; }
+    const all = bv.union ? [v, ...Object.values(v.opened)] : [v];
+    const set = new Set(all.flatMap((s) => s.set)), ev = new Set(all.flatMap((s) => s.ev)), fold = (h) => Math.max(...all.map((s) => (s.folds || {})[h] || 0));
+    for (const x of bv.set) if (!set.has(x)) miss.push(k + ': ' + x);
+    for (const [h, n] of Object.entries(bv.folds || {})) if (fold(h) < n && !set.has(h)) miss.push(k + ': fold ' + h + ' ' + fold(h) + ' < ' + n);
+    for (const x of bv.ev) if (!ev.has(x)) miss.push(k + ': mark ' + x);
   }
-  return { value: miss.length + ' things of today not on show' + (miss.length ? ' (' + miss.slice(0, 4).join('; ') + ')' : '') + ' in ' + Object.keys(b).length + ' states' + (errsSeen.length ? '; page error ' + errsSeen[0] : ''), pass: !miss.length && !errsSeen.length };
+  return miss;
+}
+async function c021(ctx) {
+  const w = await statesWalk(ctx), m = {}, j = {};
+  for (const [k, v] of Object.entries(w)) { m[k] = { set: v.set, folds: v.folds, ev: [...new Set(v.ev)] }; j[k] = { ...m[k], opened: v.opened }; }
+  const errsSeen = Object.entries(w).flatMap(([k, v]) => [[k, v], ...Object.entries(v.opened || {}).map(([id, o]) => [k + ' open ' + id, o])]).filter(([, v]) => v.err).map(([k, v]) => k + ': ' + v.err);
+  if (ctx.baselineMode) return res(ctx, Object.keys(m).length + ' states', true, m);
+  const b = base(ctx, 'C-021'), miss = judge021(b, j), u = Object.values(b).filter((bv) => bv.union).length;
+  return { value: miss.length + ' things of today not on show' + (miss.length ? ' (' + miss.slice(0, 4).join('; ') + ')' : '') + ' in ' + Object.keys(b).length + ' states' + (u ? ' (' + u + ' of them against their union with the boxes opened)' : '') + (errsSeen.length ? '; page error ' + errsSeen[0] : ''), pass: !miss.length && !errsSeen.length };
 }
 async function c022(ctx) {
   const w = await statesWalk(ctx); let min = 1e9, at = '', minS = 9, atS = '';

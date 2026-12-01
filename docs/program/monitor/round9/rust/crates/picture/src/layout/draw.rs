@@ -13,8 +13,40 @@
 
 use super::error::LayoutError;
 use super::js;
+use super::text;
 use std::collections::HashMap;
-use truth::{Known, Statement};
+use truth::{Basis, Known, Statement};
+
+/// The class `say` gives a text resting on a worked-out fact: the page's one dash (I9), a dashed underline.
+pub const WORKED_OUT_CLASS: &str = "wo";
+/// The class `say` gives a text resting on a fact that is not known: its own style, beside the words "not known".
+pub const NOT_KNOWN_CLASS: &str = "nk";
+
+/// The class of a mark: none for recorded (drawn plain), the dash for worked out, its own for not known (R-090).
+#[must_use]
+pub const fn mark_class(mark: Basis) -> Option<&'static str> {
+    match mark {
+        Basis::Recorded => None,
+        Basis::WorkedOut => Some(WORKED_OUT_CLASS),
+        Basis::NotKnown => Some(NOT_KNOWN_CLASS),
+    }
+}
+
+/// An element or node still open in a buffer: where its entry starts, and how many wrappers `say` put round it, which
+/// close with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct OpenAt {
+    layer: Layer,
+    at: usize,
+    node: bool,
+    wraps: usize,
+}
+
+/// Where the attributes of an open element end, and where its class value sits if it has one.
+struct AttrSpan {
+    class_at: Option<usize>,
+    end: usize,
+}
 
 /// Entry codes of a buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,6 +175,8 @@ pub struct DrawList {
     index: HashMap<String, usize>,
     /// Every statement said into this list (`say`), in order: what `__tool.statements()` gives (C-090).
     statements: Vec<Statement>,
+    /// The elements and nodes open now, innermost last.
+    open: Vec<OpenAt>,
 }
 
 impl DrawList {
@@ -150,7 +184,130 @@ impl DrawList {
     /// is drawn from; its mark is the weakest of them, and the text is drawn in that mark's style (R-090, SKILLS-RUN
     /// rule B4). Every text the page shows goes through here; a text with nothing under it is listed with no record and
     /// fails C-090.
-    pub fn say(&mut self, _text: &str, _under: &[Known<()>]) {}
+    ///
+    /// Recorded is drawn plain; worked out gets the class [`WORKED_OUT_CLASS`] (the one dash, I9); not known gets
+    /// [`NOT_KNOWN_CLASS`] and the words "not known" ([`text::said`]). The open element is put in a `<g>` whose `<title>`
+    /// says how the text is known, for a screen reader (I7); the `<g>` closes when the element does. The `<title>` is not
+    /// inside the `<text>`, so the text drawn is exactly the statement's text. Measure [`text::said`], not `text`, before
+    /// fitting: it is what is drawn.
+    pub fn say(&mut self, text: &str, under: &[Known<()>]) {
+        let mark = truth::weakest(under);
+        let shown = text::said(text, mark);
+        if let Some(top) = self.open.last().copied().filter(|o| !o.node) {
+            if let Some(class) = mark_class(mark) {
+                self.add_class(top, class);
+            }
+            self.wrap_with_title(&text::told(mark, under));
+        }
+        self.content(&shown);
+        self.statements.push(Statement::new(shown, under.to_vec()));
+    }
+
+    /// Adds `class` to the open element `top`: joined to its class if it has one, else as a new attribute.
+    fn add_class(&mut self, top: OpenAt, class: &str) {
+        let Some(span) = self.attr_span(top) else {
+            return;
+        };
+        match span.class_at {
+            Some(pos) => {
+                let old = self
+                    .buffer(top.layer)
+                    .get(pos)
+                    .and_then(|&v| js::index(v))
+                    .and_then(|i| self.strings.get(i))
+                    .filter(|s| !s.is_empty())
+                    .cloned();
+                let joined = old.map_or_else(|| class.to_string(), |o| format!("{o} {class}"));
+                let i = self.intern(&joined);
+                if let Some(v) = self.buffer_of_mut(top.layer).get_mut(pos) {
+                    *v = i;
+                }
+            }
+            None => {
+                let entry = [
+                    Attr::Class.code(),
+                    ValueKind::Str.value(),
+                    self.intern(class),
+                ];
+                let buf = self.buffer_of_mut(top.layer);
+                if span.end > buf.len() {
+                    return;
+                }
+                let tail = buf.split_off(span.end);
+                buf.extend(entry);
+                buf.extend(tail);
+                if let Some(n) = buf.get_mut(top.at.saturating_add(2)) {
+                    *n += 1.0;
+                }
+            }
+        }
+    }
+
+    /// Reads the attributes of the open element `top`; `None` when its entry is not an `OPEN` or is cut short.
+    fn attr_span(&self, top: OpenAt) -> Option<AttrSpan> {
+        let buf = self.buffer(top.layer);
+        if !js::feq(*buf.get(top.at)?, Code::Open.value()) {
+            return None;
+        }
+        let n = js::index(*buf.get(top.at.checked_add(2)?)?)?;
+        let mut at = top.at.checked_add(3)?;
+        let mut class_at = None;
+        for _ in 0..n {
+            let attr = *buf.get(at)?;
+            let kind = *buf.get(at.checked_add(1)?)?;
+            at = at.checked_add(2)?;
+            if js::feq(kind, ValueKind::Num.value()) {
+                at = at.checked_add(1)?;
+            } else if js::feq(kind, ValueKind::Str.value()) {
+                if js::feq(attr, Attr::Class.code()) {
+                    class_at = Some(at);
+                }
+                at = at.checked_add(1)?;
+            } else if js::feq(kind, ValueKind::Path.value()) {
+                let k = js::index(*buf.get(at)?)?;
+                at = at.checked_add(1)?;
+                for _ in 0..k {
+                    let letter = js::index(*buf.get(at)?)
+                        .and_then(|i| u32::try_from(i).ok())
+                        .and_then(char::from_u32)?;
+                    at = at.checked_add(1)?.checked_add(arg_count(letter)?)?;
+                }
+            } else {
+                return None;
+            }
+        }
+        Some(AttrSpan { class_at, end: at })
+    }
+
+    /// Puts the innermost open element in a `<g>` that starts with a `<title>` of `words`; the `<g>` closes with it.
+    fn wrap_with_title(&mut self, words: &str) {
+        let Some(top) = self.open.last().copied() else {
+            return;
+        };
+        let title = self.intern(words);
+        let head = [
+            Code::Open.value(),
+            Tag::G.code(),
+            0.0,
+            Code::Open.value(),
+            Tag::Title.code(),
+            0.0,
+            Code::Content.value(),
+            title,
+            Code::End.value(),
+        ];
+        let buf = self.buffer_of_mut(top.layer);
+        if top.at > buf.len() {
+            return;
+        }
+        let tail = buf.split_off(top.at);
+        buf.extend(head);
+        buf.extend(tail);
+        if let Some(o) = self.open.last_mut() {
+            o.at = o.at.saturating_add(head.len());
+            o.wraps = o.wraps.saturating_add(1);
+        }
+    }
 
     /// The statements said since the last `clear`, in order.
     pub fn statements(&self) -> &[Statement] {
@@ -417,6 +574,14 @@ impl DrawList {
         }
     }
 
+    fn buffer_of_mut(&mut self, layer: Layer) -> &mut Vec<f64> {
+        match layer {
+            Layer::Nodes => &mut self.nodes,
+            Layer::Lines => &mut self.lines,
+            Layer::Over => &mut self.over,
+        }
+    }
+
     fn buffer(&self, layer: Layer) -> &[f64] {
         match layer {
             Layer::Nodes => &self.nodes,
@@ -433,6 +598,7 @@ impl DrawList {
         self.strings.clear();
         self.index.clear();
         self.statements.clear();
+        self.open.clear();
         self.layer = Layer::Nodes;
     }
 
@@ -455,6 +621,12 @@ impl DrawList {
     /// Opens a keyed node in the nodes buffer.
     pub fn begin_node(&mut self, head: &NodeHead) {
         self.layer = Layer::Nodes;
+        self.open.push(OpenAt {
+            layer: Layer::Nodes,
+            at: self.nodes.len(),
+            node: true,
+            wraps: 0,
+        });
         let entry = [
             Code::Node.value(),
             self.intern(&head.key),
@@ -493,6 +665,13 @@ impl DrawList {
                 }
             }
         }
+        let (layer, at) = (self.layer, self.buffer_mut().len());
+        self.open.push(OpenAt {
+            layer,
+            at,
+            node: false,
+            wraps: 0,
+        });
         self.buffer_mut().extend(entry);
     }
 
@@ -502,9 +681,12 @@ impl DrawList {
         self.buffer_mut().extend([Code::Content.value(), i]);
     }
 
-    /// Closes the innermost open element or node.
+    /// Closes the innermost open element or node, and the wrappers `say` put round it.
     pub fn end(&mut self) {
-        self.buffer_mut().push(Code::End.value());
+        let wraps = self.open.pop().map_or(0, |o| o.wraps);
+        let buf = self.buffer_mut();
+        buf.push(Code::End.value());
+        buf.extend(std::iter::repeat_n(Code::End.value(), wraps));
     }
 
     /// Decodes one buffer back into elements; an unknown code or a short entry is an error, never a panic (FM-30).

@@ -103,20 +103,53 @@
   // ---------- the picture's elements (the keyed scene of tool/src/app.js apply()) ----------
   var els = {}, linesHtml = null, overHtml = '', camApplied = null;
   function tr(x, y) { return 'translate(' + x + 'px,' + y + 'px)'; }
+  // His place (R-093, N5): the box he acted on, else the first box in view, keeps its place on the screen. This is the rule of
+  // logic/camera.rs pick_anchor and anchored_scroll, run here on the numbers the last frame left (no boundary call, FM-15).
+  var acted = null, firstDone = false;   // the key of the box he last acted on; the first picture drawn
+  function anchorOf(r) {
+    if (!camApplied) return null;
+    var d = dom, W = d.stage.clientWidth, H = d.stage.clientHeight, sx0 = d.stage.scrollLeft, sy0 = d.stage.scrollTop, kept = {}, best = null;
+    r.nodes.forEach(function (n) { kept[n.k] = 1; });
+    function at(k) { return { k: k, sx: els[k].x * camApplied.s + camApplied.tx - sx0, sy: els[k].y * camApplied.s + camApplied.ty - sy0 }; }
+    if (acted && els[acted] && kept[acted]) return at(acted);
+    Object.keys(els).forEach(function (k) {
+      if (!kept[k] || els[k].back) return;
+      var p = at(k);
+      if (p.sx < 0 || p.sx > W || p.sy < 0 || p.sy > H) return;
+      if (!best || p.sy < best.sy || (p.sy === best.sy && p.sx < best.sx)) best = p;
+    });
+    return best;
+  }
+  function placeKept(anc, r) {
+    var d = dom, W = d.stage.clientWidth, H = d.stage.clientHeight, c = camApplied, left = d.stage.scrollLeft, top = d.stage.scrollTop;
+    if (anc) {
+      var n = null;
+      r.nodes.forEach(function (q) { if (q.k === anc.k) n = q; });
+      if (n) { left = n.x * c.s + c.tx - anc.sx; top = n.y * c.s + c.ty - anc.sy; }
+    }
+    d.stage.scrollLeft = Math.min(Math.max(left, 0), Math.max((c.w || 0) - W, 0));
+    d.stage.scrollTop = Math.min(Math.max(top, 0), Math.max((c.h || 0) - H, 0));
+  }
+
   function applyPicture(r, f, instant) {
-    var d = dom, fresh = [], seen = {}, moved = (f[9] & 1) !== 0, jump = (f[9] & 8) !== 0;
+    var d = dom, fresh = [], seen = {}, moved = (f[9] & 1) !== 0, jump = (f[9] & 8) !== 0, anc = anchorOf(r);
     if (instant) d.svg.classList.add('instant');
     r.nodes.forEach(function (n) {
       var e = els[n.k], html = n.html + (n.tip ? '<title>' + esc(n.tip) + '</title>' : ''); seen[n.k] = 1;
       if (!e) {
         var g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'n'); g.setAttribute('data-k', n.k);
         g.style.transform = tr(n.x, n.y); g.style.opacity = 0; g.innerHTML = html; (n.back ? d.back : d.nodes).appendChild(g);
-        e = els[n.k] = { g: g, html: html, x: n.x, y: n.y }; fresh.push(g);
+        e = els[n.k] = { g: g, html: html, x: n.x, y: n.y, back: n.back }; fresh.push(g);
       } else {
         if (e.x !== n.x || e.y !== n.y) { e.g.style.transform = tr(n.x, n.y); e.x = n.x; e.y = n.y; }
         if (e.html !== html) { e.g.innerHTML = html; e.html = html; }
       }
       e.g.setAttribute('data-a', n.act); e.g.classList.toggle('act', !!n.act);
+      // N14: every box can be reached with Tab and says what it is
+      if (!n.back) {
+        e.g.setAttribute('tabindex', '0'); e.g.setAttribute('role', 'button');
+        e.g.setAttribute('aria-label', n.tip || n.k);
+      }
     });
     Object.keys(els).forEach(function (k) {
       if (seen[k]) return; var g = els[k].g; delete els[k]; g.style.opacity = 0; g.style.pointerEvents = 'none';
@@ -128,7 +161,9 @@
       d.svg.style.width = cam.w ? Math.ceil(cam.w) + 'px' : '100%'; d.svg.style.height = cam.h ? Math.ceil(cam.h) + 'px' : '100%';
       camApplied = cam;
     }
-    if (jump) { d.stage.scrollTop = 0; d.stage.scrollLeft = cam.w ? (cam.w - d.stage.clientWidth) / 2 : 0; }
+    // no jump to the top (his point 6): a first picture starts at the top, any later one keeps his place
+    if (camApplied && firstDone && (anc || moved || jump)) placeKept(anc, r);
+    if (!firstDone) { firstDone = true; restorePlace(); }
     if (r.lines !== linesHtml) {
       linesHtml = r.lines;
       Array.prototype.forEach.call(d.lines.children, function (o) { o.style.transitionDelay = '0s'; o.style.opacity = 0; setTimeout(function () { o.remove(); }, instant ? 0 : 260); });
@@ -141,6 +176,33 @@
     if (instant) { void getComputedStyle(d.svg).opacity; d.svg.classList.remove('instant'); }
     document.body.setAttribute('data-scale', cam.s.toFixed(3));
   }
+
+  // ---------- the address (N13): the view, the opened box and his place are in the page's address ----------
+  // #v=<level>&o=<open box>&y=<scroll top>&x=<scroll left>, written with replaceState (no history entry a frame).
+  function parseAddress() {
+    var o = {}, h = typeof location !== 'undefined' ? String(location.hash || '').replace(/^#/, '') : '';
+    h.split('&').forEach(function (p) { var i = p.indexOf('='); if (i > 0) o[p.slice(0, i)] = decodeURIComponent(p.slice(i + 1)); });
+    return o;
+  }
+  var addr = parseAddress(), addrTimer = 0;
+  function writeAddress() {
+    addrTimer = 0;
+    if (!mod || !dom || typeof history === 'undefined') return;
+    var st = G.state(), v = st.view || {}, parts = [];
+    if (v.level !== undefined && v.level !== null) parts.push('v=' + encodeURIComponent(v.level));
+    if (v.open) parts.push('o=' + encodeURIComponent(v.open));
+    if (v.page === 'history') parts.push('p=history');
+    parts.push('y=' + Math.round(dom.stage.scrollTop), 'x=' + Math.round(dom.stage.scrollLeft));
+    var h = '#' + parts.join('&');
+    if (location.hash !== h) history.replaceState(null, '', h);
+  }
+  function addressSoon() { if (!addrTimer) addrTimer = setTimeout(writeAddress, 250); }
+  function restorePlace() {
+    var y = Number(addr.y), x = Number(addr.x), d = dom;
+    if (y > 0) d.stage.scrollTop = y;
+    if (x > 0) d.stage.scrollLeft = x;
+  }
+  G.address = function () { return addr; };
 
   // ---------- the arrows and result labels of one frame (the top list) ----------
   var live = {}, tops = {};
@@ -236,7 +298,20 @@
   // the module of a test build, loaded by the caller (node: initSync with the bytes)
   G.use = function (m, mem) { mod = m; memory = mem; window.__wasm = { memory: memory, update: m.update, frame: m.frame, input: m.input, state: m.state }; window.__wasmReady = true; };
   G.attach = function (e) { dom = e; };
-  G.update = function (text) { lastData = text; return cross(function () { return mod.update(text); }); };
+  var startApplied = false;
+  G.update = function (text) {
+    lastData = text;
+    var out = cross(function () { return mod.update(text); });
+    if (!startApplied) {
+      startApplied = true;
+      var st = {};
+      if (addr.v !== undefined && addr.v !== '' && !isNaN(Number(addr.v))) st.level = Number(addr.v);
+      if (addr.o) st.open = addr.o;
+      if (addr.p === 'history') st.history = true;
+      if (Object.keys(st).length) G.set(st);
+    }
+    return out;
+  };
   G.input = function (kind, x, y, v, t) {
     var out = cross(function () { return mod.input(kind, x || 0, y || 0, v || 0, t || ''); });
     return out ? JSON.parse(out) : {};
@@ -296,6 +371,7 @@
 
   // what a step asks of the page outside the picture, and the dragged box's line
   function handle(out) {
+    addressSoon();
     if (out && out.box && dom && dom.box && down) {
       var b = dom.box, m = out.box;
       b.hidden = false; b.className = '';
@@ -339,10 +415,24 @@
       // a failure or refusal tag is the page's (it opens what it was): the node it lies on takes no step, as in today's page
       if (e.target.closest && e.target.closest('[data-ev]')) return;
       var el = e.target.closest ? e.target.closest('.n.act, [data-a]') : null;
+      if (el && el.getAttribute('data-k')) acted = el.getAttribute('data-k');
       if (el && el.getAttribute('data-a')) handle(G.input('click', 0, 0, G.panesOpen() ? 1 : 0, el.getAttribute('data-a')));
     });
+    // N5, N14: detail opens on focus (by the keyboard) as on click; Enter and Space on a focused box act as a click
+    function openBox(el) {
+      if (!el || !el.getAttribute('data-a')) return;
+      if (el.getAttribute('data-k')) acted = el.getAttribute('data-k');
+      handle(G.input('click', 0, 0, G.panesOpen() ? 1 : 0, el.getAttribute('data-a')));
+    }
+    d.stage.addEventListener('focusin', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('.n') : null;
+      if (el && el === e.target && el.matches && el.matches(':focus-visible')) openBox(el);
+    });
+    d.stage.addEventListener('scroll', addressSoon, { passive: true });
     document.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+      var onBox = e.target && e.target.classList && e.target.classList.contains('n') && e.target.getAttribute && e.target.getAttribute('role') === 'button';
+      if (onBox && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openBox(e.target); return; }
       var typing = /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
       var bits = G.overlays() | (typing ? 4 : 0), out = G.input('key', 0, 0, bits, e.key);
       if (Object.keys(out).length || (!typing && ['/', '+', '=', '-', ' ', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0)) e.preventDefault();

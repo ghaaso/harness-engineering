@@ -6,6 +6,8 @@
 
 use serde::Serialize;
 
+use truth::{Known, Status, Why};
+
 use crate::layout::input::Level;
 use crate::layout::js;
 use crate::logic::calls::Call;
@@ -26,6 +28,34 @@ pub struct Saved {
     pub m: f64,
     pub playing: bool,
     pub speed: f64,
+}
+
+/// A status in force from a time on (the reader's `StatusChange`: epoch milliseconds, the status with how it is known).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatusStep {
+    pub from_ms: f64,
+    pub status: Known<Status>,
+}
+
+/// One session's changes of status, oldest first (R-028: History shows the status in force at its minute).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StatusTrack {
+    pub id: String,
+    pub steps: Vec<StatusStep>,
+}
+
+/// The status in force at `at_ms`: the last change at or before it. A session with no change by then is not known
+/// (R-090: never a word made up for a time the records do not reach).
+#[must_use]
+pub fn status_in_force(steps: &[StatusStep], at_ms: f64) -> Known<Status> {
+    let n = steps.partition_point(|s| s.from_ms <= at_ms);
+    match n.checked_sub(1).and_then(|i| steps.get(i)) {
+        Some(step) => step.status.clone(),
+        None if steps.is_empty() => Known::NotKnown { why: Why::NoRecord },
+        None => Known::NotKnown {
+            why: Why::NoRecordByThen { at_ms },
+        },
+    }
 }
 
 /// `__tool.perf()`: frames counted, the slowest, and how many were over 34 ms.
@@ -57,6 +87,12 @@ pub struct Clock {
     pub last_tick: f64,
     /// The hook-call count of the last laid-out frame (`None` before the first).
     pub last_idx: Option<usize>,
+    /// Epoch milliseconds of minute 0 of the replay's day (the reader's minutes count from it).
+    pub origin_ms: f64,
+    /// Each session's changes of status, from the reader.
+    pub tracks: Vec<StatusTrack>,
+    /// Each session's status at the minute last played or shown by `set_page` or `play_from` (session id, status).
+    pub shown: Vec<(String, Known<Status>)>,
 }
 
 impl Clock {
@@ -78,7 +114,25 @@ impl Clock {
             last_ts: 0.0,
             last_tick: -1.0,
             last_idx: None,
+            origin_ms: 0.0,
+            tracks: Vec::new(),
+            shown: Vec::new(),
         }
+    }
+
+    /// Each session's status in force at minute `m` of the day, in the order of `tracks`.
+    #[must_use]
+    pub fn statuses_at(&self, m: f64) -> Vec<(String, Known<Status>)> {
+        let at_ms = self.origin_ms + m * MS_PER_MINUTE;
+        self.tracks
+            .iter()
+            .map(|t| (t.id.clone(), status_in_force(&t.steps, at_ms)))
+            .collect()
+    }
+
+    /// Pick, for each session, the status in force at the minute now played.
+    fn pick_status(&mut self) {
+        self.shown = self.statuses_at(self.m);
     }
 
     /// `step(ts)`: `now_m` is the wall clock's minute (live only); `hook` the hook calls; `dirty` a change asks for a
@@ -191,6 +245,7 @@ impl Clock {
         if view.level != Level::Files {
             view.sel.clear();
         }
+        self.pick_status();
         vec![Effect::Redraw { jump: true }]
     }
 
@@ -204,6 +259,7 @@ impl Clock {
             self.set_speed(MIN_HISTORY_SPEED);
         }
         self.playing = true;
+        self.pick_status();
         vec![Effect::Redraw { jump: true }]
     }
 
@@ -276,6 +332,86 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    fn step(from_ms: f64, status: Status) -> StatusStep {
+        StatusStep {
+            from_ms,
+            status: Known::worked_out(status, truth::Rule::InATurn),
+        }
+    }
+
+    fn known(status: Status) -> Known<Status> {
+        Known::worked_out(status, truth::Rule::InATurn)
+    }
+
+    #[test]
+    fn status_in_force_is_the_last_change_at_or_before_the_minute() {
+        let steps = [step(100.0, Status::Working), step(200.0, Status::Quiet)];
+        assert_eq!(status_in_force(&steps, 150.0), known(Status::Working));
+        assert_eq!(status_in_force(&steps, 200.0), known(Status::Quiet));
+        assert_eq!(status_in_force(&steps, 9e9), known(Status::Quiet));
+        assert_eq!(
+            status_in_force(&steps, 50.0),
+            Known::NotKnown {
+                why: Why::NoRecordByThen { at_ms: 50.0 }
+            }
+        );
+        assert_eq!(
+            status_in_force(&[], 50.0),
+            Known::NotKnown { why: Why::NoRecord }
+        );
+    }
+
+    #[test]
+    fn set_page_and_play_from_pick_each_sessions_status_at_the_played_minute() {
+        let mut c = Clock::new(0.0, 100.0, 10.0, true, false);
+        c.origin_ms = 1_000_000.0;
+        let at = |m: f64| 1_000_000.0 + m * MS_PER_MINUTE;
+        c.tracks = vec![
+            StatusTrack {
+                id: "a".into(),
+                steps: vec![
+                    step(at(10.0), Status::Working),
+                    step(at(60.0), Status::Finished),
+                ],
+            },
+            StatusTrack {
+                id: "b".into(),
+                steps: vec![step(at(70.0), Status::Working)],
+            },
+        ];
+        let mut view = View::default();
+        c.m = 30.0;
+        c.set_page(&mut view, PageName::History, 0.0);
+        // History shows the end (minute 100): a finished, b working
+        assert_eq!(
+            c.shown,
+            vec![
+                ("a".to_string(), known(Status::Finished)),
+                ("b".to_string(), known(Status::Working))
+            ]
+        );
+        c.play_from(&mut view, 20.0, 0.0);
+        assert_eq!(
+            c.shown,
+            vec![
+                ("a".to_string(), known(Status::Working)),
+                (
+                    "b".to_string(),
+                    Known::NotKnown {
+                        why: Why::NoRecordByThen { at_ms: at(20.0) }
+                    }
+                )
+            ]
+        );
+        // Now restores the minute Now had (30): a working, b not yet known
+        c.set_page(&mut view, PageName::Now, 0.0);
+        assert_eq!(c.shown.len(), 2);
+        assert_eq!(
+            c.shown.first().map(|x| x.1.clone()),
+            Some(known(Status::Working))
+        );
     }
 
     #[test]
