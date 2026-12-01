@@ -1,0 +1,2001 @@
+{
+ "cases": {
+  "t01_scope_top_blocked": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t02_scope_other_session": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "11112222-aaaa-bbbb-cccc-000000000002",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": []
+    }
+   }
+  ],
+  "t03_scope_no_plan": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": false,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": []
+    }
+   }
+  ],
+  "t04_scope_no_session_line": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": []
+    }
+   }
+  ],
+  "t05_needs_landed": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [
+        "base"
+       ],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no unit ready",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   },
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [
+        "base"
+       ],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [
+      {
+       "t": 1,
+       "unit": "base",
+       "kind": "land",
+       "exit": 0,
+       "undone": false
+      }
+     ],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t06_needs_undone": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [
+        "base"
+       ],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [
+      {
+       "t": 1,
+       "unit": "base",
+       "kind": "land",
+       "exit": 0,
+       "undone": false
+      },
+      {
+       "t": 2,
+       "unit": "base",
+       "kind": "recheck",
+       "exit": 4,
+       "undone": true
+      }
+     ],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no unit ready",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   }
+  ],
+  "t07_needs_failed_and_exit_6": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [
+        "base"
+       ],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [
+      {
+       "t": 1,
+       "unit": "base",
+       "kind": "land",
+       "exit": 1,
+       "undone": true
+      }
+     ],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no unit ready",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   },
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [
+        "base"
+       ],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [
+      {
+       "t": 1,
+       "unit": "base",
+       "kind": "land",
+       "exit": 6
+      }
+     ],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t08_needs_handed_back": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "l1-gate",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [
+        "A-lanes",
+        "A-scope"
+       ],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [
+      "A-lanes",
+      "A-scope"
+     ],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: l1-gate (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "l1-gate"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "l1-gate",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [
+        "A-lanes",
+        "A-scope"
+       ],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [
+      "A-lanes"
+     ],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no unit ready",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   }
+  ],
+  "t09_started_unit_log": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [
+      {
+       "t": 1,
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "unit": "relay"
+      }
+     ],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no unit ready",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   },
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [
+      {
+       "t": 1,
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "deny",
+       "unit": "relay"
+      }
+     ],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t10_started_other_session": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [
+      {
+       "t": 1,
+       "sess": "11112222-aaaa-bbbb-cccc-000000000002",
+       "ev": "allow",
+       "unit": "relay"
+      }
+     ],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t11_started_helper": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "helper": {
+     "desc": "build-invariant: Rust relay",
+     "finished": true,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no unit ready",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   },
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "helper": {
+     "desc": "build-invariant: Rust relay-2",
+     "finished": true,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t12_done": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [
+      {
+       "t": 1,
+       "unit": "relay",
+       "kind": "land",
+       "exit": 0,
+       "undone": false
+      }
+     ],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no unit ready",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   },
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [
+      "relay"
+     ],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no unit ready",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   }
+  ],
+  "t13_hold_number": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n- Hold relay: meter at 61 %, line 70 %\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no unit ready",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   },
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\nHold relay: waiting\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t14_hold_all_and_other": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\nHold all: QUIET held by A-time, 10 min\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "hold all",
+       "running": null,
+       "limit": null
+      }
+     ]
+    }
+   },
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\nHold l1-gate: needs his click, 1 relay\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t15_slot_limit": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L2"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 0",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 1",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 2",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 3",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 4",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 5",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 6",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 7",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 8",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 9",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 10",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 11",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 12",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 13",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 14",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 15",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 16",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 17",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 18",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 19 of 20). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 19,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "helper": {
+     "desc": "read: other 19",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "no free slot",
+       "running": 20,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t16_lane_at_width": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      },
+      {
+       "unit": "l1-gate",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      },
+      {
+       "unit": "layout",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L2"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "helper": {
+     "desc": "build-invariant: Rust L1 one",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "helper": {
+     "desc": "build-invariant: Rust L1 two",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: layout (helpers running 2 of 20). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "layout"
+       ],
+       "running": 2,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t17_lane_by_row": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      },
+      {
+       "unit": "l1-gate",
+       "phase": "B",
+       "level": 1,
+       "kind": "run",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "helper": {
+     "desc": "run: Rust l1-gate",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 1 of 20; Rust L1 1 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 1,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "helper": {
+     "desc": "build-invariant: Rust L1 extra",
+     "finished": false,
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001"
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "lanes full",
+       "running": 2,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t18_bad_widths": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\nwidth \"x\" two: no number here\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "allow",
+       "why": "a WIDTHS.md line does not parse: the count gate refuses every start",
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t19_eight_blocks": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": true
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 2 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 2,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": true
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 3 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 3,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": true
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 4 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 4,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": true
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 5 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 5,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": true
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 6 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 6,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": true
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 7 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 7,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": true
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 8 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 8,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": true
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "gave-up",
+       "blocks": 8,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t20_new_chain": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": true
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 2 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 2,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "{\"decision\":\"block\",\"reason\":\"floor (RUST-RUN.md section 4, U5): 1 unit ready with a free slot: relay (helpers running 0 of 20; Rust L1 0 of 2). Start them, or write \\\"Hold <unit or all>: <reason with a number>\\\" in RUST-TOP-STATE.md. Block 1 of 8 in a row.\"}\n",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "block",
+       "n": 1,
+       "ready": [
+        "relay"
+       ],
+       "running": 0,
+       "limit": 20
+      }
+     ]
+    }
+   }
+  ],
+  "t21_count_gate_missing": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": false
+    }
+   },
+   {
+    "stop": {
+     "sid": "d6598278-aaaa-bbbb-cccc-000000000001",
+     "active": false
+    },
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": [
+      {
+       "sess": "d6598278-aaaa-bbbb-cccc-000000000001",
+       "ev": "error"
+      }
+     ]
+    }
+   }
+  ],
+  "t22_unreadable_and_other_events": [
+   {
+    "fixture": {
+     "rows": [
+      {
+       "unit": "relay",
+       "phase": "B",
+       "level": 1,
+       "kind": "build-invariant",
+       "model": "opus",
+       "needs": [],
+       "expected_M": 1,
+       "limit_M": 1.3,
+       "basis": "hc1-0110",
+       "calls": 40,
+       "lane": "Rust L1"
+      }
+     ],
+     "state": "# state\n\nSession d6598278, kind orchestrate\nCap 205 M tokens\n",
+     "widths": "# Widths\n\n## Declarations in force\n\n- width \"build-invariant: Rust L1*\" 2: RUST-RUN.md section 3, level 1 has 2 units\n",
+     "landings": [],
+     "handbacks": [],
+     "unitLog": [],
+     "plan": true,
+     "countGate": true
+    }
+   },
+   {
+    "raw": "not json",
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": []
+    }
+   },
+   {
+    "raw": "{\"session_id\":\"d6598278-aaaa-bbbb-cccc-000000000001\",\"hook_event_name\":\"PreToolUse\"}",
+    "expect": {
+     "code": 0,
+     "out": "",
+     "log": []
+    }
+   }
+  ]
+ }
+}
