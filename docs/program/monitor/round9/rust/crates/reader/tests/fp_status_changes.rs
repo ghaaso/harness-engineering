@@ -42,11 +42,29 @@ fn load() -> Result<Oracle, String> {
     let measured = read("measured.json")?;
     let facts = read("facts.json")?;
     let run = read("run.json")?;
-    let fixture = run.get("fixture").and_then(Value::as_str).ok_or("run.json names no fixture")?;
-    let folder = run.get("folder").and_then(Value::as_str).ok_or("run.json names no folder")?;
-    let now = measured.get("now").and_then(Value::as_f64).ok_or("measured.json has no now")?;
-    let sessions_dir = Path::new(fixture).join("home").join(".claude").join("projects").join(folder);
-    Ok(Oracle { measured, facts, sessions_dir, now })
+    let fixture = run
+        .get("fixture")
+        .and_then(Value::as_str)
+        .ok_or("run.json names no fixture")?;
+    let folder = run
+        .get("folder")
+        .and_then(Value::as_str)
+        .ok_or("run.json names no folder")?;
+    let now = measured
+        .get("now")
+        .and_then(Value::as_f64)
+        .ok_or("measured.json has no now")?;
+    let sessions_dir = Path::new(fixture)
+        .join("home")
+        .join(".claude")
+        .join("projects")
+        .join(folder);
+    Ok(Oracle {
+        measured,
+        facts,
+        sessions_dir,
+        now,
+    })
 }
 
 /// `v[k] || 0` for a number.
@@ -59,7 +77,9 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str {
 }
 
 fn list<'a>(v: &'a Value, k: &str) -> &'a [Value] {
-    v.get(k).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+    v.get(k)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
 }
 
 fn truthy(v: Option<&Value>) -> bool {
@@ -77,7 +97,10 @@ fn max(xs: impl IntoIterator<Item = f64>) -> f64 {
 }
 
 fn app_place(app: &Value, field: AppField) -> Place {
-    Place::AppRecord { file: format!("{}.json", text(app, "local")), field }
+    Place::AppRecord {
+        file: format!("{}.json", text(app, "local")),
+        field,
+    }
 }
 
 /// One session as `build.mjs` sections 1 and 4 read it: its files joined, the rule inputs gathered.
@@ -92,7 +115,11 @@ fn joined_today(o: &Oracle, row: &Value) -> Result<StatusFacts, String> {
     let mut files = Vec::new();
     for s in list(row, "files") {
         let short = s.as_str().unwrap_or_default();
-        files.push(all.iter().find(|f| text(f, "s") == short).ok_or_else(|| format!("file {short} not in measured.json"))?);
+        files.push(
+            all.iter()
+                .find(|f| text(f, "s") == short)
+                .ok_or_else(|| format!("file {short} not in measured.json"))?,
+        );
     }
     let (Some(first), Some(last)) = (files.first().copied(), files.last().copied()) else {
         return Err(format!("{} has no file", text(row, "id")));
@@ -100,20 +127,45 @@ fn joined_today(o: &Oracle, row: &Value) -> Result<StatusFacts, String> {
     let app = last.get("app").filter(|a| !a.is_null());
     let t0 = app.map_or(0.0, |a| num(a, "createdAt"));
     let t1 = max(files.iter().map(|f| num(f, "t1")));
-    let last_rec = if num(last, "lastT") == 0.0 { num(last, "t1") } else { num(last, "lastT") };
-    let wrap = [last, first].into_iter().find_map(|f| f.get("wrap").filter(|w| truthy(Some(w))));
+    let last_rec = if num(last, "lastT") == 0.0 {
+        num(last, "t1")
+    } else {
+        num(last, "lastT")
+    };
+    let wrap = [last, first]
+        .into_iter()
+        .find_map(|f| f.get("wrap").filter(|w| truthy(Some(w))));
     let mut facts = StatusFacts {
         id: text(last, "id").to_string(),
         start_ms: if t0 == 0.0 { num(first, "t0") } else { t0 },
         turn_open: truthy(last.get("turnOpen")),
-        last: (t1 != 0.0).then(|| (t1, Place::SessionLine { file: text(last, "id").to_string(), line: 0 })),
-        last_human_ms: max(files.iter().flat_map(|f| list(f, "humans")).filter_map(Value::as_f64)),
+        last: (t1 != 0.0).then(|| {
+            (
+                t1,
+                Place::SessionLine {
+                    file: text(last, "id").to_string(),
+                    line: 0,
+                },
+            )
+        }),
+        last_human_ms: max(files
+            .iter()
+            .flat_map(|f| list(f, "humans"))
+            .filter_map(Value::as_f64)),
         helpers: files
             .iter()
             .flat_map(|f| list(f, "helpers"))
-            .map(|h| HelperSpan { last_ms: num(h, "t1"), finished: truthy(h.get("finished")) })
+            .map(|h| HelperSpan {
+                last_ms: num(h, "t1"),
+                finished: truthy(h.get("finished")),
+            })
             .collect(),
-        pauses_ms: files.iter().flat_map(|f| list(f, "pauses")).filter_map(Value::as_f64).map(|m| m * MIN_MS).collect(),
+        pauses_ms: files
+            .iter()
+            .flat_map(|f| list(f, "pauses"))
+            .filter_map(Value::as_f64)
+            .map(|m| m * MIN_MS)
+            .collect(),
         ..StatusFacts::default()
     };
     app_facts(&mut facts, app, wrap, last_rec, text(last, "id"));
@@ -123,19 +175,25 @@ fn joined_today(o: &Oracle, row: &Value) -> Result<StatusFacts, String> {
 /// A starter that is not among the day's sessions, read from its own file as `build.mjs` `readHidden` reads it.
 fn joined_hidden(o: &Oracle, row: &Value) -> Result<StatusFacts, String> {
     let short = text(row, "id");
-    let dir = std::fs::read_dir(&o.sessions_dir).map_err(|e| format!("{}: {e}", o.sessions_dir.display()))?;
+    let dir = std::fs::read_dir(&o.sessions_dir)
+        .map_err(|e| format!("{}: {e}", o.sessions_dir.display()))?;
     let name = dir
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .find(|n| n.starts_with(short) && n.ends_with(".jsonl"))
         .ok_or_else(|| format!("no file for the hidden session {short}"))?;
     let id = name.trim_end_matches(".jsonl").to_string();
-    let raw = std::fs::read_to_string(o.sessions_dir.join(&name)).map_err(|e| format!("{name}: {e}"))?;
+    let raw =
+        std::fs::read_to_string(o.sessions_dir.join(&name)).map_err(|e| format!("{name}: {e}"))?;
     let (mut t0, mut t1) = (0.0, 0.0_f64);
     for line in raw.lines() {
         let t = serde_json::from_str::<Value>(line)
             .ok()
-            .and_then(|v| v.get("timestamp").and_then(Value::as_str).map(reader::js::parse_time))
+            .and_then(|v| {
+                v.get("timestamp")
+                    .and_then(Value::as_str)
+                    .map(reader::js::parse_time)
+            })
             .filter(|t| *t != 0.0 && !t.is_nan());
         if let Some(t) = t {
             if t0 == 0.0 {
@@ -144,11 +202,21 @@ fn joined_hidden(o: &Oracle, row: &Value) -> Result<StatusFacts, String> {
             t1 = t1.max(t);
         }
     }
-    let app = list(&o.measured, "app").iter().find(|a| text(a, "cli") == id);
+    let app = list(&o.measured, "app")
+        .iter()
+        .find(|a| text(a, "cli") == id);
     let mut facts = StatusFacts {
         id: id.clone(),
         start_ms: t0,
-        last: (t1 != 0.0).then(|| (t1, Place::SessionLine { file: id.clone(), line: 0 })),
+        last: (t1 != 0.0).then(|| {
+            (
+                t1,
+                Place::SessionLine {
+                    file: id.clone(),
+                    line: 0,
+                },
+            )
+        }),
         ..StatusFacts::default()
     };
     app_facts(&mut facts, app, None, t1, &id);
@@ -156,7 +224,13 @@ fn joined_hidden(o: &Oracle, row: &Value) -> Result<StatusFacts, String> {
 }
 
 /// The facts from the app's record and the closing report: the question asked, archived, said done.
-fn app_facts(facts: &mut StatusFacts, app: Option<&Value>, wrap: Option<&Value>, last_rec: f64, file: &str) {
+fn app_facts(
+    facts: &mut StatusFacts,
+    app: Option<&Value>,
+    wrap: Option<&Value>,
+    last_rec: f64,
+    file: &str,
+) {
     let edge = app.map_or(0.0, |a| num(a, "lastTurnEdgeAt"));
     let edge = if edge == 0.0 { last_rec } else { edge };
     let post = app.and_then(|a| a.get("post")).filter(|p| !p.is_null());
@@ -165,13 +239,19 @@ fn app_facts(facts: &mut StatusFacts, app: Option<&Value>, wrap: Option<&Value>,
     let by_report = wrap.filter(|w| !text(w, "ask").is_empty()).map(|w| Ask {
         at_ms: num(w, "t"),
         words: text(w, "ask").to_string(),
-        place: Place::SessionLine { file: file.to_string(), line: 0 },
+        place: Place::SessionLine {
+            file: file.to_string(),
+            line: 0,
+        },
     });
-    let by_summary = app.zip(post).filter(|(_, p)| category == "blocked" && truthy(p.get("needs_action"))).map(|(a, p)| Ask {
-        at_ms: edge,
-        words: text(p, "needs_action").to_string(),
-        place: app_place(a, AppField::PostTurnSummary),
-    });
+    let by_summary = app
+        .zip(post)
+        .filter(|(_, p)| category == "blocked" && truthy(p.get("needs_action")))
+        .map(|(a, p)| Ask {
+            at_ms: edge,
+            words: text(p, "needs_action").to_string(),
+            place: app_place(a, AppField::PostTurnSummary),
+        });
     let human = facts.last_human_ms;
     facts.ask = match (by_report, by_summary) {
         (Some(r), _) if human < r.at_ms => Some(r),
@@ -193,13 +273,23 @@ fn sessions(o: &Oracle) -> Result<Vec<Joined>, String> {
     let rows = list(&o.facts, "sessions");
     let mut out = Vec::new();
     for row in rows {
-        let facts = if truthy(row.get("today")) { joined_today(o, row)? } else { joined_hidden(o, row)? };
-        out.push(Joined { id: text(row, "id").to_string(), facts });
+        let facts = if truthy(row.get("today")) {
+            joined_today(o, row)?
+        } else {
+            joined_hidden(o, row)?
+        };
+        out.push(Joined {
+            id: text(row, "id").to_string(),
+            facts,
+        });
     }
     let index = |id: &str| out.iter().position(|j| j.id == id);
     let mut links = Vec::new();
     for (i, row) in rows.iter().enumerate() {
-        let starter = row.get("starter").filter(|s| text(s, "kind") == "session").map(|s| text(s, "by"));
+        let starter = row
+            .get("starter")
+            .filter(|s| text(s, "kind") == "session")
+            .map(|s| text(s, "by"));
         let from = row.get("tookOverFrom").map(|t| text(t, "from"));
         links.push((i, starter.and_then(index), from.and_then(index)));
     }
@@ -224,8 +314,15 @@ fn sessions(o: &Oracle) -> Result<Vec<Joined>, String> {
     }
     // The in-turn silences: measure.mjs keeps the twelve longest and the count of those over a minute; the rest stand
     // as silences of 61 s (over a minute, shorter than the twelfth), which leaves the third longest and the count.
-    let stats = o.measured.get("gapStats").ok_or("measured.json has no gapStats")?;
-    let top: Vec<f64> = list(stats, "top").iter().filter_map(|g| g.get(0).and_then(Value::as_f64)).map(|m| m * MIN_MS).collect();
+    let stats = o
+        .measured
+        .get("gapStats")
+        .ok_or("measured.json has no gapStats")?;
+    let top: Vec<f64> = list(stats, "top")
+        .iter()
+        .filter_map(|g| g.get(0).and_then(Value::as_f64))
+        .map(|m| m * MIN_MS)
+        .collect();
     let over = stats.get("over1min").and_then(Value::as_u64).unwrap_or(0);
     let rest = over.saturating_sub(u64::try_from(top.len()).unwrap_or(u64::MAX));
     if let Some(j) = out.first_mut() {
@@ -239,23 +336,36 @@ fn facts_of(list: &[Joined]) -> Vec<StatusFacts> {
     list.iter().map(|j| j.facts.clone()).collect()
 }
 
-
 /// A session's last record, its helpers' included, as the rules read it.
 fn last_t(f: &StatusFacts) -> f64 {
-    f.helpers.iter().map(|h| h.last_ms).fold(f.last.as_ref().map_or(0.0, |(t, _)| *t), f64::max)
+    f.helpers
+        .iter()
+        .map(|h| h.last_ms)
+        .fold(f.last.as_ref().map_or(0.0, |(t, _)| *t), f64::max)
 }
 
 /// The same status: two "not known by then" are the same whatever time they name.
 fn same(a: &Known<Status>, b: &Known<Status>) -> bool {
     match (a, b) {
-        (Known::NotKnown { why: Why::NoRecordByThen { .. } }, Known::NotKnown { why: Why::NoRecordByThen { .. } }) => true,
+        (
+            Known::NotKnown {
+                why: Why::NoRecordByThen { .. },
+            },
+            Known::NotKnown {
+                why: Why::NoRecordByThen { .. },
+            },
+        ) => true,
         _ => a == b,
     }
 }
 
 /// The earliest start of the day's sessions and the read (the latest record).
 fn day(facts: &[StatusFacts]) -> (f64, f64) {
-    let first = facts.iter().map(|f| f.start_ms).filter(|t| t.is_finite() && *t > 0.0).fold(f64::INFINITY, f64::min);
+    let first = facts
+        .iter()
+        .map(|f| f.start_ms)
+        .filter(|t| t.is_finite() && *t > 0.0)
+        .fold(f64::INFINITY, f64::min);
     let read = facts.iter().map(last_t).fold(0.0, f64::max);
     (first, read)
 }
@@ -270,7 +380,11 @@ fn fixture_day() -> Result<Day, String> {
     let o = load()?;
     let facts = facts_of(&sessions(&o)?);
     let times = times(&facts);
-    Ok(Day { facts, times, now: o.now })
+    Ok(Day {
+        facts,
+        times,
+        now: o.now,
+    })
 }
 
 /// What is wrong with a status at a past time `at`: it rests on a record dated after `at`, or on the app's summary or
@@ -281,10 +395,23 @@ fn wrong_at_past(f: &StatusFacts, k: &Known<Status>, at: f64) -> Option<String> 
     if after && !by_then {
         return Some(format!("{}: records after the time, yet {k:?}", f.id));
     }
-    let summary_ask = f.ask.as_ref().is_some_and(|a| matches!(a.place, Place::AppRecord { .. }));
+    let summary_ask = f
+        .ask
+        .as_ref()
+        .is_some_and(|a| matches!(a.place, Place::AppRecord { .. }));
     let latest_only = match k {
-        Known::Recorded { place: Place::AppRecord { .. }, .. } | Known::WorkedOut { rule: Rule::SaidDone, .. } => true,
-        Known::WorkedOut { value: Status::WaitsForYou, .. } => summary_ask,
+        Known::Recorded {
+            place: Place::AppRecord { .. },
+            ..
+        }
+        | Known::WorkedOut {
+            rule: Rule::SaidDone,
+            ..
+        } => true,
+        Known::WorkedOut {
+            value: Status::WaitsForYou,
+            ..
+        } => summary_ask,
         _ => false,
     };
     latest_only.then(|| format!("{}: rests on the app's latest state: {k:?}", f.id))
@@ -295,7 +422,9 @@ fn at_three_past_times_the_status_rests_only_on_records_dated_by_then() -> Resul
     let d = fixture_day()?;
     let (first, read) = day(&d.facts);
     if first >= read {
-        return Err(format!("the fixture's day has no length: first start {first}, read {read}"));
+        return Err(format!(
+            "the fixture's day has no length: first start {first}, read {read}"
+        ));
     }
     let mut wrong = Vec::new();
     let (mut known, mut not_known, mut latest_held_back) = (0, 0, 0);
@@ -312,7 +441,13 @@ fn at_three_past_times_the_status_rests_only_on_records_dated_by_then() -> Resul
             }
             let now_latest = matches!(
                 k_now,
-                Known::Recorded { place: Place::AppRecord { .. }, .. } | Known::WorkedOut { rule: Rule::SaidDone, .. }
+                Known::Recorded {
+                    place: Place::AppRecord { .. },
+                    ..
+                } | Known::WorkedOut {
+                    rule: Rule::SaidDone,
+                    ..
+                }
             );
             if now_latest && f.start_ms <= at && last_t(f) <= at && !k.is_known() {
                 latest_held_back += 1;
@@ -333,7 +468,11 @@ fn every_change_agrees_with_status_at_and_is_a_change() -> Result<(), String> {
     let d = fixture_day()?;
     let all = changes(&d.facts, &d.times, d.now);
     if all.len() != d.facts.len() {
-        return Err(format!("{} lists of changes for {} sessions", all.len(), d.facts.len()));
+        return Err(format!(
+            "{} lists of changes for {} sessions",
+            all.len(),
+            d.facts.len()
+        ));
     }
     let now = status_at(&d.facts, &d.times, d.now);
     let mut wrong = Vec::new();
@@ -343,26 +482,47 @@ fn every_change_agrees_with_status_at_and_is_a_change() -> Result<(), String> {
             continue;
         };
         if head.from_ms.total_cmp(&f.start_ms).is_ne() {
-            wrong.push(format!("{}: first change at {}, start {}", f.id, head.from_ms, f.start_ms));
+            wrong.push(format!(
+                "{}: first change at {}, start {}",
+                f.id, head.from_ms, f.start_ms
+            ));
         }
         if !now.get(i).is_some_and(|k| same(k, &tail.status)) {
-            wrong.push(format!("{}: last change {:?}, now {:?}", f.id, tail.status, now.get(i)));
+            wrong.push(format!(
+                "{}: last change {:?}, now {:?}",
+                f.id,
+                tail.status,
+                now.get(i)
+            ));
         }
         for (n, c) in list.iter().enumerate() {
             let then = status_at(&d.facts, &d.times, c.from_ms);
             if then.get(i) != Some(&c.status) {
-                wrong.push(format!("{}: change at {} says {:?}, status_at {:?}", f.id, c.from_ms, c.status, then.get(i)));
+                wrong.push(format!(
+                    "{}: change at {} says {:?}, status_at {:?}",
+                    f.id,
+                    c.from_ms,
+                    c.status,
+                    then.get(i)
+                ));
             }
             if let Some(b) = n.checked_sub(1).and_then(|p| list.get(p)) {
                 let just_before = status_at(&d.facts, &d.times, c.from_ms - 1.0);
                 if b.from_ms >= c.from_ms || just_before.get(i).is_none_or(|k| same(k, &c.status)) {
-                    wrong.push(format!("{}: the change at {} is no change", f.id, c.from_ms));
+                    wrong.push(format!(
+                        "{}: the change at {} is no change",
+                        f.id, c.from_ms
+                    ));
                 }
             }
         }
     }
     let moving = all.iter().filter(|l| l.len() > 1).count();
-    if wrong.is_empty() && moving > 0 { Ok(()) } else { Err(format!("{moving} sessions change; wrong: {wrong:#?}")) }
+    if wrong.is_empty() && moving > 0 {
+        Ok(())
+    } else {
+        Err(format!("{moving} sessions change; wrong: {wrong:#?}"))
+    }
 }
 
 #[test]
@@ -377,15 +537,23 @@ fn at_every_minute_the_change_in_force_is_the_status_then() -> Result<(), String
         let got = status_at(&d.facts, &d.times, at);
         for ((f, k), list) in d.facts.iter().zip(&got).zip(&all) {
             let in_force = list.iter().rev().find(|c| c.from_ms <= at);
-            let ok = in_force.map_or_else(|| f.start_ms > at && !k.is_known(), |c| same(&c.status, k));
+            let ok =
+                in_force.map_or_else(|| f.start_ms > at && !k.is_known(), |c| same(&c.status, k));
             if !ok {
-                wrong.push(format!("{} at {at}: change in force {in_force:?}, status_at {k:?}", f.id));
+                wrong.push(format!(
+                    "{} at {at}: change in force {in_force:?}, status_at {k:?}",
+                    f.id
+                ));
             }
         }
         at += MIN_MS;
         minutes += 1;
     }
-    if wrong.is_empty() && minutes > 60 { Ok(()) } else { Err(format!("{minutes} minutes; wrong: {wrong:#?}")) }
+    if wrong.is_empty() && minutes > 60 {
+        Ok(())
+    } else {
+        Err(format!("{minutes} minutes; wrong: {wrong:#?}"))
+    }
 }
 
 #[test]
@@ -393,21 +561,42 @@ fn one_turn_and_one_archived_session_change_where_the_rules_say() {
     let s = 1_764_500_000_000.0;
     let at = |m: f64| s + m * MIN_MS;
     let times = StatusTimes {
-        in_turn: Threshold { minutes: 16.0, samples: 0 },
-        picked_up: Threshold { minutes: 50.0, samples: 0 },
+        in_turn: Threshold {
+            minutes: 16.0,
+            samples: 0,
+        },
+        picked_up: Threshold {
+            minutes: 50.0,
+            samples: 0,
+        },
     };
     let a = StatusFacts {
         id: "a".to_string(),
         start_ms: s,
         turn_open: true,
-        last: Some((at(10.0), Place::SessionLine { file: "a".to_string(), line: 0 })),
+        last: Some((
+            at(10.0),
+            Place::SessionLine {
+                file: "a".to_string(),
+                line: 0,
+            },
+        )),
         ..StatusFacts::default()
     };
-    let archived = Place::AppRecord { file: "b.json".to_string(), field: AppField::IsArchived };
+    let archived = Place::AppRecord {
+        file: "b.json".to_string(),
+        field: AppField::IsArchived,
+    };
     let b = StatusFacts {
         id: "b".to_string(),
         start_ms: s,
-        last: Some((at(5.0), Place::SessionLine { file: "b".to_string(), line: 0 })),
+        last: Some((
+            at(5.0),
+            Place::SessionLine {
+                file: "b".to_string(),
+                line: 0,
+            },
+        )),
         archived: Some((at(5.0), archived.clone())),
         ..StatusFacts::default()
     };
@@ -415,14 +604,32 @@ fn one_turn_and_one_archived_session_change_where_the_rules_say() {
     let by_then = Known::not_known(Why::NoRecordByThen { at_ms: s });
     let want = vec![
         vec![
-            StatusChange { from_ms: s, status: by_then.clone() },
-            StatusChange { from_ms: at(10.0), status: Known::worked_out(Status::Working, Rule::InATurn) },
-            StatusChange { from_ms: at(26.0), status: Known::worked_out(Status::Quiet, Rule::JustStopped) },
-            StatusChange { from_ms: at(60.0), status: Known::worked_out(Status::Abandoned, Rule::LeftUnfinished) },
+            StatusChange {
+                from_ms: s,
+                status: by_then.clone(),
+            },
+            StatusChange {
+                from_ms: at(10.0),
+                status: Known::worked_out(Status::Working, Rule::InATurn),
+            },
+            StatusChange {
+                from_ms: at(26.0),
+                status: Known::worked_out(Status::Quiet, Rule::JustStopped),
+            },
+            StatusChange {
+                from_ms: at(60.0),
+                status: Known::worked_out(Status::Abandoned, Rule::LeftUnfinished),
+            },
         ],
         vec![
-            StatusChange { from_ms: s, status: by_then },
-            StatusChange { from_ms: at(10.0), status: Known::recorded(Status::Finished, archived) },
+            StatusChange {
+                from_ms: s,
+                status: by_then,
+            },
+            StatusChange {
+                from_ms: at(10.0),
+                status: Known::recorded(Status::Finished, archived),
+            },
         ],
     ];
     assert_eq!(got, want);

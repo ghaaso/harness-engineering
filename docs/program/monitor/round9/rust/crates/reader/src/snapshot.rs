@@ -255,8 +255,10 @@ fn read_jobs(jobs: &[Job], px: &PartsIndex) -> Vec<Option<(Transcript, Diag)>> {
     reads
 }
 
-/// A session from its reads, as the read step makes it; none when its transcript holds no time. The notes of
-/// the files the read step uses join `diag` in its order.
+/// A session from its reads, as the read step makes it; none only when its file was not read. A session whose
+/// transcript holds no dated record is kept, its times not known (`NaN` on the page, never given a value), where today's
+/// read step dropped it (R-090, C-090's H4). The notes of the files the read step uses join `diag` in its
+/// order.
 fn assemble_session(
     f: SessionFiles,
     reads: &mut [Option<(Transcript, Diag)>],
@@ -265,9 +267,6 @@ fn assemble_session(
 ) -> Option<Full> {
     let (t, d) = reads.get_mut(f.job).and_then(Option::take)?;
     diag.absorb(d);
-    if !js::num_truthy(t.t0) {
-        return None;
-    }
     let mut helpers = Vec::new();
     for hf in f.helpers {
         let Some((h, hd)) = reads.get_mut(hf.job).and_then(Option::take) else {
@@ -697,12 +696,18 @@ fn read_all_files(
             }
         }
     }
-    js::sort_num(&mut sessions, |s| s.t.t0);
+    // a session with no dated record has no place in time: it follows the dated ones, in the order its file was listed
+    js::sort_num(&mut sessions, |s| dated(s.t.t0));
     find_parents(&mut sessions);
     let first_page = records.map_or_else(FirstPageInput::default, |r| {
         first_page_input(&sessions, &paths, r, now_ms)
     });
-    let base = js::min_of(sessions.iter().map(|s| s.t.t0));
+    let base = js::min_of(
+        sessions
+            .iter()
+            .map(|s| s.t.t0)
+            .filter(|t| js::num_truthy(*t)),
+    );
     let slim = sessions
         .iter()
         .map(|s| {
@@ -716,8 +721,8 @@ fn read_all_files(
                 folder: s.folder.clone(),
                 title: s.t.title.clone(),
                 model: s.t.model.clone(),
-                t0: s.t.t0,
-                t1: s.t.t1,
+                t0: dated(s.t.t0),
+                t1: dated(s.t.t1),
                 parent: js::slice16(&s.parent, 8),
                 plan: s.t.plan.clone(),
                 tokens: s.t.tokens,
@@ -767,6 +772,11 @@ fn read_all_files(
         sessions: slim,
         first_page,
     })
+}
+
+/// A time as read, or `NaN` (not known) for a file with no dated record, whose time is read as 0.
+fn dated(t: f64) -> f64 {
+    if js::num_truthy(t) { t } else { f64::NAN }
 }
 
 // ---- What the first page reads of each file (R-090 to R-092; `first-page-poc/measure.mjs` `readSession`) ----------------
