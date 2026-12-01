@@ -43,4 +43,10 @@ test('the element lists record holds the 88 sets and configurations of layouts.m
   assert.equal(r.sha256.draw, hash(path.join(TOOL, 'src', 'draw.js')));
   assert.equal(r.sha256.data, hash(path.resolve(TOOL, '..', '..', 'round8', 'clickable', 'shared', 'data.js')));
   assert.ok(!Number.isNaN(Date.parse(r.made)));
+  // fp-B2: the first-page oracle the view-0 sets come from is pinned, and facts.json is the line checks/oracle.sha256 holds
+  assert.equal(r.sha256.facts, hash('C:/rust-work/oracle/first-page-20261201T1802Z/facts.json'));
+  assert.equal(r.sha256.firstPageData, hash('C:/rust-work/oracle/first-page-20261201T1802Z/data.json'));
+  assert.ok(fs.readFileSync(path.join(HERE, 'oracle.sha256'), 'utf8').includes(r.sha256.facts + '  first-page-20261201T1802Z/facts.json'));
+  assert.equal(r.configs.filter((c) => c.data === 'first-page-20261201T1802Z' && c.level === 0).length, 16);
+  assert.equal(r.configs.filter((c) => !c.data && c.level === 0).length, 0);
 });

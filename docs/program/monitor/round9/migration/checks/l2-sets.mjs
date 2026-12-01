@@ -46,7 +46,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { TOOL, ROUND9 } from './lib.mjs';
+import { TOOL, ROUND9, sha } from './lib.mjs';
+import { readFacts, pageData, ORACLE_DIR, ORACLE_NAME } from './first-page-data.mjs';
 
 const require = createRequire(import.meta.url);
 let INPUTS = null;
@@ -70,9 +71,10 @@ export function layoutInputs() {
   const inn = {}; for (const f of Object.keys(links)) for (const l of links[f]) (inn[l[0]] = inn[l[0]] || []).push([f, l[1], l[2], l[3]]);
   const fails = {}; D.events.forEach((e) => { if (e.result === 'failed') (fails[e.session] = fails[e.session] || []).push(e); });
   const runs = [];
-  for (const [hh, mm, open] of [[3, 29, 'BR1'], [13, 3, 'BR4'], [0, 5, 'T7'], [14, 45, 'BR4']]) for (const history of [false, true]) for (const maxW of [1913, 816]) for (const level of [0, 1, 2, 3]) runs.push([hh, mm, open, history, maxW, level, null]);
+  for (const [hh, mm, open] of [[3, 29, 'BR1'], [13, 3, 'BR4'], [0, 5, 'T7'], [14, 45, 'BR4']]) for (const history of [false, true]) for (const maxW of [1913, 816]) for (const level of [1, 2, 3]) runs.push([hh, mm, open, history, maxW, level, null]);
   for (const [hh, mm, group] of [[3, 29, ['BR1', 'BR2']], [3, 29, ['BR1', 'BR2', 'HAP', 'UX']], [3, 29, ['T7', 'UX']], [13, 3, ['BR4', 'T7', 'UX']]]) for (const history of [false, true]) for (const maxW of [1913, 1190, 816]) runs.push([hh, mm, group[0], history, maxW, 2, group]);
-  const configs = runs.map(([hh, mm, open, history, maxW, level, group]) => ({ now: D.minuteOf(6, hh, mm), hh, mm, level, open, group, history, maxW, sel: level === 3 ? 'doc:briefs' : '' }));
+  const replay = runs.map(([hh, mm, open, history, maxW, level, group]) => ({ now: D.minuteOf(6, hh, mm), hh, mm, level, open, group, history, maxW, sel: level === 3 ? 'doc:briefs' : '' }));
+  const fp = firstPageInputs(), configs = replay.concat(firstPageConfigs(fp));   // fp-B2: view 0 from the first-page oracle
   // a fresh cfg each call: layoutPicture may write into mem, as each layout of layouts.mjs had its own
   const cfgOf = (c) => {
     const now = c.now;
@@ -81,8 +83,146 @@ export function layoutInputs() {
       failedEarlier: (sid) => (fails[sid] || []).filter((e) => e.t <= now).map((e) => e.part), rw: (sid) => RW[sid], links: { out: links, inn },
       sel: typeof c.sel === 'string' ? c.sel : (c.level === 3 ? 'doc:briefs' : '') };
   };
-  INPUTS = { D, configs, cfgOf, approx, layoutPicture, measured: { links: LJ, rw: RW } };
+  INPUTS = { D, configs, cfgOf, approx, layoutPicture, measured: { links: LJ, rw: RW }, fp };
+  // the set of any configuration from the JavaScript side: today's draw.js for the replay, the approved picture's rules for view 0
+  INPUTS.jsSetOf = (c) => (c.data === FP_DATA ? firstPageSet(fp.model, c, fp.hooks) : elementsOfOps(opsOfJsLayout(layoutPicture(D, cfgOf(c), approx))));
   return INPUTS;
+}
+
+// ---- fp-B2 (FIRST-PAGE-ORCH.md (b) 2 and 5, PLAN.md step 7.3; owner: fp1-0011, "Yes, all 16"): view 0, Now and History -------
+// The approved first page (R-001, R-007, R-008, R-009 as approved) replaces view 0. Its expected sets are made here from the
+// first-page oracle's facts (C:/rust-work/oracle/first-page-20261201T1802Z: facts.json checked against checks/oracle.sha256,
+// and data.json, today's reader on the same fixture) by the rules of the approved picture's script, first-page-poc/draw.mjs
+// (version 3): which boxes, lines, words and marks it draws. FM-01's rule: JavaScript on real files, never the Rust build.
+// Positions are not compared, as for the replay's sets. Views 1 to 3 (Now and History) keep their replay sets; the replay's
+// 16 view-0 configurations are replaced by the 16 below, so there are 88 still.
+//
+// The 16 configurations: {data: "first-page-20261201T1802Z", now: the fixture's now in the data's minutes, level 0, history
+// false and true (History shows the same boxes as Now, R-028 as approved; at the fixture's now the status is the latest),
+// maxW 1913, 1190, 816 and 616 (600 px wide, R-009 as approved; the narrow ones expect the same tree wrapped into rows, never
+// rails: the set is the same, and C-020's width rule forbids sideways scroll), open "" (the first level) or the id of the box
+// draw.mjs shows opened (its children as a second level, one level at a time)}.
+//
+// The elements (missingElements judges them; positions and colours are not part of them):
+//   node you, label You           him at the root
+//   node s:<root id>              a box, keyed by its root session's id (BoxId of layout/boxes.rs), drawn on the level
+//   held s:<root id>              a finished box with no work and no wait inside: drawn, or folded into a count (I4; R-008 as
+//                                 approved); the held boxes not drawn need fold counts at least as large, and their words
+//                                 are then one opening away, not judged
+//   says <key> <words>            the node's texts, joined by one space, hold these words: the root's name in full (a box
+//                                 grows with its name, N10, N21: never cut), the holder's status word, "waits inside" or
+//                                 "work inside"; key "*" is any node or the over or lines layer
+//   line any|solid|plain <i>      the i-th started line (from him to a box he started, from the opened box to a child), any
+//                                 colour; held boxes count once together
+//   line any|dash|arrow <i>       the i-th took-over line between two boxes that are not held; then also "says * took over"
+// A root whose starter is not on show (a session the oracle does not hold) is its own box with no line from him; a root whose
+// starter is not known says "?" (R-001 as approved: drawn as not known, never a line from him).
+export const FP_DATA = ORACLE_NAME;
+const short = (id) => String(id || '').slice(0, 8);
+const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
+
+/** The first-page oracle: facts.json (verified against checks/oracle.sha256), data.json, the page data and the model. */
+export function firstPageInputs(dir = ORACLE_DIR) {
+  const facts = readFacts(dir, { verify: dir === ORACLE_DIR }), raw = fs.readFileSync(path.join(dir, 'data.json')), data = JSON.parse(raw.toString('utf8'));
+  const now = Math.round((Date.parse(facts.asOf) - data.baseMs) / 6000) / 10;
+  if (!Number.isFinite(now)) throw new Error('the first-page oracle gives no now (facts.json asOf, data.json baseMs)');
+  const hooks = { refused: 0, failed: 0 };   // draw.mjs: the hooks block counts today's refused and failed hook events
+  for (const e of data.events || []) if (e.t >= data.replayStart && /^hook:/.test(e.part) && e.result in hooks) hooks[e.result] += e.n || 1;
+  return { dir, facts, data, now, hooks, page: pageData(facts), model: firstPageModel(facts), sha256: { facts: sha(fs.readFileSync(path.join(dir, 'facts.json'))), data: sha(raw) } };
+}
+
+/** draw.mjs's boxes on facts.json: { boxes (the first level, in its order), opened (the box it shows opened), children }. */
+export function firstPageModel(facts) {
+  const S = facts.sessions || [], byId = new Map(S.map((s) => [short(s.id), s]));
+  const by = (s) => (s.starter && s.starter.kind === 'session' && byId.has(short(s.starter.by)) ? short(s.starter.by) : null);
+  const kids = new Map(); for (const s of S) { const p = by(s); if (p) { if (!kids.has(p)) kids.set(p, []); kids.get(p).push(s); } }
+  const takenBy = new Map(); for (const s of S) if (s.tookOverFrom && !takenBy.has(short(s.tookOverFrom.from))) takenBy.set(short(s.tookOverFrom.from), s);
+  const key = (s) => (/[A-Za-z]/.test(s.started) ? '0' : '1') + String(s.started).slice(-5);
+  const order = (a, b) => (key(a) < key(b) ? -1 : 1);
+  const word = (s) => (s.status && s.status.how !== 'not known' ? s.status.word : 'not known');
+  const members = (r) => { const out = []; (function go(s) { out.push(s); (kids.get(short(s.id)) || []).forEach(go); })(r); return out; };
+  const boxOf = (r) => {
+    const mem = members(r); let h = r;
+    while (takenBy.has(short(h.id)) && mem.includes(takenBy.get(short(h.id)))) h = takenBy.get(short(h.id));
+    const rest = mem.filter((s) => s !== h && s.today), inW = rest.some((s) => word(s) === 'working'), inA = rest.some((s) => word(s) === 'waits for you');
+    return { r, mem, h, word: word(h), has: mem.length > 1, inW, inA, held: word(h) === 'finished' && !inW && !inA, after: null };
+  };
+  let boxes = S.filter((s) => !by(s)).sort(order).map(boxOf);
+  for (const b of boxes.slice()) { const t = b.r.tookOverFrom, from = t && boxes.find((o) => o !== b && o.mem.some((s) => short(s.id) === short(t.from))); if (from) { boxes = boxes.filter((x) => x !== b); boxes.splice(boxes.indexOf(from) + 1, 0, b); b.after = from; } }
+  const opened = boxes.filter((b) => b.h === b.r && b.has).sort((a, b) => b.mem.length - a.mem.length)[0] || null;
+  const children = opened ? (kids.get(short(opened.r.id)) || []).slice().sort(order).map(boxOf) : [];
+  for (const c of children) { const t = c.r.tookOverFrom, p = t && children.find((q) => short(q.r.id) === short(t.from)); if (p) c.after = p; }
+  return { boxes, opened, children };
+}
+
+/** The 16 view-0 configurations on the first-page oracle (header above). */
+export function firstPageConfigs(fp) {
+  const out = [], open = fp.model.opened ? short(fp.model.opened.r.id) : '', day = ((fp.now % 1440) + 1440) % 1440;
+  for (const history of [false, true]) for (const maxW of [1913, 1190, 816, 616]) for (const o of ['', open])
+    out.push({ data: FP_DATA, now: fp.now, hh: Math.floor(day / 60), mm: Math.floor(day % 60), level: 0, open: o, group: null, history, maxW, sel: '' });
+  return out;
+}
+
+/** The expected elements of one view-0 configuration, by draw.mjs's rules (header above). */
+export function firstPageSet(model, cfg, hooks) {
+  const out = ['node you', 'label You'];
+  let solid = 0, solidHeld = false, took = 0;
+  const box = (b) => {
+    const k = 's:' + short(b.r.id);
+    out.push((b.held ? 'held ' : 'node ') + k, 'says ' + k + ' ' + esc(norm(b.r.title)), 'says ' + k + ' ' + esc(b.word));
+    if (b.inA) out.push('says ' + k + ' waits inside'); else if (b.inW) out.push('says ' + k + ' work inside');
+  };
+  const line = (b) => { if (b.held) solidHeld = true; else solid++; };
+  for (const b of model.boxes) {
+    box(b);
+    if (b.r.starter && b.r.starter.kind === 'you' && b.r.starter.how !== 'not known') line(b);
+    else if (!b.r.starter || b.r.starter.how === 'not known') out.push('says * ?');
+    if (b.after && !b.held && !b.after.held) took++;
+  }
+  if (cfg.open && model.opened && short(model.opened.r.id) === short(cfg.open)) for (const c of model.children) { box(c); line(c); if (c.after && !c.held && !c.after.held) took++; }
+  if (solidHeld) solid++;
+  for (let i = 1; i <= solid; i++) out.push('line any|solid|plain ' + i);
+  for (let i = 1; i <= took; i++) out.push('line any|dash|arrow ' + i);
+  if (took) out.push('says * took over');
+  out.push('says * Hooks', 'says * ' + hooks.refused + ' refused', 'says * ' + hooks.failed + ' failed');
+  return [...new Set(out)];
+}
+
+/** The data the Wasm build is updated with for the first-page configurations: data.json with one row per session of the
+ *  oracle (a second file is part of its session, R-091: its events go to that session), each row with starter, status and
+ *  tookOverFrom as Known (first-page-data.mjs pageData), and no measured links. */
+export function firstPageWasmData(fp) {
+  const d = JSON.parse(JSON.stringify(fp.data)), facts = new Map(fp.page.sessions.map((s) => [short(s.id), s])), owner = new Map();
+  for (const s of fp.facts.sessions || []) for (const f of s.files || [s.id]) owner.set(short(f), short(s.id));
+  d.sessions = (d.sessions || []).filter((s) => facts.has(short(s.id))).map((s) => { const p = facts.get(short(s.id)); return { ...s, starter: p.starter, status: p.status, tookOverFrom: p.tookOverFrom }; });
+  for (const e of d.events || []) if (owner.has(short(e.session))) e.session = owner.get(short(e.session));
+  d.measured = { links: { parts: {}, files: {} }, rw: {} };
+  return d;
+}
+
+/** What the Wasm side adds for the first-page elements: "text <key> <the node's texts joined>" per node, "text ~over" and
+ *  "text ~lines" for the texts of those layers, and "line any|<dash>|<arrow> <i>" counted over every stroke colour. */
+export function sayingsOfOps(ops) {
+  const texts = new Map(), per = {}, out = [];
+  for (const o of ops || []) {
+    if (o.op === 'text' || o.op === 'ltext') { const k = o.op === 'ltext' ? '~lines' : o.key === '' ? '~over' : o.key; if (!texts.has(k)) texts.set(k, []); texts.get(k).push(o.text); }
+    else if (o.op === 'line') { const c = 'any|' + (o.dash ? 'dash' : 'solid') + '|' + (o.arrow ? 'arrow' : 'plain'); per[c] = (per[c] || 0) + 1; out.push('line ' + c + ' ' + per[c]); }
+  }
+  for (const [k, t] of texts) out.push('text ' + k + ' ' + norm(t.join(' ')));
+  return out;
+}
+
+/** The elements of one Wasm layout as the CLI prints them: setOf()'s, then the first page's. */
+export const wasmElements = (ops) => [...elementsOfOps(ops), ...sayingsOfOps(ops)];
+
+// the fold counts of a set: per node key the largest of its fold elements and its "<n> finished" texts, summed over keys
+function foldCount(got) {
+  const per = new Map(), up = (k, n) => per.set(k, Math.max(per.get(k) || 0, n));
+  for (const x of got) {
+    let m = /^fold (\S+) (\d+)$/.exec(x); if (m) { up(m[1], +m[2]); continue; }
+    m = /^text (\S+) (.*)$/.exec(x); if (m) for (const f of m[2].matchAll(/(\d+) finished/g)) up(m[1], +f[1]);
+  }
+  let n = 0; for (const v of per.values()) n += v; return n;
 }
 
 const TEXT_RE = /<text\b[^>]*>([^<]*)<\/text>/g;
@@ -184,7 +324,7 @@ export function opsOfDrawList(v) {
   const lineOp = (el) => {
     if (el.tag === 'path') ops.push({ op: 'line', stroke: valueText(el.attrs.stroke), dash: valueText(el.attrs['stroke-dasharray']) !== '', arrow: valueText(el.attrs['marker-end']) !== '' });
   };
-  walk(decodeBuffer(v && v.lines, strings, 'lines'), lineOp);
+  walk(decodeBuffer(v && v.lines, strings, 'lines'), (el) => { lineOp(el); const t = textOf(el); if (t) ops.push({ op: 'ltext', text: t }); });
   const over = decodeBuffer(v && v.over, strings, 'over');
   walk(over, lineOp);
   walk(over, (el) => { const t = textOf(el); if (t) ops.push({ op: 'text', key: '', text: t }); });
@@ -203,6 +343,8 @@ export function elementsOfOps(ops) {
         if (f) out.add('fold ' + o.key + ' ' + f[1]);
       }
       out.add('label ' + o.text);
+    } else if (o.op === 'ltext') {
+      // a text of the lines layer: no element of setOf (sayingsOfOps reads it)
     } else if (o.op === 'line') {
       const c = (o.stroke || '-') + '|' + (o.dash ? 'dash' : 'solid') + '|' + (o.arrow ? 'arrow' : 'plain');
       per[c] = (per[c] || 0) + 1; out.add('line ' + c + ' ' + per[c]);
@@ -211,10 +353,28 @@ export function elementsOfOps(ops) {
   return [...out];
 }
 
-/** Every element of the JavaScript sets that the Wasm sets lack, as "<layout index>: <element>". Extras pass. */
+/** Every element of the JavaScript sets that the Wasm sets lack, as "<layout index>: <element>". Extras pass. The first
+ *  page's elements (fp-B2): "held <k>" is met by "node <k>" or by fold counts covering every held box not drawn; "says <k>
+ *  <words>" by a "text <k> ..." holding the words (k "*": any), and not judged for a held box that is folded. */
 export function missingElements(jsSets, wasmSets) {
   const miss = [];
-  (jsSets || []).forEach((s, i) => { const have = new Set((wasmSets || [])[i] || []); for (const k of s) if (!have.has(k)) miss.push(i + ': ' + k); });
+  (jsSets || []).forEach((s, i) => {
+    const got = (wasmSets || [])[i] || [], have = new Set(got);
+    const folded = new Set(s.filter((k) => k.startsWith('held ') && !have.has('node ' + k.slice(5))).map((k) => k.slice(5)));
+    if (folded.size) { const n = foldCount(got); if (n < folded.size) miss.push(i + ': ' + folded.size + ' finished boxes neither drawn nor folded (fold counts ' + n + ')'); }
+    let texts = null;
+    for (const k of s) {
+      if (k.startsWith('held ')) continue;
+      if (k.startsWith('says ')) {
+        const sp = k.indexOf(' ', 5), key = k.slice(5, sp), words = norm(k.slice(sp + 1));
+        if (folded.has(key)) continue;
+        if (!texts) texts = got.filter((x) => x.startsWith('text ')).map((x) => { const j = x.indexOf(' ', 5); return [x.slice(5, j), ' ' + x.slice(j + 1) + ' ']; });
+        if (!texts.some(([tk, t]) => (key === '*' || tk === key) && t.includes(' ' + words + ' '))) miss.push(i + ': ' + k);
+        continue;
+      }
+      if (!have.has(k)) miss.push(i + ': ' + k);
+    }
+  });
   return miss;
 }
 
@@ -240,8 +400,12 @@ async function loadWasm(pkgDir) {
   if (!memory) throw new Error('initSync gave no memory');
   const I = layoutInputs(), day = JSON.parse(JSON.stringify(I.D));
   day.measured = I.measured;
-  glue.update(JSON.stringify(day));
+  // fp-B2: the replay's data for the replay's configurations, the first-page oracle's for view 0; update() once per switch
+  const texts = { replay: JSON.stringify(day) }; let on = null;
+  const use = (which) => { if (on === which) return; if (!texts[which]) texts[which] = JSON.stringify(firstPageWasmData(I.fp)); glue.update(texts[which]); on = which; };
+  use('replay');
   const run = (config) => {
+    use(config.data === FP_DATA ? FP_DATA : 'replay');
     glue.input('set', 0, 0, 0, JSON.stringify(config));
     const at = Array.from(glue.frame(0, config.maxW, 1000, 0));
     if (at.length < 6) throw new Error('frame() returned ' + at.length + ' numbers, not the place and length of nodes, lines and over');
@@ -293,7 +457,7 @@ async function main(argv) {
   const at = (k) => { const i = argv.indexOf(k); return i < 0 ? null : argv[i + 1]; };
   const pkg = at('--pkg');
   if (argv.includes('--time')) {
-    const I = layoutInputs(), out = { js: timeLayouts((c) => I.layoutPicture(I.D, I.cfgOf(c), I.approx), I.configs), wasm: null };
+    const I = layoutInputs(), out = { js: timeLayouts((c) => I.layoutPicture(I.D, I.cfgOf(c), I.approx), I.configs.filter((c) => c.data !== FP_DATA)), wasm: null };
     if (pkg) { const w = await loadWasm(pkg); out.wasm = timeLayouts((c) => w.run(c), I.configs); }
     if (at('--out')) fs.writeFileSync(at('--out'), JSON.stringify(out, null, 1));
     console.log(JSON.stringify(out));
@@ -309,7 +473,7 @@ async function main(argv) {
   }
   const res = await wasmLayouts(pkg, readConfigs());
   res.forEach((r, i) => { if (r.error) console.error('layout ' + i + ' failed: ' + r.error); });
-  console.log(JSON.stringify(res.map((r) => elementsOfOps(r.ops))));
+  console.log(JSON.stringify(res.map((r) => wasmElements(r.ops))));
   return res.some((r) => r.error) ? 1 : 0;
 }
 

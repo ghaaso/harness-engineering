@@ -31,7 +31,9 @@ import { CARGO_IDS, COMPANION, SIDE, sideRefusal, marks, sideClaim, sideStart, s
 import { PAGE, BASELINE_IDS, c062build } from './page.mjs';
 const TODAY_FILES = ['round9/tool/index.html', 'round9/tool/server.mjs', 'round9/tool/live/convert.mjs', 'round9/tool/live/asks.mjs', 'round9/tool/src/app.js', 'round9/tool/src/draw.js', 'build/snapshot.mjs'];   // CHECKS.md 2.6, under monitor/
 import { MISC } from './misc.mjs';
-import { checks as PV_CHECKS } from './pv-plan.mjs';                        // the plan view, C-081 to C-086 (CHECKS.md 3.I; r58-0039)
+import { checks as PV_CHECKS } from './pv-plan.mjs';
+import { FP_PAGE, FP_CHECKS } from './fp-page.mjs';                         // the first page: C-091 to C-095 and the remade C-002 (fp-B4)
+import { check as TRUTH } from './truth.mjs';                                // C-090, never a guess shown as fact (fp-F1a)                        // the plan view, C-081 to C-086 (CHECKS.md 3.I; r58-0039)
 
 const args = process.argv.slice(2), opts = {};
 for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = args[i].slice(2); opts[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }
@@ -64,7 +66,7 @@ function needBuild() {                                                      // t
   if (!fs.existsSync(b.exe)) cannot('not built: ' + b.exe + ' does not exist');
 }
 // RCHK2: the bodies are in page.mjs (page checks) and misc.mjs (the others); called as c.run(ctx), so `this` is the check.
-const BODIES = { ...PAGE, ...MISC };
+const BODIES = { ...PAGE, ...FP_PAGE, ...MISC };
 const pageTodo = (needs) => async function (c) {
   const id = this && this.id;
   if (c.baseline === undefined) { c.baselineFile = c.opts['baseline-file'] || path.join(HERE, 'baseline.json'); c.baseline = readJson(c.baselineFile, null); }
@@ -75,7 +77,8 @@ const pageTodo = (needs) => async function (c) {
 const B = [1, 2], A = [1, 2, 3];
 
 add('C-001', B, '11 of 11 as wanted, 0 page errors', 'The wheel with one session open', (c) => fixCheck(c, 'C-001'));
-add('C-002', B, '12 of 12 as wanted, 0 page errors', 'The step buttons', (c) => fixCheck(c, 'C-002'));
+// fp-B4: remade with the new controls (R-002 and R-015 as approved, owner: fp1-0011): the switch, Narrower, a box and Esc
+add('C-002', B, '12 of 12 as wanted, 0 page errors', 'The step buttons', pageTodo('the remade steps of fp-page.mjs'));
 add('C-003', B, '0 overlaps in all 10 walks', 'Result labels cover nothing', (c) => fixCheck(c, 'C-003'));
 add('C-004', B, '0 overlaps in 3 sweeps; slowest frame and frames over 34 ms no worse than today in the same run (r57-0083)', 'Frames while labels show', (c) => fixCheck(c, 'C-004'));
 add('C-005', B, 'each step as wanted', 'Clicks and keys', pageTodo('the `checks` group of shoot.mjs, which prints only, turned into judged steps'));
@@ -160,6 +163,9 @@ add('C-062', B, '0 table elements in the page (a); none seen (b, a person)', 'Wh
 add('C-062.b', B, 'none of SRS section 8 seen', 'What must never come back (b)', null, 'person');
 add('C-063', A, 'the answer is in the transcript, the stop ends the turn', 'Answer and stop reach the session', null, 'person');
 add('C-064', B, 'the VS Code button opens the file at its line', 'VS Code', null, 'person');
+// fp-B4: the first page (FIRST-PAGE-ORCH.md (c) F1b; SRS R-090, R-093, R-013, R-041, R-094, R-009)
+add(TRUTH.id, TRUTH.levels, TRUTH.floor, TRUTH.title, TRUTH.run);
+for (const f of FP_CHECKS) add(f.id, B, f.floor, f.title, pageTodo('fp-page.mjs'));
 add('C-070', A, 'every FM-nn of FAILURE-MODES.md with a check has one in fm.mjs', 'Every failure-mode check exists', () => {
   const missing = fmMissing(); return { value: missing.length + ' failure modes without a check' + (missing.length ? ' (' + missing.join(', ') + ')' : ''), pass: missing.length === 0 };
 });
@@ -178,14 +184,14 @@ function hashDir(dir) { const o = {}; const go = (p) => { for (const e of fs.rea
 
 // ---- lanes (step 2.0): which check may run where
 // LANE_IDS: the page checks (they reach the page through drive.mjs, whose ports are the lane's). FIX: the fix group (shoot.mjs,
-// Edge on 9339, the target on targets.json's port; one run shared by the five). QUIET: a frame or timing floor against today in
+// Edge on 9339, the target on targets.json's port; one run shared by the four). QUIET: a frame or timing floor against today in
 // the same run, so measured with no other lane running (a load on one side only would move the floor). With the build as
 // target every check runs on lane 1 (drive.mjs, "Lanes": one copy of the program can run, and its server in headless Edge on
 // lane 3 gave C-025 another result than its window on 30 Nov); lanes 2 to 4 run today's tool only, and beside the build only
 // the cargo checks, on one side lane while lane 1 runs C-044 (step 5.0, lanes.mjs).
-const FIX = ['C-001', 'C-002', 'C-003', 'C-004', 'C-024'];
+const FIX = ['C-001', 'C-003', 'C-004', 'C-024'];                              // fp-B4: C-002 left the fix group (fp-page.mjs)
 const QUIET = new Set([...FIX, 'C-006', 'C-011', 'C-013', 'C-041', 'C-043']);
-const LANE_IDS = new Set([...FIX, ...Object.keys(PAGE), 'C-032', 'C-046', 'C-062']);
+const LANE_IDS = new Set([...FIX, ...Object.keys(PAGE), ...Object.keys(FP_PAGE), 'C-032', 'C-046', 'C-062']);
 // why id may not run on this process's lane (null: it may)
 function laneRefusal(id, side = false) {
   if (LANE.slot === 0) return null;
