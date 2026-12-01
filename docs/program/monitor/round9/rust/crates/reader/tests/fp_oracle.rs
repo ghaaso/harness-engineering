@@ -455,3 +455,116 @@ fn the_app_data_folder_given_is_the_only_one_whose_records_are_read() -> Res<()>
         ))
     }
 }
+
+// ---- C-090's planted H4 (fp-R7, PLAN.md step 8.1): a session with no dated record is kept, its status not known --------
+
+/// H4 of `checks/truth.mjs` (`PLANTED.H4`, short id): the starter of S4, whose file holds no dated record at all.
+const H4: &str = "e8e8e8e8";
+
+/// The planted fixture of C-090, written by the check itself (`truth.mjs --planted`) into a new folder; the expected
+/// value is the check's rule, never the new code's (FM-01). `tag` names the folder, one per test (they run at once).
+fn plant(tag: &str) -> Res<Oracle> {
+    let truth = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migration/checks/truth.mjs");
+    let dir = std::env::temp_dir().join(format!("{tag}-planted-{}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let made = Command::new("node")
+        .arg(&truth)
+        .arg("--planted")
+        .arg(&dir)
+        .output()
+        .map_err(|e| format!("node did not start for {}: {e}", truth.display()))?;
+    if !made.status.success() {
+        return Err(format!(
+            "truth.mjs --planted failed: {}",
+            String::from_utf8_lossy(&made.stdout)
+        ));
+    }
+    let p = dir.join("fixture.json");
+    let fixture: Value = std::fs::read_to_string(&p)
+        .map_err(|e| format!("{}: {e}", p.display()))
+        .and_then(|t| serde_json::from_str(&t).map_err(|e| format!("{}: {e}", p.display())))?;
+    let now = fixture.get("now").ok_or("fixture.json has no now")?;
+    let o = Oracle {
+        facts: Value::Null,
+        fixture: dir,
+        now_text: now.to_string(),
+        now: now.as_f64().ok_or("fixture.json's now is not a number")?,
+    };
+    Ok(o)
+}
+
+#[test]
+fn the_planted_session_h4_with_no_dated_record_is_kept_with_its_status_not_known() -> Res<()> {
+    let o = plant("fp-r7")?;
+    let out = run_program(&o, &[]);
+    std::fs::remove_dir_all(&o.fixture).map_err(|e| format!("{}: {e}", o.fixture.display()))?;
+    let out = out?;
+    let page = list(&out, "firstPage")?;
+    let Some(h4) = page.iter().find(|f| text(f, "id") == H4) else {
+        return Err(format!(
+            "{H4} (no dated record) is dropped: the first page holds {:?}",
+            page.iter().map(|f| text(f, "id")).collect::<Vec<_>>()
+        ));
+    };
+    let mut wrong = Vec::new();
+    let status = h4.get("status");
+    if key_of(status) != "not known" || status.and_then(|s| s.get("value")).is_some() {
+        wrong.push(format!("status now {status:?}"));
+    }
+    let changes = list(h4, "changes")?;
+    for c in changes {
+        let s = c.get("status");
+        if key_of(s) != "not known" || s.and_then(|s| s.get("value")).is_some() {
+            wrong.push(format!("status from {:?}: {s:?}", c.get("fromMs")));
+        }
+    }
+    if changes.is_empty() {
+        wrong.push("no status over the day".to_string());
+    }
+    verdict(
+        &wrong
+            .iter()
+            .map(|w| format!("{H4}: {w}"))
+            .collect::<Vec<_>>(),
+        1,
+    )
+}
+
+// ---- C-090's planted H4 in the converted sessions (fp-R8, PLAN.md step 8.4) --------------------------------------------
+
+/// The converter keeps H4 (no dated record): its last activity is not known, and the shown filter may not read that as
+/// 0, a time before today (the filter that did dropped it from `sessions`). Its status is not known and its start and
+/// end are no time: null over JSON, never 0 or any other value. As C-090's reader half judges `sessions`.
+#[test]
+fn h4_is_in_the_converted_sessions_with_its_times_and_status_not_known() -> Res<()> {
+    let o = plant("fp-r8")?;
+    let out = run_program(&o, &[]);
+    std::fs::remove_dir_all(&o.fixture).map_err(|e| format!("{}: {e}", o.fixture.display()))?;
+    let out = out?;
+    let sessions = list(&out, "sessions")?;
+    let Some(h4) = sessions.iter().find(|s| text(s, "id").starts_with(H4)) else {
+        return Err(format!(
+            "{H4} (no dated record) is not in the converted sessions: they hold {:?}",
+            sessions.iter().map(|s| text(s, "id")).collect::<Vec<_>>()
+        ));
+    };
+    let mut wrong = Vec::new();
+    let status = h4.get("status");
+    if key_of(status) != "not known" || status.and_then(|s| s.get("value")).is_some() {
+        wrong.push(format!("status {status:?}"));
+    }
+    for k in ["start", "end"] {
+        if let Some(v) = h4.get(k).filter(|v| !v.is_null()) {
+            wrong.push(format!("{k} given as {v}, a time that is not known"));
+        }
+    }
+    verdict(
+        &wrong
+            .iter()
+            .map(|w| format!("{H4}: {w}"))
+            .collect::<Vec<_>>(),
+        1,
+    )
+}

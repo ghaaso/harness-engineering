@@ -37,7 +37,11 @@ fn oracle(folder: &Path) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
         .args(["-e", ORACLE_JS])
         .arg(folder)
         .output()?;
-    assert!(out.status.success(), "oracle failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "oracle failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     match serde_json::from_slice(&out.stdout)? {
         Value::Array(list) => Ok(list),
         other => Err(format!("oracle did not print a list: {other}").into()),
@@ -72,7 +76,12 @@ fn the_fixture_records_equal_the_measure_list() -> Res {
         assert_eq!(r.last_cli, text(e, "lastCli"), "{}", r.file);
         assert_eq!(r.title, text(e, "title"), "{}", r.file);
         assert_eq!(r.spawned_from, text(e, "spawnedFrom"), "{}", r.file);
-        assert_eq!(r.archived, e.get("archived").and_then(Value::as_bool).unwrap_or(false), "{}", r.file);
+        assert_eq!(
+            r.archived,
+            e.get("archived").and_then(Value::as_bool).unwrap_or(false),
+            "{}",
+            r.file
+        );
         for (got, key) in [
             (r.created_ms, "created"),
             (r.last_activity_ms, "activity"),
@@ -88,8 +97,15 @@ fn the_fixture_records_equal_the_measure_list() -> Res {
         });
         assert_eq!(r.summary, want, "{}", r.file);
     }
-    assert!(records.iter().any(|r| !r.spawned_from.is_empty()), "the fixture has spawned sessions");
-    assert!(records.iter().any(|r| r.summary.as_ref().is_some_and(|s| s.needs_action)));
+    assert!(
+        records.iter().any(|r| !r.spawned_from.is_empty()),
+        "the fixture has spawned sessions"
+    );
+    assert!(
+        records
+            .iter()
+            .any(|r| r.summary.as_ref().is_some_and(|s| s.needs_action))
+    );
     Ok(())
 }
 
@@ -123,7 +139,10 @@ fn a_record_that_does_not_parse_is_counted_not_dropped_silently() -> Res {
     let root = scratch("bad")?;
     let sessions = root.join("Claude-Data/some-other-profile/claude-code-sessions/a/b");
     std::fs::create_dir_all(&sessions)?;
-    std::fs::write(sessions.join("local_good.json"), r#"{"sessionId":"local_1","cliSessionId":"c1"}"#)?;
+    std::fs::write(
+        sessions.join("local_good.json"),
+        r#"{"sessionId":"local_1","cliSessionId":"c1"}"#,
+    )?;
     std::fs::write(sessions.join("local_bad.json"), "{ not json")?;
     std::fs::write(sessions.join("local_array.json"), "[1]")?;
     std::fs::write(sessions.join("other.json"), "{ not read at all")?;
@@ -150,5 +169,8 @@ fn a_missing_app_folder_gives_no_folders() -> Res {
 #[test]
 fn no_profile_name_is_in_the_code() {
     let source = include_str!("../src/app_records.rs");
-    assert!(!source.contains("claude_pzs8"), "a profile name is in the source");
+    assert!(
+        !source.contains("claude_pzs8"),
+        "a profile name is in the source"
+    );
 }

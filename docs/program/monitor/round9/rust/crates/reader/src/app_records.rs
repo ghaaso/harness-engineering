@@ -159,11 +159,13 @@ fn or_empty(v: Option<&Value>) -> String {
 }
 
 fn record_of(o: &Value, file: String) -> AppRecord {
-    let summary = get(o, "postTurnSummary").filter(|s| truthy(Some(s))).map(|s| TurnSummary {
-        category: or_empty(get(s, "status_category")),
-        detail: or_empty(get(s, "status_detail")),
-        needs_action: truthy(get(s, "needs_action")),
-    });
+    let summary = get(o, "postTurnSummary")
+        .filter(|s| truthy(Some(s)))
+        .map(|s| TurnSummary {
+            category: or_empty(get(s, "status_category")),
+            detail: or_empty(get(s, "status_detail")),
+            needs_action: truthy(get(s, "needs_action")),
+        });
     AppRecord {
         file,
         local: or_empty(get(o, "sessionId")),

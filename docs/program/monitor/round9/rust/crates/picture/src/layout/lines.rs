@@ -742,12 +742,13 @@ mod tests {
             .iter()
             .filter(|e| e.attrs.iter().any(|(k, _)| k == "stroke-dasharray"))
             .count();
-        // The bus, its arrow to `p`, the stem under `p`, then `a` solid and `b` dashed.
+        // The bus, its arrow to `p`, the stem under `p` drawn as `a`'s first leg (one solid path), then `b` dashed
+        // from the stem's foot.
         assert_eq!(dashed, 1, "one took-over line");
         assert_eq!(
             paths.len(),
-            5,
-            "bus, you to p, stem, a, b: nothing for c and d"
+            4,
+            "bus, you to p, the stem with a, b: nothing for c and d"
         );
         Ok(())
     }
