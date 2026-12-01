@@ -8,7 +8,7 @@
 
 mod git;
 mod place;
-mod repo;
+pub(crate) mod repo;
 #[cfg(test)]
 mod tests;
 

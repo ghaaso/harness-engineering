@@ -29,7 +29,7 @@ type HeadRead = Result<Arc<HashSet<String>>, String>;
 
 /// One repository as the guard sees it. The caches hold what the JavaScript keeps for the life of its process.
 #[derive(Debug)]
-pub(super) struct Repo {
+pub(crate) struct Repo {
     /// The folder the hook belongs to (the JavaScript's `repo`), the working folder when a call names none.
     dir: PathBuf,
     /// The main checkout.
@@ -58,7 +58,7 @@ fn parts(p: &Path) -> Vec<String> {
 }
 
 /// `relative(a, b) === ''`.
-pub(super) fn same(a: &Path, b: &Path) -> bool {
+pub(crate) fn same(a: &Path, b: &Path) -> bool {
     parts(a) == parts(b)
 }
 
@@ -86,7 +86,7 @@ fn read_text(p: &Path) -> std::io::Result<String> {
 }
 
 /// The JavaScript's `gitdirOf(d)`: the real folder a `.git` file's first `gitdir:` line names.
-fn gitdir_of(d: &Path) -> Option<PathBuf> {
+pub(crate) fn gitdir_of(d: &Path) -> Option<PathBuf> {
     let text = read_text(&d.join(".git")).ok()?;
     let target = text
         .split(['\n', '\r', '\u{2028}', '\u{2029}'])
@@ -124,7 +124,7 @@ fn main_of(top: &Path) -> PathBuf {
 }
 
 /// Node's message for a file that cannot be read.
-fn read_message(e: &std::io::Error, p: &Path) -> String {
+pub(crate) fn read_message(e: &std::io::Error, p: &Path) -> String {
     match e.kind() {
         std::io::ErrorKind::NotFound => format!(
             "ENOENT: no such file or directory, open '{}'",
@@ -205,7 +205,7 @@ fn read_head(top: &Path) -> HeadRead {
 
 impl Repo {
     /// The repository whose hooks folder is `<dir>/.claude/hooks`.
-    pub(super) fn at(dir: &Path) -> Self {
+    pub(crate) fn at(dir: &Path) -> Self {
         let main = main_of(&real(dir));
         let worktrees = main.join(".git").join("worktrees");
         Self {
@@ -229,6 +229,11 @@ impl Repo {
         &self.dir
     }
 
+    /// The main checkout (the JavaScript's `main`).
+    pub(crate) fn main(&self) -> &Path {
+        &self.main
+    }
+
     /// The JavaScript's `checkoutAt(d)`: the kind of checkout whose top is `d`, if any.
     fn checkout_at(&self, d: &Path) -> Option<Checkout> {
         let meta = std::fs::metadata(d.join(".git")).ok()?;
@@ -241,7 +246,7 @@ impl Repo {
 
     /// The JavaScript's `locate(abs)`: which checkout of this repository holds `abs`. A folder under
     /// `.claude/worktrees/` counts as a worktree even when its `.git` file is missing or broken.
-    pub(super) fn locate(&self, abs: &Path) -> Option<Located> {
+    pub(crate) fn locate(&self, abs: &Path) -> Option<Located> {
         let mut d = abs;
         for _ in 0..256 {
             if let Some(kind) = self.checkout_at(d) {

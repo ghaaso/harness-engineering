@@ -16,6 +16,8 @@ mod ps;
 mod tests;
 
 use super::protect::{self, Mode, Word};
+use super::shell::host::Host;
+use super::shell::judge::World;
 use super::shell::{self, Dialect};
 use super::{Call, Refusal};
 use crate::shared::js;
@@ -76,7 +78,19 @@ pub fn ps_command(call: &mut Call, name: &str, args: &[Word], cwd: &Path) -> Opt
 /// The JavaScript's `checkCode(code, cwd, lang)`: file calls with literal paths, and commands run, in inline code.
 #[must_use]
 pub fn check_code(call: &mut Call, code: &str, cwd: &Path, lang: Lang) -> Option<Refusal> {
-    settle(code::check_code(call, code, cwd, lang))
+    check_code_with(&mut Host, call, code, cwd, lang)
+}
+
+/// [`check_code`] with each write, and each command the code runs, judged by `world` (the owner guard's rules).
+#[must_use]
+pub(crate) fn check_code_with<W: World>(
+    world: &mut W,
+    call: &mut Call,
+    code: &str,
+    cwd: &Path,
+    lang: Lang,
+) -> Option<Refusal> {
+    settle(code::check_code(world, call, code, cwd, lang))
 }
 
 /// The refusal of a question to the owner (r57-0001).

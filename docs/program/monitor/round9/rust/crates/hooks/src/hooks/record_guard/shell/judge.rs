@@ -42,6 +42,10 @@ pub trait World: Environ {
     fn ps(&mut self, call: &mut Call, name: &str, args: &[Word], cwd: &Path) -> Option<Refusal>;
     /// `calls::check_code`.
     fn code(&mut self, call: &mut Call, code: &str, cwd: &Path, lang: Lang) -> Option<Refusal>;
+    /// A `gh` command (the owner guard's `ghCmd`); the record guard judges none.
+    fn gh(&mut self, _call: &mut Call, _args: &[Word], _cwd: &Path) -> Option<Refusal> {
+        None
+    }
 }
 
 /// Why the reading stopped: a refusal, or an error the JavaScript throws that is no refusal (its hook then lets the
@@ -432,6 +436,10 @@ impl<W: World> Judge<'_, W> {
         }
         if n == "xargs" {
             self.xargs(args, c, prev, ctx, cwd)?;
+            return same();
+        }
+        if n == "gh" {
+            check(self.world.gh(self.call, args, cwd))?;
             return same();
         }
         if ps {
@@ -959,7 +967,10 @@ impl<W: World> Judge<'_, W> {
 
     /// The JavaScript's `dest(srcs, d, cwd, verb)`: cp, mv and ln destinations; into a folder each source keeps its
     /// name.
-    fn dest(&mut self, srcs: &[Word], d: &Word, cwd: &Path, verb: &str) -> Step<()> {
+    ///
+    /// # Errors
+    /// The first refusal, or a fault where the JavaScript throws.
+    pub fn dest(&mut self, srcs: &[Word], d: &Word, cwd: &Path, verb: &str) -> Step<()> {
         if d.dynamic {
             return Ok(());
         }
