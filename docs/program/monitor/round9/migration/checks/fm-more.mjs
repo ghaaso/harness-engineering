@@ -121,7 +121,17 @@ export const FM_BODIES = {
     if (hb) for (const name of hookNames()) for (const p of ['', '{', 'null', '[]', '{"hook_event_name":5}', '\u0000\u00ff']) { const x = timeRun(hb, [name], { input: p, timeout: 30e3 }); if (/panicked at/.test(x.err)) bad.push(name + ' on ' + JSON.stringify(p)); }
     return { value: bad.length + ' panics' + (bad.length ? ' (' + bad.slice(0, 3).join(', ') + ')' : '') + (hb ? '' : '; the hooks program is not built (level 3)'), pass: !bad.length };
   },
-  'FM-14.load': async (ctx) => { const b = base(ctx, 'C-041'), r = await feedDelays(ctx, { duringRead: true }); if (r.p95Pg === null) return { value: 'a line never reached the page during the read', pass: false }; return { value: 'p95 to the page during a read step ' + r.p95Pg + ' ms (floor ' + b.b + ')', pass: r.p95Pg <= b.b }; },
+  'FM-14.load': async (ctx) => {
+    // l2-fin-checks (owner r58-0055): run.mjs loads baseline.json only for the page checks (pageTodo), so this failure-mode
+    // check found "no value" even with one there; it loads it the same way here
+    if (ctx.baseline === undefined) { ctx.baselineFile = ctx.opts['baseline-file'] || path.join(HERE, 'baseline.json'); ctx.baseline = readJson(ctx.baselineFile, null); }
+    const b = base(ctx, 'C-041'), r = await feedDelays(ctx, { duringRead: true }); if (r.p95Pg === null) return { value: 'a line never reached the page during the read', pass: false }; 
+    // l2-fin-checks (owner r58-0055): C-041's baseline measure is { a: five worst times to the event, b: five worst times to the
+    // page }; the floor is the slowest of b (C-041's floor b). Before, the list itself was compared with a number: never true.
+    const fl = Array.isArray(b.b) && b.b.length && b.b.every(Number.isFinite) ? Math.max(...b.b) : NaN;
+    if (!Number.isFinite(fl)) cannot('no baseline: C-041 in baseline.json has no five times to the page (its b)');
+    return { value: 'p95 to the page during a read step ' + r.p95Pg + ' ms (floor ' + fl + ', the slowest of the five times to the page of today in the baseline)', pass: r.p95Pg <= fl };
+  },
   // l2-checks-3: the page's samples judged in node (l2-page.mjs); the glue's own count of its worst frame is not the verdict
   'FM-15.calls': async (ctx) => { needBuild(); const { fm15calls } = await import('./l2-page.mjs'); return fm15calls(ctx); },
   'FM-19.guard': async (ctx) => {
@@ -158,7 +168,11 @@ export const FM_BODIES = {
     if (fd) { const go = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); if (e.isDirectory()) go(f); else page.push(f); } }; go(fd); }
     const sizes = {}; for (const f of files.concat(page.filter((x) => x.endsWith('.wasm')))) { const buf = fs.readFileSync(f); sizes[path.basename(f)] = { bytes: buf.length, gzip: zlib.gzipSync(buf).length }; }
     const pageBytes = page.filter((f) => /\.(html?|js|mjs|wasm|css)$/.test(f)).reduce((n, f) => n + fs.statSync(f).size, 0);
-    const bf = path.join(HERE, 'budgets.json'), bj = readJson(bf, {}); const commit = run('git', ['rev-parse', '--short', 'HEAD'], { timeout: 20e3 }).out.trim(); bj.sizes = { ...(bj.sizes || {}), [commit]: { at: new Date().toISOString(), files: sizes, page: pageBytes } }; fs.writeFileSync(bf, JSON.stringify(bj, null, 1));
+    // l2-fin-checks (owner r58-0055): budgets.json is protected (FM-02.hash), so a run only reads its cap there and writes the
+    // measured sizes to work/sizes.json, the run's output; before, this line added a sizes entry to budgets.json and the next
+    // FM-02.hash failed on it.
+    const bj = readJson(path.join(HERE, 'budgets.json'), {}), commit = run('git', ['rev-parse', '--short', 'HEAD'], { timeout: 20e3 }).out.trim();
+    const sf = path.join(HERE, 'work', 'sizes.json'), sj = readJson(sf, {}); sj[commit] = { at: new Date().toISOString(), files: sizes, page: pageBytes }; fs.mkdirSync(path.dirname(sf), { recursive: true }); fs.writeFileSync(sf, JSON.stringify(sj, null, 1));
     // l2-fix-fm-scans (owner r58-0054, item d): the cap is budgets.json sizeCap.bytes, computed from the floor it protects
     // (its basis beside it); the 500,000 of before had no source (facts/F1-F3.md). Measured against it: the program plus its page.
     const cap = (bj.sizeCap || {}).bytes; if (!Number.isFinite(cap)) cannot('no size cap: budgets.json sizeCap.bytes (with its basis) is missing');
