@@ -8,12 +8,12 @@
 //! expected values the tests compare this module with.
 
 mod glob;
-mod host;
-mod judge;
-mod lexer;
+pub(crate) mod host;
+pub(crate) mod judge;
+pub(crate) mod lexer;
 #[cfg(test)]
 mod tests;
-mod text;
+pub(crate) mod text;
 
 use super::protect::Word;
 use super::{Call, Refusal};
