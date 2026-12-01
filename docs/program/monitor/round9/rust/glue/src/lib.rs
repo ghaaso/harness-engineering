@@ -769,6 +769,7 @@ impl Glue {
         let m = self.page.clock.m;
         let mut state = self.data()?.state_at(m)?;
         query::overlay(&mut state, &self.page.answered, &self.page.stopped, m);
+        self.page.set_waiting(&state.sessions);
         let mut retry = false;
         loop {
             let mut cfg = self.page.config(stage_w);
@@ -1025,6 +1026,10 @@ impl Glue {
                     " " => Key::Space,
                     "ArrowRight" => Key::Right,
                     "ArrowLeft" => Key::Left,
+                    "ArrowUp" => Key::Up,
+                    "ArrowDown" => Key::Down,
+                    "n" => Key::NextWait,
+                    "p" => Key::PrevWait,
                     "/" => Key::Slash,
                     _ => Key::Other,
                 };
@@ -1041,6 +1046,7 @@ impl Glue {
                     KeyOutcome::CloseJump => return Ok(json!({ "closeJump": true })),
                     KeyOutcome::ClosePane => return Ok(json!({ "closePane": true })),
                     KeyOutcome::OpenJump => return Ok(json!({ "openJump": true })),
+                    KeyOutcome::Focus(id) => return Ok(json!({ "focus": id })),
                     KeyOutcome::Steps(e) => e,
                 }
             }
@@ -1176,6 +1182,27 @@ impl Glue {
                 self.page.calls.reschedule(rate);
                 return Ok(json!({}));
             }
+            "focus" => {
+                // the page's element for a box took (or lost) the keyboard focus
+                self.page.focus = (!text.is_empty()).then(|| text.to_owned());
+                return Ok(json!({}));
+            }
+            "places" => {
+                // the settings file's text for the places (restart), or, with no text, the places as they stand
+                if text.is_empty() {
+                    return Ok(json!({ "places": self.page.places_text() }));
+                }
+                self.page.load_places(text)?;
+                return Ok(json!({ "redraw": true }));
+            }
+            "address" => {
+                // the start state from the address (N13); with no text, the address the page is in
+                if text.is_empty() {
+                    return Ok(json!({ "address": self.page.address() }));
+                }
+                self.page.apply_address(text)?;
+                return Ok(json!({ "redraw": true, "address": self.page.address() }));
+            }
             "jump" => return self.jump_items(text),
             "jumpgo" => {
                 let v: Value = serde_json::from_str(text)
@@ -1215,7 +1242,14 @@ impl Glue {
             }
             other => return Err(format!("input: unknown kind {other:?}")),
         };
-        Ok(effects_json(&mut self.page, &effects, now))
+        let mut out = effects_json(&mut self.page, &effects, now);
+        if let Some(places) = self.page.take_places() {
+            // his boxes' places changed: the page writes them to the settings file under `boxPlaces`
+            if let Some(o) = out.as_object_mut() {
+                o.insert("places".into(), json!(places));
+            }
+        }
+        Ok(out)
     }
 
     /// The tags at a point given in px from the picture's top left (`aim`); none while no picture is on show.
