@@ -706,6 +706,10 @@ impl Glue {
         self.page.instant_next = c.get("instant").and_then(Value::as_bool).unwrap_or(false)
             || self.page.instant_next
             || layout_only;
+        if c.get("instant").and_then(Value::as_bool) == Some(true) {
+            // as today's page: an instant set shows the arrows at once, never after a jump's pause
+            self.page.hide_until = 0.0;
+        }
         if layout_only {
             self.mems.clear();
         }

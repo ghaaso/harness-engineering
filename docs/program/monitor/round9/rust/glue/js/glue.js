@@ -282,7 +282,7 @@
     var d = dom;
     function rel(e) { var r = d.svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
     d.stage.addEventListener('wheel', function (e) {
-      var scroll = d.stage.scrollHeight > d.stage.clientHeight + 1 || d.stage.scrollWidth > d.stage.clientWidth + 1, q = rel(e);
+      var scroll = d.stage.scrollHeight > d.stage.clientHeight + 2 || d.stage.scrollWidth > d.stage.clientWidth + 2, q = rel(e);
       if (e.ctrlKey || !scroll) e.preventDefault();
       handle(G.input('wheel', q[0], q[1], e.deltaY, (e.ctrlKey ? 'ctrl ' : '') + (scroll ? 'scroll' : '')));
     }, { passive: false });
@@ -302,6 +302,8 @@
     });
     d.stage.addEventListener('mouseleave', function () { pending = null; G.input('leave', 0, 0, 0, ''); });
     d.stage.addEventListener('click', function (e) {
+      // a failure or refusal tag is the page's (it opens what it was): the node it lies on takes no step, as in today's page
+      if (e.target.closest && e.target.closest('[data-ev]')) return;
       var el = e.target.closest ? e.target.closest('.n.act, [data-a]') : null;
       if (el && el.getAttribute('data-a')) handle(G.input('click', 0, 0, G.panesOpen() ? 1 : 0, el.getAttribute('data-a')));
     });
