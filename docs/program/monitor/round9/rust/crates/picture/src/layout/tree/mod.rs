@@ -129,6 +129,9 @@ const TITLE_LINES: f64 = 6.0;
 const PILL_NAME_W: f64 = 260.0;
 /// Height of a folded stretch's band.
 pub const BAND_H: f64 = 28.0;
+/// Text sizes of a folded stretch in History: larger than the 13 px it had (his point 9); the band is 28 px high.
+const BAND_T: f64 = 15.0;
+const BAND_P: f64 = 14.0;
 
 impl Tree {
     /// A node's number by a reader; `0` for an index that is not there (draw.js would read `undefined`).
@@ -898,8 +901,8 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         })
         .map(|s| s.tag.as_str())
         .collect();
-    let w1 = tw(m, &t1, 13.0, 600.0);
-    let w2 = tw(m, &t2, 13.0, 400.0);
+    let w1 = tw(m, &t1, BAND_T, 600.0);
+    let w2 = tw(m, &t2, BAND_T, 400.0);
     let wt = if waited.is_empty() {
         String::new()
     } else {
@@ -908,7 +911,7 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
     let ww = if wt.is_empty() {
         0.0
     } else {
-        tw(m, &wt, 12.5, 600.0) + 34.0
+        tw(m, &wt, BAND_P, 600.0) + 36.0
     };
     let lw = 12.0 + w1 + 10.0 + w2 + 12.0;
     let tot = lw + if js::truthy(ww) { ww + 8.0 } else { 0.0 };
@@ -967,12 +970,12 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
             (Attr::Fill, Val::Str("#fff")),
         ],
     );
-    label(out, (12.0, 18.5), &t1, (13.0, 600.0, colors::INK), None);
+    label(out, (12.0, 19.5), &t1, (BAND_T, 600.0, colors::INK), None);
     label(
         out,
-        (12.0 + w1 + 10.0, 18.5),
+        (12.0 + w1 + 10.0, 19.5),
         &t2,
-        (13.0, 400.0, colors::GREY),
+        (BAND_T, 400.0, colors::GREY),
         None,
     );
     if js::truthy(ww) {
@@ -1004,9 +1007,9 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         }
         label(
             out,
-            (px + 24.0, 18.2),
+            (px + 25.0, 19.2),
             &wt,
-            (12.5, 600.0, colors::WAIT),
+            (BAND_P, 600.0, colors::WAIT),
             None,
         );
     }
