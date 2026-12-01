@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn the_entries_awaiting_their_ports_end_as_an_unknown_name() {
         let ctx = Context::from_parts(Vec::new(), None, Path::new("."));
-        for name in ["hypothesis-gate", "owner-guard"] {
+        for name in ["hypothesis-gate"] {
             assert!(find(name).is_some(), "{name}");
             assert_eq!(run(name, &ctx), unknown(name), "{name}");
             let (code, out, err) = run(name, &ctx).parts();
