@@ -209,19 +209,22 @@ fn last_active(ctx: &Ctx<'_>, session: Option<&super::input::Session>) -> f64 {
 
 /// The text of the state at the card's right edge: the status word, and the time it rests on where the data has one.
 /// Never a time that is not in the data (today's `unwrap_or(now)` and `NaN` are gone).
-fn status_text(ctx: &Ctx<'_>, n: &SessionNode, k: &Known<Status>, xs: Option<&SessionState>) -> String {
+fn status_text(
+    ctx: &Ctx<'_>,
+    n: &SessionNode,
+    k: &Known<Status>,
+    xs: Option<&SessionState>,
+) -> String {
     let now = ctx.cfg.now;
     let session = ctx.day.sessions.get(n.session);
     let Some(st) = status_word(k) else {
         return "not known".to_string();
     };
     match st {
-        Status::WaitsForYou => xs
-            .and_then(|x| x.wait.as_ref())
-            .map_or_else(
-                || st.word().to_string(),
-                |w| format!("{} · {}", st.word(), dur(now - w.from)),
-            ),
+        Status::WaitsForYou => xs.and_then(|x| x.wait.as_ref()).map_or_else(
+            || st.word().to_string(),
+            |w| format!("{} · {}", st.word(), dur(now - w.from)),
+        ),
         Status::Working => st.word().to_string(),
         Status::Quiet => format!("{} {}", st.word(), dur(now - last_active(ctx, session))),
         Status::Finished | Status::Abandoned => {
@@ -257,7 +260,14 @@ fn card_status(
         None => (13.5, 400.0, colors::FAINT),
     };
     let w = tw(m, &t, size, weight);
-    said(list, (stx, 25.5), &t, (size, weight, color), Some("end"), &[k.ground()]);
+    said(
+        list,
+        (stx, 25.5),
+        &t,
+        (size, weight, color),
+        Some("end"),
+        &[k.ground()],
+    );
     mark_under(list, stx - w, stx, 29.0, k.basis(), color);
     match st {
         Some(Status::WaitsForYou) => {
@@ -742,7 +752,7 @@ fn draw_times(ctx: &Ctx<'_>, tree: &Tree, foc_w: f64, ops_w: f64, out: &mut Out)
         let xr = if Some(i) == focus {
             -foc_w / 2.0 - 14.0 - ops_w - 12.0
         } else {
-            -n.pill_w / 2.0 - 12.0
+            -(if n.card { n.w } else { n.pill_w }) / 2.0 - 12.0
         };
         out.begin_put(&Put {
             key: &format!("tm:{}", n.id),
@@ -901,7 +911,10 @@ mod tests {
 
     fn with_ctx<R>(state: &State, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
         let day = Day {
-            sessions: vec![session("r", "AA", "First name"), session("h", "BB", "Second")],
+            sessions: vec![
+                session("r", "AA", "First name"),
+                session("h", "BB", "Second"),
+            ],
             ..Day::default()
         };
         let (cfg, files, measure) = (Config::default(), FileFacts::default(), ApproxMeasure);

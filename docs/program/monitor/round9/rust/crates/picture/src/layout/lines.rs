@@ -271,7 +271,20 @@ fn plain_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, out: &mut Out) {
             end_y = js::max(end_y, wall.y_a);
         }
         let to_heir = heir.is_some_and(|h| js::feq(end_y, h.y));
-        if end_y > p.y + p.h {
+        // The stem down to a recorded child's branch is that branch's own first leg: one path, not two, so the line
+        // of a starter is not drawn twice (R-007 a). A dashed child, a heir or a wall line below keeps its own stem.
+        let carrier = if to_heir || end_y <= p.y + p.h {
+            None
+        } else {
+            kids_of(tree, p)
+                .find(|(ki, k)| {
+                    p.heir != Some(*ki)
+                        && js::feq(k.y - 10.0, end_y)
+                        && line_kind(ctx, p, k) == Some(LineKind::Started)
+                })
+                .map(|(ki, _)| ki)
+        };
+        if end_y > p.y + p.h && carrier.is_none() {
             let stop = if to_heir { end_y - 2.0 } else { end_y };
             let d = [Seg::M(p.cx, p.y + p.h), Seg::V(stop)];
             match heir.and_then(|h| line_kind(ctx, p, h)).filter(|_| to_heir) {
@@ -288,16 +301,18 @@ fn plain_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, out: &mut Out) {
             };
             let ry = k.y - 10.0;
             let dir = if k.cx > p.cx { 1.0 } else { -1.0 };
-            kind_line(
-                out,
-                &[
-                    Seg::M(p.cx, ry),
-                    Seg::H(k.cx - 7.0 * dir),
-                    Seg::Q(k.cx, ry, k.cx, ry + 5.0),
-                    Seg::V(k.y - 2.0),
-                ],
-                kind,
-            );
+            let first_leg: &[Seg] = if carrier == Some(ki) {
+                &[Seg::M(p.cx, p.y + p.h), Seg::V(ry)]
+            } else {
+                &[Seg::M(p.cx, ry)]
+            };
+            let mut d = first_leg.to_vec();
+            d.extend([
+                Seg::H(k.cx - 7.0 * dir),
+                Seg::Q(k.cx, ry, k.cx, ry + 5.0),
+                Seg::V(k.y - 2.0),
+            ]);
+            kind_line(out, &d, kind);
         }
     }
 }
@@ -326,9 +341,9 @@ fn opened_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, foc: &SessionNode, out:
         let Some(kind) = line_kind(ctx, foc, k) else {
             continue;
         };
-        let yy = k.y + PILL_H / 2.0;
+        let yy = k.y + js::min(k.h, 2.0 * PILL_H) / 2.0;
         let x0 = foc.w / 2.0;
-        let x1 = k.cx - k.pill_w / 2.0 - 2.0;
+        let x1 = k.cx - k.w / 2.0 - 2.0;
         let by = js::min(yy, foc.y + foc.h - 14.0);
         let mut d = vec![Seg::M(x0, by), Seg::H(x0 + 26.0)];
         if !js::feq(by, yy) {
@@ -676,7 +691,12 @@ mod tests {
         let kinds: Vec<Option<LineKind>> = rest.iter().map(|k| line_kind(&ctx, p, k)).collect();
         assert_eq!(
             kinds,
-            vec![Some(LineKind::Started), Some(LineKind::TookOver), None, None]
+            vec![
+                Some(LineKind::Started),
+                Some(LineKind::TookOver),
+                None,
+                None
+            ]
         );
         assert!(rest.iter().all(|k| !started_by_you(&ctx, k)));
     }
@@ -713,7 +733,10 @@ mod tests {
         };
         let mut out = Out::default();
         plain_lines(&ctx, &tree, &Wall::default(), &mut out);
-        let els = out.list.decode(Layer::Lines).map_err(|e| format!("{e:?}"))?;
+        let els = out
+            .list
+            .decode(Layer::Lines)
+            .map_err(|e| format!("{e:?}"))?;
         let paths: Vec<_> = els.iter().filter(|e| e.tag == "path").collect();
         let dashed = paths
             .iter()
@@ -721,7 +744,11 @@ mod tests {
             .count();
         // The bus, its arrow to `p`, the stem under `p`, then `a` solid and `b` dashed.
         assert_eq!(dashed, 1, "one took-over line");
-        assert_eq!(paths.len(), 5, "bus, you to p, stem, a, b: nothing for c and d");
+        assert_eq!(
+            paths.len(),
+            5,
+            "bus, you to p, stem, a, b: nothing for c and d"
+        );
         Ok(())
     }
 
@@ -793,7 +820,10 @@ mod tests {
         };
         let mut out = Out::default();
         plain_lines(&ctx, &tree, &Wall::default(), &mut out);
-        let els = out.list.decode(Layer::Lines).map_err(|e| format!("{e:?}"))?;
+        let els = out
+            .list
+            .decode(Layer::Lines)
+            .map_err(|e| format!("{e:?}"))?;
         let paths = els.iter().filter(|e| e.tag == "path").count();
         // The bus, two drops from it, the trunk and the one branch to the later row.
         assert_eq!(paths, 5);
@@ -805,7 +835,10 @@ mod tests {
                             && s.get(1).is_some_and(|(c, a)| *c == 'V' && a.first() == Some(&298.0)))
             })
         });
-        assert!(!straight_to_c, "no drop from the bus straight through row one");
+        assert!(
+            !straight_to_c,
+            "no drop from the bus straight through row one"
+        );
         Ok(())
     }
 }

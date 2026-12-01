@@ -265,7 +265,10 @@ pub fn size_card(ctx: &Ctx<'_>, n: &mut SessionNode) {
     let waiting = n.state == "waiting";
     n.card = true;
     let base = if waiting { WW } else { CW };
-    n.w = js::min(js::max(base, tw(m, &n.name, 15.5, 600.0) + 24.0), CARD_MAX_W);
+    n.w = js::min(
+        js::max(base, tw(m, &n.name, 15.5, 600.0) + 24.0),
+        CARD_MAX_W,
+    );
     n.title_lines = wrap(m, &n.name, 15.5, 600.0, n.w - 24.0, TITLE_LINES);
     let mut h = 37.0 + js::num(n.title_lines.len()) * 19.0;
     let xs = state_of(ctx, n);
@@ -547,7 +550,6 @@ fn place_bands(tree: &mut Tree, gaps: &[Band]) {
     tree.tree_bottom = bottom;
 }
 
-
 /// `hasOpen(n)`: the session or any session it started is not ended.
 fn has_open(all: &[SessionNode], i: usize, depth: usize) -> bool {
     all.get(i).is_some_and(|n| {
@@ -626,11 +628,9 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         } else if !hist {
             n.kids.retain(|&k| is_open(k));
         }
-        if if group.is_some() { n.pick } else { n.open } {
-            size_card(ctx, &mut n);
-        } else {
-            size_pill(ctx, &mut n);
-        }
+        // A pill holds neither a whole name nor a status word (his point 1: every box shows both), so every box is a
+        // card; the picked or open one keeps its extra lines inside the card.
+        size_card(ctx, &mut n);
         n.deep = n.open && n.card;
         n.heir = None;
         if let Some(slot) = tree.all.get_mut(i) {
@@ -1028,11 +1028,11 @@ pub fn lay_focus(ctx: &Ctx<'_>, tree: &mut Tree) {
     let mut fy = 0.0_f64;
     for &ai in &anc {
         if let Some(n) = tree.all.get_mut(ai) {
-            size_pill(ctx, n);
+            size_card(ctx, n);
             n.cx = 0.0;
             n.y = fy;
+            fy += n.h + 22.0;
         }
-        fy += PILL_H + 22.0;
     }
     let mut kids: Vec<usize> = Vec::new();
     let mut ky = 0.0_f64;
@@ -1047,12 +1047,12 @@ pub fn lay_focus(ctx: &Ctx<'_>, tree: &mut Tree) {
     }
     for &k in &kids {
         if let Some(n) = tree.all.get_mut(k) {
-            size_pill(ctx, n);
+            size_card(ctx, n);
             n.side = true;
-            n.cx = fw / 2.0 + 58.0 + n.pill_w / 2.0;
+            n.cx = fw / 2.0 + 58.0 + n.w / 2.0;
             n.y = ky;
+            ky += n.h + 9.0;
         }
-        ky += PILL_H + 9.0;
     }
     tree.shown = anc
         .iter()
@@ -1134,10 +1134,16 @@ mod tests {
         let mut t = pills(&[None, Some(0), Some(0), Some(1)], 100.0);
         lay_normal(&mut t, 1e9);
         let (p, a, b, c) = (at(&t, 0)?, at(&t, 1)?, at(&t, 2)?, at(&t, 3)?);
-        assert!(p.y < a.y && js::feq(a.y, b.y) && a.y < c.y, "levels go down");
+        assert!(
+            p.y < a.y && js::feq(a.y, b.y) && a.y < c.y,
+            "levels go down"
+        );
         assert!(a.y >= p.y + p.h + PILL_GAP);
         assert!(a.cx < b.cx);
-        assert!(js::feq(p.cx, (a.cx + b.cx) / 2.0), "parent over its children");
+        assert!(
+            js::feq(p.cx, (a.cx + b.cx) / 2.0),
+            "parent over its children"
+        );
         assert!(!t.rails);
         Ok(())
     }
@@ -1160,7 +1166,10 @@ mod tests {
         for i in 1..7 {
             let n = at(&t, i)?;
             assert!(n.y > p.y + p.h, "every child below its parent");
-            assert!(n.cx - n.w / 2.0 > p.cx, "no box stands on the parent's line");
+            assert!(
+                n.cx - n.w / 2.0 > p.cx,
+                "no box stands on the parent's line"
+            );
             assert!(n.cx - n.w / 2.0 >= l - 1e-6 && n.cx + n.w / 2.0 <= r + 1e-6);
         }
         Ok(())
@@ -1194,7 +1203,12 @@ mod tests {
 
     #[test]
     fn the_readers_status_decides_when_it_is_known() {
-        let w = |s| word_of(Some(&state(Known::worked_out(s, truth::Rule::NamesTheSessionItFollows), "working")));
+        let w = |s| {
+            word_of(Some(&state(
+                Known::worked_out(s, truth::Rule::NamesTheSessionItFollows),
+                "working",
+            )))
+        };
         assert_eq!(w(Status::WaitsForYou), "waiting");
         assert_eq!(w(Status::Finished), "ended");
         assert_eq!(w(Status::Abandoned), "ended");
