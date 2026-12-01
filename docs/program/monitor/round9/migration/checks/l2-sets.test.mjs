@@ -6,7 +6,11 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { HERE } from './lib.mjs';
-import { layoutInputs, opsOfJsLayout, opsOfDrawList, elementsOfOps, missingElements, cleanOf, timeLayouts } from './l2-sets.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { layoutInputs, opsOfJsLayout, opsOfDrawList, elementsOfOps, missingElements, cleanOf, timeLayouts, FP_DATA, sayingsOfOps } from './l2-sets.mjs';
+import { ORACLE_DIR } from './first-page-data.mjs';
 
 const js = (flag) => {
   const r = spawnSync(process.execPath, [path.join(HERE, 'layouts.mjs'), flag], { encoding: 'utf8', timeout: 140e3, maxBuffer: 256 * 1024 * 1024 });
@@ -23,6 +27,7 @@ test('the JavaScript layouts reduced to ops give exactly the sets of layouts.mjs
   const want = js('--sets'), I = layoutInputs();
   assert.equal(I.configs.length, want.length);
   I.configs.forEach((c, i) => {
+    if (c.data === FP_DATA) { assert.deepEqual(I.jsSetOf(c), want[i], 'layout ' + i + ' (first page)'); return; }
     const got = elementsOfOps(opsOfJsLayout(I.layoutPicture(I.D, I.cfgOf(c), I.approx)));
     assert.deepEqual([...got].sort(), [...want[i]].sort(), 'layout ' + i);
   });
@@ -67,9 +72,69 @@ test('break-it: one element removed is found, a missing second line of a class i
   assert.deepEqual(missingElements(a, [['node BR1', 'label x', 'line #c00|dash|arrow 1', 'line #c00|dash|arrow 2'], []]), ['1: node T7']);
   assert.deepEqual(missingElements(a, [['node BR1', 'label x', 'line #c00|dash|arrow 1'], ['node T7']]), ['0: line #c00|dash|arrow 2']);
   assert.deepEqual(missingElements(a, [[...a[0], 'label extra'], ['node T7', 'node UX']]), []);
-  const sets = js('--sets'); let found = 0;
-  sets.forEach((s, i) => { if (!s.length) return; const w = sets.map((x) => [...x]); w[i] = s.slice(1); if (missingElements(sets, w).length === 1) found++; });
+  const sets = js('--sets'), drawn = sets.map(drawnOf); let found = 0;
+  assert.deepEqual(missingElements(sets, drawn), []);
+  sets.forEach((s, i) => { if (!s.length) return; const w = drawn.map((x) => [...x]); w[i] = drawn[i].slice(1); if (missingElements(sets, w).length === 1) found++; });
   assert.equal(found, sets.filter((s) => s.length).length);
+});
+
+// fp-B2: what a build that draws the approved first page faithfully prints (hand rules from the element list in l2-sets.mjs):
+// a held box drawn as its node, each "says" as a text of its node (any: the over layer); the rest as it is.
+function drawnOf(set) {
+  return set.map((k) => (k.startsWith('held ') ? 'node ' + k.slice(5) : k.startsWith('says ') ? 'text ' + (k.split(' ')[1] === '*' ? '~over' + k.slice(6) : k.slice(5)) : k));
+}
+
+test('fp-B2 break-it: on every remade view-0 set, each element removed from a faithful drawing is found', () => {
+  const sets = js('--sets'), I = layoutInputs(); let n = 0;
+  I.configs.forEach((c, i) => {
+    if (c.data !== FP_DATA) return; n++;
+    const d = drawnOf(sets[i]);
+    assert.deepEqual(missingElements([sets[i]], [d]), [], 'layout ' + i);
+    d.forEach((x, j) => { const w = d.filter((_, k) => k !== j); assert.ok(missingElements([sets[i]], [w]).length >= 1, 'layout ' + i + ': removing ' + x + ' is not found'); });
+  });
+  assert.equal(n, 16);
+});
+
+test('fp-B2: held boxes may fold into a count, a name cut short is found, words match whole', () => {
+  const want = [['node you', 'held s:a', 'says s:a Alpha job', 'held s:b', 'says s:b Beta', 'node s:c', 'says s:c Gamma run', 'says s:c waits for you', 'says * 3 refused']];
+  const base = ['node you', 'node s:c', 'text s:c Gamma run waits for you', 'text ~over Hooks 3 refused · 1 failed today'];
+  assert.deepEqual(missingElements(want, [[...base, 'fold fold:finished 2']]), []);
+  assert.deepEqual(missingElements(want, [[...base, 'node fold:x', 'text fold:x 2 finished']]), []);
+  assert.deepEqual(missingElements(want, [[...base, 'fold fold:finished 1']]), ['0: 2 finished boxes neither drawn nor folded (fold counts 1)']);
+  assert.deepEqual(missingElements(want, [[...base, 'node s:a', 'text s:a Alpha j…', 'fold fold:finished 1']]), ['0: says s:a Alpha job']);
+  assert.deepEqual(missingElements(want, [['node you', 'node s:c', 'text s:c Gamma running waits for you', 'text ~over 13 refused', 'fold f 2']]), ['0: says s:c Gamma run', '0: says * 3 refused']);
+  // the Wasm side: the texts of a node joined, the lines layer's texts, lines counted over every colour
+  const ops = [{ op: 'node', key: 's:c' }, { op: 'text', key: 's:c', text: 'Gamma' }, { op: 'text', key: 's:c', text: 'run' }, { op: 'ltext', text: 'took over' },
+    { op: 'line', stroke: '#111', dash: false, arrow: false }, { op: 'line', stroke: '#222', dash: false, arrow: false }, { op: 'line', stroke: '#111', dash: true, arrow: true }];
+  assert.deepEqual(sayingsOfOps(ops).sort(), ['line any|dash|arrow 1', 'line any|solid|plain 1', 'line any|solid|plain 2', 'text s:c Gamma run', 'text ~lines took over'].sort());
+  assert.deepEqual(elementsOfOps(ops).filter((x) => x.startsWith('label')), ['label Gamma', 'label run']);
+});
+
+// The independent oracle: the approved picture's own script, first-page-poc/draw.mjs (version 3, pinned by sha256), run on the
+// oracle's facts.json and data.json in a work folder; the boxes it draws (name, word, what is inside) and its lines are read
+// from the page it writes, and the remade sets must say the same.
+const POC = process.env.FIRST_PAGE_POC || 'C:/Users/User/Documents/projects/harness-engineering/docs/program/monitor/round9/first-page-poc';
+const DRAW_SHA = '5eaefff25240b03d3bdafa12575e0733c70dd2f86807ef5d9851d930ec2f2404';
+test('fp-B2: the remade view-0 sets say what the approved picture\'s draw.mjs draws on the oracle\'s facts', () => {
+  const src = path.join(POC, 'draw.mjs'); assert.ok(fs.existsSync(src), 'draw.mjs of the approved picture not found at ' + src + ' (set FIRST_PAGE_POC)');
+  const code = fs.readFileSync(src), h = crypto.createHash('sha256').update(code).digest('hex');
+  assert.equal(h, DRAW_SHA, 'first-page-poc/draw.mjs changed since the approved version 3');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fp-draw-'));
+  fs.writeFileSync(path.join(d, 'draw.mjs'), code);
+  for (const f of ['facts.json', 'data.json']) fs.copyFileSync(path.join(ORACLE_DIR, f), path.join(d, f));
+  const r = spawnSync(process.execPath, [path.join(d, 'draw.mjs')], { encoding: 'utf8', timeout: 60e3 }); assert.equal(r.status, 0, r.stderr);
+  const page = fs.readFileSync(path.join(d, 'page.html'), 'utf8'), un = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const drawn = [...page.matchAll(/<div class="node[^"]*" style="left:\d+px;top:(\d+)px"><div class="nm">([^<]*)<\/div>\s*<div class="stt"><i[^>]*><\/i><span class="w[^"]*">([^<]*)<\/span>(?:<span class="in[^"]*">· <span[^>]*>([^<]*)<\/span>)?/g)]
+    .map((m) => [m[1] === '196' ? 'top' : 'child', un(m[2]), un(m[3]), m[4] || ''].join(' | ')).sort();
+  const I = layoutInputs(), M = I.fp.model, row = (lv, b) => [lv, b.r.title, b.word, b.inA ? 'waits inside' : b.inW ? 'work inside' : ''].join(' | ');
+  assert.deepEqual([...M.boxes.map((b) => row('top', b)), ...M.children.map((b) => row('child', b))].sort(), drawn);
+  const solid = [...page.matchAll(/<path class="ln" d=/g)].length, took = [...page.matchAll(/<path class="ln wo arrow"/g)].length;
+  assert.equal(solid, M.boxes.filter((b) => b.r.starter.kind === 'you').length + M.children.length);
+  assert.equal(took, M.boxes.filter((b) => b.after).length + M.children.filter((b) => b.after).length);
+  // and the set of the opened configuration names every one of those boxes, with its name and word (held ones may fold)
+  const c = I.configs.find((x) => x.data === FP_DATA && x.open && !x.history && x.maxW === 1913), set = new Set(I.jsSetOf(c)), esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  for (const b of [...M.boxes, ...M.children]) { const k = 's:' + b.r.id.slice(0, 8); assert.ok(set.has('node ' + k) || set.has('held ' + k), k); assert.ok(set.has('says ' + k + ' ' + esc(b.r.title.replace(/\s+/g, ' ').trim())), k + ' name'); assert.ok(set.has('says ' + k + ' ' + b.word), k + ' word'); }
+  fs.rmSync(d, { recursive: true, force: true });
 });
 
 test('C-020 at level 2: a throw, a NaN or a layout wider than its width + 4 is not clean', () => {

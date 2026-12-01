@@ -13,6 +13,7 @@ import { countCases } from './cases.mjs';
 import { readerTimes, chainTimes, c051, timeRun, fileRefusals, siteRefusals, corpus, decisionOf, median } from './misc.mjs';
 import { feedDelays, base } from './page.mjs';
 import { target, stopTarget, replay, openEdge, until, fill } from './drive.mjs';
+import { FP_PAGE } from './fp-page.mjs';
 
 // l2-fix-fm-scans (owner r58-0054, item b): the sessions run in the main checkout, so the migration hook in force, its test
 // and its log are there, not in a unit's copy (a git worktree of it). The main checkout is the folder that holds the common
@@ -57,11 +58,32 @@ async function pictureSets() {
   setsMemo = { js: rec.sets, wasm: c, missingElements }; return setsMemo;
 }
 
+// fp-B5 (PLAN 7.6, found by fp-B4): the 36 behaviour checks of FM-01.picture and FM-09.nonode are C-001, C-003 and C-004 of
+// the fix group (shoot.mjs parts 1 and 3) and the remade C-002 of fp-page.mjs (the switch, Narrower, a click, Esc). Part 2 of
+// the fix group (the old step buttons #l2 and #l3, which R-002 as approved removes) is no longer read.
+export const FIX_PARTS = ['C-001', 'C-003', 'C-004'];
+// f: judgeFix of the fix group's text; steps: the remade C-002's result. Pure, so the break-it run can plant a fault.
+export function judgeBehaviour(f, steps) {
+  const bad = FIX_PARTS.filter((k) => !(f && f[k] && f[k].pass)).map((k) => k + ' ' + ((f && f[k] && f[k].value) || 'did not run'));
+  if (!(steps && steps.pass)) bad.push('C-002 ' + ((steps && steps.value) || 'did not run'));
+  return { pass: !bad.length, text: bad.length ? 'fail (' + bad.slice(0, 2).join('; ') + ')' : 'pass' };
+}
+// env: added to the program's environment for both runs (FM-09.nonode: a PATH without node); the fix group and the drive share
+// port 7419, so the drive's target is stopped before the fix group starts its own, and a target started with env is not kept
+async function behaviourRun(ctx, env) {
+  await stopTarget();
+  const f = judgeFix((await (env ? fixRunWith(ctx, env) : fixRun(ctx))).text);
+  try {
+    if (env) await target(ctx, 'replay', env);   // replay() below takes this running target (same kind, alive)
+    return judgeBehaviour(f, await FP_PAGE['C-002'](ctx));
+  } finally { if (env) await stopTarget(); }
+}
+
 export const FM_BODIES = {
   'FM-01.picture': async (ctx) => {
     const { js: a, wasm: c, missingElements } = await pictureSets(), miss = missingElements(a, c);
-    const f = judgeFix((await fixRun(ctx)).text), fixOk = ['C-001', 'C-002', 'C-003', 'C-004'].every((k) => f[k].pass);
-    return { value: miss.length + ' elements of the ' + a.length + ' frozen JavaScript layouts missing in the Wasm ones' + (miss.length ? ' (' + miss.slice(0, 3).join('; ') + ')' : '') + '; the 36 behaviour checks ' + (fixOk ? 'pass' : 'fail'), pass: !miss.length && fixOk };
+    const b = await behaviourRun(ctx);
+    return { value: miss.length + ' elements of the ' + a.length + ' frozen JavaScript layouts missing in the Wasm ones' + (miss.length ? ' (' + miss.slice(0, 3).join('; ') + ')' : '') + '; the 36 behaviour checks ' + b.text, pass: !miss.length && b.pass };
   },
   'FM-01.hooks': (ctx) => c051(ctx, { reasons: false }),
   'FM-01.breakit': async (ctx) => {
@@ -100,9 +122,9 @@ export const FM_BODIES = {
   'FM-08.hooks': (ctx) => { const r = chainTimes(ctx, 'rust'), n = chainTimes(ctx, 'node'), worse = Object.keys(n).filter((g) => !r[g] || r[g].p95 > n[g].p95); return { value: worse.length + ' kinds with a higher Rust p95' + (worse.length ? ' (' + worse.slice(0, 3).map((g) => g + ' ' + (r[g] || {}).p95 + ' > ' + n[g].p95).join('; ') + ')' : ''), pass: !worse.length }; },
   'FM-09.nonode': async (ctx) => {
     needBuild(); const nodeDir = path.dirname(process.execPath).toLowerCase(), PATH = String(process.env.PATH).split(path.delimiter).filter((p) => p && path.resolve(p).toLowerCase() !== nodeDir && !fs.existsSync(path.join(p, 'node.exe'))).join(path.delimiter);
-    const f = judgeFix((await fixRunWith(ctx, { PATH })).text), ok = ['C-001', 'C-002', 'C-003', 'C-004'].every((k) => f[k].pass);
+    const b = await behaviourRun(ctx, { PATH });
     const fx = fixtureOf(ctx), r = run(fill(readerCmd(ctx), fx), [], { shell: true, env: { PATH, USERPROFILE: fx.home }, timeout: 600e3 });
-    return { value: 'behaviour ' + (ok ? 'passes' : 'fails') + ', the reader exits ' + r.code + ' without node on the PATH', pass: ok && r.code === 0 };
+    return { value: 'behaviour ' + (b.pass ? 'passes' : b.text) + ', the reader exits ' + r.code + ' without node on the PATH', pass: b.pass && r.code === 0 };
   },
   'FM-09.install': () => {
     const b = targets().build || {}; if (!b.installedDir || !fs.existsSync(b.installedDir)) cannot('not built: no installed folder (targets.json build.installedDir)');
