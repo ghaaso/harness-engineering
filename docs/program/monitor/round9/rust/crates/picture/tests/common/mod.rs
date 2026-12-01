@@ -123,12 +123,24 @@ pub fn read_json<T: DeserializeOwned>(name: &str) -> Result<T, String> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// `fp-input.json`, each session a layout draws given its starter and status from the oracle's facts. The layout draws
-/// the day's sessions started by its minute and not ended before its day began (draw.js's list); today's state holds
-/// only some of them (a finished one has no entry), so a drawn session with facts and no entry gets one made from its
-/// facts and the day's tag, nothing else. A drawn session with no facts gets no entry: its starter and status stay not
-/// known.
-pub fn first_page_inputs() -> Result<FirstPageInputs, String> {
+/// Which state of `fp-input.json` a first-page check runs on, like with like (coordinator 7205b3b3, 01:00).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FpState {
+    /// The state draw.js ran on: today's state as `fp.mjs` wrote it (31 sessions on Hooks), each entry given its
+    /// starter and status from the facts, no entry added. For the checks whose expected values are draw.js's output:
+    /// the parity cases, `FewerLines` (its bound is draw.js's line count) and the block lines that read draw.js's case.
+    Drawn,
+    /// The full facts: [`FpState::Drawn`], and each session the layout draws that has facts and no entry gets one.
+    /// For the checks whose expected values come from the facts alone (`FiveWords`, `NameWhole`, the starter lines).
+    Facts,
+}
+
+/// `fp-input.json` in the state `form` names. Every entry of today's state takes its starter and status from the
+/// oracle's facts. With [`FpState::Facts`] the layout's drawn sessions are added too: the layout draws the day's sessions
+/// started by its minute and not ended before its day began (draw.js's list); today's state holds only some of them (a
+/// finished one has no entry), so a drawn session with facts and no entry gets one made from its facts and the day's
+/// tag, nothing else. A drawn session with no facts gets no entry: its starter and status stay not known.
+pub fn first_page_inputs(form: FpState) -> Result<FirstPageInputs, String> {
     let mut fp: FirstPageInputs = read_json("fp-input.json")?;
     for l in &mut fp.layouts {
         for x in &mut l.state.sessions {
@@ -139,6 +151,9 @@ pub fn first_page_inputs() -> Result<FirstPageInputs, String> {
                 .ok_or_else(|| format!("fp-input.json: session {} has no facts", x.id))?;
             x.starter = f.starter.clone();
             x.status = f.status.clone();
+        }
+        if form == FpState::Drawn {
+            continue;
         }
         let now = l.cfg.now;
         let day0 = (now / 1440.0).floor() * 1440.0;
@@ -749,7 +764,7 @@ pub fn check_group(group: &str) -> Result<(), String> {
         ("input.json", &mut bad),
     )?;
     if matches!(group, "whole" | "group") {
-        let fp = first_page_inputs()?;
+        let fp = first_page_inputs(FpState::Drawn)?;
         let remade: Value = read_json(&format!("fp-{group}.json"))?;
         judged = judged.saturating_add(judge_file(
             (&fp.day, &fp.files, &fp.layouts),
@@ -820,6 +835,25 @@ pub enum TreeLine {
     FewerLines,
     /// R-027 as changed: the sessions that wait for him are those whose status says so (the first-page oracle's set).
     Waits,
+}
+
+impl TreeLine {
+    /// The states of `fp-input.json` the line runs on, like with like: draw.js's state for a line whose expected values
+    /// are draw.js's output, the full facts for a line whose expected values come from the facts. `OneNodePerBox` runs on
+    /// both: its floor is draw.js's drawn set, its one-node clause comes from the facts.
+    fn forms(self) -> &'static [FpState] {
+        match self {
+            TreeLine::FewerLines => &[FpState::Drawn],
+            TreeLine::OneNodePerBox => &[FpState::Drawn, FpState::Facts],
+            TreeLine::ParentAbove
+            | TreeLine::NoOverlap
+            | TreeLine::NoRails
+            | TreeLine::NameWhole
+            | TreeLine::FiveWords
+            | TreeLine::StarterLines
+            | TreeLine::Waits => &[FpState::Facts],
+        }
+    }
 }
 
 /// Every line of [`TreeLine`].
@@ -1179,30 +1213,32 @@ fn judge_tree(line: TreeLine, c: &TreeCase<'_>, bad: &mut Vec<String>) {
     }
 }
 
-/// Judges the session tree by one SRS line on every layout of `input.json` and `fp-input.json`.
+/// Judges the session tree by one SRS line on every layout of `input.json` and of `fp-input.json` in each state the
+/// line runs on (`TreeLine::forms`).
 pub fn tree_line(line: TreeLine) -> Result<(), String> {
     let inputs: Inputs = read_json("input.json")?;
     let whole: Value = read_json("whole.json")?;
-    let fp = first_page_inputs()?;
+    let fps = line
+        .forms()
+        .iter()
+        .map(|f| Ok((*f, first_page_inputs(*f)?)))
+        .collect::<Result<Vec<_>, String>>()?;
     let fp_whole: Value = read_json("fp-whole.json")?;
-    let sets = [
-        (
-            "input.json",
-            &inputs.day,
-            &inputs.files,
-            &inputs.layouts,
-            &whole,
-            false,
-        ),
-        (
-            "fp-input.json",
-            &fp.day,
-            &fp.files,
-            &fp.layouts,
-            &fp_whole,
-            true,
-        ),
-    ];
+    let mut sets = vec![(
+        "input.json",
+        &inputs.day,
+        &inputs.files,
+        &inputs.layouts,
+        &whole,
+        false,
+    )];
+    for (form, fp) in &fps {
+        let name = match form {
+            FpState::Drawn => "fp-input.json(draw.js's-state)",
+            FpState::Facts => "fp-input.json(full-facts)",
+        };
+        sets.push((name, &fp.day, &fp.files, &fp.layouts, &fp_whole, true));
+    }
     let mut bad = Vec::new();
     let mut judged = 0_usize;
     for (name, day, files, layouts, expected, facts) in sets {
@@ -1257,6 +1293,22 @@ pub enum BlockLine {
     CountsMarked,
     /// R-090: a read time nobody gave the page (no reading of the hooks) is said as not known, never as fact.
     ReadTimeNotKnown,
+}
+
+impl BlockLine {
+    /// The state of `fp-input.json` the line runs on, like with like: draw.js's state for a line that reads draw.js's
+    /// case (its anchors, its `fails`), the full facts for a line whose expected values come from the input.
+    fn form(self) -> FpState {
+        match self {
+            BlockLine::ArrowsLand | BlockLine::OneOpeningAway | BlockLine::ResultsCounted => {
+                FpState::Drawn
+            }
+            BlockLine::OneBlock
+            | BlockLine::OpensHooks
+            | BlockLine::CountsMarked
+            | BlockLine::ReadTimeNotKnown => FpState::Facts,
+        }
+    }
 }
 
 /// Every line of [`BlockLine`].
@@ -1587,7 +1639,7 @@ fn judge_line(
 
 /// Judges the first page's hooks block by one SRS line on every level-0 layout of `fp-input.json`.
 pub fn hooks_block(line: BlockLine) -> Result<(), String> {
-    let fp = first_page_inputs()?;
+    let fp = first_page_inputs(line.form())?;
     let whole: Value = read_json("fp-whole.json")?;
     let drawn = entries(&whole)?;
     let mut bad = Vec::new();
