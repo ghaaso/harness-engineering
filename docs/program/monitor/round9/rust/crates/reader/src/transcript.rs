@@ -4,8 +4,8 @@
 use crate::embedded::PartsIndex;
 use crate::error::Diag;
 use crate::js::{self, display, display_or_empty, get, truthy};
-use crate::lines::JsonLines;
-use crate::model::{PlanEntry, Wrap};
+use crate::lines::parse_line;
+use crate::model::{Launch, LaunchVia, Place, PlanEntry, Wrap};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -46,6 +46,13 @@ pub struct Transcript {
     pub model: String,
     pub cwd: String,
     pub launched_by: String,
+    /// Every `derived-from` entry of the file read as a launch, fork, clear or compact, with its line (R-090: the
+    /// starter rests on the record it was read in).
+    pub launches: Vec<Launch>,
+    /// `derived-from` entries of another kind (or none), counted, not read (FM-21).
+    pub launches_other: u64,
+    /// The first message of the file that is not a tool result and not marked meta, as `measure.mjs` takes it.
+    pub first_message: Option<FirstMessage>,
     pub starts: Vec<StartCall>,
     /// The times of the calls that start a helper.
     pub agents: Vec<f64>,
@@ -64,6 +71,25 @@ pub struct Transcript {
     /// Part id to [read, write, named, first use].
     pub uses: BTreeMap<String, [f64; 4]>,
     pub visits: Vec<RawVisit>,
+}
+
+/// The first message of a transcript (`measure.mjs` `firstUser`): where it is and whether it is marked as typed by
+/// him (`turnOrigin`, else `origin`, is `human`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FirstMessage {
+    pub typed_by_you: bool,
+    pub place: Place,
+}
+
+impl FirstMessage {
+    /// Where it is marked as typed by him, when it is: the `typed_by_you` the starter rule reads.
+    pub const fn typed_place(&self) -> Option<&Place> {
+        if self.typed_by_you {
+            Some(&self.place)
+        } else {
+            None
+        }
+    }
 }
 
 enum Pending {
@@ -518,6 +544,85 @@ fn hook_name(px: &PartsIndex, text: &str) -> String {
         .map_or_else(String::new, |m| m.as_str().to_string())
 }
 
+/// A path in the reader's display form (FM-22): forward slashes, no verbatim prefix.
+fn display_path(path: &Path) -> String {
+    let s = path.display().to_string().replace('\\', "/");
+    s.strip_prefix("//?/")
+        .map_or_else(|| s.clone(), str::to_string)
+}
+
+/// The text of a transcript as `lines::JsonLines` holds it: bytes that are not UTF-8 replaced; a missing file is
+/// empty; a file that cannot be read is noted.
+fn transcript_text(path: &Path, diag: &mut Diag) -> String {
+    match std::fs::read(path) {
+        Ok(b) => String::from_utf8(b)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                diag.note(format!("{}: not read: {e}", path.display()));
+            }
+            String::new()
+        }
+    }
+}
+
+/// The objects of a transcript with their line numbers (from 1), one line at a time, as `lines::JsonLines` reads
+/// them: `\r` stripped, blank lines passed over, a line that is not one JSON object dropped, and counted when it does
+/// not parse (FM-11, FM-21). The line number is the place a fact read from it rests on (R-090).
+fn numbered_lines<'a>(
+    text: &'a str,
+    path: &'a Path,
+    diag: &'a mut Diag,
+) -> impl Iterator<Item = (u64, Value)> + 'a {
+    text.split('\n').enumerate().filter_map(move |(n, raw)| {
+        let line = n.saturating_add(1);
+        let raw = raw.trim_end_matches('\r');
+        if raw.trim().is_empty() {
+            return None;
+        }
+        match parse_line(raw) {
+            Ok(v) if v.is_object() => Some((u64::try_from(line).unwrap_or(u64::MAX), v)),
+            Ok(_) => None,
+            Err(e) => {
+                Diag::skip(diag, path, line, &format!("bad JSON line: {e}"));
+                None
+            }
+        }
+    })
+}
+
+/// The kind of a `derived-from` entry's `via`, when it is one the reader knows.
+fn launch_via(via: Option<&str>) -> Option<LaunchVia> {
+    match via {
+        Some("launch") => Some(LaunchVia::Launch),
+        Some("fork") => Some(LaunchVia::Fork),
+        Some("clear") => Some(LaunchVia::Clear),
+        Some("compact") => Some(LaunchVia::Compact),
+        _ => None,
+    }
+}
+
+/// Whether a `user` line is a message (not a tool result, not marked meta), as `measure.mjs` tells its first message.
+fn is_message(o: &Value, message: Option<&Value>) -> bool {
+    let Some(m) = message else {
+        return false;
+    };
+    let is_result = get(m, "content")
+        .and_then(Value::as_array)
+        .is_some_and(|c| {
+            c.iter()
+                .any(|x| js::text(get(x, "type")) == Some("tool_result"))
+        });
+    !is_result && !truthy(get(o, "isMeta"))
+}
+
+/// Who it is marked as typed by: `turnOrigin`, else `origin` (`o.turnOrigin || o.origin` of `measure.mjs`).
+fn origin_of(o: &Value) -> Option<&Value> {
+    get(o, "turnOrigin")
+        .filter(|v| truthy(Some(v)))
+        .or_else(|| get(o, "origin"))
+}
+
 /// Reads one transcript file.
 pub fn read_transcript(
     path: &Path,
@@ -536,7 +641,9 @@ pub fn read_transcript(
     let mut raw_calls: Vec<RawCall> = Vec::new();
     let mut msgs: Vec<(String, Msg)> = Vec::new();
     let mut msg_ix: HashMap<String, usize> = HashMap::new();
-    for o in JsonLines::open(path, diag) {
+    let text = transcript_text(path, diag);
+    let file = display_path(path);
+    for (line, o) in numbered_lines(&text, path, diag) {
         let t = js::ms_of(get(&o, "timestamp"));
         let typ = js::text(get(&o, "type")).unwrap_or("");
         let message = get(&o, "message").filter(|m| truthy(Some(m)));
@@ -625,10 +732,31 @@ pub fn read_transcript(
                 {
                     r.launched_by = display_or_empty(get(s, "id"));
                 }
+                match launch_via(js::text(get(s, "via"))) {
+                    Some(via) => r.launches.push(Launch {
+                        via,
+                        id: display_or_empty(get(s, "id")),
+                        started: display_or_empty(get(s, "started")),
+                        place: Place::SessionLine {
+                            file: file.clone(),
+                            line,
+                        },
+                    }),
+                    None => r.launches_other = r.launches_other.saturating_add(1),
+                }
             }
         }
         if typ == "user" && js::text(get(&o, "turnOrigin")) == Some("human") {
             r.humans.push(t);
+        }
+        if typ == "user" && r.first_message.is_none() && is_message(&o, message) {
+            r.first_message = Some(FirstMessage {
+                typed_by_you: js::text(origin_of(&o)) == Some("human"),
+                place: Place::SessionLine {
+                    file: file.clone(),
+                    line,
+                },
+            });
         }
         if truthy(get(&o, "toolDenialKind")) {
             let by_hook = js::path(&o, &["permissionDecision", "source"]).and_then(Value::as_str)
@@ -835,5 +963,119 @@ mod tests {
             )
         });
         assert!(t.is_ok_and(|t| t.calls.is_empty()));
+    }
+
+    /// A made-up transcript in a folder of its own under the system's temp folder; the folder is removed after.
+    fn read_lines(name: &str, lines: &[&str]) -> Option<(Transcript, String, u64)> {
+        let dir =
+            std::env::temp_dir().join(format!("fp-r2-transcript-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).ok()?;
+        let path = dir.join("a.jsonl");
+        std::fs::write(&path, lines.join("\n")).ok()?;
+        let px = parts_index().ok()?;
+        let mut d = Diag::default();
+        let t = read_transcript(&path, &TranscriptCtx::default(), &px, &mut d);
+        std::fs::remove_dir_all(&dir).ok()?;
+        Some((t, display_path(&path), d.skipped))
+    }
+
+    fn at(file: &str, line: u64) -> Place {
+        Place::SessionLine {
+            file: file.to_string(),
+            line,
+        }
+    }
+
+    #[test]
+    fn launch_fork_clear_and_compact_are_read_with_their_line() {
+        let got = read_lines(
+            "vias",
+            &[
+                r#"{"type":"custom-title","customTitle":"x","sessionId":"B"}"#,
+                "",
+                r#"{"type":"derived-from","sessionId":"B","sessions":[{"via":"launch","id":"A","started":"B"},{"via":"fork","id":"F","started":"B"}]}"#,
+                "not json",
+                r#"{"type":"derived-from","sessionId":"B","sessions":[{"via":"clear","id":"C"},{"via":"compact","id":"D","started":"B"},{"via":"other","id":"E"}]}"#,
+            ],
+        );
+        assert!(got.is_some());
+        let Some((t, file, skipped)) = got else {
+            return;
+        };
+        let want = vec![
+            Launch {
+                via: LaunchVia::Launch,
+                id: "A".to_string(),
+                started: "B".to_string(),
+                place: at(&file, 3),
+            },
+            Launch {
+                via: LaunchVia::Fork,
+                id: "F".to_string(),
+                started: "B".to_string(),
+                place: at(&file, 3),
+            },
+            Launch {
+                via: LaunchVia::Clear,
+                id: "C".to_string(),
+                started: String::new(),
+                place: at(&file, 5),
+            },
+            Launch {
+                via: LaunchVia::Compact,
+                id: "D".to_string(),
+                started: "B".to_string(),
+                place: at(&file, 5),
+            },
+        ];
+        assert_eq!(t.launches, want);
+        assert_eq!(t.launches_other, 1);
+        assert_eq!(t.launched_by, "A");
+        assert_eq!(skipped, 1);
+        assert!(!file.contains('\\'));
+    }
+
+    #[test]
+    fn the_first_message_is_marked_as_typed_by_him_or_not() {
+        let typed = read_lines(
+            "typed",
+            &[
+                r#"{"type":"user","isMeta":true,"turnOrigin":"human","message":{"content":"meta"}}"#,
+                r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"r"}]}}"#,
+                r#"{"type":"user","turnOrigin":"human","message":{"content":"go"}}"#,
+                r#"{"type":"user","message":{"content":"later"}}"#,
+            ],
+        );
+        assert!(typed.as_ref().is_some_and(|(t, file, _)| t.first_message
+            == Some(FirstMessage {
+                typed_by_you: true,
+                place: at(file, 3)
+            })));
+        let by_origin = read_lines(
+            "origin",
+            &[r#"{"type":"user","turnOrigin":"","origin":"human","message":{"content":"go"}}"#],
+        );
+        assert!(by_origin.as_ref().is_some_and(|(t, _, _)| {
+            t.first_message
+                .as_ref()
+                .is_some_and(|m| m.typed_place().is_some())
+        }));
+        let told = read_lines(
+            "told",
+            &[
+                r#"{"type":"user","message":{"content":"you were started"}}"#,
+                r#"{"type":"user","turnOrigin":"human","message":{"content":"go"}}"#,
+            ],
+        );
+        assert!(told.as_ref().is_some_and(|(t, file, _)| {
+            t.first_message
+                == Some(FirstMessage {
+                    typed_by_you: false,
+                    place: at(file, 1),
+                })
+                && t.first_message
+                    .as_ref()
+                    .is_some_and(|m| m.typed_place().is_none())
+        }));
     }
 }
