@@ -32,7 +32,7 @@ export function frame(ts, w, h, now_ms) {
 
 /**
  * One pointer or key event or button command: `kind` ("set", "wheel", "down", "move", "leave", "up", "click", "key",
- * "level", "wider", "narrower", "page", "play", "speed", "scrub", "hold", "answer", "stop"), its screen point, its number
+ * "level", "wider", "narrower", "page", "play", "speed", "scrub", "hold", "answer", "stop", "aim", "air", "widths"), its screen point, its number
  * (the wheel's delta, a level, a speed, a minute) and its text (the key, the clicked element's action, or `set`'s
  * JSON). Returns what the page must do outside the picture (a toast, the sheet, a pane) as JSON text.
  *
