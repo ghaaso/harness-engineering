@@ -3,21 +3,20 @@
 //! compares the part a unit owns with what draw.js returned. Numbers agree to 1e-6 (relative above 1); strings exactly;
 //! a number written as a string on one side is read as a number.
 //!
-//! Two sets of cases (fp-B7, PLAN.md step 7.9):
-//! - The first page (level 0) of the units whose cases fp-B3 remade (tree, cards, lines, whole, group): draw.js run on
-//!   the first-page oracle's data with its starters and statuses, `expected/fp-input.json` and `fp-<group>.json`
-//!   (`oracle/fp.mjs`). The Rust layout is given the same day and state, and each session's starter and status as the
-//!   oracle's facts (`fp-input.json` `facts`), which is what the reader hands the page. The hooks are one block there,
-//!   which no JavaScript draws (fp-B3 made no hooks file): the block is judged by the SRS lines he approved for it
-//!   ([`BlockLine`]), never by the program's own output.
-//! - Every other layout: the round8 cases, `input.json` and `<group>.json`, as before. The units with no remade cases
-//!   (core, files, helpers, tracks) are judged on every layout of `input.json`, the first page included, as before.
+//! What the approved design redraws (fp-B7, PLAN.md step 7.9; tests/RETIRED.md lists each retired class with its SRS line):
+//! - The session tree (cards, pills, times, waits, bands, `you`, the lines layer, the session anchors and boxes, the
+//!   extent, `header.rails`, `header.tags`) is judged by property checks written from the SRS lines ([`TreeLine`]),
+//!   their expected values taken from the input facts, never from the Rust output. No JavaScript draws the new rules.
+//! - The first page's hooks are one block, judged by the SRS lines he approved for it ([`BlockLine`]).
+//! - Everything else keeps parity with draw.js on the round8 cases (`input.json`, `<group>.json`) and, for `whole` and
+//!   `group`, on fp-B3's cases (`fp-input.json`, `fp-<group>.json`), up to one move per layout ([`Shift`]): a part
+//!   below the tree moves as a whole when the tree above it changes height.
 //!
 //! Run the unit's oracle first: `node crates/picture/oracle/<group>.mjs` (and `node crates/picture/oracle/fp.mjs`).
 
 use picture::layout::draw::{Decoded, Element, Layer, mark_class};
 use picture::layout::hits::{Bounds, BoxKind};
-use picture::layout::input::{Config, Day, FileFacts, Level, Memory, State};
+use picture::layout::input::{Config, Day, FileFacts, Level, Memory, SessionState, State};
 use picture::layout::text::ApproxMeasure;
 use picture::layout::{Ctx, Picture, layout_picture};
 use picture::logic::views::View;
@@ -25,7 +24,7 @@ use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, json};
 use std::path::Path;
-use truth::{Basis, Known, Starter, Status, Statement};
+use truth::{Basis, Known, Starter, Statement, Status};
 
 /// `expected/input.json`.
 #[derive(Deserialize)]
@@ -68,7 +67,10 @@ pub struct Fact {
 /// session has reads or writes, which `FileFacts` holds as an empty map.
 fn file_facts<'de, D: Deserializer<'de>>(d: D) -> Result<FileFacts, D::Error> {
     let mut v = Value::deserialize(d)?;
-    if let Some(rw) = v.get_mut("rw").filter(|rw| rw.as_array().is_some_and(Vec::is_empty)) {
+    if let Some(rw) = v
+        .get_mut("rw")
+        .filter(|rw| rw.as_array().is_some_and(Vec::is_empty))
+    {
         *rw = Value::Object(Map::new());
     }
     FileFacts::deserialize(v).map_err(D::Error::custom)
@@ -89,7 +91,11 @@ fn first_page_day<'de, D: Deserializer<'de>>(d: D) -> Result<Day, D::Error> {
                 .collect()
         });
         if let Some(pairs) = pairs.filter(|p| !p.is_empty()) {
-            let len = pairs.iter().map(|(i, _)| i.saturating_add(1)).max().unwrap_or(0);
+            let len = pairs
+                .iter()
+                .map(|(i, _)| i.saturating_add(1))
+                .max()
+                .unwrap_or(0);
             let mut by_day = vec![String::new(); len];
             for (i, name) in pairs {
                 if let Some(slot) = by_day.get_mut(i) {
@@ -392,64 +398,228 @@ impl HooksPart {
                 .iter()
                 .any(|b| (b.0 - at.0).abs() <= 0.051 && (b.1 - at.1).abs() <= 0.051)
     }
+}
 
-    /// `v` without the hooks part, for the fields `whole` compares.
-    fn strip(path: &str, v: &Value) -> Value {
-        match (path, v) {
-            ("anchors", Value::Object(m)) => {
-                let mut m = m.clone();
-                m.remove("hook");
-                Value::Object(m)
+/// Whether a node of the normal form belongs to the session tree, which the approved design redraws (R-001 a normal tree
+/// in layers with box cards and full names, R-009 no rails and wrapped rows, R-092 the five words): `s:` cards and
+/// pills, `op:` the opened session's operations, `tm:` its times, `aw:` the waits, `band:` and `bandt:` History's
+/// bands, and `you`. Retired from parity (tests/RETIRED.md) and judged by [`TreeLine`].
+fn is_tree(n: &Value) -> bool {
+    let k = key_of(n);
+    k == "you"
+        || ["s:", "op:", "tm:", "aw:", "band:", "bandt:"]
+            .iter()
+            .any(|p| k.starts_with(p))
+}
+
+/// How far a part the approved design does not redraw (the wall, helpers, files, tracks, a group) moved as a whole: the
+/// approved tree above or beside it has another height, so its place moves with the tree. Parity is kept up to this one
+/// move per layout (tests/RETIRED.md, "Absolute places"); the move is read off the nodes both sides draw by the same key.
+#[derive(Debug, Clone, Copy, Default)]
+struct Shift {
+    dx: f64,
+    dy: f64,
+}
+
+impl Shift {
+    /// The move most nodes outside the tree share, by key, from draw.js's `want` to the Rust `got`.
+    fn of(want: &[Value], got: &[Value]) -> Self {
+        let mut seen: Vec<(Self, usize)> = Vec::new();
+        for w in want.iter().filter(|n| !is_tree(n)) {
+            let Some(g) = got.iter().find(|g| key_of(g) == key_of(w)) else {
+                continue;
+            };
+            let d = |k: &str| Some(num(g.get(k)?)? - num(w.get(k)?)?);
+            let (Some(dx), Some(dy)) = (d("x"), d("y")) else {
+                continue;
+            };
+            let near = |s: &Self| (s.dx - dx).abs() < 0.05 && (s.dy - dy).abs() < 0.05;
+            match seen.iter_mut().find(|(s, _)| near(s)) {
+                Some((_, n)) => *n = n.saturating_add(1),
+                None => seen.push((Self { dx, dy }, 1)),
             }
-            ("boxes", Value::Array(items)) => Value::Array(
-                items
-                    .iter()
-                    .filter(|b| b.get("k").and_then(Value::as_str) != Some("h"))
-                    .cloned()
+        }
+        seen.iter()
+            .fold(None, |best: Option<&(Self, usize)>, s| match best {
+                Some(b) if b.1 >= s.1 => Some(b),
+                _ => Some(s),
+            })
+            .map(|b| b.0)
+            .unwrap_or_default()
+    }
+
+    fn by(self, key: &str) -> Option<f64> {
+        match key {
+            "x" | "x0" | "x1" | "gx" | "cx" | "x2" => Some(self.dx),
+            "y" | "y0" | "y1" | "ya" | "top" | "cy" | "y2" => Some(self.dy),
+            _ => None,
+        }
+    }
+
+    /// A node of draw.js moved: its own place only (its elements are drawn relative to it).
+    fn node(self, n: &Value) -> Value {
+        let mut n = n.clone();
+        if let Some(o) = n.as_object_mut() {
+            for k in ["x", "y"] {
+                let moved = o.get(k).and_then(num).zip(self.by(k)).map(|(v, d)| v + d);
+                if let Some(v) = moved {
+                    o.insert(k.into(), json!(v));
+                }
+            }
+        }
+        n
+    }
+
+    /// A path's `d` moved (absolute commands only).
+    fn path(self, d: &Value) -> Value {
+        let Some(segs) = d.as_array() else {
+            return d.clone();
+        };
+        Value::Array(
+            segs.iter()
+                .map(|seg| {
+                    let Some(s) = seg.as_array() else {
+                        return seg.clone();
+                    };
+                    let cmd = s.first().and_then(Value::as_str).unwrap_or_default();
+                    let moved = s.iter().enumerate().map(|(i, v)| {
+                        let d = match (cmd, i) {
+                            (_, 0) => None,
+                            ("H", _) => Some(self.dx),
+                            ("V", _) => Some(self.dy),
+                            ("A", 6) => Some(self.dx),
+                            ("A", 7) => Some(self.dy),
+                            ("A", _) => None,
+                            (c, _) if c.chars().all(|ch| ch.is_ascii_uppercase()) => {
+                                Some(if i % 2 == 1 { self.dx } else { self.dy })
+                            }
+                            _ => None,
+                        };
+                        match (d, num(v)) {
+                            (Some(d), Some(n)) => json!(n + d),
+                            _ => v.clone(),
+                        }
+                    });
+                    Value::Array(moved.collect())
+                })
+                .collect(),
+        )
+    }
+
+    /// An absolute value moved (fields, the over layer): every place key and every path, at any depth.
+    fn abs(self, v: &Value) -> Value {
+        match v {
+            Value::Array(items) => Value::Array(items.iter().map(|x| self.abs(x)).collect()),
+            Value::Object(o) => Value::Object(
+                o.iter()
+                    .map(|(k, x)| {
+                        let moved = match (k.as_str(), self.by(k), num(x)) {
+                            ("d", _, _) => self.path(x),
+                            (_, Some(d), Some(n)) if !x.is_object() => json!(n + d),
+                            _ => self.abs(x),
+                        };
+                        (k.clone(), moved)
+                    })
                     .collect(),
             ),
-            ("keep", _) => Value::Null,
-            _ => v.clone(),
+            other => other.clone(),
         }
     }
 }
 
-/// Compares one expected entry with the Rust result `g`; `hooks` leaves the hooks part out (the first page's whole).
-fn judge_entry(e: &Value, g: &Value, at: &str, hooks: Option<&HooksPart>, bad: &mut Vec<String>) {
+/// A compared field without what the approved design redraws (tests/RETIRED.md): the extent (`bb`), the session
+/// anchors and boxes, `header.rails` and `header.tags` (judged by [`TreeLine`]); on the first page also the hooks part
+/// (judged by [`BlockLine`]); on fp-B3's cases (`remade`) the waiting tags, which R-027 as changed takes from the
+/// first-page oracle's statuses (judged by [`TreeLine::Waits`]). `None` when nothing of it is left.
+fn kept_field(path: &str, v: &Value, level0: bool, remade: bool) -> Option<Value> {
+    let drop_keys = |v: &Value, keys: &[&str]| match v {
+        Value::Object(m) => {
+            let mut m = m.clone();
+            for k in keys {
+                m.remove(*k);
+            }
+            Value::Object(m)
+        }
+        other => other.clone(),
+    };
+    let not_kind = |v: &Value, kinds: &[&str]| match v {
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .filter(|b| {
+                    !kinds
+                        .iter()
+                        .any(|k| b.get("k").and_then(Value::as_str) == Some(*k))
+                })
+                .cloned()
+                .collect(),
+        ),
+        other => other.clone(),
+    };
+    match (path, level0) {
+        ("bb" | "header.rails" | "header.tags" | "boxes|k=s" | "anchors.sess", _)
+        | ("keep" | "anchors.hook" | "boxes|k=h", true) => None,
+        ("anchors", false) => Some(drop_keys(v, &["sess"])),
+        ("anchors", true) => Some(drop_keys(v, &["sess", "hook"])),
+        ("boxes", false) => Some(not_kind(v, &["s"])),
+        ("boxes", true) => Some(not_kind(v, &["s", "h"])),
+        ("header", _) if remade => Some(drop_keys(v, &["rails", "tags", "waitingTags"])),
+        ("header", _) => Some(drop_keys(v, &["rails", "tags"])),
+        ("header.waitingTags", _) if remade => None,
+        _ => Some(v.clone()),
+    }
+}
+
+fn nodes_of(v: &Value) -> Vec<Value> {
+    v.get("nodes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Compares one expected entry with the Rust result `g`, for every element the approved design does not redraw, up to
+/// the one move of [`Shift`]. The tree's nodes and the lines layer are judged by [`TreeLine`]; on the first page
+/// (`level0`) the hooks by [`BlockLine`].
+fn judge_entry(
+    e: &Value,
+    g: &Value,
+    at: &str,
+    (level0, remade): (bool, bool),
+    bad: &mut Vec<String>,
+) {
     same(
         &e.get("missing").cloned().unwrap_or(Value::Null),
         &g.get("missing").cloned().unwrap_or(Value::Null),
         &format!("{at} missing"),
         bad,
     );
+    let got_nodes = nodes_of(g);
+    let hooks = level0.then(|| HooksPart::of(g));
+    let mut shift = Shift::default();
     if let Some(n) = e.get("nodes") {
         let prefixes = n
             .get("prefixes")
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let outside = |x: &&Value| hooks.is_none_or(|h| !h.holds(x));
         let want: Vec<Value> = n
             .get("items")
             .and_then(Value::as_array)
             .map(|ns| {
                 ns.iter()
-                    .filter(|x| hooks.is_none() || !is_wall_or_hook(x))
+                    .filter(|x| !is_tree(x) && !(level0 && is_wall_or_hook(x)))
                     .cloned()
                     .collect()
             })
             .unwrap_or_default();
-        let mine: Vec<Value> = g
-            .get("nodes")
-            .and_then(Value::as_array)
-            .map(|ns| {
-                ns.iter()
-                    .filter(|x| matches_prefix(key_of(x), &prefixes))
-                    .filter(outside)
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mine: Vec<Value> = got_nodes
+            .iter()
+            .filter(|x| matches_prefix(key_of(x), &prefixes) && !is_tree(x))
+            .filter(|x| hooks.as_ref().is_none_or(|h| !h.holds(x)))
+            .cloned()
+            .collect();
+        shift = Shift::of(&want, &mine);
+        let want: Vec<Value> = want.iter().map(|w| shift.node(w)).collect();
         same(
             &Value::Array(want),
             &Value::Array(mine),
@@ -459,41 +629,18 @@ fn judge_entry(e: &Value, g: &Value, at: &str, hooks: Option<&HooksPart>, bad: &
     }
     if let Some(Value::Object(fields)) = e.get("fields") {
         for (path, want) in fields {
-            let got = at_path(g, path);
-            let (want, got) = match hooks {
-                Some(_) => (HooksPart::strip(path, want), HooksPart::strip(path, &got)),
-                None => (want.clone(), got),
+            let (Some(want), Some(got)) = (
+                kept_field(path, want, level0, remade),
+                kept_field(path, &at_path(g, path), level0, remade),
+            ) else {
+                continue;
             };
-            same(&want, &got, &format!("{at} {path}"), bad);
+            same(&shift.abs(&want), &got, &format!("{at} {path}"), bad);
         }
-    }
-    if let Some(l) = e.get("lines") {
-        let want = l
-            .get("items")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let mine = g
-            .get("lines")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let full = l.get("mode").and_then(Value::as_str) != Some("prefix");
-        let head: Vec<Value> = if full {
-            want
-        } else {
-            want.into_iter().take(mine.len()).collect()
-        };
-        same(
-            &Value::Array(head),
-            &Value::Array(mine),
-            &format!("{at} lines"),
-            bad,
-        );
     }
     if let Some(o) = e.get("over") {
         same(
-            o.get("items").unwrap_or(&Value::Null),
+            &shift.abs(o.get("items").unwrap_or(&Value::Null)),
             g.get("over").unwrap_or(&Value::Null),
             &format!("{at} over"),
             bad,
@@ -518,12 +665,10 @@ fn entries(expected: &Value) -> Result<Vec<(usize, &Value)>, String> {
         .collect()
 }
 
-/// Judges the entries of `expected` whose layout `pick` takes; gives how many were judged.
+/// Judges every entry of `expected`; gives how many were judged.
 fn judge_file(
     (day, files, layouts): (&Day, &FileFacts, &[LayoutIn]),
     expected: &Value,
-    pick: impl Fn(&Config) -> bool,
-    first_page_whole: bool,
     (name, bad): (&str, &mut Vec<String>),
 ) -> Result<usize, String> {
     let mut judged = 0_usize;
@@ -531,90 +676,81 @@ fn judge_file(
         let l = layouts
             .get(i)
             .ok_or_else(|| format!("layout {i} is not in {name}"))?;
-        if !pick(&l.cfg) {
-            continue;
-        }
         let g = picture_json(&lay(day, files, l)?)?;
-        let hooks = first_page_whole.then(|| HooksPart::of(&g));
-        judge_entry(e, &g, &format!("{name} layout {i}"), hooks.as_ref(), bad);
+        let at = format!("{name} layout {i} level {:?}", l.cfg.level);
+        judge_entry(
+            e,
+            &g,
+            &at,
+            (l.cfg.level == Level::All, name == "fp-input.json"),
+            bad,
+        );
         judged = judged.saturating_add(1);
     }
     Ok(judged)
 }
 
-/// What judges a unit's first-page (level-0) layouts.
-enum FirstPage {
-    /// fp-B3's remade cases: `fp-<group>.json` on `fp-input.json`.
-    Remade,
-    /// The hooks, which fp-B3 could not remake: the block's SRS lines ([`BlockLine`]).
-    HooksBlock,
-    /// No first-page case was remade for the unit: the round8 cases judge level 0 as every other level.
-    Round8,
-}
-
-/// The units whose cases `oracle/fp.mjs` remade (its `PICK`), and the hooks.
-fn first_page_of(group: &str) -> FirstPage {
+/// The [`TreeLine`]s that replace a unit's retired parity cases (tests/RETIRED.md); `whole` holds them all.
+fn tree_lines_of(group: &str) -> &'static [TreeLine] {
     match group {
-        "tree" | "cards" | "lines" | "whole" | "group" => FirstPage::Remade,
-        "hooks" => FirstPage::HooksBlock,
-        _ => FirstPage::Round8,
+        "tree" => &[
+            TreeLine::ParentAbove,
+            TreeLine::NoOverlap,
+            TreeLine::NoRails,
+        ],
+        "cards" => &[
+            TreeLine::NameWhole,
+            TreeLine::FiveWords,
+            TreeLine::OneNodePerBox,
+            TreeLine::Waits,
+        ],
+        "lines" => &[TreeLine::StarterLines, TreeLine::FewerLines],
+        "whole" => &TREE_LINES,
+        _ => &[],
     }
 }
 
-/// Compares one unit's part of every layout it covers; `Err` lists the first differences. The first page is judged by
-/// fp-B3's remade cases or by the hooks block's SRS lines where the unit has them, every other layout by the round8 cases.
+/// Compares one unit's part of every layout with draw.js's, for what the approved design does not redraw: the round8
+/// cases on `input.json`, and for the units fp-B3 remade beyond the tree (`whole`, `group`) its cases on
+/// `fp-input.json`. Then the unit's [`TreeLine`]s (`tree_lines_of`); `whole` also runs every [`BlockLine`]. `Err` lists the first differences.
 pub fn check_group(group: &str) -> Result<(), String> {
-    let first = first_page_of(group);
     let inputs: Inputs = read_json("input.json")?;
     let expected: Value = read_json(&format!("{group}.json"))?;
     let mut bad = Vec::new();
-    let round8 = |cfg: &Config| matches!(first, FirstPage::Round8) || cfg.level != Level::All;
     let mut judged = judge_file(
         (&inputs.day, &inputs.files, &inputs.layouts),
         &expected,
-        round8,
-        false,
         ("input.json", &mut bad),
     )?;
-    if matches!(first, FirstPage::Remade) {
+    if matches!(group, "whole" | "group") {
         let fp = first_page_inputs()?;
         let remade: Value = read_json(&format!("fp-{group}.json"))?;
         judged = judged.saturating_add(judge_file(
             (&fp.day, &fp.files, &fp.layouts),
             &remade,
-            |cfg| cfg.level == Level::All,
-            group == "whole",
             ("fp-input.json", &mut bad),
         )?);
     }
-    if matches!(first, FirstPage::HooksBlock) || group == "whole" {
-        for line in BLOCK_LINES {
-            if let Err(e) = hooks_block(line) {
-                bad.push(e);
-            }
-        }
+    if group == "whole" {
+        bad.extend(BLOCK_LINES.into_iter().filter_map(|l| hooks_block(l).err()));
     }
+    bad.extend(
+        tree_lines_of(group)
+            .iter()
+            .filter_map(|l| tree_line(*l).err()),
+    );
     if judged == 0 {
         return Err(format!("{group}: no layout judged"));
     }
     if bad.is_empty() {
         return Ok(());
     }
-    // where the differences are: per input file and level of the layout
     let mut whereabouts: Vec<(String, usize)> = Vec::new();
     for b in &bad {
-        let mut words = b.split_whitespace();
-        let place = match (words.next(), words.next(), words.next()) {
-            (Some(file), Some("layout"), Some(i)) => {
-                let layouts = if file == "input.json" { &inputs.layouts } else { &[][..] };
-                let level = i
-                    .parse::<usize>()
-                    .ok()
-                    .and_then(|i| layouts.get(i))
-                    .map_or_else(String::new, |l| format!(" level {:?}", l.cfg.level));
-                format!("{file}{level}")
-            }
-            _ => "hooks block".to_string(),
+        let w: Vec<&str> = b.split_whitespace().take(5).collect();
+        let place = match w.as_slice() {
+            [file, "layout", _, "level", level] => format!("{file} {level}"),
+            _ => "property lines".to_string(),
         };
         match whereabouts.iter_mut().find(|(p, _)| *p == place) {
             Some((_, n)) => *n = n.saturating_add(1),
@@ -628,6 +764,450 @@ pub fn check_group(group: &str) -> Result<(), String> {
         bad.len().saturating_add(more),
         bad.join("\n")
     ))
+}
+
+/// One SRS line the session tree is judged by, now that the approved design redraws it and no JavaScript draws the new
+/// rules: a property check (the method of property-based testing when there is no reference implementation), its
+/// expected values taken from the input facts (each session's starter and status, its name, the day), never from the
+/// Rust output. Run on every layout of `input.json` and of `fp-input.json` (whose sessions carry the first-page
+/// oracle's starters and statuses).
+#[derive(Debug, Clone, Copy)]
+pub enum TreeLine {
+    /// R-001 "a tree read top to bottom": a box whose starter is known and drawn sits below its starter's box.
+    ParentAbove,
+    /// R-006, R-009: no two session boxes overlap, nor a session box and a hook box (siblings side by side or wrapped).
+    NoOverlap,
+    /// R-009 "keeping the tree's shape with no rails".
+    NoRails,
+    /// R-001 box cards, N10 and N21 (FIRST-PAGE-ORCH.md (a)): a box grows with its name; a name is never cut.
+    NameWhole,
+    /// R-092, R-090: a card says one of the five words or "not known", the word of a session in its box, never
+    /// today's "ended" or "waiting".
+    FiveWords,
+    /// R-001 layers and R-008: on the first page a session started by a drawn session is inside that box (one node),
+    /// and every session today's draw.js draws there is drawn or inside a drawn box (R-008's floor, "⊇ today's set").
+    OneNodePerBox,
+    /// R-001, R-007, R-090: an arrow into a box only from a starter on show: solid when recorded, dashed when worked
+    /// out, none when not known or not on show.
+    StarterLines,
+    /// R-007 (a): lines on the picture ≤ today's count at the same moment and view.
+    FewerLines,
+    /// R-027 as changed: the sessions that wait for him are those whose status says so (the first-page oracle's set).
+    Waits,
+}
+
+/// Every line of [`TreeLine`].
+pub const TREE_LINES: [TreeLine; 9] = [
+    TreeLine::ParentAbove,
+    TreeLine::NoOverlap,
+    TreeLine::NoRails,
+    TreeLine::NameWhole,
+    TreeLine::FiveWords,
+    TreeLine::OneNodePerBox,
+    TreeLine::StarterLines,
+    TreeLine::FewerLines,
+    TreeLine::Waits,
+];
+
+/// One layout as the tree's lines need it.
+struct TreeCase<'a> {
+    at: String,
+    day: &'a Day,
+    layout: &'a LayoutIn,
+    picture: Picture,
+    got: Value,
+    /// draw.js's whole result at this layout (`whole.json` or `fp-whole.json`).
+    drawn: &'a Value,
+    /// Whether the layout's sessions carry the first-page oracle's facts.
+    facts: bool,
+}
+
+/// The session that started `x`, when its starter is known (`"you"` for him), and whether that was worked out.
+fn known_starter(k: &Known<Starter>) -> Option<(&str, bool)> {
+    match k {
+        Known::Recorded { value, .. } => Some((starter_id(value), false)),
+        Known::WorkedOut { value, .. } => Some((starter_id(value), true)),
+        Known::NotKnown { .. } => None,
+    }
+}
+
+fn starter_id(s: &Starter) -> &str {
+    match s {
+        Starter::You => "you",
+        Starter::Session { id } => id,
+    }
+}
+
+/// The session boxes the Rust picture draws: id and bounds.
+fn session_boxes(p: &Picture) -> Vec<(&str, Bounds)> {
+    p.boxes
+        .iter()
+        .filter(|b| b.kind == BoxKind::Session)
+        .map(|b| (b.id.as_str(), b.at))
+        .collect()
+}
+
+fn state_of<'a>(l: &'a LayoutIn, id: &str) -> Option<&'a SessionState> {
+    l.state.sessions.iter().find(|x| x.id == id)
+}
+
+/// A session's starter and status as the page is given them: the layout's state, into which the loader put the
+/// first-page oracle's facts. A session the state has no entry for has none (the page draws it as not known).
+fn facts_of<'a>(c: &'a TreeCase<'_>, id: &str) -> Option<(&'a Known<Starter>, &'a Known<Status>)> {
+    state_of(c.layout, id).map(|x| (&x.starter, &x.status))
+}
+
+/// The session a session came of: its known starter (not him) where the layout carries the oracle's facts; else the
+/// day's `parent`, which the page reads when the data sent no starter at all (as `Why::NotSent` means everywhere).
+fn parent_of<'a>(c: &'a TreeCase<'_>, id: &str) -> Option<&'a str> {
+    match c.facts {
+        true => facts_of(c, id)
+            .and_then(|(s, _)| known_starter(s))
+            .map(|(p, _)| p)
+            .filter(|p| *p != "you"),
+        false => c
+            .day
+            .sessions
+            .iter()
+            .find(|s| s.id == id)
+            .and_then(|s| s.parent.as_deref()),
+    }
+}
+
+/// The last point of a path's `d`.
+fn path_end(d: &Value) -> Option<(f64, f64)> {
+    let mut at = (0.0, 0.0);
+    for seg in d.as_array()? {
+        let s = seg.as_array()?;
+        let args: Vec<f64> = s.iter().skip(1).filter_map(num).collect();
+        let n = args.len();
+        match s.first()?.as_str()? {
+            "H" => at.0 = *args.last()?,
+            "V" => at.1 = *args.last()?,
+            _ => {
+                if let (Some(x), Some(y)) =
+                    (args.get(n.wrapping_sub(2)), args.get(n.wrapping_sub(1)))
+                {
+                    at = (*x, *y);
+                }
+            }
+        }
+    }
+    Some(at)
+}
+
+/// The `path` elements of a lines layer in the normal form.
+fn paths(lines: Option<&Value>) -> Vec<&Value> {
+    lines
+        .and_then(Value::as_array)
+        .map(|ls| {
+            ls.iter()
+                .filter(|l| l.get("t").and_then(Value::as_str) == Some("path"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The arrows that end just above box `b` (the tree draws a line into a box down to 2 px above its top), each with
+/// whether it is dashed.
+fn arrows_into(got: &Value, b: &Bounds) -> Vec<bool> {
+    paths(got.get("lines"))
+        .into_iter()
+        .filter_map(|l| {
+            let a = l.get("a")?;
+            let (x, y) = path_end(a.get("d")?)?;
+            let into = x >= b.x0 - 0.5 && x <= b.x1 + 0.5 && (y - (b.y0 - 2.0)).abs() <= 3.0;
+            into.then(|| a.get("stroke-dasharray").is_some())
+        })
+        .collect()
+}
+
+fn overlap(a: &Bounds, b: &Bounds) -> bool {
+    const E: f64 = 0.5;
+    a.x0 < b.x1 - E && b.x0 < a.x1 - E && a.y0 < b.y1 - E && b.y0 < a.y1 - E
+}
+
+fn collapsed(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The five words and "not known".
+fn status_words() -> Vec<&'static str> {
+    let mut w: Vec<&'static str> = [
+        Status::Working,
+        Status::WaitsForYou,
+        Status::Quiet,
+        Status::Finished,
+        Status::Abandoned,
+    ]
+    .iter()
+    .map(|s| s.word())
+    .collect();
+    w.push(Basis::NotKnown.word());
+    w
+}
+
+fn starts_with_word(t: &str, w: &str) -> bool {
+    t == w || t.strip_prefix(w).is_some_and(|rest| rest.starts_with(' '))
+}
+
+/// The ids of `id` and of every session whose known starters lead to it.
+fn in_box_of<'a>(c: &'a TreeCase<'_>, id: &'a str) -> Vec<&'a str> {
+    let mut out = vec![id];
+    let mut i = 0_usize;
+    while let Some(&cur) = out.get(i) {
+        for s in &c.day.sessions {
+            if parent_of(c, &s.id) == Some(cur) && !out.contains(&s.id.as_str()) {
+                out.push(s.id.as_str());
+            }
+        }
+        i = i.saturating_add(1);
+    }
+    out
+}
+
+/// The word a session's status gives, or "not known".
+fn word_of(k: &Known<Status>) -> &'static str {
+    match k {
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => value.word(),
+        Known::NotKnown { .. } => Basis::NotKnown.word(),
+    }
+}
+
+fn judge_tree(line: TreeLine, c: &TreeCase<'_>, bad: &mut Vec<String>) {
+    let at = format!("{} {line:?}", c.at);
+    let drawn = session_boxes(&c.picture);
+    let box_of = |id: &str| drawn.iter().find(|(d, _)| *d == id).map(|(_, b)| *b);
+    let level = c.layout.cfg.level;
+    let plain = matches!(level, Level::All | Level::Hooks);
+    match line {
+        TreeLine::ParentAbove if plain => {
+            for (id, b) in &drawn {
+                let Some(p) = parent_of(c, id) else {
+                    continue;
+                };
+                if let Some(pb) = box_of(p).filter(|pb| p != *id && b.y0 < pb.y1 - 0.5) {
+                    bad.push(format!(
+                        "{at}: {id} (top {}) is not below its starter {p} (bottom {})",
+                        b.y0, pb.y1
+                    ));
+                }
+            }
+        }
+        TreeLine::NoOverlap => {
+            let hooks: Vec<Bounds> = c
+                .picture
+                .boxes
+                .iter()
+                .filter(|b| b.kind == BoxKind::Hook)
+                .map(|b| b.at)
+                .collect();
+            for (i, (a, ab)) in drawn.iter().enumerate() {
+                for (b, bb) in drawn.iter().skip(i.saturating_add(1)) {
+                    if overlap(ab, bb) {
+                        bad.push(format!("{at}: the boxes of {a} and {b} overlap"));
+                    }
+                }
+                if hooks.iter().any(|h| overlap(ab, h)) {
+                    bad.push(format!("{at}: the box of {a} overlaps a hook box"));
+                }
+            }
+        }
+        TreeLine::NoRails => {
+            if c.picture.header.rails {
+                bad.push(format!("{at}: the tree is drawn on rails"));
+            }
+        }
+        TreeLine::NameWhole => {
+            for n in nodes_of(&c.got)
+                .iter()
+                .filter(|n| key_of(n).starts_with("s:"))
+            {
+                let id = key_of(n).trim_start_matches("s:");
+                let Some(s) = c.day.sessions.iter().find(|s| s.id == id) else {
+                    bad.push(format!("{at}: a box for {id}, which the day does not hold"));
+                    continue;
+                };
+                let mut said = Vec::new();
+                texts(n, &mut said);
+                let all = collapsed(&said.join(" "));
+                if !all.contains(&collapsed(&s.name)) {
+                    bad.push(format!(
+                        "{at}: the box of {id} does not show its name {:?} whole: {said:?}",
+                        s.name
+                    ));
+                }
+            }
+        }
+        TreeLine::FiveWords if c.facts => {
+            let words = status_words();
+            for n in nodes_of(&c.got)
+                .iter()
+                .filter(|n| key_of(n).starts_with("s:"))
+            {
+                let id = key_of(n).trim_start_matches("s:");
+                let mut said = Vec::new();
+                texts(n, &mut said);
+                let shown: Vec<&str> = said
+                    .iter()
+                    .filter_map(|t| words.iter().find(|w| starts_with_word(t, w)).copied())
+                    .collect();
+                let allowed: Vec<&str> = in_box_of(c, id)
+                    .iter()
+                    .filter_map(|s| facts_of(c, s))
+                    .map(|(_, w)| word_of(w))
+                    .collect();
+                if shown.is_empty() || shown.iter().any(|w| !allowed.contains(w)) {
+                    bad.push(format!("{at}: the box of {id} says {shown:?} in {said:?}; its sessions are {allowed:?}"));
+                }
+                if let Some(old) = said
+                    .iter()
+                    .find(|t| starts_with_word(t, "ended") || starts_with_word(t, "waiting"))
+                {
+                    bad.push(format!("{at}: the box of {id} says today's word {old:?}"));
+                }
+            }
+        }
+        TreeLine::OneNodePerBox if level == Level::All => {
+            let drawn_today = nodes_of(c.drawn);
+            let today: Vec<&str> = drawn_today
+                .iter()
+                .filter_map(|n| key_of(n).strip_prefix("s:"))
+                .collect();
+            for id in today {
+                let chain = {
+                    let mut chain = vec![id];
+                    while let Some(up) = chain
+                        .last()
+                        .and_then(|cur| parent_of(c, cur))
+                        .filter(|p| !chain.contains(p))
+                    {
+                        chain.push(up);
+                    }
+                    chain
+                };
+                if !chain.iter().any(|id| box_of(id).is_some()) {
+                    bad.push(format!(
+                        "{at}: {id}, drawn today, is neither drawn nor inside a drawn box"
+                    ));
+                }
+                let started_by_drawn = facts_of(c, id)
+                    .and_then(|(k, _)| match k {
+                        Known::Recorded {
+                            value: Starter::Session { id },
+                            ..
+                        } => Some(id.as_str()),
+                        _ => None,
+                    })
+                    .is_some_and(|p| box_of(p).is_some());
+                if started_by_drawn && box_of(id).is_some() {
+                    bad.push(format!(
+                        "{at}: {id} is drawn beside the box of the session that started it"
+                    ));
+                }
+            }
+        }
+        TreeLine::StarterLines if plain => {
+            for (id, b) in &drawn {
+                let into = arrows_into(&c.got, b);
+                let want = facts_of(c, id)
+                    .and_then(|(k, _)| known_starter(k))
+                    .filter(|(p, _)| *p == "you" || box_of(p).is_some() && p != id)
+                    .map(|(_, worked_out)| worked_out);
+                let ok = match want {
+                    Some(dashed) => into == [dashed],
+                    None => into.is_empty(),
+                };
+                if !ok {
+                    bad.push(format!("{at}: arrows into {id} {into:?} (true = dashed); its starter wants {want:?}"));
+                }
+            }
+        }
+        TreeLine::FewerLines => {
+            let today = paths(c.drawn.get("lines").and_then(|l| l.get("items"))).len();
+            let now = paths(c.got.get("lines")).len();
+            if now > today {
+                bad.push(format!("{at}: {now} lines, today's draw.js draws {today}"));
+            }
+        }
+        TreeLine::Waits if c.facts => {
+            let want: Vec<&str> = c
+                .layout
+                .state
+                .sessions
+                .iter()
+                .filter(|x| {
+                    facts_of(c, &x.id)
+                        .is_some_and(|(_, k)| word_of(k) == Status::WaitsForYou.word())
+                })
+                .map(|x| x.tag.as_str())
+                .collect();
+            if c.picture.header.waiting_tags != want {
+                bad.push(format!(
+                    "{at}: waits for {:?}, the statuses say {want:?}",
+                    c.picture.header.waiting_tags
+                ));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Judges the session tree by one SRS line on every layout of `input.json` and `fp-input.json`.
+pub fn tree_line(line: TreeLine) -> Result<(), String> {
+    let inputs: Inputs = read_json("input.json")?;
+    let whole: Value = read_json("whole.json")?;
+    let fp = first_page_inputs()?;
+    let fp_whole: Value = read_json("fp-whole.json")?;
+    let sets = [
+        (
+            "input.json",
+            &inputs.day,
+            &inputs.files,
+            &inputs.layouts,
+            &whole,
+            false,
+        ),
+        (
+            "fp-input.json",
+            &fp.day,
+            &fp.files,
+            &fp.layouts,
+            &fp_whole,
+            true,
+        ),
+    ];
+    let mut bad = Vec::new();
+    let mut judged = 0_usize;
+    for (name, day, files, layouts, expected, facts) in sets {
+        for (i, drawn) in entries(expected)? {
+            let layout = layouts
+                .get(i)
+                .ok_or_else(|| format!("layout {i} is not in {name}"))?;
+            let picture = lay(day, files, layout)?;
+            let got = picture_json(&picture)?;
+            let c = TreeCase {
+                at: format!("{name} layout {i} level {:?}", layout.cfg.level),
+                day,
+                layout,
+                picture,
+                got,
+                drawn,
+                facts,
+            };
+            judge_tree(line, &c, &mut bad);
+            judged = judged.saturating_add(1);
+        }
+    }
+    if judged == 0 {
+        return Err(format!("{line:?}: no layout judged"));
+    }
+    if bad.is_empty() {
+        return Ok(());
+    }
+    let more = bad.len().saturating_sub(12);
+    bad.truncate(12);
+    Err(format!("tree, {line:?} ({more} more):\n{}", bad.join("\n")))
 }
 
 /// One SRS line the first page's hooks block is judged by. No JavaScript draws the block (fp-B3 made no hooks file), so
@@ -702,7 +1282,11 @@ fn the_block(c: &FirstPageCase<'_>) -> Result<Block, String> {
         .got
         .get("nodes")
         .and_then(Value::as_array)
-        .map(|ns| ns.iter().filter(|n| !is_wall_or_hook(n) && part.holds(n)).collect())
+        .map(|ns| {
+            ns.iter()
+                .filter(|n| !is_wall_or_hook(n) && part.holds(n))
+                .collect()
+        })
         .unwrap_or_default();
     let [node] = nodes.as_slice() else {
         return Err(format!(
@@ -806,7 +1390,11 @@ fn judge_line(
         }
         BlockLine::OpensHooks => {
             let b = the_block(c)?;
-            let act = b.node.get("act").and_then(Value::as_str).unwrap_or_default();
+            let act = b
+                .node
+                .get("act")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let mut view = View::default();
             let effects = view.click(act, false, &fp.day.sessions, c.layout.cfg.now);
             if view.level != Level::Hooks {
@@ -818,14 +1406,21 @@ fn judge_line(
         }
         BlockLine::ArrowsLand => {
             let b = the_block(c)?;
-            let want = pair_ids(c.drawn.get("fields").and_then(|f| f.get("anchors")).and_then(|a| a.get("hook")));
+            let want = pair_ids(
+                c.drawn
+                    .get("fields")
+                    .and_then(|f| f.get("anchors"))
+                    .and_then(|a| a.get("hook")),
+            );
             if want.is_empty() {
                 return Err(format!("{at}: draw.js anchors no hook at this layout"));
             }
             let got = &c.picture.anchors.hook;
             for id in &want {
                 if !got.iter().any(|(g, _)| g == id) {
-                    bad.push(format!("{at}: hook {id} has no anchor, so its arrows land nowhere"));
+                    bad.push(format!(
+                        "{at}: hook {id} has no anchor, so its arrows land nowhere"
+                    ));
                 }
             }
             for (id, a) in got {
@@ -838,7 +1433,12 @@ fn judge_line(
             }
         }
         BlockLine::OneOpeningAway => {
-            let want = pair_ids(c.drawn.get("fields").and_then(|f| f.get("anchors")).and_then(|a| a.get("hook")));
+            let want = pair_ids(
+                c.drawn
+                    .get("fields")
+                    .and_then(|f| f.get("anchors"))
+                    .and_then(|a| a.get("hook")),
+            );
             let cfg = &c.layout.cfg;
             let hooks_view = fp
                 .layouts
@@ -849,7 +1449,9 @@ fn judge_line(
                         && l.cfg.max_w == cfg.max_w
                         && l.cfg.group.is_none()
                 })
-                .ok_or_else(|| format!("{at}: fp-input.json has no Hooks view beside this layout"))?;
+                .ok_or_else(|| {
+                    format!("{at}: fp-input.json has no Hooks view beside this layout")
+                })?;
             let g = picture_json(&lay(&fp.day, &fp.files, hooks_view)?)?;
             let drawn: Vec<&str> = g
                 .get("nodes")
@@ -858,7 +1460,9 @@ fn judge_line(
                 .unwrap_or_default();
             for id in &want {
                 if !drawn.contains(&format!("h:{id}").as_str()) {
-                    bad.push(format!("{at}: hook {id} is not drawn in the Hooks view one opening away"));
+                    bad.push(format!(
+                        "{at}: hook {id} is not drawn in the Hooks view one opening away"
+                    ));
                 }
             }
         }
@@ -870,7 +1474,9 @@ fn judge_line(
             for word in ["refused", "failed"] {
                 let n = marks.iter().filter(|k| k.result == word).count();
                 if !said.iter().any(|t| says_count(t, n, word)) {
-                    bad.push(format!("{at}: the block does not say {n} {word}; it says {said:?}"));
+                    bad.push(format!(
+                        "{at}: the block does not say {n} {word}; it says {said:?}"
+                    ));
                 }
             }
             let fails = c
@@ -915,12 +1521,18 @@ fn judge_line(
                     bad.push(format!("{at}: {t:?} rests on no fact"));
                 }
                 if s.mark != truth::weakest(&s.under) {
-                    bad.push(format!("{at}: {t:?} is marked {:?}, the weakest fact under it is not", s.mark));
+                    bad.push(format!(
+                        "{at}: {t:?} is marked {:?}, the weakest fact under it is not",
+                        s.mark
+                    ));
                 }
                 let class = class_of_text(&b.node, t).unwrap_or_default();
                 let wanted = mark_class(s.mark);
                 if wanted.is_some_and(|w| !class.split(' ').any(|x| x == w)) {
-                    bad.push(format!("{at}: {t:?} is {:?} and drawn with class {class:?}", s.mark));
+                    bad.push(format!(
+                        "{at}: {t:?} is {:?} and drawn with class {class:?}",
+                        s.mark
+                    ));
                 }
             }
         }
@@ -930,7 +1542,9 @@ fn judge_line(
             texts(&b.node, &mut said);
             let read: Vec<&String> = said.iter().filter(|t| t.contains("read")).collect();
             if read.is_empty() {
-                bad.push(format!("{at}: the block does not say when the hooks were read; it says {said:?}"));
+                bad.push(format!(
+                    "{at}: the block does not say when the hooks were read; it says {said:?}"
+                ));
             }
             for t in read {
                 let mark = statement(&c.picture, t).map(|s| s.mark);
