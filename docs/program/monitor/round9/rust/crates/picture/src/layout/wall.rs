@@ -12,6 +12,8 @@ use super::shapes::{TextSpec, check, colors, dia, tag_w, text as put_text, tri};
 use super::text::tw;
 use super::tree::Tree;
 use super::{Ctx, Out, Put, uniq};
+use super::{HOOKS_SOURCE, Readings};
+use truth::{Known, Rule, Why};
 
 /// One group of hooks under a caption.
 #[derive(Debug, Clone, Copy)]
@@ -107,8 +109,10 @@ pub struct HookLine {
 pub struct Wall {
     /// `HOOKS_ON`: levels 0 to 2.
     pub on: bool,
-    /// `COMPACT`: level 0.
+    /// Level 0: the hooks are one block (`block`), not a wall.
     pub compact: bool,
+    /// The hooks block of the first page (R-001 as approved): set at level 0.
+    pub block: Option<Block>,
     pub gates: Vec<Gate>,
     pub segs: Vec<WallSeg>,
     /// In draw order of their sessions.
@@ -122,6 +126,40 @@ pub struct Wall {
     pub gh: f64,
     pub wp: f64,
     pub n_rows: usize,
+}
+
+/// The hooks as one block on the first page: "Hooks, read <time>", the refused and failed counts of the minute, each
+/// with how it is known (R-090). Clicking it opens the Hooks view, where the wall stays as it is.
+#[derive(Debug, Clone)]
+pub struct Block {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// The first line as drawn: "Hooks, read 20:02", or "Hooks, read time not known".
+    pub title: String,
+    /// The line under the counts: how old the reading is, or that its age is not known.
+    pub age_text: String,
+    /// The refused and failed marks of the minute, counted.
+    pub refused: usize,
+    pub failed: usize,
+    /// How the read time is known (the weakest fact under the title and the age line).
+    pub read: Known<()>,
+    /// Minutes since the read, when the read time is known.
+    pub age: Option<f64>,
+    /// Whether the reading is older than the reader's interval; `None` when the read time is not known.
+    pub stale: Option<bool>,
+    /// The sessions the block stands for: every tag with a result on some hook.
+    pub tags: Vec<String>,
+}
+
+/// The block's line under the counts: how old the reading is, or that nobody told its time.
+fn age_line(age: Option<f64>, stale: Option<bool>, interval: f64) -> String {
+    match (age, stale) {
+        (Some(a), Some(true)) => format!("stale: read {a:.0} min ago, limit {interval:.0}"),
+        (Some(a), _) => format!("read {a:.0} min ago"),
+        (None, _) => "age not known".to_string(),
+    }
 }
 
 /// `rank`: `passed` 1, `refused` 2, `failed` 3; any other word has none.
@@ -255,8 +293,8 @@ fn collect_rows(ctx: &Ctx<'_>, tree: &mut Tree, gates: &mut [Gate]) {
 }
 
 /// `keepW(g)`: the width kept in `mem` never shrinks.
-fn keep_width(mem: &mut Memory, compact: bool, gate: &mut Gate) {
-    let key = format!("{}{}", if compact { 'c' } else { 'w' }, gate.id);
+fn keep_width(mem: &mut Memory, gate: &mut Gate) {
+    let key = format!("w{}", gate.id);
     let kept = mem.widths.get(&key).copied().unwrap_or(0.0);
     gate.w = js::max(kept, gate.w);
     mem.widths.insert(key, gate.w);
@@ -265,7 +303,6 @@ fn keep_width(mem: &mut Memory, compact: bool, gate: &mut Gate) {
 /// The width of each hook and the height of them all (the most rows any has), kept in `mem`.
 fn size_gates(ctx: &Ctx<'_>, mem: &mut Memory, wall: &mut Wall) {
     let m = ctx.measure;
-    let compact = wall.compact;
     let mut max_rows = 1.0_f64;
     for g in &mut wall.gates {
         g.fired = ctx.cfg.fired.get(&g.id).copied().unwrap_or(false);
@@ -278,16 +315,6 @@ fn size_gates(ctx: &Ctx<'_>, mem: &mut Memory, wall: &mut Wall) {
         } else {
             None
         };
-        if compact {
-            let mark = if matches!(g.worst, Some(HookResult::Failed | HookResult::Refused)) {
-                19.0
-            } else {
-                0.0
-            };
-            g.w = tw(m, &g.name, 14.5, 600.0) + 28.0 + mark;
-            keep_width(mem, compact, g);
-            continue;
-        }
         let mut w = tw(m, &g.name, 15.5, 600.0) + 30.0;
         let mut rows = 0.0_f64;
         for (kind, word) in ROWS {
@@ -306,23 +333,105 @@ fn size_gates(ctx: &Ctx<'_>, mem: &mut Memory, wall: &mut Wall) {
             w = js::max(w, tw(m, "not fired today", 13.0, 400.0) + 26.0);
         }
         g.w = js::max(w, 112.0);
-        keep_width(mem, compact, g);
+        keep_width(mem, g);
         max_rows = js::max(max_rows, rows);
     }
-    if !compact {
-        let kept = mem.rows.filter(|r| js::truthy(*r)).unwrap_or(1.0);
-        max_rows = js::max(kept, max_rows);
-        mem.rows = Some(max_rows);
-        wall.gh = 31.0 + max_rows * 25.0 + 6.0;
-    }
+    let kept = mem.rows.filter(|r| js::truthy(*r)).unwrap_or(1.0);
+    max_rows = js::max(kept, max_rows);
+    mem.rows = Some(max_rows);
+    wall.gh = 31.0 + max_rows * 25.0 + 6.0;
 }
 
+/// The hooks block of the first page, placed under the tree and centred. Every hook's anchor is the block's, so the
+/// arrows of R-004 go to the block (R-005's limit is the arrows' own).
+fn place_block(ctx: &Ctx<'_>, readings: &Readings, wall: &mut Wall) {
+    let m = ctx.measure;
+    let now = ctx.cfg.now;
+    let reading = readings.of(HOOKS_SOURCE);
+    let (title, read, age, stale, interval) = match reading {
+        Some(r) => {
+            let read = r.read_at.ground();
+            let age = match r.age(now) {
+                Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => Some(value),
+                Known::NotKnown { .. } => None,
+            };
+            let title = if read.is_known() {
+                format!("Hooks, read {}", r.clock)
+            } else {
+                "Hooks, read time not known".to_string()
+            };
+            (title, read, age, r.stale(now), r.interval)
+        }
+        None => (
+            "Hooks, read time not known".to_string(),
+            Known::not_known(Why::NotSent),
+            None,
+            None,
+            0.0,
+        ),
+    };
+    let count = |word: &str| ctx.state.marks.iter().filter(|k| k.result == word).count();
+    let mut tags: Vec<String> = Vec::new();
+    for g in &wall.gates {
+        for t in g
+            .rows
+            .failed
+            .iter()
+            .chain(&g.rows.refused)
+            .chain(&g.rows.passed)
+        {
+            if !tags.contains(t) {
+                tags.push(t.clone());
+            }
+        }
+    }
+    let age_text = age_line(age, stale, interval);
+    let counts_w = BLOCK_PAD * 2.0
+        + 2.0 * BLOCK_MARK
+        + tw(m, &format!("{} refused", count("refused")), 13.0, 400.0)
+        + BLOCK_GAP
+        + tw(m, &format!("{} failed", count("failed")), 13.0, 400.0);
+    let w = js::max_of(&[
+        BLOCK_PAD * 2.0 + tw(m, &title, 15.0, 600.0),
+        counts_w,
+        BLOCK_PAD * 2.0 + tw(m, &age_text, 13.0, 400.0),
+        BLOCK_MIN_W,
+    ]);
+    let block = Block {
+        x: js::r1(-w / 2.0),
+        y: wall.y_wall,
+        w,
+        h: BLOCK_H,
+        title,
+        age_text,
+        refused: count("refused"),
+        failed: count("failed"),
+        read,
+        age,
+        stale,
+        tags,
+    };
+    wall.gh = BLOCK_H;
+    wall.wall_w = w;
+    wall.wp = BLOCK_H + 46.0;
+    wall.wall_bottom = wall.y_wall + BLOCK_H + 12.0;
+    wall.block = Some(block);
+}
+
+const BLOCK_PAD: f64 = 16.0;
+const BLOCK_MARK: f64 = 16.0;
+const BLOCK_GAP: f64 = 22.0;
+const BLOCK_MIN_W: f64 = 240.0;
+const BLOCK_H: f64 = 84.0;
+
 /// The hooks section up to the anchors: rows, widths (kept in `mem`), wrapping, hook lines, `anchors.hook` and
-/// `anchors.sess`. Writes each session's `hook_res`.
+/// `anchors.sess`. Writes each session's `hook_res`. At level 0 the hooks are one block and every hook's anchor is
+/// the block's.
 pub fn lay_wall(
     ctx: &Ctx<'_>,
     tree: &mut Tree,
     mem: &mut Memory,
+    readings: &Readings,
     out: &mut Out,
 ) -> Result<Wall, LayoutError> {
     let level = ctx.cfg.level;
@@ -349,21 +458,39 @@ pub fn lay_wall(
             }
         }
         collect_rows(ctx, tree, &mut wall.gates);
-        size_gates(ctx, mem, &mut wall);
-        let max_w = ctx.cfg.max_w.filter(|w| js::truthy(*w)).unwrap_or(1e9);
-        wrap_rows(&mut wall, max_w - 32.0);
-        hook_lines(ctx, tree, &mut wall);
-        for g in &wall.gates {
-            out.anchors.hook.push((
-                g.id.clone(),
-                HookAnchor {
-                    x: js::r1(g.x + g.w / 2.0),
-                    y: g.y,
-                    x0: js::r1(g.x),
-                    w: js::r1(g.w),
-                    h: wall.gh,
-                },
-            ));
+        if wall.compact {
+            place_block(ctx, readings, &mut wall);
+            if let Some(b) = &wall.block {
+                for g in &wall.gates {
+                    out.anchors.hook.push((
+                        g.id.clone(),
+                        HookAnchor {
+                            x: js::r1(b.x + b.w / 2.0),
+                            y: b.y,
+                            x0: b.x,
+                            w: js::r1(b.w),
+                            h: b.h,
+                        },
+                    ));
+                }
+            }
+        } else {
+            size_gates(ctx, mem, &mut wall);
+            let max_w = ctx.cfg.max_w.filter(|w| js::truthy(*w)).unwrap_or(1e9);
+            wrap_rows(&mut wall, max_w - 32.0);
+            hook_lines(ctx, tree, &mut wall);
+            for g in &wall.gates {
+                out.anchors.hook.push((
+                    g.id.clone(),
+                    HookAnchor {
+                        x: js::r1(g.x + g.w / 2.0),
+                        y: g.y,
+                        x0: js::r1(g.x),
+                        w: js::r1(g.w),
+                        h: wall.gh,
+                    },
+                ));
+            }
         }
     }
     session_anchors(tree, wall.y_a, out);
@@ -452,7 +579,7 @@ fn js_key_order<T>(entries: &mut [(String, T)]) {
 
 /// The hooks left to right, a new row when the next would pass `max_w` (`WALLMAX`); centres each row.
 pub fn wrap_rows(wall: &mut Wall, max_w: f64) {
-    let gout = if wall.compact { 22.0 } else { 30.0 };
+    let gout = 30.0;
     let (mut wxp, mut wrow, mut last_gap) = (0.0_f64, 0_usize, 0.0_f64);
     let mut rows_w: Vec<f64> = Vec::new();
     let mut at = 0_usize;
@@ -496,7 +623,7 @@ pub fn wrap_rows(wall: &mut Wall, max_w: f64) {
     rows_w.push(wxp - last_gap);
     wall.n_rows = wrow.saturating_add(1);
     wall.wall_w = js::max_of(&rows_w);
-    wall.wp = wall.gh + if wall.compact { 46.0 } else { 72.0 };
+    wall.wp = wall.gh + 72.0;
     let half = |row: usize| rows_w.get(row).copied().unwrap_or(0.0) / 2.0;
     for g in &mut wall.gates {
         g.x -= half(g.row);
@@ -506,10 +633,8 @@ pub fn wrap_rows(wall: &mut Wall, max_w: f64) {
         s.x0 -= half(s.row);
         s.x1 -= half(s.row);
     }
-    wall.wall_bottom = wall.y_wall
-        + js::num(wall.n_rows.saturating_sub(1)) * wall.wp
-        + wall.gh
-        + if wall.compact { 12.0 } else { 30.0 };
+    wall.wall_bottom =
+        wall.y_wall + js::num(wall.n_rows.saturating_sub(1)) * wall.wp + wall.gh + 30.0;
 }
 
 /// `text(...)` into the open node: `(x, y)`, `(size, weight, fill)`, the anchor.
@@ -534,11 +659,7 @@ fn draw_frame(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
     let m = ctx.measure;
     let (wx0, wy0) = (-wall.wall_w / 2.0 - 16.0, wall.y_wall - 36.0);
     let below = js::num(wall.n_rows.saturating_sub(1)) * wall.wp + wall.gh;
-    let (frame_h, node_h) = if wall.compact {
-        (below + 24.0, 36.0 + below + 12.0)
-    } else {
-        (below + 44.0, 36.0 + below + 34.0)
-    };
+    let (frame_h, node_h) = (below + 44.0, 36.0 + below + 34.0);
     out.begin_put(&Put {
         key: "wall",
         kind: "wall",
@@ -570,7 +691,7 @@ fn draw_frame(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
         x1: wx0 + tw(m, "Hooks", 14.5, 700.0),
         y1: wy0 + 19.0,
     });
-    if !wall.compact {
+    {
         for s in &wall.segs {
             let Some(group) = GROUPS.get(s.group) else {
                 continue;
@@ -609,41 +730,6 @@ fn draw_frame(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
         }
     }
     out.list.end();
-}
-
-/// The compact chip of a hook (level 0): its name with the mark of its worst result.
-fn draw_chip(ctx: &Ctx<'_>, g: &Gate, out: &mut Out) {
-    let failed = g.worst == Some(HookResult::Failed);
-    let refused = g.worst == Some(HookResult::Refused);
-    let mark = if failed || refused { 19.0 } else { 0.0 };
-    let nx = (g.w - mark) / 2.0 + mark;
-    let name_w = tw(ctx.measure, &g.name, 14.5, 600.0);
-    if failed {
-        tri(
-            &mut out.list,
-            nx - name_w / 2.0 - 11.0,
-            18.0,
-            5.5,
-            colors::FAIL,
-            None,
-        );
-    } else if refused {
-        dia(
-            &mut out.list,
-            nx - name_w / 2.0 - 11.0,
-            18.0,
-            6.0,
-            colors::REF,
-        );
-    }
-    let fill = if g.fired { colors::INK } else { colors::FAINT };
-    label(
-        out,
-        (nx, 23.0),
-        &g.name,
-        (14.5, 600.0, fill),
-        Some("middle"),
-    );
 }
 
 /// What a tag chip says on click: the kind of event it opens, none for a pass.
@@ -786,9 +872,144 @@ fn draw_full(ctx: &Ctx<'_>, g: &Gate, out: &mut Out) {
     }
 }
 
-/// The wall and each hook drawn (`wall`, `h:` nodes), the heading and captions into `keep`, hooks into `boxes`.
+/// One text of the block, said with the facts it rests on (R-090): the mark of the weakest of them is the text's.
+fn say_text(
+    out: &mut Out,
+    at: (f64, f64),
+    style: (f64, f64, &str),
+    text: &str,
+    under: &[Known<()>],
+) {
+    out.list.open(
+        Tag::Text,
+        &[
+            (Attr::X, Val::Num(js::r1(at.0))),
+            (Attr::Y, Val::Num(js::r1(at.1))),
+            (Attr::FontSize, Val::Num(style.0)),
+            (Attr::FontWeight, Val::Num(style.1)),
+            (Attr::Fill, Val::Str(style.2)),
+        ],
+    );
+    out.list.say(text, under);
+    out.list.end();
+}
+
+/// The hooks block of the first page: its frame (dashed when the reading is stale or its time is not known), its title
+/// with the read time, the refused and failed counts each with its mark, and how old the reading is.
+fn draw_block(b: &Block, ctx: &Ctx<'_>, out: &mut Out) {
+    let m = ctx.measure;
+    out.begin_put(&Put {
+        key: "hooks",
+        kind: "block",
+        x: b.x,
+        y: b.y,
+        w: b.w,
+        h: b.h,
+        act: "hooks",
+        back: false,
+        tip: "Hooks \u{b7} click opens the Hooks view",
+    });
+    let (stroke, width) = if b.failed > 0 {
+        (colors::FAIL, 3.0)
+    } else if b.refused > 0 {
+        (colors::REF, 2.2)
+    } else {
+        ("#c5cbd6", 1.4)
+    };
+    let mut attrs = vec![
+        (Attr::Class, Val::Str("hit")),
+        (Attr::X, Val::Num(0.0)),
+        (Attr::Y, Val::Num(0.0)),
+        (Attr::Width, Val::Num(js::r1(b.w))),
+        (Attr::Height, Val::Num(b.h)),
+        (Attr::Rx, Val::Num(10.0)),
+        (Attr::Fill, Val::Str("#fff")),
+        (Attr::Stroke, Val::Str(stroke)),
+        (Attr::StrokeWidth, Val::Num(width)),
+    ];
+    if b.stale != Some(false) {
+        attrs.push((Attr::StrokeDasharray, Val::Str("5 4")));
+    }
+    out.list.open(Tag::Rect, &attrs);
+    out.list.end();
+    let counted = Known::worked_out((), Rule::CountedFromFacts);
+    let read_fill = match (b.read.is_known(), b.stale) {
+        (false, _) => colors::FAINT,
+        (true, Some(true)) => colors::FAIL,
+        (true, _) => colors::GREY,
+    };
+    say_text(
+        out,
+        (BLOCK_PAD, 28.0),
+        (15.0, 600.0, colors::INK),
+        &b.title,
+        std::slice::from_ref(&b.read),
+    );
+    let refused = format!("{} refused", b.refused);
+    let failed = format!("{} failed", b.failed);
+    let rw = tw(m, &refused, 13.0, 400.0);
+    let fx = BLOCK_PAD + BLOCK_MARK + rw + BLOCK_GAP;
+    dia(&mut out.list, BLOCK_PAD + 6.0, 47.0, 6.0, colors::REF);
+    tri(&mut out.list, fx + 6.0, 47.0, 5.5, colors::FAIL, None);
+    for (x, text, w) in [
+        (BLOCK_PAD + BLOCK_MARK, &refused, rw),
+        (fx + BLOCK_MARK, &failed, tw(m, &failed, 13.0, 400.0)),
+    ] {
+        say_text(
+            out,
+            (x, 52.0),
+            (13.0, 400.0, colors::INK),
+            text,
+            std::slice::from_ref(&counted),
+        );
+        let d = [Seg::M(js::r1(x), 56.0), Seg::H(js::r1(x + w))];
+        out.list.open(
+            Tag::Path,
+            &[
+                (Attr::D, Val::Path(&d)),
+                (Attr::Stroke, Val::Str(colors::LINE)),
+                (Attr::StrokeWidth, Val::Num(1.2)),
+                (Attr::StrokeDasharray, Val::Str("3 3")),
+            ],
+        );
+        out.list.end();
+    }
+    say_text(
+        out,
+        (BLOCK_PAD, 74.0),
+        (13.0, 400.0, read_fill),
+        &b.age_text,
+        std::slice::from_ref(&b.read),
+    );
+    out.list.end();
+    out.keep.push(Bounds {
+        x0: b.x,
+        y0: b.y,
+        x1: b.x + b.w,
+        y1: b.y + b.h,
+    });
+    out.boxes.push(HitBox {
+        kind: BoxKind::Hook,
+        id: "hooks".to_string(),
+        tag: String::new(),
+        tags: b.tags.clone(),
+        at: Bounds {
+            x0: b.x,
+            y0: b.y,
+            x1: b.x + b.w,
+            y1: b.y + b.h,
+        },
+    });
+}
+
+/// The wall and each hook drawn (`wall`, `h:` nodes), the heading and captions into `keep`, hooks into `boxes`; at
+/// level 0 the one hooks block instead.
 pub fn draw_wall(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
     if !wall.on {
+        return;
+    }
+    if let Some(b) = &wall.block {
+        draw_block(b, ctx, out);
         return;
     }
     draw_frame(ctx, wall, out);
@@ -802,22 +1023,12 @@ pub fn draw_wall(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
         let cap = GROUPS.get(g.group).map_or("", |x| x.cap);
         let tip = format!(
             "{} \u{b7} {}{}",
-            g.name,
-            cap,
-            if wall.compact {
-                ""
-            } else {
-                " \u{b7} click opens it at the side"
-            }
+            g.name, cap, " · click opens it at the side"
         );
-        let act = if wall.compact {
-            "hooks".to_string()
-        } else {
-            format!("h:{}", g.id)
-        };
+        let act = format!("h:{}", g.id);
         out.begin_put(&Put {
             key: &format!("h:{}", g.id),
-            kind: if wall.compact { "chip" } else { "gate" },
+            kind: "gate",
             x: g.x,
             y: g.y,
             w: g.w,
@@ -845,11 +1056,7 @@ pub fn draw_wall(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
         }
         out.list.open(Tag::Rect, &attrs);
         out.list.end();
-        if wall.compact {
-            draw_chip(ctx, g, out);
-        } else {
-            draw_full(ctx, g, out);
-        }
+        draw_full(ctx, g, out);
         out.list.end();
         let tags = uniq(
             [
@@ -875,5 +1082,110 @@ pub fn draw_wall(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
                 y1: g.y + wall.gh,
             },
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::SourceReading;
+    use crate::layout::input::{Config, Day, FileFacts, Mark, State};
+    use crate::layout::text::ApproxMeasure;
+    use truth::Place;
+
+    fn block_of(read_at: Option<Known<f64>>, marks: &[(&str, &str)]) -> Result<Block, String> {
+        let day = Day::default();
+        let state = State {
+            marks: marks
+                .iter()
+                .map(|(tag, result)| Mark {
+                    tag: (*tag).into(),
+                    part: "hook:x".into(),
+                    result: (*result).into(),
+                })
+                .collect(),
+            ..State::default()
+        };
+        let cfg = Config {
+            now: 100.0,
+            ..Config::default()
+        };
+        let files = FileFacts::default();
+        let ctx = Ctx {
+            day: &day,
+            state: &state,
+            cfg: &cfg,
+            files: &files,
+            measure: &ApproxMeasure,
+        };
+        let readings = Readings {
+            sources: read_at
+                .map(|at| SourceReading {
+                    source: HOOKS_SOURCE.into(),
+                    clock: "20:02".into(),
+                    read_at: at,
+                    interval: 15.0,
+                })
+                .into_iter()
+                .collect(),
+        };
+        let mut wall = Wall {
+            y_wall: 300.0,
+            ..Wall::default()
+        };
+        place_block(&ctx, &readings, &mut wall);
+        wall.block.ok_or_else(|| "no block was placed".to_string())
+    }
+
+    fn at(minute: f64) -> Known<f64> {
+        Known::recorded(
+            minute,
+            Place::Read {
+                source: HOOKS_SOURCE.into(),
+                at_ms: 0.0,
+            },
+        )
+    }
+
+    #[test]
+    fn the_block_says_when_it_was_read_and_counts_refused_and_failed() -> Result<(), String> {
+        let b = block_of(
+            Some(at(95.0)),
+            &[
+                ("A", "refused"),
+                ("B", "failed"),
+                ("A", "refused"),
+                ("C", "passed"),
+            ],
+        )?;
+        assert_eq!(b.title, "Hooks, read 20:02");
+        assert_eq!((b.refused, b.failed), (2, 1));
+        assert_eq!(b.age, Some(5.0));
+        assert_eq!(b.stale, Some(false));
+        assert_eq!(b.age_text, "read 5 min ago");
+        assert!(b.read.is_known());
+        assert!((b.x + b.w / 2.0).abs() < 0.1, "centred under the tree");
+        Ok(())
+    }
+
+    #[test]
+    fn a_reading_past_the_interval_is_stale_and_says_so() -> Result<(), String> {
+        let b = block_of(Some(at(60.0)), &[])?;
+        assert_eq!(b.stale, Some(true));
+        assert_eq!(b.age_text, "stale: read 40 min ago, limit 15");
+        assert_eq!((b.refused, b.failed), (0, 0));
+        Ok(())
+    }
+
+    #[test]
+    fn a_read_time_nobody_gave_is_drawn_as_not_known_never_as_fresh() -> Result<(), String> {
+        for given in [None, Some(Known::not_known(Why::NoRecord))] {
+            let b = block_of(given, &[])?;
+            assert_eq!(b.title, "Hooks, read time not known");
+            assert_eq!(b.age_text, "age not known");
+            assert_eq!((b.age, b.stale), (None, None));
+            assert!(!b.read.is_known());
+        }
+        Ok(())
     }
 }
