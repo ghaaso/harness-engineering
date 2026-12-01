@@ -129,6 +129,9 @@ const TITLE_LINES: f64 = 6.0;
 const PILL_NAME_W: f64 = 260.0;
 /// Height of a folded stretch's band.
 pub const BAND_H: f64 = 28.0;
+/// Text sizes of a folded stretch in History: larger than the 13 px it had (his point 9); the band is 28 px high.
+const BAND_T: f64 = 15.0;
+const BAND_P: f64 = 14.0;
 
 impl Tree {
     /// A node's number by a reader; `0` for an index that is not there (draw.js would read `undefined`).
@@ -261,15 +264,29 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
 
 /// `sizeCard(n)`.
 pub fn size_card(ctx: &Ctx<'_>, n: &mut SessionNode) {
+    let page = ctx.cfg.max_w.filter(|w| js::truthy(*w)).unwrap_or(1e9);
+    size_card_within(ctx, n, page);
+}
+
+/// Narrowest a card is made to wrap its name into.
+const CARD_MIN_W: f64 = 150.0;
+
+/// `sizeCard` for a card that may be at most `cap` wide: the name wraps inside the card, whole, rather than the card
+/// standing wider than the page.
+pub fn size_card_within(ctx: &Ctx<'_>, n: &mut SessionNode, cap: f64) {
     let m = ctx.measure;
+    let cap = js::max(CARD_MIN_W, js::min(CARD_MAX_W, cap));
+    let squeezed = tw(m, &n.name, 15.5, 600.0) + 24.0 > cap;
     let waiting = n.state == "waiting";
     n.card = true;
     let base = if waiting { WW } else { CW };
-    n.w = js::min(
-        js::max(base, tw(m, &n.name, 15.5, 600.0) + 24.0),
-        CARD_MAX_W,
-    );
-    n.title_lines = wrap(m, &n.name, 15.5, 600.0, n.w - 24.0, TITLE_LINES);
+    n.w = js::min(js::max(base, tw(m, &n.name, 15.5, 600.0) + 24.0), cap);
+    let max_lines = if squeezed && cap < CARD_MAX_W {
+        40.0
+    } else {
+        TITLE_LINES
+    };
+    n.title_lines = wrap(m, &n.name, 15.5, 600.0, n.w - 24.0, max_lines);
     let mut h = 37.0 + js::num(n.title_lines.len()) * 19.0;
     let xs = state_of(ctx, n);
     if waiting {
@@ -579,6 +596,35 @@ pub fn lay_tree(ctx: &Ctx<'_>, out: &mut Out) -> Result<Tree, LayoutError> {
     Ok(tree)
 }
 
+/// Lays the tree out in `avail` width. Where a wrapped row still leaves a card past the width, that card is made
+/// narrower (its name wraps inside it, whole) and the tree is laid out again, until nothing is past the width or
+/// the cards are at their narrowest.
+fn narrow_cards_to_fit(ctx: &Ctx<'_>, tree: &mut Tree, avail: f64) {
+    for _ in 0..12 {
+        lay_normal(tree, avail);
+        let limit = tree.tree_l + avail;
+        let mut over: Vec<(usize, f64)> = Vec::new();
+        for &i in &tree.shown {
+            if let Some(n) = tree.all.get(i).filter(|n| n.card) {
+                let past = n.cx + n.w / 2.0 - limit;
+                if past > 0.5 && n.w > CARD_MIN_W + 0.5 {
+                    over.push((i, past));
+                }
+            }
+        }
+        if over.is_empty() {
+            return;
+        }
+        for (i, past) in over {
+            if let Some(n) = tree.all.get_mut(i) {
+                let cap = n.w - past;
+                size_card_within(ctx, n, cap);
+            }
+        }
+    }
+    lay_normal(tree, avail);
+}
+
 /// The tree of the day (draw.js `if (!foc)`): levels 0 and 1, and sessions opened together.
 fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     let cfg = ctx.cfg;
@@ -662,7 +708,7 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         }
     }
     let avail = js::max(0.0, max_w - if hist { 170.0 } else { 0.0 });
-    lay_normal(tree, avail);
+    narrow_cards_to_fit(ctx, tree, avail);
     place_bands(tree, &gaps);
     let roots: Vec<f64> = shown
         .iter()
@@ -713,7 +759,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     for &i in &shown {
         let Some(n) = tree.all.get(i) else { continue };
         let ly = n.y + if n.card { 25.5 } else { 17.8 };
-        if ly - last_ly < 15.0 {
+        if ly - last_ly < 18.0 {
             continue;
         }
         last_ly = ly;
@@ -729,14 +775,14 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
             },
             hm(day, n.start)
         );
-        let w = tw(m, &lab, 13.0, 400.0) + 8.0;
+        let w = tw(m, &lab, 15.0, 400.0) + 8.0;
         out.begin_put(&Put {
             key: &format!("tm:{}", n.id),
             kind: "time",
             x: margin_x - w,
-            y: ly - 15.0,
+            y: ly - 17.0,
             w,
-            h: 20.0,
+            h: 22.0,
             act: &format!("t:{}", n.start),
             back: false,
             tip: &format!("Play back from {lab}"),
@@ -748,7 +794,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
                 (Attr::X, Val::Num(-4.0)),
                 (Attr::Y, Val::Num(0.0)),
                 (Attr::Width, Val::Num(js::r1(w + 8.0))),
-                (Attr::Height, Val::Num(20.0)),
+                (Attr::Height, Val::Num(22.0)),
                 (Attr::Rx, Val::Num(5.0)),
                 (Attr::Fill, Val::Str("#fff")),
                 (Attr::Stroke, Val::Str("#fff")),
@@ -756,9 +802,9 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         );
         label(
             out,
-            (w, 15.0),
+            (w, 17.0),
             &lab,
-            (13.0, 400.0, colors::GREY),
+            (15.0, 400.0, colors::GREY),
             Some("end"),
         );
         out.list.end();
@@ -832,7 +878,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
                 (Attr::Fill, Val::Str("#9db7f2")),
             ],
         );
-        let blue = (12.5, 400.0, "#3b6fd4");
+        let blue = (14.0, 400.0, "#3b6fd4");
         label(
             out,
             (62.0, js::r1(hh / 2.0 - 2.0)),
@@ -843,7 +889,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         let spent = dur(js::min(a.back, now) - a.left);
         label(
             out,
-            (62.0, js::r1(hh / 2.0 + 12.0)),
+            (62.0, js::r1(hh / 2.0 + 14.0)),
             &spent,
             blue,
             Some("end"),
@@ -851,23 +897,23 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         out.list.end();
     }
     let nl = format!("now {}", hm(day, (now + 1e-6).floor()));
-    let nlw = tw(m, &nl, 13.0, 700.0) + 8.0;
+    let nlw = tw(m, &nl, 15.0, 700.0) + 8.0;
     out.begin_put(&Put {
         key: "tm:now",
         kind: "time",
         x: margin_x - nlw,
         y: tree.tree_bottom + 6.0,
         w: nlw,
-        h: 20.0,
+        h: 22.0,
         act: "",
         back: false,
         tip: "",
     });
     label(
         out,
-        (nlw, 15.0),
+        (nlw, 17.0),
         &nl,
-        (13.0, 700.0, colors::INK),
+        (15.0, 700.0, colors::INK),
         Some("end"),
     );
     out.list.end();
@@ -898,8 +944,8 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         })
         .map(|s| s.tag.as_str())
         .collect();
-    let w1 = tw(m, &t1, 13.0, 600.0);
-    let w2 = tw(m, &t2, 13.0, 400.0);
+    let w1 = tw(m, &t1, BAND_T, 600.0);
+    let w2 = tw(m, &t2, BAND_T, 400.0);
     let wt = if waited.is_empty() {
         String::new()
     } else {
@@ -908,7 +954,7 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
     let ww = if wt.is_empty() {
         0.0
     } else {
-        tw(m, &wt, 12.5, 600.0) + 34.0
+        tw(m, &wt, BAND_P, 600.0) + 36.0
     };
     let lw = 12.0 + w1 + 10.0 + w2 + 12.0;
     let tot = lw + if js::truthy(ww) { ww + 8.0 } else { 0.0 };
@@ -967,12 +1013,12 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
             (Attr::Fill, Val::Str("#fff")),
         ],
     );
-    label(out, (12.0, 18.5), &t1, (13.0, 600.0, colors::INK), None);
+    label(out, (12.0, 19.5), &t1, (BAND_T, 600.0, colors::INK), None);
     label(
         out,
-        (12.0 + w1 + 10.0, 18.5),
+        (12.0 + w1 + 10.0, 19.5),
         &t2,
-        (13.0, 400.0, colors::GREY),
+        (BAND_T, 400.0, colors::GREY),
         None,
     );
     if js::truthy(ww) {
@@ -1004,9 +1050,9 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         }
         label(
             out,
-            (px + 24.0, 18.2),
+            (px + 25.0, 19.2),
             &wt,
-            (12.5, 600.0, colors::WAIT),
+            (BAND_P, 600.0, colors::WAIT),
             None,
         );
     }
@@ -1045,9 +1091,15 @@ pub fn lay_focus(ctx: &Ctx<'_>, tree: &mut Tree) {
         (fh, fw) = (f.h, f.w);
         kids.clone_from(&f.kids);
     }
+    let half = ctx
+        .cfg
+        .max_w
+        .filter(|w| js::truthy(*w))
+        .map_or(1e9, |w| w / 2.0);
+    let side_cap = half - (fw / 2.0 + 58.0);
     for &k in &kids {
         if let Some(n) = tree.all.get_mut(k) {
-            size_card(ctx, n);
+            size_card_within(ctx, n, side_cap);
             n.side = true;
             n.cx = fw / 2.0 + 58.0 + n.w / 2.0;
             n.y = ky;
