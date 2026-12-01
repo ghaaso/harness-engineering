@@ -391,7 +391,11 @@ pub(crate) mod tests {
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned(),
-                start: s.get("start").and_then(Value::as_f64).unwrap_or_default(),
+                times: crate::layout::input::Times::read::<()>(
+                    s.get("start").and_then(Value::as_f64),
+                    None,
+                    None,
+                ),
                 ..Session::default()
             })
             .collect();

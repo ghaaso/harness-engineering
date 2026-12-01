@@ -5,14 +5,14 @@ use crate::embedded::Replay;
 use crate::js::{self, MIN_MS, display, feq, num_or, r1, truthy};
 use crate::model::{
     Away, Day, Event, FileFacts, FirstPageFacts, FirstPageInput, Helper, HookLine, LastAsk, Launch,
-    Owner, PlanItem, Session, SnapSession, Snapshot, StatusTimes, ToolData, Waiting, Week,
+    Owner, PlanItem, Session, SnapSession, Snapshot, StatusTimes, Times, ToolData, Waiting, Week,
 };
 use crate::starter::{StarterInput, starter_of_sessions};
 use crate::status::{self, Ask, StatusFacts, status_at};
 use crate::takeover::{TakeOverInput, take_overs};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use truth::{AppField, Known, Place, Starter, not_sent};
+use truth::{AppField, Known, Place, Starter, Why, not_sent};
 
 const DAY: f64 = 1440.0;
 const BUCKET: f64 = 5.0;
@@ -396,13 +396,18 @@ pub fn to_tool_data(
                 starter: fact_of(&s.id).map_or_else(not_sent, |f| f.starter.clone()),
                 status: fact_of(&s.id).map_or_else(not_sent, |f| f.status.clone()),
                 model: model_of(&s.model),
-                start: m(s.t0),
-                // not known stays NaN, as the snapshot gives it (null over JSON), never a time; `end` has no
-                // not-known form of its own in the model
-                end: if i.open {
-                    None
-                } else {
-                    Some(i.last_act.map_or(f64::NAN, m))
+                // a session with no dated record (the snapshot gives NaN) has no times: not known, never open and
+                // never a time (R-090)
+                times: match (s.t0.is_finite(), i.open, i.last_act) {
+                    (true, true, _) => Times::Dated {
+                        start: m(s.t0),
+                        end: None,
+                    },
+                    (true, false, Some(t)) => Times::Dated {
+                        start: m(s.t0),
+                        end: Some(m(t)),
+                    },
+                    _ => Times::NotKnown(Why::NoRecord),
                 },
                 segs,
                 waits,
@@ -426,7 +431,7 @@ pub fn to_tool_data(
             }
         })
         .collect();
-    js::sort_num(&mut sessions, |s| s.start);
+    sessions.sort_by(|a, b| a.times.cmp_start(&b.times));
 
     // events: hook calls, failures the read step reports, and the first use of each part
     let mut events: Vec<Event> = Vec::new();

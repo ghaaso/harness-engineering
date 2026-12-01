@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use picture::layout::boxes::{BoxId, box_level_with};
 use picture::layout::hits::{Bounds, BoxKind, HitBox};
 use picture::layout::input::Part;
-use picture::layout::input::{Config, Day, FileFacts, FileUse, Level, Memory, State};
+use picture::layout::input::{Config, Day, FileFacts, FileUse, Level, Memory, State, Times};
 use picture::layout::js;
 use picture::layout::parts::{part_has_file, part_is_file};
 use picture::layout::text::{ApproxMeasure, MeasureText, tw};
@@ -156,8 +156,8 @@ fn day_name(m: f64) -> String {
 struct RawSession {
     id: String,
     tag: String,
-    start: f64,
-    end: Option<f64>,
+    /// The page input's reading of the same session (R-090): not known is neither open nor a time.
+    times: Times,
     segs: Vec<(f64, f64)>,
     waits: Vec<(f64, f64, String)>,
     helpers: Vec<(f64, f64)>,
@@ -166,12 +166,11 @@ struct RawSession {
 }
 
 impl RawSession {
-    fn read(v: &Value) -> Self {
+    fn read(v: &Value, times: Times) -> Self {
         Self {
             id: str_of(v, "id"),
             tag: str_of(v, "tag"),
-            start: num_of(v, "start"),
-            end: v.get("end").and_then(Value::as_f64),
+            times,
             segs: list_of(v, "segs").iter().map(pair_of).collect(),
             waits: list_of(v, "waits")
                 .iter()
@@ -368,6 +367,12 @@ fn parse_data(text: &str) -> Result<Data, String> {
         "takeOvers": take_overs,
     }))
     .map_err(|e| format!("the sessions are not readable: {e}"))?;
+    // the times as the page input read them, one reading for both (the same list, in the same order)
+    let raw: Vec<RawSession> = list_of(&d, "sessions")
+        .iter()
+        .zip(&day.sessions)
+        .map(|(v, s)| RawSession::read(v, s.times.clone()))
+        .collect();
     let events: Vec<Event> = list_of(&d, "events")
         .iter()
         .map(|e| Event {
@@ -387,10 +392,7 @@ fn parse_data(text: &str) -> Result<Data, String> {
     }
     Ok(Data {
         files: file_facts(d.get("measured"))?,
-        raw: list_of(&d, "sessions")
-            .iter()
-            .map(RawSession::read)
-            .collect(),
+        raw,
         t0: num_of(&d, "replayStart"),
         t1: num_of(&d, "replayEnd"),
         part_order: list_of(&d, "parts")
@@ -420,24 +422,28 @@ impl Data {
         let mut marks: Vec<(f64, Value)> = Vec::new();
         let mut helpers_total = 0.0;
         let mut working = 0.0;
+        // a session whose times are not known (R-090) is on show at every minute, after the dated ones, with no state
+        // word, wait or end of its own: neither running nor quiet; its marks and helpers keep their own times
+        let mut undated: Vec<Value> = Vec::new();
         for s in &self.raw {
-            if s.start > m {
+            let dated = match s.times {
+                Times::Dated { start, end } => Some((start, end)),
+                Times::NotKnown(_) => None,
+            };
+            if dated.is_some_and(|(start, _)| start > m) {
                 continue;
             }
-            let wait = s.waits.iter().rfind(|w| w.0 <= m && m < w.1);
+            let wait = dated.and_then(|_| s.waits.iter().rfind(|w| w.0 <= m && m < w.1));
             let in_seg = s.segs.iter().any(|g| g.0 <= m && m <= g.1);
             let running = s.helpers.iter().filter(|h| h.0 <= m && m <= h.1).count();
             let done = s.helpers.iter().filter(|h| h.0 <= m && m > h.1).count();
-            let (state, order) = if wait.is_some() {
-                ("waiting", 0.0)
-            } else if in_seg || running > 0 {
-                ("working", 1.0)
-            } else if s.end.is_none_or(|e| m <= e) {
-                ("quiet", 2.0)
-            } else if s.end.is_some_and(|e| m - e < ENDED_FOR) {
-                ("ended", 3.0)
-            } else {
-                continue;
+            let (state, order) = match dated {
+                None => ("", f64::INFINITY),
+                Some(_) if wait.is_some() => ("waiting", 0.0),
+                Some(_) if in_seg || running > 0 => ("working", 1.0),
+                Some((_, end)) if end.is_none_or(|e| m <= e) => ("quiet", 2.0),
+                Some((_, end)) if end.is_some_and(|e| m - e < ENDED_FOR) => ("ended", 3.0),
+                Some(_) => continue,
             };
             let step = s
                 .steps
@@ -471,21 +477,25 @@ impl Data {
             let since = if state == "waiting" {
                 wait.map(|w| w.0)
             } else if state == "ended" {
-                s.end
+                dated.and_then(|d| d.1)
             } else {
                 None
             };
-            rows.push(Row {
-                order,
-                start: s.start,
-                end: s.end.unwrap_or(0.0),
-                json: json!({
-                    "id": s.id, "tag": s.tag, "state": state, "step": step,
-                    "wait": wait.map(|w| json!({ "from": w.0, "report": w.2 })),
-                    "helpersRunning": vec![Value::Null; running],
-                    "helpersDone": js::num(done), "marks": own, "stopped": false, "since": since,
-                }),
+            let json = json!({
+                "id": s.id, "tag": s.tag, "state": state, "step": step,
+                "wait": wait.map(|w| json!({ "from": w.0, "report": w.2 })),
+                "helpersRunning": vec![Value::Null; running],
+                "helpersDone": js::num(done), "marks": own, "stopped": false, "since": since,
             });
+            match dated {
+                Some((start, end)) => rows.push(Row {
+                    order,
+                    start,
+                    end: end.unwrap_or(0.0),
+                    json,
+                }),
+                None => undated.push(json),
+            }
         }
         rows.sort_by(|a, b| {
             js::cmp_num(a.order, b.order).then_with(|| {
@@ -500,7 +510,7 @@ impl Data {
         json!({
             "clock": hm(m), "day": day_name(m),
             "counts": { "working": working, "helpers": helpers_total },
-            "sessions": rows.into_iter().map(|r| r.json).collect::<Vec<_>>(),
+            "sessions": rows.into_iter().map(|r| r.json).chain(undated).collect::<Vec<_>>(),
             "marks": marks.into_iter().map(|x| x.1).collect::<Vec<_>>(),
         })
     }
@@ -1885,6 +1895,70 @@ mod tests {
         assert_eq!(g.page.clock.tracks.len(), 1);
         let r = g.data()?.readings();
         assert!(r.sources.iter().all(|s| s.read_at.is_known()));
+        Ok(())
+    }
+
+    // ---- fp-R9 (PLAN.md step 8.5): a session whose times are not known reaches the page as not known ----------------
+
+    /// The replay's data with C-090's planted H4 added, its times in the form `form` gives them.
+    fn planted(form: &Value) -> Result<Data, String> {
+        let mut d: Value = serde_json::from_str(&data_text()?).map_err(|e| e.to_string())?;
+        let mut h4 = json!({ "id": "e8e8e8e8", "tag": "H4", "name": "planted", "segs": [], "waits": [],
+                             "steps": [], "helpers": [], "owner": [] });
+        if let (Some(h), Some(f)) = (h4.as_object_mut(), form.as_object()) {
+            h.extend(f.clone());
+        }
+        d.get_mut("sessions")
+            .and_then(Value::as_array_mut)
+            .ok_or("the data has no sessions")?
+            .push(h4);
+        parse_data(&d.to_string())
+    }
+
+    fn not_known() -> Value {
+        json!({ "times": { "how": "not known", "why": { "kind": "no_record" } } })
+    }
+
+    /// Minutes before every start, at the replay's start and at its end.
+    fn minutes(d: &Data) -> [f64; 3] {
+        [d.t0 - 600.0, d.t0, d.t1]
+    }
+
+    #[test]
+    fn a_session_whose_times_are_not_known_is_on_show_with_no_state_word() -> Result<(), String> {
+        // the reader's form, and fp-R8's (a null start stopped the read; a null end gave "quiet")
+        for form in [not_known(), json!({ "start": null, "end": null })] {
+            let d = planted(&form)?;
+            for m in minutes(&d) {
+                let st = d.state_json(m);
+                let rows = items(&st, &["sessions"])?;
+                let Some(row) = rows
+                    .iter()
+                    .find(|x| x.get("id").and_then(Value::as_str) == Some("e8e8e8e8"))
+                else {
+                    return Err(format!("{form}: H4 is not on show at {m}"));
+                };
+                if at(row, &["state"]).as_str() != Some("") || !at(row, &["since"]).is_null() {
+                    return Err(format!("{form}: H4 at {m} is {row}"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_planted_session_leaves_every_other_session_as_it_was() -> Result<(), String> {
+        let plain = parse_data(&data_text()?)?;
+        let d = planted(&not_known())?;
+        for m in minutes(&d) {
+            let mut st = d.state_json(m);
+            if let Some(rows) = st.get_mut("sessions").and_then(Value::as_array_mut) {
+                rows.retain(|x| x.get("id").and_then(Value::as_str) != Some("e8e8e8e8"));
+            }
+            if st != plain.state_json(m) {
+                return Err(format!("at {m} the other sessions' state changed"));
+            }
+        }
         Ok(())
     }
 }

@@ -193,18 +193,17 @@ fn card_known(ctx: &Ctx<'_>, n: &SessionNode, bx: Option<&WorkBox>) -> Known<Sta
 }
 
 /// The moment a session last did anything up to `now`: its last turn or helper that ended by then, else its start.
-fn last_active(ctx: &Ctx<'_>, session: Option<&super::input::Session>) -> f64 {
+/// `None` when no time of it is known (R-090): no duration is made up from minute 0.
+fn last_active(ctx: &Ctx<'_>, session: Option<&super::input::Session>) -> Option<f64> {
     let now = ctx.cfg.now;
-    let mut last = session.map_or(0.0, |s| s.start);
-    if let Some(s) = session {
-        for g in s.segs.iter().filter(|g| g[1] <= now) {
-            last = js::max(last, g[1]);
-        }
-        for h in s.helpers.iter().filter(|h| h.end <= now) {
-            last = js::max(last, h.end);
-        }
-    }
-    last
+    let s = session?;
+    let ends = s
+        .segs
+        .iter()
+        .map(|g| g[1])
+        .chain(s.helpers.iter().map(|h| h.end))
+        .filter(|e| *e <= now);
+    s.times.start().into_iter().chain(ends).reduce(js::max)
 }
 
 /// The text of the state at the card's right edge: the status word, and the time it rests on where the data has one.
@@ -226,12 +225,19 @@ fn status_text(
             |w| format!("{} · {}", st.word(), dur(now - w.from)),
         ),
         Status::Working => st.word().to_string(),
-        Status::Quiet => format!("{} {}", st.word(), dur(now - last_active(ctx, session))),
+        Status::Quiet => last_active(ctx, session).map_or_else(
+            || st.word().to_string(),
+            |t| format!("{} {}", st.word(), dur(now - t)),
+        ),
         Status::Finished | Status::Abandoned => {
             let at = xs
                 .and_then(|x| x.since)
                 .filter(|v| js::truthy(*v))
-                .or_else(|| session.and_then(|s| s.end).filter(|v| js::truthy(*v)));
+                .or_else(|| {
+                    session
+                        .and_then(|s| s.times.ended())
+                        .filter(|v| js::truthy(*v))
+                });
             at.map_or_else(
                 || st.word().to_string(),
                 |t| format!("{} {}", st.word(), hm(ctx.day, t)),
@@ -741,13 +747,15 @@ fn draw_times(ctx: &Ctx<'_>, tree: &Tree, foc_w: f64, ops_w: f64, out: &mut Out)
     let focus = tree.focus;
     for i in tree.anc.iter().copied().chain(focus) {
         let Some(n) = tree.all.get(i) else { continue };
-        let prefix = if n.start < tree.day0 {
-            let name = day_name(ctx.day, n.start);
+        // a session whose times are not known gets no time and no play-back from one (R-090)
+        let Some(start) = n.start else { continue };
+        let prefix = if start < tree.day0 {
+            let name = day_name(ctx.day, start);
             format!("{} ", name.chars().take(3).collect::<String>())
         } else {
             String::new()
         };
-        let lab = format!("{prefix}{}", hm(ctx.day, n.start));
+        let lab = format!("{prefix}{}", hm(ctx.day, start));
         let w = tw(ctx.measure, &lab, 13.0, 400.0) + 8.0;
         let xr = if Some(i) == focus {
             -foc_w / 2.0 - 14.0 - ops_w - 12.0
@@ -761,7 +769,7 @@ fn draw_times(ctx: &Ctx<'_>, tree: &Tree, foc_w: f64, ops_w: f64, out: &mut Out)
             y: n.y + if n.card { 10.5 } else { 2.8 },
             w,
             h: 20.0,
-            act: &format!("t:{}", n.start),
+            act: &format!("t:{start}"),
             back: false,
             tip: &format!("Play back from {lab}"),
         });

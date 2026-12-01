@@ -12,6 +12,7 @@
 //! in the report.
 
 use crate::app_records::AppRecord;
+use crate::js;
 use crate::status::HelperSpan;
 use serde::Serialize;
 use serde_json::Value;
@@ -251,9 +252,10 @@ pub struct Session {
     /// Its status now, worked out by the named rules or not known (R-092).
     pub status: Known<Status>,
     pub model: String,
-    pub start: f64,
-    /// `null` while open.
-    pub end: Option<f64>,
+    /// When it ran, read from its dated records, or not known (R-090); over JSON `start` and `end` as before, or
+    /// `times` when not known.
+    #[serde(flatten)]
+    pub times: Times,
     pub segs: Vec<[f64; 2]>,
     /// [from, to, report]; an open wait ends at the far end.
     pub waits: Vec<(f64, f64, String)>,
@@ -266,6 +268,52 @@ pub struct Session {
     /// His messages (minutes).
     pub owner: Vec<f64>,
     pub helpers: Vec<Helper>,
+}
+
+/// When a session ran (R-090). Not known is not open: a session with no dated record has neither a start nor an end, so
+/// nothing can draw it as running (today's `end: null`) or place it at a time.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Times {
+    /// Read from its dated records: its start, and its end (`None` while open).
+    Dated { start: f64, end: Option<f64> },
+    /// Not known, for the reason given.
+    NotKnown(truth::Why),
+}
+
+impl Times {
+    /// The order of `sessions.sort((a, b) => a.start - b.start)` for dated sessions; a session whose times are not known
+    /// comes after every dated one (no time places it among them), and those keep their order (a total order: no panic).
+    pub fn cmp_start(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match (self, other) {
+            (Self::Dated { start: a, .. }, Self::Dated { start: b, .. }) => js::cmp_num(*a, *b),
+            (Self::Dated { .. }, Self::NotKnown(_)) => Ordering::Less,
+            (Self::NotKnown(_), Self::Dated { .. }) => Ordering::Greater,
+            (Self::NotKnown(_), Self::NotKnown(_)) => Ordering::Equal,
+        }
+    }
+}
+
+/// Over JSON a dated session keeps today's keys, `start` and `end` (`null` while open), so every such session is
+/// written byte for byte as before; a session whose times are not known has neither key and a `times` in the form of
+/// `truth::Known`: `{"how": "not known", "why": ...}`.
+impl Serialize for Times {
+    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        match self {
+            Self::Dated { start, end } => {
+                let mut map = ser.serialize_map(Some(2))?;
+                map.serialize_entry("start", start)?;
+                map.serialize_entry("end", end)?;
+                map.end()
+            }
+            Self::NotKnown(why) => {
+                let mut map = ser.serialize_map(Some(1))?;
+                map.serialize_entry("times", &Known::<()>::not_known(why.clone()))?;
+                map.end()
+            }
+        }
+    }
 }
 
 /// A plan item; a key the transcript lacks is left out, as `JSON.stringify` drops `undefined`.

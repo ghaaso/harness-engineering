@@ -358,7 +358,11 @@ impl<'a> Tree<'a> {
 }
 
 fn start(sessions: &[Session], i: usize) -> f64 {
-    sessions.get(i).map_or(f64::NAN, |s| s.start)
+    // a start that is not known (R-090) orders as NaN: after every known one
+    sessions
+        .get(i)
+        .and_then(|s| s.times.start())
+        .unwrap_or(f64::NAN)
 }
 
 /// Cuts every loop of recorded starters at its earliest session (in order of start), which then has no parent on show

@@ -253,10 +253,10 @@ fn sessions_of_day<'a>(ctx: &Ctx<'a>) -> Vec<(&'a input::Session, Option<&'a Ses
         .day
         .sessions
         .iter()
-        .filter(|s| s.start <= ctx.cfg.now && s.end.is_none_or(|e| e >= day0))
+        .filter(|s| s.times.on_show(ctx.cfg.now, day0))
         .map(|s| (s, ctx.state.sessions.iter().find(|x| x.id == s.id)))
         .collect();
-    all.sort_by(|a, b| js::cmp_num(a.0.start, b.0.start));
+    all.sort_by(|a, b| a.0.times.cmp_start(&b.0.times));
     all
 }
 
@@ -523,7 +523,7 @@ mod tests {
         Session {
             id: id.into(),
             tag: tag.into(),
-            start,
+            times: input::Times::Dated { start, end: None },
             ..Session::default()
         }
     }
