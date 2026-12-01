@@ -853,7 +853,7 @@ mod tests {
             return Err(LayoutError::Missing("box", "b".into()));
         };
         assert_eq!(other_was.at, other_now.at);
-        assert_ne!(plain.list.lines, moved.list.lines);
+        assert_ne!(plain.list.nodes, moved.list.nodes);
         Ok(())
     }
 }
