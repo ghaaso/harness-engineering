@@ -17,6 +17,9 @@ use crate::logic::calls::{CallResult, Flight, Schedule};
 pub const TRAVEL_MS: f64 = 900.0;
 pub const HOLD_MS: f64 = 1700.0;
 pub const FADE_MS: f64 = 500.0;
+/// How long a session or hook that the layout moved glides to its new place on the page (`.n { transition: transform
+/// .5s }` in the page's style). A result label is drawn at once; the box it must stay clear of is still on its way.
+pub const GLIDE_MS: f64 = 500.0;
 /// Points on one Bezier curve, 0 to 30 (`bez`).
 pub const BEZ_STEPS: u32 = 30;
 
@@ -92,11 +95,29 @@ pub struct ArrowInput<'a> {
 }
 
 /// What the arrows keep between frames: each flight's path for the picture's version (`f._p`, `f._v`) and the place its
-/// label took (`f._ci`).
+/// label took (`f._ci`). Today's page keeps these on the flight objects, which every `resched` makes anew; here each is
+/// keyed by the flight's id and held with its schedule's stamp, and counts only for that schedule. After a reschedule
+/// an id names another group of calls: its old path would draw the arrow on another call's curve until the next
+/// layout, and its old place would put the label first in line at a place chosen for another call.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Arrows {
-    pub paths: BTreeMap<String, (u64, Path)>,
-    pub places: BTreeMap<String, u8>,
+    /// id: (schedule stamp, picture version, path).
+    pub paths: BTreeMap<String, (u64, u64, Path)>,
+    /// id: (schedule stamp, place 0 to 3).
+    pub places: BTreeMap<String, (u64, u8)>,
+    /// The picture as last seen: its version, the minute, and each session's and hook's box.
+    pub seen: Option<Seen>,
+    /// Where the boxes that layouts moved are gliding through: the hull of the old and the new place, and the minute
+    /// the glide began (the frame before that layout).
+    pub glide: Vec<(Bounds, f64)>,
+}
+
+/// The picture of the frame before (`Arrows::seen`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Seen {
+    pub version: u64,
+    pub m: f64,
+    pub boxes: Vec<HitBox>,
 }
 
 const WHITE: &str = "#fff";
@@ -275,9 +296,63 @@ fn ring(x: f64, y: f64, w: f64, h: f64, rx: f64, stroke: &'static str, stroke_wi
     }
 }
 
+/// The place a flight's label took in this schedule (`f._ci`), if any.
+fn place_of(places: &BTreeMap<String, (u64, u8)>, id: &str, stamp: u64) -> Option<u8> {
+    places.get(id).filter(|(s, _)| *s == stamp).map(|(_, c)| *c)
+}
+
 impl Arrows {
+    /// Notes a new layout: the boxes it moved glide from their old place to the new one. Only a layout made while the
+    /// replay runs counts (the minute went on since the frame before): a jump to another minute or view is drawn
+    /// without a glide, or with the arrows hidden while it lasts.
+    fn note_layout(&mut self, input: &ArrowInput<'_>) {
+        let window = GLIDE_MS * input.rate;
+        let changed = self.seen.as_ref().filter(|s| s.version != input.version);
+        if let Some(seen) = changed {
+            let runs = input.m > seen.m && input.m - seen.m < window;
+            if !runs {
+                self.glide.clear();
+            } else {
+                for old in &seen.boxes {
+                    let new = input
+                        .boxes
+                        .iter()
+                        .find(|b| b.kind == old.kind && b.id == old.id && b.at != old.at);
+                    if let Some(new) = new {
+                        let (a, b) = (old.at, new.at);
+                        let hull = Bounds {
+                            x0: js::min(a.x0, b.x0),
+                            y0: js::min(a.y0, b.y0),
+                            x1: js::max(a.x1, b.x1),
+                            y1: js::max(a.y1, b.y1),
+                        };
+                        self.glide.push((hull, seen.m));
+                    }
+                }
+            }
+        }
+        // A glide ends after its time; going back or a jump ends every glide (the page draws a jump at once).
+        let m = input.m;
+        self.glide.retain(|(_, m0)| m >= *m0 && m - *m0 < window);
+        let same = self
+            .seen
+            .as_ref()
+            .is_some_and(|s| s.version == input.version);
+        if let Some(seen) = self.seen.as_mut().filter(|_| same) {
+            seen.m = input.m;
+        } else {
+            self.seen = Some(Seen {
+                version: input.version,
+                m: input.m,
+                boxes: input.boxes.to_vec(),
+            });
+        }
+    }
+
     /// `drawArrows()` for one frame.
     pub fn frame(&mut self, input: &ArrowInput<'_>) -> ArrowFrame {
+        self.note_layout(input);
+        let stamp = input.schedule.stamp;
         let mut out = ArrowFrame::default();
         let m = input.m;
         let (lag, hold, fade) = (
@@ -350,14 +425,14 @@ impl Arrows {
                 }
                 continue;
             };
-            let fresh = !matches!(self.paths.get(&f.id), Some((v, _)) if *v == input.version);
+            let fresh = !matches!(self.paths.get(&f.id), Some((s, v, _)) if *s == stamp && *v == input.version);
             if fresh {
                 self.paths.insert(
                     f.id.clone(),
-                    (input.version, path_for(src, dst.x, dst.y, dst.file)),
+                    (stamp, input.version, path_for(src, dst.x, dst.y, dst.file)),
                 );
             }
-            let Some((_, path)) = self.paths.get(&f.id) else {
+            let Some((_, _, path)) = self.paths.get(&f.id) else {
                 continue;
             };
             let p = if arrived {
@@ -460,7 +535,9 @@ impl Arrows {
         }
         let places_before = self.places.clone();
         with_label.sort_by(|a, b| {
-            let none = |x: &Landed<'_>| f64::from(u8::from(!places_before.contains_key(&x.f.id)));
+            let none = |x: &Landed<'_>| {
+                f64::from(u8::from(place_of(&places_before, &x.f.id, stamp).is_none()))
+            };
             let r = none(a) - none(b);
             if js::truthy(r) {
                 return order(r);
@@ -482,8 +559,8 @@ impl Arrows {
             let pw = js::round((input.measure)(&label, 13.5, 700.0)) + 40.0;
             let right = e.src.x <= dst.x;
             let mut tries: Vec<u8> = Vec::new();
-            if let Some(c) = self.places.get(&f.id) {
-                tries.push(*c);
+            if let Some(c) = place_of(&self.places, &f.id, stamp) {
+                tries.push(c);
             }
             tries.extend([0, 1, 2, 3]);
             let mut found: Option<(u8, f64, f64)> = None;
@@ -507,6 +584,7 @@ impl Arrows {
                     .iter()
                     .map(|b| &b.at)
                     .chain(input.keep.iter())
+                    .chain(self.glide.iter().map(|(b, _)| b))
                     .any(|b| {
                         b.x0 - 3.0 < x1 && b.x1 + 3.0 > px && b.y0 - 3.0 < y1 && b.y1 + 3.0 > py
                     })
@@ -529,7 +607,7 @@ impl Arrows {
             )];
             let mut text = None;
             if let Some((ci, px, py)) = found {
-                self.places.insert(f.id.clone(), ci);
+                self.places.insert(f.id.clone(), (stamp, ci));
                 taken.push([px, py, px + pw, py + 26.0]);
                 rects.push(Rect {
                     x: px,
@@ -625,9 +703,10 @@ impl Arrows {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::hits::{FileAnchor, HookAnchor, SessAnchor};
+    use crate::layout::hits::{BoxKind, FileAnchor, HookAnchor, SessAnchor};
     use crate::logic::aim::tests::boxes;
     use crate::logic::calls::tests::fixture;
+    use crate::logic::calls::{Call, schedule};
     use crate::logic::camera::tests::bounds;
     use crate::logic::testing::{oracle, same};
     use serde_json::{Value, json};
@@ -829,5 +908,172 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    // ---- what the arrows keep between frames (r58-0055: C-004's label over a gliding hook)
+
+    const RATE: f64 = 60.0 / 60_000.0;
+
+    fn hook_box(id: &str, x0: f64, y0: f64, x1: f64, y1: f64) -> HitBox {
+        HitBox {
+            kind: BoxKind::Hook,
+            id: id.to_owned(),
+            tag: String::new(),
+            tags: Vec::new(),
+            at: Bounds { x0, y0, x1, y1 },
+        }
+    }
+
+    /// One session (tag A) left of hook a; hook a's label goes right of it (place 0) when that is clear.
+    fn scene() -> Anchors {
+        Anchors {
+            sess: vec![(
+                "s1".to_owned(),
+                SessAnchor {
+                    x: 0.0,
+                    y: 0.0,
+                    ya: 10.0,
+                    pre: None,
+                    tag: "A".to_owned(),
+                },
+            )],
+            hook: vec![(
+                "hook:a".to_owned(),
+                HookAnchor {
+                    x: 100.0,
+                    y: 300.0,
+                    x0: 50.0,
+                    w: 100.0,
+                    h: 40.0,
+                },
+            )],
+            file: Vec::new(),
+        }
+    }
+
+    fn one_call() -> Schedule {
+        let call = Call {
+            t: 10.0,
+            sid: "s1".to_owned(),
+            tag: "A".to_owned(),
+            part: "hook:a".to_owned(),
+            result: CallResult::Passed,
+        };
+        schedule(&[call], RATE, 4, 'h')
+    }
+
+    /// The label's box, if it got a place.
+    fn label_at(
+        arrows: &mut Arrows,
+        m: f64,
+        version: u64,
+        sch: &Schedule,
+        boxes: &[HitBox],
+        keep: &[Bounds],
+    ) -> Option<Rect> {
+        let measure = |t: &str, size: f64, _w: f64| crate::layout::js::utf16_len(t) * size * 0.56;
+        let an = scene();
+        let bb = Bounds {
+            x0: -1000.0,
+            y0: -1000.0,
+            x1: 1000.0,
+            y1: 1000.0,
+        };
+        let input = ArrowInput {
+            m,
+            level: 1,
+            rate: RATE,
+            version,
+            schedule: sch,
+            anchors: &an,
+            boxes,
+            keep,
+            bb: &bb,
+            flash: None,
+            measure: &measure,
+        };
+        let frame = arrows.frame(&input);
+        let top = frame.tops.iter().find(|t| t.id == "h0")?;
+        top.text.as_ref()?;
+        top.rects.get(1).cloned()
+    }
+
+    /// Hook b sits right of the label's place, then the layout moves it to the far left: on the page it glides across
+    /// the label's places for half a second. While it glides the label takes no place it crosses; after, it does.
+    #[test]
+    fn a_label_keeps_clear_of_a_hook_that_glides() {
+        let sch = one_call();
+        let a = hook_box("hook:a", 50.0, 300.0, 150.0, 340.0);
+        let old = [a.clone(), hook_box("hook:b", 260.0, 255.0, 360.0, 295.0)];
+        let new = [a, hook_box("hook:b", -200.0, 255.0, -100.0, 295.0)];
+        let mut playing = Arrows::default();
+        let first = label_at(&mut playing, 10.2, 1, &sch, &old, &[]);
+        assert_eq!(
+            first.map(|r| r.x),
+            Some(110.0),
+            "place 0, right of the hook"
+        );
+        assert_eq!(
+            label_at(&mut playing, 10.21, 2, &sch, &new, &[]),
+            None,
+            "folded while hook b glides"
+        );
+        let after = label_at(
+            &mut playing,
+            10.21 + GLIDE_MS * RATE + 0.01,
+            2,
+            &sch,
+            &new,
+            &[],
+        );
+        assert_eq!(
+            after.map(|r| r.x),
+            Some(110.0),
+            "back in place 0 once the glide is over"
+        );
+
+        // paused (the minute does not go on) or a jump to another minute: the page draws the move without a glide
+        let mut paused = Arrows::default();
+        label_at(&mut paused, 10.2, 1, &sch, &old, &[]);
+        assert_eq!(
+            label_at(&mut paused, 10.2, 2, &sch, &new, &[]).map(|r| r.x),
+            Some(110.0)
+        );
+        let mut jumped = Arrows::default();
+        label_at(&mut jumped, 10.2, 1, &sch, &old, &[]);
+        assert_eq!(
+            label_at(&mut jumped, 11.0, 2, &sch, &new, &[]).map(|r| r.x),
+            Some(110.0)
+        );
+    }
+
+    /// A label keeps its place while that stays clear, but only within one schedule: today's page makes new flights at
+    /// every `resched`, so the place chosen before (`f._ci`) is gone and the label starts again from place 0.
+    #[test]
+    fn a_new_schedule_forgets_the_places() {
+        let a = [hook_box("hook:a", 50.0, 300.0, 150.0, 340.0)];
+        let block = [Bounds {
+            x0: 110.0,
+            y0: 260.0,
+            x1: 200.0,
+            y1: 286.0,
+        }];
+        let first = one_call();
+        let mut arrows = Arrows::default();
+        let left = label_at(&mut arrows, 10.2, 1, &first, &a, &block).map(|r| r.x);
+        assert!(left.is_some_and(|x| x < 100.0), "place 1, left of the hook");
+        assert_eq!(
+            label_at(&mut arrows, 10.2, 1, &first, &a, &[]).map(|r| r.x),
+            left,
+            "kept while clear"
+        );
+        let again = one_call();
+        assert_ne!(again.stamp, first.stamp);
+        assert_eq!(again, first, "the same flights");
+        assert_eq!(
+            label_at(&mut arrows, 10.2, 1, &again, &a, &[]).map(|r| r.x),
+            Some(110.0),
+            "place 0 after a reschedule"
+        );
     }
 }

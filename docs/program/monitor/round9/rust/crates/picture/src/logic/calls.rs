@@ -6,6 +6,7 @@
 //! Unit `l2-logic-calls`; oracle `oracle/calls.json` (`node oracle/oracles.cjs calls`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
@@ -62,11 +63,28 @@ pub struct Flight {
 }
 
 /// The arrows that fly and the calls folded into counts (`{ flights, folds }`).
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+///
+/// `stamp` tells one schedule from the next. Today's page makes new flight objects at every `resched` (a new speed, a live
+/// call), so what it keeps on a flight (`f._p`, `f._v`, `f._ci`: its path and its label's place) is lost with them, and
+/// an id such as `h12` then names another group of calls. The arrows key what they keep by the stamp for the same reason.
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Schedule {
     pub flights: Vec<Flight>,
     pub folds: Vec<Flight>,
+    /// Unique for each schedule made by [`schedule`]; 0 for an empty default one.
+    #[serde(skip)]
+    pub stamp: u64,
 }
+
+/// Two schedules are equal when their flights and folds are; the stamp only names the making.
+impl PartialEq for Schedule {
+    fn eq(&self, other: &Self) -> bool {
+        self.flights == other.flights && self.folds == other.folds
+    }
+}
+
+/// The last stamp given to a schedule.
+static STAMPS: AtomicU64 = AtomicU64::new(0);
 
 /// A thing with a time, for the binary search `ub` (`crate::logic::query::ub`).
 pub trait Timed {
@@ -193,7 +211,10 @@ pub fn schedule(calls: &[Call], rate: f64, cap: usize, prefix: char) -> Schedule
             n: 1,
         });
     }
-    let mut out = Schedule::default();
+    let mut out = Schedule {
+        stamp: STAMPS.fetch_add(1, Ordering::Relaxed).saturating_add(1),
+        ..Schedule::default()
+    };
     let mut air: Vec<f64> = Vec::new();
     for (i, mut g) in groups.into_iter().enumerate() {
         g.id = format!("{prefix}{i}");
