@@ -39,3 +39,8 @@ No change to .claude/settings.json, any check body, floor or baseline. Only targ
 ## Main finding
 C-051 is 154 of 215 equal: Rust hook differs from Node (e.g. tier-hook and hypothesis-gate on count-gate-PreToolUse_Agent payloads: node allow, rust deny/other); same cause in FM-01.hooks (158 of 215). The crash of l3-gate (undici assert) did not recur.
 Side effects of the run (budgets.json, shots, runs/last-level3.json, work/) are uncommitted.
+
+## Re-run l3-gate-4 (2026-12-01): `node run.mjs --level 3 --lanes 4 --only C-041,C-046`
+No rebuild; hookBin target-l3-gate-3/release/harness-hooks.exe. Exit 1: 1 of 2 hold (218 s, lane queue waited, no port clash).
+- C-046: held.
+- C-041: FAIL floor to the event and to the page: median of five <= slowest of five of today (r57-0083); to the event: median 103 of (72, 107, 103, 67, 110), today slowest 228 of (28, 66, 65, 2, 228); to the page: a run did not finish ([null,121,113,83,121] against [null,2640,72,1891,2310]).
