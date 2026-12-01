@@ -89,8 +89,15 @@ const HEIGHT: f64 = 1000.0;
 /// Physical pixels kept between the out-of-sight window (its frame included) and the leftmost monitor.
 const MARGIN: f64 = 2000.0;
 
-/// What wry passes to WebView2 when no arguments are given; kept when the background start gives its own.
+/// What wry passes to WebView2 when no arguments are given; kept, as the program always gives its own.
 const WRY_FEATURES: &str = "msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
+/// The runtime's account features, off on every start (R-054, C-046 d). At start the WebView2 browser process itself
+/// signs in through OneAuth on the Web Account Manager (over WinHTTP) and reaches Microsoft's account servers (the
+/// substrate.office.com front ends). That path is outside Chromium's network stack, so no proxy, resolver or
+/// background-networking switch holds it. Either feature on keeps the connection; both off stop it (measured
+/// 2026-12-01). The page needs no account.
+const ACCOUNT_FEATURES: &str = "msOneAuthWAM,msForceOneAuthWAM";
 
 /// Keeps an out-of-sight window drawing: Chromium's own occlusion count would otherwise mark it hidden and slow its
 /// timers and frames.
@@ -121,11 +128,15 @@ fn out_of_sight(monitors: &[(i32, f64)]) -> (f64, f64) {
     (physical / smallest, 0.0)
 }
 
-/// The browser arguments of a background start: wry's own, the ones that keep an out-of-sight window drawing, and
-/// whatever `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` gives (the checks' `--remote-debugging-port`), its
-/// `--disable-features` lists merged into one (Chromium keeps only the last of a repeated switch).
-fn background_args(given: Option<&str>) -> String {
-    let mut features = vec![WRY_FEATURES.to_owned(), AWAKE_FEATURES.to_owned()];
+/// The browser arguments of every start: wry's own, the account features off, for a background start the ones that
+/// keep an out-of-sight window drawing, and whatever `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` gives (the checks'
+/// `--remote-debugging-port`), its `--disable-features` lists merged into one (Chromium keeps only the last of a
+/// repeated switch).
+fn browser_args(given: Option<&str>, quiet: bool) -> String {
+    let mut features = vec![WRY_FEATURES.to_owned(), ACCOUNT_FEATURES.to_owned()];
+    if quiet {
+        features.push(AWAKE_FEATURES.to_owned());
+    }
     let mut rest = Vec::new();
     for word in given.unwrap_or_default().split_whitespace() {
         match word.strip_prefix("--disable-features=") {
@@ -134,7 +145,11 @@ fn background_args(given: Option<&str>) -> String {
             None => rest.push(word),
         }
     }
-    let mut args = format!("--disable-features={} {AWAKE_SWITCHES}", features.join(","));
+    let mut args = format!("--disable-features={}", features.join(","));
+    if quiet {
+        args.push(' ');
+        args.push_str(AWAKE_SWITCHES);
+    }
     for word in rest {
         args.push(' ');
         args.push_str(word);
@@ -165,14 +180,24 @@ fn page_url(port: u16) -> String {
     format!("http://{}:{port}", app::HOST)
 }
 
-/// The server's options from the program's arguments; the repository defaults to the folder it was started in.
+/// The repository a start folder belongs to: the nearest folder at or above it that holds `.git` (a folder or, in a
+/// work tree, a file), as today's server takes the repository the tool sits in; the folder itself when none does.
+fn repository_root(start: &Path) -> PathBuf {
+    start
+        .ancestors()
+        .find(|d| d.join(".git").exists())
+        .unwrap_or(start)
+        .to_path_buf()
+}
+
+/// The server's options from the program's arguments; the repository defaults to the root of the one the start folder is in.
 fn options(front: PathBuf) -> Result<Options, Box<dyn std::error::Error>> {
     let all: Vec<String> = std::env::args().collect();
     let mut argv = all.get(1..).unwrap_or_default().to_vec();
     if !argv.iter().any(|a| a == "--repo") {
         let here = std::env::current_dir()?;
         argv.push("--repo".to_owned());
-        argv.push(here.to_string_lossy().into_owned());
+        argv.push(repository_root(&here).to_string_lossy().into_owned());
     }
     let default_front = move || front.clone();
     Ok(app::parse_options_from(
@@ -239,23 +264,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
             let url = page_url(port).parse()?;
+            let given = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("Session tool")
                 .inner_size(WIDTH, HEIGHT)
-                .initialization_script(KEEP_SETTINGS);
+                .initialization_script(KEEP_SETTINGS)
+                .additional_browser_args(&browser_args(given.as_deref(), quiet));
             if !quiet {
                 window.build()?;
                 return Ok(());
             }
             // Made hidden and unable to take the focus (WS_EX_NOACTIVATE, so showing it never activates it), moved
             // out of sight, then shown: a shown window keeps WebView2 drawing and keeps its title for C-043.
-            let given = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
             let window = window
                 .visible(false)
                 .focused(false)
                 .focusable(false)
                 .skip_taskbar(true)
-                .additional_browser_args(&background_args(given.as_deref()))
                 .build()?;
             let monitors: Vec<(i32, f64)> = app
                 .available_monitors()?
@@ -276,7 +301,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::{
-        MARGIN, Options, PAGE, Page, WIDTH, app, background_args, bind_or_free, out_of_sight,
+        ACCOUNT_FEATURES, MARGIN, Options, PAGE, Page, WIDTH, app, bind_or_free, browser_args,
+        out_of_sight, repository_root,
     };
     use std::io::{Read, Write};
     use std::net::TcpStream;
@@ -285,6 +311,21 @@ mod tests {
 
     fn port_of(l: &std::net::TcpListener) -> u16 {
         l.local_addr().map_or(0, |a| a.port())
+    }
+
+    #[test]
+    fn the_repository_is_the_nearest_folder_holding_git() {
+        let base = std::env::temp_dir().join(format!("st-repo-root-{}", std::process::id()));
+        let deep = base.join("a").join("b");
+        assert!(std::fs::create_dir_all(&deep).is_ok());
+        assert!(std::fs::create_dir_all(base.join(".git")).is_ok());
+        assert_eq!(repository_root(&deep), base);
+        let lone = std::env::temp_dir().join(format!("st-no-git-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&lone).is_ok());
+        let got = repository_root(&lone);
+        assert!(got == lone || got.join(".git").exists());
+        std::fs::remove_dir_all(&base).ok();
+        std::fs::remove_dir_all(&lone).ok();
     }
 
     #[test]
@@ -396,17 +437,42 @@ mod tests {
 
     #[test]
     fn background_arguments_keep_the_debugging_port_and_merge_features() {
-        let none = background_args(None);
-        assert!(none.starts_with(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion "
-        ));
+        let none = browser_args(None, true);
+        assert!(none.starts_with(&format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,{ACCOUNT_FEATURES},CalculateNativeWinOcclusion "
+        )));
         assert!(none.contains("--disable-backgrounding-occluded-windows"));
-        let given = background_args(Some("--remote-debugging-port=9342 --disable-features=Foo"));
+        let given = browser_args(
+            Some("--remote-debugging-port=9342 --disable-features=Foo"),
+            true,
+        );
         assert!(given.ends_with(" --remote-debugging-port=9342"), "{given}");
         assert_eq!(given.matches("--disable-features=").count(), 1, "{given}");
         assert!(
             given.contains(",CalculateNativeWinOcclusion,Foo "),
             "{given}"
         );
+    }
+
+    #[test]
+    fn every_start_turns_the_account_features_off() {
+        let plain = browser_args(None, false);
+        assert_eq!(
+            plain,
+            format!(
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,{ACCOUNT_FEATURES}"
+            )
+        );
+        let given = browser_args(Some("--remote-debugging-port=9342"), false);
+        assert!(
+            given.ends_with(&format!("{ACCOUNT_FEATURES} --remote-debugging-port=9342")),
+            "{given}"
+        );
+        assert!(!given.contains("CalculateNativeWinOcclusion"), "{given}");
+        for start in [plain, browser_args(None, true)] {
+            for feature in ACCOUNT_FEATURES.split(',') {
+                assert!(start.contains(feature), "{feature} in {start}");
+            }
+        }
     }
 }

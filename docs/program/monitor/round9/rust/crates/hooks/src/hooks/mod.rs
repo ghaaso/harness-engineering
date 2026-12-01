@@ -7,6 +7,7 @@
 pub mod count_gate;
 pub mod creep_gate;
 pub mod fanout_gate;
+pub mod floor_gate;
 pub mod got_reminder;
 pub mod hypothesis_gate;
 pub mod journal_watch;
@@ -35,7 +36,7 @@ pub struct Hook {
 /// The hooks, in PLAN.md's order: every call (window-ceiling, tier-hook, record-guard); helper starts and gates
 /// (plan-gate, count-gate, fanout-gate, creep-gate, migration-gate); the rest (owner-report, journal-watch,
 /// library-start); then those wired after the plan (got-reminder, hypothesis-gate, owner-guard).
-pub const HOOKS: [Hook; 15] = [
+pub const HOOKS: [Hook; 16] = [
     Hook {
         name: "window-ceiling",
         entry: window_ceiling::entry,
@@ -91,6 +92,10 @@ pub const HOOKS: [Hook; 15] = [
     Hook {
         name: "owner-guard",
         entry: owner_guard::entry,
+    },
+    Hook {
+        name: "floor-gate",
+        entry: floor_gate::entry,
     },
     Hook {
         name: "unit-gate",
