@@ -80,7 +80,7 @@ check logs), a download, or running other people's code is blocked. Nothing here
 | Leak test: shuffled labels fall to chance | Blocked | Needs a model (hypothesis 2). |
 | A description of every repository; a missing-values table with causes | Done | `checks.describe`, `checks.missing`. Train-versus-test comparison needs a split. |
 | The sample held against its list; content shared across the split | Blocked / Not built | Need the list and a split. |
-| The regression check against the old extractor | Blocked | The old extractor is in git history: commit `49a8fd3`, `research-tree/build/runbig/card/d4/`. It was run on the six local repositories as an extra test (`d4_regress.py`). Its frozen examples (`CR/d4/data`, `CR/d4/out`) and the three repositories are on the PC. |
+| The regression check against the old extractor | Done, on the six local repositories | Scope set by the owner of this work on 1 Dec 2026: the old D4 extractor (commit `49a8fd3`, run unchanged) against the new pipeline on the six repositories on this Mac (`d4_regress.py`). PASS: 44,883 commits and 212,801 change lines, rename scores included, are identical. The old rules applied to the new store give the old extractor's events and eligible commits exactly. Every other difference is traced to a known weakness of the old design. Not covered: the old frozen examples of FixFlow, the clinic repository and Zulip, which are on the PC. |
 | A typed neighbourhood per question | Partial | Seeds with their diff, candidates with content ids, events with size and age, typed links, missing flags. Amounts are not yet relative to the repository's own scale. |
 
 ## Decisions 2 and 15, and the seven counts

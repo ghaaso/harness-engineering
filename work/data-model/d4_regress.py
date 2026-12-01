@@ -413,9 +413,17 @@ def explain_repo(out, name):
                 causes={k: dict(n=len(v), examples=v[:12]) for k, v in why.items()})
 
 
-def do_explain(out):
+def use_stores(stores):
+    """NAME=RUN_FOLDER: read that repository's store from another run folder under ~/data-model-runs."""
+    for o in stores:
+        n, run = o.split('=', 1)
+        REPOS[n] = REPOS[n][:2] + (run,)
+
+
+def do_explain(out, tag='', *stores):
+    use_stores(stores)
     res = {n: explain_repo(out, n) for n in REPOS}
-    json.dump(res, open(os.path.join(out, 'explain-%d.json' % time.time()), 'w'), indent=1)
+    json.dump(res, open(os.path.join(out, 'explain-%s%d.json' % (tag + '-' if tag else '', time.time())), 'w'), indent=1)
     for n, r in res.items():
         print(n, json.dumps(r)[:1500])
 
@@ -424,9 +432,7 @@ def do_compare(out, tag='', *stores):
     """compare OUT [TAG [NAME=RUN_FOLDER ...]]: TAG writes to compare-TAG/; NAME=RUN_FOLDER reads that repository's
     store from another run folder under ~/data-model-runs."""
     here = os.path.dirname(os.path.abspath(__file__))
-    for o in stores:
-        n, run = o.split('=', 1)
-        REPOS[n] = REPOS[n][:2] + (run,)
+    use_stores(stores)
     allr = {}
     for name in REPOS:
         t = time.time()
