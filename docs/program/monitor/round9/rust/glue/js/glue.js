@@ -1,9 +1,9 @@
 // The JavaScript half of the glue (PLAN.md row 2.3, unit l2-glue). It loads the Wasm module, calls update() when data
 // changes, frame() once an animation frame and one input call a pointer or key event, and walks the flat draw lists the
 // frame leaves in Wasm memory into the page's elements. Rules: FM-15 (at most 3 boundary calls a frame, counted in
-// window.__wasmCalls), FM-29 (typed arrays onto Wasm memory are made only inside views(), fresh every frame), FM-30
+// window.__wasmCalls), FM-29 (typed arrays onto Wasm memory are made only in views(), fresh every frame), FM-30
 // (an error from an export is shown and the next frame still runs, R-055), FM-20 (the server's policy allows
-// 'wasm-unsafe-eval', never 'unsafe-eval'), R-030 (window.__tool keeps set, state, perf, aim, schedule, push).
+// 'wasm-unsafe-eval', never 'unsafe-eval'), R-030 (the page builds window.__tool on G.tool below).
 //
 // The page gives it its elements once: __glue.attach({ stage, svg, cam, back, lines, arrows, nodes, over, top, box }),
 // loads the module with __glue.load(dir) (dir holds the wasm-bindgen `--target web` pair picture.js and picture_bg.wasm), gives
@@ -189,6 +189,38 @@
   }
 
   // ---------- the module ----------
+  // The text widths of the picture. The page lays the picture out with the real widths of its font, and the module cannot
+  // ask the page once per string (FM-15). So the font's widths are read once, here, from the SVG text that draws it: each
+  // weight's advances and the kerning of the ASCII pairs that have one, at 100 px (text width is linear in the size).
+  // All text elements are written first and read after, so the page lays them out once. widths.rs sums them per string.
+  var fontText = '';
+  function fontTable() {
+    if (typeof document === 'undefined' || !document.createElementNS) return;
+    var NS = 'http://www.w3.org/2000/svg', R = 100, chars = '', pairs = [], i, a, b, fonts = [], rows = [];
+    var ranges = [[32, 126], [160, 255], [0x2010, 0x2027], [0x2030, 0x203a], [0x2190, 0x2193], [0x2212, 0x2212], [0x2264, 0x2265], [0x25b2, 0x25bc]];
+    ranges.forEach(function (r) { for (i = r[0]; i <= r[1]; i++) chars += String.fromCharCode(i); });
+    for (a = 32; a < 127; a++) for (b = 32; b < 127; b++) pairs.push(String.fromCharCode(a, b));
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('width', '0'); svg.setAttribute('height', '0');
+    svg.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:pre';
+    // a lone space keeps its width only with xml:space preserve (SVG drops leading and trailing spaces)
+    var text = function (g, t) { var e = document.createElementNS(NS, 'text'); e.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve'); e.textContent = t; g.appendChild(e); return e; };
+    [400, 600, 700].forEach(function (wt) {
+      var g = document.createElementNS(NS, 'g');
+      g.setAttribute('font-family', '"Segoe UI", system-ui, sans-serif'); g.setAttribute('font-size', String(R)); g.setAttribute('font-weight', String(wt));
+      svg.appendChild(g);
+      rows.push({ wt: wt, one: Array.prototype.map.call(chars, function (c) { return text(g, c); }), two: pairs.map(function (p) { return text(g, p); }) });
+    });
+    (document.body || document.documentElement).appendChild(svg);
+    rows.forEach(function (r) {
+      var w = r.one.map(function (e) { return e.getComputedTextLength(); }), adv = {}, kern = {};
+      for (i = 0; i < chars.length; i++) adv[chars[i]] = w[i];
+      r.two.forEach(function (e, j) { var p = pairs[j], k = e.getComputedTextLength() - adv[p[0]] - adv[p[1]]; if (Math.abs(k) > 0.001) kern[p] = k; });
+      fonts.push({ weight: r.wt, chars: chars, w: w, kern: kern });
+    });
+    svg.remove();
+    fontText = JSON.stringify({ size: R, fonts: fonts }); mod.input('widths', 0, 0, 0, fontText);
+  }
   function absolute(u) { return typeof document !== 'undefined' && document.baseURI ? new URL(u, document.baseURI).href : u; }
   G.load = async function (dir) {
     var base = String(dir).replace(/\/$/, '');
@@ -196,6 +228,7 @@
     mod = await import(modUrl);
     var ex = await mod.default({ module_or_path: wasmUrl });
     memory = ex.memory;
+    fontTable();
     window.__wasm = { memory: memory, update: mod.update, frame: mod.frame, input: mod.input, state: mod.state };
     window.__wasmReady = true;
     return window.__wasm;
@@ -225,6 +258,7 @@
     freshN++;
     var m2 = await import(modUrl + '?fresh=' + freshN + '-' + Date.now()), ex = await m2.default({ module_or_path: wasmUrl });
     var st = JSON.parse(mod.state()), W = dom ? dom.stage.clientWidth : 1200, H = dom ? dom.stage.clientHeight : 700;
+    if (fontText) m2.input('widths', 0, 0, 0, fontText);
     m2.update(lastData);
     m2.input('set', 0, 0, 0, JSON.stringify({ now: st.clock.m, level: st.view.level, open: st.view.open, group: st.view.group.length > 1 ? st.view.group : null, history: st.view.page === 'history', sel: st.view.sel, unfold: st.view.unfold, paused: true, instant: true }));
     var f = Array.from(m2.frame(0, W, H, 0));
@@ -320,7 +354,7 @@
   G.tool = {
     set: function (o) { return G.set(o); }, state: function () { return G.state(); }, perf: function (r) { return G.perf(r); },
     aim: function (x, y) { return G.input('aim', x, y, 0, '').aim || []; },
-    schedule: function (kind) { return G.input('schedule', 0, 0, 0, kind || 'hook').schedule; },
+    air: function (kind) { return G.input('air', 0, 0, 0, kind || 'hook').air; },   // the arrows in the air and the folds
     push: function (c) { return G.input('push', 0, 0, 0, JSON.stringify(c)); },
     drawList: function () { return G.drawList(); }, freshDrawList: function () { return G.freshDrawList(); }, growTest: function (mb) { return G.growTest(mb); },
   };
