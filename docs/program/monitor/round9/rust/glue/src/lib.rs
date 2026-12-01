@@ -28,23 +28,27 @@ pub mod widths;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+use picture::layout::boxes::{BoxId, box_level_with};
 use picture::layout::hits::{Bounds, BoxKind, HitBox};
 use picture::layout::input::Part;
 use picture::layout::input::{Config, Day, FileFacts, FileUse, Level, Memory, State};
 use picture::layout::js;
 use picture::layout::parts::{part_has_file, part_is_file};
 use picture::layout::text::{ApproxMeasure, MeasureText, tw};
-use picture::layout::{Ctx, Picture, SelInfo, layout_picture};
+use picture::layout::{
+    Ctx, HOOKS_SOURCE, Picture, Readings, SelInfo, SourceReading, layout_picture_with,
+};
 use picture::logic::aim;
 use picture::logic::arrows::{ArrowInput, Arrows};
 use picture::logic::calls::{Call, CallResult, Calls, Event};
 use picture::logic::camera::{Stage, moved, next_cam};
-use picture::logic::clock::Clock;
+use picture::logic::clock::{Clock, StatusStep, StatusTrack};
 use picture::logic::jump::{JumpItem, jump_go, jump_items, session_using};
 use picture::logic::page::{Key, KeyOutcome, Overlays, Page};
-use picture::logic::query::{self, Answer};
+use picture::logic::query::{self, Answer, StatusChange};
 use picture::logic::views::{Effect, PageName, Pick};
 use serde_json::{Map, Value, json};
+use truth::{Known, Place, Starter, Status, Why};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -215,6 +219,64 @@ struct Data {
     t1: f64,
     /// The ids of the parts in the data's order (the jump list lists them so).
     part_order: Vec<String>,
+    /// What the reader knows of each session's starter and status now, with how (`firstPage`); a session it does
+    /// not list is not known.
+    facts: BTreeMap<String, SessionFacts>,
+    /// Each session's changes of status over the day, for History (R-028).
+    history: BTreeMap<String, Vec<StatusChange>>,
+    /// Epoch milliseconds of minute 0 of the data (`baseMs`); `None` when the data does not carry it.
+    base_ms: Option<f64>,
+    /// When the reader made this data (`madeMs`, epoch milliseconds), if it says.
+    made_ms: Option<f64>,
+}
+
+/// One session's starter and status now, each with how it is known.
+struct SessionFacts {
+    starter: Known<Starter>,
+    status: Known<Status>,
+}
+
+/// How often the data is made again while live: the server's tick (`TICK_MS` of its `live.rs`), in minutes. A hooks
+/// reading older than this is stale (I3).
+const READ_INTERVAL_MIN: f64 = 0.25;
+
+type PageFacts = (
+    BTreeMap<String, SessionFacts>,
+    BTreeMap<String, Vec<StatusChange>>,
+    Vec<Value>,
+);
+
+/// The reader's facts of each session (`firstPage`): its starter and status now, its changes of status, and its
+/// take-over. A fact the data does not carry stays absent, so the page says "not known"; one that is there and cannot
+/// be read is an error, never a fact made up.
+fn first_page_facts(d: &Value) -> Result<PageFacts, String> {
+    let mut facts = BTreeMap::new();
+    let mut history = BTreeMap::new();
+    let mut takes = Vec::new();
+    for f in list_of(d, "firstPage") {
+        let id = str_of(f, "id");
+        let given = |key: &str| f.get(key).filter(|v| !v.is_null()).cloned();
+        let starter = match given("starter") {
+            Some(v) => serde_json::from_value(v)
+                .map_err(|e| format!("firstPage {id}: starter is not readable: {e}"))?,
+            None => truth::not_sent(),
+        };
+        let status = match given("status") {
+            Some(v) => serde_json::from_value(v)
+                .map_err(|e| format!("firstPage {id}: status is not readable: {e}"))?,
+            None => truth::not_sent(),
+        };
+        if let Some(c) = given("changes") {
+            let changes: Vec<StatusChange> = serde_json::from_value(c)
+                .map_err(|e| format!("firstPage {id}: changes are not readable: {e}"))?;
+            history.insert(id.clone(), changes);
+        }
+        if let Some(t) = given("takes") {
+            takes.push(json!({ "by": id, "from": str_of(&t, "from"), "rule": t.get("rule").cloned().unwrap_or(Value::Null) }));
+        }
+        facts.insert(id, SessionFacts { starter, status });
+    }
+    Ok((facts, history, takes))
 }
 
 /// `cfg.links` and `cfg.rw` from the measured files: the files a file names (once each, with the first place) and the
@@ -295,6 +357,7 @@ fn parse_data(text: &str) -> Result<Data, String> {
         .and_then(|o| o.get("away"))
         .cloned()
         .unwrap_or_else(|| json!([]));
+    let (facts, history, take_overs) = first_page_facts(&d)?;
     let day_names: Vec<String> = (0..7).map(|i| day_name(f64::from(i) * WK_DAY)).collect();
     let day: Day = serde_json::from_value(json!({
         "wkDay": WK_DAY,
@@ -302,6 +365,7 @@ fn parse_data(text: &str) -> Result<Data, String> {
         "sessions": list_of(&d, "sessions"),
         "parts": parts,
         "away": away,
+        "takeOvers": take_overs,
     }))
     .map_err(|e| format!("the sessions are not readable: {e}"))?;
     let events: Vec<Event> = list_of(&d, "events")
@@ -333,6 +397,10 @@ fn parse_data(text: &str) -> Result<Data, String> {
             .iter()
             .map(|p| str_of(p, "id"))
             .collect(),
+        facts,
+        history,
+        base_ms: d.get("baseMs").and_then(Value::as_f64),
+        made_ms: d.get("madeMs").and_then(Value::as_f64),
         day,
         events,
         by_session,
@@ -440,6 +508,80 @@ impl Data {
     fn state_at(&self, m: f64) -> Result<State, String> {
         serde_json::from_value(self.state_json(m))
             .map_err(|e| format!("the state is not readable: {e}"))
+    }
+
+    /// The state at `m` with each session's starter and status: on Now the reader's status now, on History the status
+    /// in force at that time from its changes (R-028). A session the reader did not list is not known.
+    fn state_with_facts(&self, m: f64, history: bool) -> Result<State, String> {
+        let mut st = self.state_at(m)?;
+        if history {
+            let at_ms = self.base_ms.map_or(0.0, |b| b + m * 60_000.0);
+            query::statuses_at(&mut st, &self.history, at_ms);
+        } else {
+            for x in &mut st.sessions {
+                x.status = self
+                    .facts
+                    .get(&x.id)
+                    .map_or_else(truth::not_sent, |f| f.status.clone());
+            }
+        }
+        for x in &mut st.sessions {
+            x.starter = self
+                .facts
+                .get(&x.id)
+                .map_or_else(truth::not_sent, |f| f.starter.clone());
+        }
+        Ok(st)
+    }
+
+    /// What the reader read and when (I3): the hooks, at the time the data was made. Not known where the data does
+    /// not say.
+    fn readings(&self) -> Readings {
+        let (clock, read_at) = match (self.made_ms, self.base_ms) {
+            (Some(made), Some(base)) => {
+                let at = (made - base) / 60_000.0;
+                (
+                    hm(at),
+                    Known::recorded(
+                        at,
+                        Place::Read {
+                            source: HOOKS_SOURCE.to_owned(),
+                            at_ms: made,
+                        },
+                    ),
+                )
+            }
+            _ => (String::new(), Known::not_known(Why::NotSent)),
+        };
+        Readings {
+            sources: vec![SourceReading {
+                source: HOOKS_SOURCE.to_owned(),
+                clock,
+                read_at,
+                interval: READ_INTERVAL_MIN,
+            }],
+        }
+    }
+
+    /// Each session's changes of status as the clock keeps them, oldest first (History plays them).
+    fn tracks(&self) -> Vec<StatusTrack> {
+        self.history
+            .iter()
+            .map(|(id, changes)| {
+                let mut steps: Vec<StatusStep> = changes
+                    .iter()
+                    .map(|c| StatusStep {
+                        from_ms: c.from_ms,
+                        status: c.status.clone(),
+                    })
+                    .collect();
+                steps.sort_by(|a, b| js::cmp_num(a.from_ms, b.from_ms));
+                StatusTrack {
+                    id: id.clone(),
+                    steps,
+                }
+            })
+            .collect()
     }
 }
 
@@ -628,6 +770,8 @@ impl Glue {
             self.page.dirty = true;
         }
         self.page.calls = calls;
+        self.page.clock.origin_ms = data.base_ms.unwrap_or(0.0);
+        self.page.clock.tracks = data.tracks();
         self.page.sessions.clone_from(&data.day.sessions);
         self.mems.clear();
         self.data = Some(data);
@@ -767,8 +911,10 @@ impl Glue {
     /// The layout of the minute and view on show, then the page's own follow-up (a missing session, a group not drawn).
     fn render(&mut self, stage_w: f64) -> Result<(), String> {
         let m = self.page.clock.m;
-        let mut state = self.data()?.state_at(m)?;
+        let history = self.page.view.page == PageName::History;
+        let mut state = self.data()?.state_with_facts(m, history)?;
         query::overlay(&mut state, &self.page.answered, &self.page.stopped, m);
+        self.page.set_waiting(&state.sessions);
         let mut retry = false;
         loop {
             let mut cfg = self.page.config(stage_w);
@@ -803,7 +949,8 @@ impl Glue {
                 files: &data.files,
                 measure: measure_of(self.widths.as_ref()),
             };
-            let pic = layout_picture(&ctx, &mut mem).map_err(|e| e.to_string())?;
+            let readings = data.readings();
+            let pic = layout_picture_with(&ctx, &mut mem, &readings).map_err(|e| e.to_string())?;
             if !retry {
                 self.mems.insert(key, mem);
             }
@@ -1025,6 +1172,10 @@ impl Glue {
                     " " => Key::Space,
                     "ArrowRight" => Key::Right,
                     "ArrowLeft" => Key::Left,
+                    "ArrowUp" => Key::Up,
+                    "ArrowDown" => Key::Down,
+                    "n" => Key::NextWait,
+                    "p" => Key::PrevWait,
                     "/" => Key::Slash,
                     _ => Key::Other,
                 };
@@ -1041,6 +1192,7 @@ impl Glue {
                     KeyOutcome::CloseJump => return Ok(json!({ "closeJump": true })),
                     KeyOutcome::ClosePane => return Ok(json!({ "closePane": true })),
                     KeyOutcome::OpenJump => return Ok(json!({ "openJump": true })),
+                    KeyOutcome::Focus(id) => return Ok(json!({ "focus": id })),
                     KeyOutcome::Steps(e) => e,
                 }
             }
@@ -1065,9 +1217,11 @@ impl Glue {
                 .page
                 .on_key(Key::Minus, Overlays::default(), now)
                 .into_steps(),
-            "narrower" => {
-                let e = self.page.view.zoom_in(None, &self.page.sessions, m);
-                self.settle(e, now)
+            "narrower" => self.page.narrower(now),
+            "chevron" => {
+                // a box's chevron (I1): `text` is the box's id; a box with nothing started inside says so
+                let has_children = self.box_has_children(text)?;
+                self.page.on_chevron(text, has_children, now)
             }
             "page" => {
                 let page = match text {
@@ -1176,6 +1330,27 @@ impl Glue {
                 self.page.calls.reschedule(rate);
                 return Ok(json!({}));
             }
+            "focus" => {
+                // the page's element for a box took (or lost) the keyboard focus
+                self.page.focus = (!text.is_empty()).then(|| text.to_owned());
+                return Ok(json!({}));
+            }
+            "places" => {
+                // the settings file's text for the places (restart), or, with no text, the places as they stand
+                if text.is_empty() {
+                    return Ok(json!({ "places": self.page.places_text() }));
+                }
+                self.page.load_places(text)?;
+                return Ok(json!({ "redraw": true }));
+            }
+            "address" => {
+                // the start state from the address (N13); with no text, the address the page is in
+                if text.is_empty() {
+                    return Ok(json!({ "address": self.page.address() }));
+                }
+                self.page.apply_address(text)?;
+                return Ok(json!({ "redraw": true, "address": self.page.address() }));
+            }
             "jump" => return self.jump_items(text),
             "jumpgo" => {
                 let v: Value = serde_json::from_str(text)
@@ -1215,7 +1390,33 @@ impl Glue {
             }
             other => return Err(format!("input: unknown kind {other:?}")),
         };
-        Ok(effects_json(&mut self.page, &effects, now))
+        let mut out = effects_json(&mut self.page, &effects, now);
+        if let Some(places) = self.page.take_places() {
+            // his boxes' places changed: the page writes them to the settings file under `boxPlaces`
+            if let Some(o) = out.as_object_mut() {
+                o.insert("places".into(), json!(places));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Whether the box `id`, at the level now opened, holds sessions other than its root (the reader's starters and
+    /// take-overs decide the boxes). A box not at this level has none.
+    fn box_has_children(&self, id: &str) -> Result<bool, String> {
+        let data = self.data()?;
+        let history = self.page.view.page == PageName::History;
+        let state = data.state_with_facts(self.page.clock.m, history)?;
+        let level = box_level_with(
+            &data.day.sessions,
+            &state.sessions,
+            &data.day.took_over(),
+            &self.page.opened.path,
+        );
+        Ok(level
+            .boxes
+            .iter()
+            .find(|b| b.id == BoxId(id.to_owned()))
+            .is_some_and(|b| b.members.len() > 1))
     }
 
     /// The tags at a point given in px from the picture's top left (`aim`); none while no picture is on show.
@@ -1626,6 +1827,64 @@ mod tests {
         assert!(g.input("live", 0.0, 0.0, f64::NAN, "").is_err());
         g.input("live", 0.0, 0.0, 8000.0, "")?;
         assert!(g.page.clock.live);
+        Ok(())
+    }
+    #[test]
+    fn status_comes_from_the_readers_facts_and_a_gap_stays_a_gap() -> Result<(), String> {
+        let mut d: Value = serde_json::from_str(&data_text()?).map_err(|e| e.to_string())?;
+        let id = str_of(list_of(&d, "sessions").first().ok_or("no session")?, "id");
+        let waits = json!({ "how": "worked out", "value": "waits for you", "rule": "asked you" });
+        let quiet = json!({ "how": "worked out", "value": "quiet", "rule": "just stopped" });
+        let first_page = json!([{ "id": id, "status": waits,
+            "changes": [{ "fromMs": 1_000_000.0 + 60_000.0 * 50.0, "status": quiet },
+                        { "fromMs": 1_000_000.0 + 60_000.0 * 80.0, "status": waits }] }]);
+        let o = d.as_object_mut().ok_or("not an object")?;
+        o.insert("baseMs".into(), json!(1_000_000.0));
+        o.insert("madeMs".into(), json!(1_000_000.0 + 60_000.0 * 100.0));
+        o.insert("firstPage".into(), first_page);
+        let mut g = Glue::default();
+        g.update(&d.to_string())?;
+        let data = g.data()?;
+        let known = |st: &State| -> Vec<(String, bool)> {
+            st.sessions
+                .iter()
+                .map(|x| (x.id.clone(), x.status.is_known()))
+                .collect()
+        };
+        // Now: the one the reader listed has its status; every other session is not known
+        let now = data.state_with_facts(200.0, false)?;
+        assert!(known(&now).iter().all(|(i, k)| *k == (*i == id)));
+        assert!(now.sessions.iter().all(|x| !x.starter.is_known()));
+        // History: no change by minute 10 is no record, never a word; after 50 it is quiet; after 80 it waits
+        let at = |m: f64| -> Result<Vec<Known<Status>>, String> {
+            let st = data.state_with_facts(m, true)?;
+            Ok(st
+                .sessions
+                .iter()
+                .filter(|x| x.id == id)
+                .map(|x| x.status.clone())
+                .collect())
+        };
+        assert!(at(10.0)?.iter().all(|s| !s.is_known()));
+        assert!(at(60.0)?.iter().all(|s| matches!(
+            s,
+            Known::WorkedOut {
+                value: Status::Quiet,
+                ..
+            }
+        )));
+        assert!(at(90.0)?.iter().all(|s| matches!(
+            s,
+            Known::WorkedOut {
+                value: Status::WaitsForYou,
+                ..
+            }
+        )));
+        // the clock got the origin and the track; the hooks reading is recorded at the time the data was made
+        assert!(js::feq(g.page.clock.origin_ms, 1_000_000.0));
+        assert_eq!(g.page.clock.tracks.len(), 1);
+        let r = g.data()?.readings();
+        assert!(r.sources.iter().all(|s| s.read_at.is_known()));
         Ok(())
     }
 }

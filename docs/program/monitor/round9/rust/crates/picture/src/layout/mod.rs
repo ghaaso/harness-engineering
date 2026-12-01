@@ -332,6 +332,26 @@ fn uniq(items: Vec<String>) -> Vec<String> {
     out
 }
 
+/// His places for boxes (R-013, R-041): each placed session's box moves by the offset he gave it, in the tree's own
+/// numbers, so the lines drawn from them afterwards start and end at the moved box. A tag or id not in the picture is
+/// left alone, and an offset that is not a number moves nothing.
+fn apply_places(ctx: &Ctx<'_>, tree: &mut tree::Tree) {
+    if ctx.cfg.places.is_empty() {
+        return;
+    }
+    for n in &mut tree.all {
+        let Some(at) = ctx.cfg.places.get(&n.id) else {
+            continue;
+        };
+        if !(at[0].is_finite() && at[1].is_finite()) {
+            continue;
+        }
+        n.cx += at[0];
+        n.rx += at[0];
+        n.y += at[1];
+    }
+}
+
 /// `layoutPicture(D, cfg, measureText)`. `mem` is `cfg.mem`, kept by the caller between frames (the hooks' wall reads
 /// and grows it). The sections after the tree are wired here as their units land; until then they add nothing.
 pub fn layout_picture(ctx: &Ctx<'_>, mem: &mut Memory) -> Result<Picture, LayoutError> {
@@ -359,6 +379,7 @@ pub fn layout_picture_with(
         });
     }
     let wall = wall::lay_wall(ctx, &mut tree, mem, readings, &mut out)?;
+    apply_places(ctx, &mut tree);
     lines::draw_tree_lines(ctx, &tree, &wall, &mut out);
     lines::draw_hook_lines(ctx, &tree, &wall, &mut out);
     lines::draw_waiting(ctx, &tree, &mut out);
@@ -803,5 +824,36 @@ mod tests {
         assert!((out.bb.x1 - 11.26).abs() < 1e-9);
         assert!(js::feq(out.bb.y1, 7.0));
         assert_eq!(out.list.decode(draw::Layer::Nodes).map(|n| n.len()), Ok(1));
+    }
+
+    fn box_at<'a>(p: &'a Picture, id: &str) -> Option<&'a HitBox> {
+        p.boxes.iter().find(|b| b.id == id)
+    }
+
+    #[test]
+    fn a_placed_box_moves_and_the_picture_still_lays_out() -> Result<(), LayoutError> {
+        let plain = run(Level::All, "", None)?;
+        let (day, state, mut cfg) = fixture(Level::All, "", None);
+        cfg.places.insert("a".to_owned(), [30.0, 40.0]);
+        let files = FileFacts::default();
+        let ctx = Ctx {
+            day: &day,
+            state: &state,
+            cfg: &cfg,
+            files: &files,
+            measure: &ApproxMeasure,
+        };
+        let moved = layout_picture(&ctx, &mut Memory::default())?;
+        let (Some(was), Some(now)) = (box_at(&plain, "a"), box_at(&moved, "a")) else {
+            return Err(LayoutError::Missing("box", "a".into()));
+        };
+        assert!(js::feq(now.at.x0 - was.at.x0, 30.0));
+        assert!(js::feq(now.at.y0 - was.at.y0, 40.0));
+        let (Some(other_was), Some(other_now)) = (box_at(&plain, "b"), box_at(&moved, "b")) else {
+            return Err(LayoutError::Missing("box", "b".into()));
+        };
+        assert_eq!(other_was.at, other_now.at);
+        assert_ne!(plain.list.nodes, moved.list.nodes);
+        Ok(())
     }
 }
