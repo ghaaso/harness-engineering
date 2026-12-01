@@ -1,0 +1,53 @@
+{
+ "unit": "fp-R6b",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-R6a",
+  "fp-R5b"
+ ],
+ "expected_M": 2.69,
+ "limit_M": 3.5,
+ "basis": "computed: fp-F2's measured 32.3 M (r57-0173 (median Opus builder unit with its helpers)) x 0.75 of its 9 work items (fp-F0 _cut/README.md)",
+ "calls": 45,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "4.2"
+ ],
+ "srs_rows": [
+  "R-031",
+  "R-033",
+  "R-052",
+  "R-090"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-01",
+  "FM-12",
+  "FM-23"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/reader/src/lib.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/main.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_oracle.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked --test fp_oracle",
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked"
+ ],
+ "oracle": "read_all reads the app records (folder from LOCALAPPDATA per user, an argument in main.rs) and gives FirstPageFacts and the status changes; the whole output on the fixture equals node docs/program/monitor/round9/migration/checks/first-page-oracle.mjs (fp-F1a) on the fixture with a fixed now for starter, take-over and status, with how each is known (the reader half of C-090); 0 bytes of the fixture changed (C-033, C-035).",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target",
+ "cargo_jobs": 4,
+ "carries": "the reader half of C-090; C-030, C-031, C-035",
+ "parent": "fp-F2",
+ "copy": "C:/rust-work/units/fp-R6b"
+}

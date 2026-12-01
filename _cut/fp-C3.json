@@ -1,0 +1,54 @@
+{
+ "unit": "fp-C3",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "fp-F0"
+ ],
+ "expected_M": 4.35,
+ "limit_M": 5.65,
+ "basis": "computed: fp-F4's measured 17.4 M (RUST-OWNER-REPORT (g), l2-fix-planview-content) x 2 of its 8 work items (fp-F0 _cut/README.md)",
+ "calls": 50,
+ "skills": [
+  "R",
+  "N",
+  "P"
+ ],
+ "plan_rows": [
+  "4.4"
+ ],
+ "srs_rows": [
+  "R-013",
+  "R-041",
+  "R-093"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-15",
+  "FM-26",
+  "FM-33",
+  "FM-34"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/page.rs",
+  "docs/program/monitor/round9/rust/crates/server/src/settings.rs",
+  "docs/program/monitor/round9/rust/glue/src/lib.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib logic::page",
+  "cd docs/program/monitor/round9/rust && cargo test -p server --locked",
+  "node docs/program/monitor/round9/migration/checks/run.mjs --level 2 --only C-013,C-092,C-095"
+ ],
+ "oracle": "a press on a box moves it and its lines follow; a press on empty space draws the range box (R-013 as approved); a moved box keeps its place across a refresh, a view change and a restart (settings.rs, FM-33); a focused box moves with the arrow keys (N12); keys step through what waits (I8); the start state comes from the address (N13). Lands after fp-F1b.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l3-gate-3",
+ "cargo_jobs": 4,
+ "carries": "his point 5; N12, N13 (page half), I8",
+ "parent": "fp-F4",
+ "copy": "C:/rust-work/units/fp-C3"
+}

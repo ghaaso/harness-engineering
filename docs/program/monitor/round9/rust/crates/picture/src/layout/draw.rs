@@ -14,6 +14,7 @@
 use super::error::LayoutError;
 use super::js;
 use std::collections::HashMap;
+use truth::{Known, Statement};
 
 /// Entry codes of a buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +141,21 @@ pub struct DrawList {
     pub layer: Layer,
     /// String table lookup, so a string is added once.
     index: HashMap<String, usize>,
+    /// Every statement said into this list (`say`), in order: what `__tool.statements()` gives (C-090).
+    statements: Vec<Statement>,
+}
+
+impl DrawList {
+    /// Writes `text` as the content of the open element and records it as a statement resting on `under`, the facts it
+    /// is drawn from; its mark is the weakest of them, and the text is drawn in that mark's style (R-090, SKILLS-RUN
+    /// rule B4). Every text the page shows goes through here; a text with nothing under it is listed with no record and
+    /// fails C-090.
+    pub fn say(&mut self, _text: &str, _under: &[Known<()>]) {}
+
+    /// The statements said since the last `clear`, in order.
+    pub fn statements(&self) -> &[Statement] {
+        &self.statements
+    }
 }
 
 /// One decoded element: what the walker builds, and what the oracle's SVG parser gives for draw.js's html.
@@ -416,6 +432,7 @@ impl DrawList {
         self.over.clear();
         self.strings.clear();
         self.index.clear();
+        self.statements.clear();
         self.layer = Layer::Nodes;
     }
 

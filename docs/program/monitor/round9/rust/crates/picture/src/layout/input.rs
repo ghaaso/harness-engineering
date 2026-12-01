@@ -9,6 +9,7 @@
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use truth::{Known, Starter, Status};
 
 /// The day's data: sessions, parts and the owner's absences (`D`).
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -101,12 +102,13 @@ pub struct Counts {
 }
 
 /// One session of `st.sessions`.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionState {
     pub id: String,
     pub tag: String,
-    /// `working`, `waiting`, `quiet` or `ended`.
+    /// `working`, `waiting`, `quiet` or `ended`. Today's page-made word; the first page reads `status` instead, and
+    /// the units that move each reader of `state` to `status` (fp-F3, fp-F5 cuts) remove it.
     pub state: String,
     #[serde(default)]
     pub step: String,
@@ -119,6 +121,34 @@ pub struct SessionState {
     #[serde(default)]
     pub stopped: bool,
     pub since: Option<f64>,
+    /// The reader's status word at this minute with how it is known (R-090, R-092); not known when the data did not
+    /// carry it. Never turned into a word by a fallback (today's `map_or("ended", …)`).
+    #[serde(default = "truth::not_sent")]
+    pub status: Known<Status>,
+    /// Who started the session, with how it is known (R-001 as approved): a line from him only where it is
+    /// `Known::Recorded { value: Starter::You, .. }`.
+    #[serde(default = "truth::not_sent")]
+    pub starter: Known<Starter>,
+}
+
+/// An empty session state; its status and starter are not known (`Why::NotSent`), never a word.
+impl Default for SessionState {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            tag: String::new(),
+            state: String::new(),
+            step: String::new(),
+            wait: None,
+            helpers_running: Vec::new(),
+            helpers_done: 0.0,
+            marks: Vec::new(),
+            stopped: false,
+            since: None,
+            status: truth::not_sent(),
+            starter: truth::not_sent(),
+        }
+    }
 }
 
 /// `x.wait` of a waiting session.
