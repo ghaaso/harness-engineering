@@ -2,8 +2,9 @@
 // Plan view, proof of concept: transcripts -> data.json (and data.js for the static page).
 // Run: node extract.mjs            (reads the transcripts of the six sessions named below; writes nothing elsewhere)
 // "The plan" = the session's task list as recorded by every update_plan call (items / advance / done / start).
-// A step's work = the tool calls made while that step was in progress (matched by time; calls sent in the same
-// message as a plan change count for the step that change starts).
+// A step's work = the tool calls made while that step was in progress, every call taken where the transcript holds it
+// (the checks' reading, migration/checks/pv-plan.mjs planOfTranscript; unit l2-fix-planview-content: an item is the
+// step of its text, a new step goes after the item before it, the order in time is the order of starts and ticks).
 import fs from 'node:fs';
 import path from 'node:path';
 import { measureSession, measureGroup } from './structure.mjs';
@@ -15,15 +16,12 @@ const OUT = path.dirname(new URL(import.meta.url).pathname).replace(/^\/([A-Za-z
 const GROUP = [
   ['2161cf88'], ['a3167e3c'], ['c448ee79'], ['cf4dea8a'], ['5fad4d6f', 'e2d4eef2'], ['d6598278'],
 ];
-const RENAME_MIN = 0.5;          // a reworded step is the same step when more than half of its words stay (not measured)
 const LIVE_MS = 6 * 60 * 1000;   // a session whose transcript, or a helper of it, was written to in the last 6 minutes is running
 
 const all = fs.readdirSync(ROOT);
 const fileOf = id => all.find(x => x.startsWith(id) && x.endsWith('.jsonl'));
 const readLines = f => fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean);
 const T = s => Date.parse(s);
-const words = s => new Set(s.toLowerCase().replace(/[^a-z0-9. ]/g, ' ').split(/\s+/).filter(w => w.length > 3).map(w => w.replace(/s$/, '')));
-const overlap = (a, b) => { const A = words(a), B = words(b); let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.max(1, Math.min(A.size, B.size)) };
 const tok = u => u ? (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0) : 0;
 const shortPath = p => String(p || '').replace(/\\/g, '/').split('/').slice(-2).join('/');
 const plain = s => String(s || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').replace(/<pasted_content[^>]*>/g, '').replace(/\s+/g, ' ').trim();
@@ -52,10 +50,9 @@ function readTranscript(files) {
       }
     }
   }
-  // a plan call takes the earliest time of the calls sent in its message, and is applied before them
-  const byMsg = new Map(); for (const c of calls) byMsg.set(c.msg, Math.min(byMsg.get(c.msg) ?? Infinity, c.t));
-  for (const c of calls) { c.plan = c.name.endsWith('update_plan'); if (c.plan) c.t = byMsg.get(c.msg) }
-  calls.sort((a, b) => a.t - b.t || (b.plan - a.plan));
+  // every call in the order written, at its own time: a plan change counts from where it stands in the transcript
+  // (the checks' reading, pv-plan.mjs planOfTranscript; unit l2-fix-planview-content)
+  for (const c of calls) c.plan = c.name.endsWith('update_plan');
   return { calls, results, usage, humans, first, last, title, model };
 }
 
@@ -67,12 +64,16 @@ function fileChange(c, res) {
 }
 // a check is told from other commands by the wording of its description only
 const isCheck = s => /\b(run|ran|runs|take|took|re-?run|shoot)\b.*\b(tests?|checks?|screenshots?|shots?|frames?)\b|\b(verify|lint|smoke|clippy)\b/i.test(s);
+// a file changed: every call of a file tool, as the checks read it (pv-plan.mjs FILE_TOOLS)
+const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+// a helper started: Agent, or Task (pv-plan.mjs HELPER_TOOLS)
+const isHelper = c => c.name === 'Agent' || c.name === 'Task';
 function workOf(calls, results) { // files changed, commands, reads from a list of calls
   const files = new Map(), commands = []; let reads = 0;
   for (const c of calls) {
     const res = results.get(c.id);
-    if (c.name === 'Write' || c.name === 'Edit') {
-      if (res?.err) continue; const ch = fileChange(c, res); const k = ch.path.toLowerCase(); const e = files.get(k) || { path: ch.path, short: shortPath(ch.path), how: ch.how, times: 0, add: 0, del: 0 };
+    if (FILE_TOOLS.has(c.name)) {
+      const ch = fileChange(c, res); const k = ch.path.toLowerCase(); const e = files.get(k) || { path: ch.path, short: shortPath(ch.path), how: ch.how, times: 0, add: 0, del: 0 };
       e.times++; e.add += ch.add; e.del += ch.del; if (ch.how === 'created' && e.times > 1) e.how = e.how === 'created' ? 'created' : e.how; if (ch.how === 'edited' && e.how !== 'created') e.how = 'edited'; files.set(k, e);
     } else if (c.name === 'Bash' || c.name === 'PowerShell') {
       const d = c.input.description || String(c.input.command || '').slice(0, 70);
@@ -104,29 +105,34 @@ function buildSession(ids, now) {
   // ---- the plan, change by change
   const steps = []; let cur = []; const versions = []; let planCalls = 0, lastPlanT = null;
   const newStep = (text, t, ver, at) => { const s = { text, names: [text], ver, addedAt: t, starts: [], spans: [], doneAt: null, droppedAt: null, status: 'pending', flags: {} }; steps.splice(at, 0, s); return s };
-  const start = (s, t) => { if (s.status === 'in_progress') return; if (s.status === 'completed') s.flags.reopened = true; s.status = 'in_progress'; s.starts.push(t); s.spans.push([t, null]); s.doneAt = null };
+  // the order in time: each start of a step, and each tick of a step never started, as they happen
+  const order = [];
+  const start = (s, t) => { if (s.status === 'in_progress') return; order.push({ s, t }); if (s.status === 'completed') s.flags.reopened = true; s.status = 'in_progress'; s.starts.push(t); s.spans.push([t, null]); s.doneAt = null };
   const closeSpan = (s, t) => { const sp = s.spans[s.spans.length - 1]; if (sp && sp[1] === null) sp[1] = t };
-  const done = (s, t) => { if (s.status === 'completed') return; if (s.status !== 'in_progress' && !s.starts.length) s.flags.noStart = true; closeSpan(s, t); s.status = 'completed'; s.doneAt = t };
+  const done = (s, t) => { if (s.status === 'completed') return; if (!s.starts.length) order.push({ s, t, tick: true }); if (s.status !== 'in_progress' && !s.starts.length) s.flags.noStart = true; closeSpan(s, t); s.status = 'completed'; s.doneAt = t };
   const pend = (s, t) => { if (s.status === 'in_progress') { closeSpan(s, t); s.flags.putBack = true } s.status = 'pending' };
   const attributed = new Map(), extras = [], events = [];
   const stepAt = () => { const open = cur.filter(s => s.status === 'in_progress'); return open.length ? open.reduce((a, b) => (b.starts.at(-1) >= a.starts.at(-1) ? b : a)) : null };
 
   for (const c of tr.calls) {
     if (c.plan) {
-      const res = tr.results.get(c.id); if (res?.err) continue; planCalls++; lastPlanT = c.t; const i = c.input;
+      planCalls++; lastPlanT = c.t; const i = c.input;
       if (Array.isArray(i.items)) {
         const ver = versions.length; const used = new Set(); const next = []; let added = 0, renamed = 0;
         const human = tr.humans.filter(h => h.t <= c.t).at(-1); const prevPlanT = versions.at(-1)?.t ?? 0;
-        // 1 exact text, 2 reworded
-        const match = i.items.map(it => { const s = cur.find(s => !used.has(s) && s.text === it.content && !(s.status === 'completed' && it.status !== 'completed')) || steps.find(s => !used.has(s) && s.text === it.content && s.status !== 'completed' && s.droppedAt !== null); if (s) used.add(s); return s || null });
-        i.items.forEach((it, k) => { if (match[k]) return; let best = null, bv = 0; for (const s of cur) if (!used.has(s) && s.status !== 'completed') { const v = overlap(s.text, it.content); if (v > bv) { bv = v; best = s } } if (best && bv > RENAME_MIN) { used.add(best); best.text = it.content; best.names.push(it.content); best.flags.renamed = true; match[k] = best; renamed++ } });
+        // an item is the step of its text in written order, unless that step is done and the item is not (a new step)
+        const match = i.items.map(it => { const s = steps.find(s => !used.has(s) && s.text === it.content && !(s.status === 'completed' && it.status !== 'completed')); if (s) used.add(s); return s || null });
+        // a new step goes after the step written before it, past the steps the list no longer holds; ticks before starts
+        const ticks = [], starts = [];
         i.items.forEach((it, k) => {
           let s = match[k];
-          if (!s) { let at; if (k > 0) at = steps.indexOf(next[k - 1]) + 1; else { const later = match.find(Boolean); at = later ? steps.indexOf(later) : steps.length } s = newStep(it.content, c.t, ver, at); added++; if (ver > 0) s.flags.addedLater = true }
+          if (!s) { let at = 0; if (k > 0) { at = steps.indexOf(next[k - 1]) + 1; while (at < steps.length && !match.includes(steps[at]) && !next.includes(steps[at])) at++ } s = newStep(it.content, c.t, ver, at); added++; if (ver > 0) s.flags.addedLater = true }
           if (s.droppedAt !== null) { s.droppedAt = null; s.flags.broughtBack = true }
           next.push(s);
-          if (it.status === 'in_progress') start(s, c.t); else if (it.status === 'completed') done(s, c.t); else pend(s, c.t);
+          if (it.status === 'in_progress') starts.push(s); else if (it.status === 'completed') ticks.push(s); else pend(s, c.t);
         });
+        for (const s of ticks) done(s, c.t);
+        for (const s of starts) start(s, c.t);
         let dropped = 0; for (const s of cur) if (!next.includes(s) && s.status !== 'completed') { closeSpan(s, c.t); s.droppedAt = c.t; s.wasOpen = s.status === 'in_progress'; s.status = 'dropped'; dropped++ }
         versions.push({ items: next.slice(), t: c.t, scope: i.scope || '', added, renamed, dropped, size: next.length, said: human && human.t > prevPlanT ? human.text.slice(0, 90) : '' });
         cur = next;
@@ -137,7 +143,6 @@ function buildSession(ids, now) {
       }
       continue;
     }
-    if (/wrap_up|ToolSearch|get_usage|mark_chapter/.test(c.name)) continue;
     const s = stepAt(); if (s) { if (!attributed.has(s)) attributed.set(s, []); attributed.get(s).push(c) } else extras.push(c);
     c.afterPlan = true;
   }
@@ -145,17 +150,17 @@ function buildSession(ids, now) {
 
   // ---- helpers, sessions started, questions, pages
   const helperOf = c => { const res = tr.results.get(c.id); const h = helpersByCall.get(c.id); const refused = !!res?.err || (!h && !res?.r?.agentId);
-    return { agentId: res?.r?.agentId || '', desc: c.input.description || '', type: c.input.subagent_type || 'general-purpose', model: c.input.model || '', t: c.t, refused, why: refused ? (res?.text || '').replace(/\s+/g, ' ').slice(0, 110) : '', finished: h ? h.finished : false, t1: h ? h.t1 : null, tokens: h ? h.tokens : 0, files: h ? h.files : [], commands: h ? h.commands : [], reads: h ? h.reads : 0, calls: h ? h.calls : 0 } };
-  const eventOf = c => c.name === 'Agent' ? { t: c.t, kind: 'helper' } : c.name.endsWith('start_session') ? { t: c.t, kind: 'session', text: c.input.title || '', refused: !!tr.results.get(c.id)?.err } : c.name === 'AskUserQuestion' ? { t: c.t, kind: 'ask', text: (c.input.questions?.[0]?.question || '').slice(0, 100) } : c.name === 'Artifact' || c.name === 'SendUserFile' ? { t: c.t, kind: 'show', text: shortPath(c.input.file_path || c.input.path || (c.input.files || [])[0] || '') } : null;
+    return { agentId: res?.r?.agentId || '', desc: String(c.input.description ?? c.input.subagent_type ?? ''), type: c.input.subagent_type || 'general-purpose', model: c.input.model || '', t: c.t, refused, why: refused ? (res?.text || '').replace(/\s+/g, ' ').slice(0, 110) : '', finished: h ? h.finished : false, t1: h ? h.t1 : null, tokens: h ? h.tokens : 0, files: h ? h.files : [], commands: h ? h.commands : [], reads: h ? h.reads : 0, calls: h ? h.calls : 0 } };
+  const eventOf = c => isHelper(c) ? { t: c.t, kind: 'helper' } : c.name.endsWith('start_session') ? { t: c.t, kind: 'session', text: c.input.title || '', refused: !!tr.results.get(c.id)?.err } : c.name === 'AskUserQuestion' ? { t: c.t, kind: 'ask', text: (c.input.questions?.[0]?.question || '').slice(0, 100) } : c.name === 'Artifact' || c.name === 'SendUserFile' ? { t: c.t, kind: 'show', text: shortPath(c.input.file_path || c.input.path || (c.input.files || [])[0] || '') } : null;
 
   // ---- weaker signal: a helper's name carries the number of a step the session never marked
   const nums = s => { const out = new Set(); const m = s.matchAll(/(\d+)\.(\d+)(?:\s*(?:-|to)\s*(\d+)\.(\d+))?/g); for (const x of m) { if (x[3]) for (let k = +x[2]; k <= +x[4]; k++) out.add(x[1] + '.' + k); else out.add(x[1] + '.' + x[2]) } const w = s.match(/\bsteps? (\d+)(?![.\d])/i); if (w) out.add(w[1] + '.*'); return out };
-  const allHelpers = tr.calls.filter(c => c.name === 'Agent').map(helperOf);
+  const allHelpers = tr.calls.filter(isHelper).map(helperOf);
 
   const usage = [...tr.usage.values()];
   const outSteps = steps.map((s, idx) => {
     const calls = attributed.get(s) || []; const w = workOf(calls, tr.results);
-    const helpers = calls.filter(c => c.name === 'Agent').map(helperOf); const evs = calls.map(eventOf).filter(Boolean);
+    const helpers = calls.filter(isHelper).map(helperOf); const evs = calls.map(eventOf).filter(Boolean);
     const spans = s.spans.map(([a, b]) => [a, b ?? end]); let own = 0; for (const u of usage) if (spans.some(([a, b]) => u.t >= a && u.t <= b)) own += u.n;
     let state = s.status === 'completed' ? (s.flags.noStart ? 'doneOnly' : 'done') : s.status === 'dropped' ? 'dropped' : s.status === 'in_progress' ? (live ? 'now' : 'open') : (live ? 'next' : 'notReached');
     const myNums = nums(s.text); const named = (state === 'notReached' || state === 'next' || state === 'dropped' || state === 'open') && myNums.size ? allHelpers.filter(h => !h.refused && [...nums('step ' + h.desc.replace(/.*step/i, ''))].some(n => myNums.has(n) || myNums.has(n.split('.')[0] + '.*'))).map(h => h.desc) : [];
@@ -170,8 +175,9 @@ function buildSession(ids, now) {
   const hum = tr.humans[0]?.text || '';
   return { id, short: id.slice(0, 8), title: tr.title, model: tr.model, start: tr.first, end, live, firstSaid: hum.slice(0, 400), firstSaidFull: hum, orphanHelpers: [...helpersByCall.keys()].filter(k => !tr.calls.some(c => c.id === k)).length, startedAll: tr.calls.filter(c => c.name.endsWith('start_session')).map(c => ({ title: c.input.title || '', t: c.t, refused: !!tr.results.get(c.id)?.err })), sent: tr.calls.filter(c => /send_message$|SendMessage$/.test(c.name)).map(c => ({ t: c.t, name: c.name, to: String(c.input.session_id || c.input.sessionId || c.input.to || c.input.target || JSON.stringify(c.input).slice(0, 80)) })), written: tr.calls.filter(c => c.name === 'Write').map(c => path.basename(String(c.input.file_path || ''))),
     started: tr.calls.filter(c => c.name.endsWith('start_session')).map(c => c.input.title || ''),
+    timeOrder: order.map(e => ({ t: e.t, n: steps.indexOf(e.s) + 1, ...(e.tick ? { tick: true } : {}) })),
     plan: { calls: planCalls, versions: versions.map(v => ({ ...v, items: v.items.map(x => steps.indexOf(x) + 1) })), lastChange: lastPlanT, steps: outSteps },
-    afterPlan: { helpers: after.filter(c => c.name === 'Agent' && !tr.results.get(c.id)?.err).length, sessions: after.filter(c => c.name.endsWith('start_session')).length, writes: after.filter(c => c.name === 'Write' || c.name === 'Edit').length, calls: after.length, last: after.at(-1)?.t ?? null },
+    afterPlan: { helpers: after.filter(c => isHelper(c) && !tr.results.get(c.id)?.err).length, sessions: after.filter(c => c.name.endsWith('start_session')).length, writes: after.filter(c => FILE_TOOLS.has(c.name)).length, calls: after.length, last: after.at(-1)?.t ?? null },
     extras: { calls: extras.length, first: extras[0]?.t ?? null, last: extras.at(-1)?.t ?? null, files: wEx.files, commands: wEx.commands, events: extras.map(eventOf).filter(Boolean) },
     helpers: allHelpers.map(h => ({ desc: h.desc, t: h.t, t1: h.t1, refused: h.refused, finished: h.finished })),
     tokens: usage.reduce((a, u) => a + u.n, 0), said: tr.humans.map(h => ({ t: h.t, text: h.text.slice(0, 90) })).slice(0, 60) };
@@ -186,7 +192,7 @@ sessions.forEach((s, i) => { s.parent = null; for (const p of sessions.slice(0, 
   if (s.firstSaid.includes(p.short)) { s.parent = p.short; s.link = 'handed over to it'; break }
   const b = p.written.find(w => w.endsWith('.md') && s.firstSaid.includes(w)); if (b) { s.parent = p.short; s.link = 'wrote its brief'; break } } });
 const groupStructure = measureGroup(sessions); for (const s of sessions) s.struct = measureSession(s);
-for (const s of sessions) { delete s.written; delete s.started; delete s.firstSaidFull; s.firstSaid = s.firstSaid.slice(0, 160) }
+for (const s of sessions) { delete s.timeOrder; delete s.written; delete s.started; delete s.firstSaidFull; s.firstSaid = s.firstSaid.slice(0, 160) }
 
 const data = { structure: groupStructure, made: now, group: 'Session tool: round 9 design to the move to Rust', sessions };
 fs.writeFileSync(path.join(OUT, 'data.json'), JSON.stringify(data, null, 1));
