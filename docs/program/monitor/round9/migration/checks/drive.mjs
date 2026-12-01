@@ -184,7 +184,7 @@ export async function openEdge(ctx) {
   laneNeeded();
   const DEBUG = LANE.edge;   // step 2.0: the Edge port is the lane's (9341 on lane 1)
   const port = attachPort(ctx), mode = port ? 'attach ' + port + ' pid ' + (cur ? cur.server.pid : '') : 'edge';
-  if (edge && edge.mode === mode) return edge;
+  if (edge && edge.mode === mode && !edge.isClosed()) return edge;
   if (edge) edge.close();   // one browser at a time: headless Edge is closed before attaching, and the other way round
   let proc = null, profile = null, list, port0 = port || DEBUG;
   if (port) { if (!cur || !cur.kind.startsWith('build|')) cannot('attach: the program is not started (call target() first)'); }
@@ -206,9 +206,14 @@ export async function openEdge(ctx) {
     if (m.method === 'Runtime.exceptionThrown') consoleLines.push(JSON.stringify(m.params.exceptionDetails).slice(0, 300));
     if (m.method === 'Runtime.consoleAPICalled') consoleLines.push((m.params.args || []).map((a) => a.value || a.description || '').join(' ').slice(0, 300));
   };
-  const send = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; waits.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (waits.has(id)) { waits.delete(id); rej(new Error('no answer to ' + method)); } }, 60e3); });
+  // l2-fin-live-driver: a send on a closed connection (the program stopped, or the browser switched to the other side of a
+  // two-sided check) failed only after 60 s as "no answer to <method>" (C-013, C-043, 1 Dec): WebSocket.send drops it
+  // silently. It fails at once now, and a connection that closes fails what is still waiting on it, with the reason.
+  let closed = '';
+  ws.addEventListener('close', () => { closed = closed || 'the page connection closed (' + mode + ')'; for (const [id, w] of waits) { waits.delete(id); w.rej(new Error(closed)); } });
+  const send = (method, params = {}) => new Promise((res, rej) => { if (closed || ws.readyState !== 1) { rej(new Error((closed || 'the page connection is not open (' + mode + ')') + ': ' + method)); return; } const id = ++seq; waits.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (waits.has(id)) { waits.delete(id); rej(new Error('no answer to ' + method)); } }, 60e3); });
   await send('Page.enable'); await send('Runtime.enable');
-  const d = { proc, profile, mode, send, consoleLines, shiftId: null, w: 0, h: 0 };
+  const d = { proc, profile, mode, send, consoleLines, shiftId: null, w: 0, h: 0, isClosed: () => !!closed };
   d.js = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error('in the page: ' + JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
   // RCHK3: two animation frames, or 150 ms when headless Edge draws none (after a resize it waits for a screenshot); a hang here
   // made C-023 "no answer to Runtime.evaluate"
@@ -234,7 +239,7 @@ export async function openEdge(ctx) {
   d.key = async (k, wait = 1100) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, ...(k.length === 1 ? { text: k } : k === 'Escape' ? { windowsVirtualKeyCode: 27, code: k } : k === 'Enter' ? { windowsVirtualKeyCode: 13, code: k } : { code: k }) }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k }); await sleep(wait); };
   d.type = async (text) => { await send('Input.insertText', { text }); await sleep(300); };
   d.home = async () => { await d.set({ page: 'now', panes: 0, level: 0, t: '03:29', paused: true, instant: true }, 1000); await d.clearErr(); await d.mouse('mouseMoved', 5, 5); };
-  d.close = () => { try { ws.close(); } catch { /* closed */ } if (proc) proc.kill(); edge = null; };   // attached: the program is stopped by its target
+  d.close = () => { closed = closed || 'the page connection was closed by the driver (' + mode + ')'; try { ws.close(); } catch { /* closed */ } if (proc) proc.kill(); if (edge === d) edge = null; };   // attached: the program is stopped by its target
   edge = d; await d.size(1870, 1050);
   return d;
 }

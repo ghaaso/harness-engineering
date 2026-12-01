@@ -253,18 +253,22 @@ async function c013(ctx) {
   const busy = await d.js('(function(){var D=window.TOOL_DATA;if(!D)return null;var per={},best=0,bm=0;D.events.forEach(function(e){if(!D.sessionById[e.session]||e.t<D.replayStart)return;var k=Math.floor(e.t);(per[k]=per[k]||{})[e.session]=1});Object.keys(per).forEach(function(k){var n=Object.keys(per[k]).length;if(n>best){best=n;bm=+k}});return bm})()');
   await d.home(); if (busy !== null) await d.set({ m: busy + 0.5, paused: true, instant: true }, 1200);
   const all = await d.js('(function(){var a=[];document.querySelectorAll(\'[data-a^="s:"]\').forEach(function(e){var b=e.getBoundingClientRect();if(b.width>2&&b.top>=0&&b.bottom<=innerHeight)a.push({t:e.getAttribute("data-a").slice(2),r:[b.left,b.top,b.right,b.bottom]})});return a})()');
+  let e = '';
   if (all.length) {
     const bx = [Math.max(2, Math.min(...all.map((x) => x.r[0])) - 6), Math.max(2, Math.min(...all.map((x) => x.r[1])) - 6), Math.min(...[sg[2] - 4, Math.max(...all.map((x) => x.r[2])) + 6]), Math.max(...all.map((x) => x.r[3])) + 6];
     g = await drag(d, [bx[0], bx[1]], [bx[2], bx[3]]); await g.release(); s = await d.state();
     const want = [...new Set(all.map((x) => x.t))].sort().join('+'), have = (s.group && s.group.length ? [...s.group] : [s.open]).sort().join('+'); got.push('e ' + all.length + ' sessions');
     if (want !== have) bad.push('e: ' + have + ' opened, on show ' + want);
+    // l2-fin-live-driver: the page errors of a to e are read here, on this page; framesSides below opens each side afresh (the
+    // build's window is restarted), so d is closed after it and its own page errors are in fe (1 Dec: "no answer to
+    // Runtime.evaluate" was this read on the closed window)
+    e = await errCheck(d, 'C-013');
     // RCHK3: paused, the page draws no frame; the floor is for a picture that moves, so the replay plays at 10x with every
     // session open, 5 s a try. Step 0.4 (r57-0083): judged against today's tool in the same run (framesSides): on each side the
     // page is opened afresh at the busiest minute with every session on show open
     const fe = await framesSides(ctx, 'every session open at 10x', play5, allOpen); got.push('e ' + fe.text);
     if (!fe.pass) bad.push('e: ' + fe.text + ' [machine CPU load ' + cpuLoad() + '%]');
-  } else bad.push('e: no session on show at the busiest minute');
-  const e = await errCheck(d, 'C-013');
+  } else { bad.push('e: no session on show at the busiest minute'); e = await errCheck(d, 'C-013'); }
   return { value: (bad.length ? bad.join('; ') : 'a to e as stated') + ' (' + got.join(', ') + ')' + (e ? '; page error ' + e : ''), pass: !bad.length && !e };
 }
 
@@ -556,19 +560,65 @@ async function c041(ctx) {
 }
 
 // ---- C-042 The session tree is fresh
+// l2-fin-live-driver (r58-0055): what the check adds is a helper start as Claude Code writes one, so the picture has a new
+// helper to show: the parent's Agent call (the last real assistant line with an Agent or Task call, re-timed, new ids) and
+// the helper's own files in <session>/subagents (agent-<id>.meta.json and agent-<id>.jsonl, copied from the session's newest
+// real helper up to its first answer, re-timed, not finished). Before, the check appended the last line naming "Agent" in
+// the newest file, which was an api-request-blob line (the tool list) that no reader turns into anything: nothing changed in
+// 60 s on the build, and today's tool held only because its first read was still drawing (20 then 34 sessions) when the
+// line was added. So the picture is also taken as it stands after the first read has ended (the /live tick's "reading", then
+// the same fingerprint twice 2 s apart).
+const newId = (n) => crypto.randomBytes(n).toString('hex');
+function retime(line, iso, agentId, toolId) {
+  let l = line.replace(/"timestamp":"[^"]+"/g, '"timestamp":"' + iso + '"').replace(/"(uuid|parentUuid|promptId|requestId)":"[^"]+"/g, (m, k) => '"' + k + '":"' + crypto.randomUUID() + '"')
+    .replace(/"id":"msg_[^"]+"/g, () => '"id":"msg_chk' + newId(8) + '"');
+  if (agentId) l = l.replace(/"agentId":"[^"]+"/g, '"agentId":"' + agentId + '"');
+  if (toolId) l = l.replace(/"(id|tool_use_id)":"toolu_[^"]+"/g, (m, k) => '"' + k + '":"' + toolId + '"');
+  return l;
+}
+const isAgentCall = (l) => { try { const o = JSON.parse(l); return o.type === 'assistant' && o.message && (o.message.content || []).some((c) => c.type === 'tool_use' && (c.name === 'Agent' || c.name === 'Task')); } catch { return false; } };
+// the session in the original fixture (its files keep their times) last written that has a real helper and an Agent call
+function helperSource(fxDir) {
+  const proj = path.join(fxDir, 'home', '.claude', 'projects'); const all = [];
+  for (const fo of fs.readdirSync(proj)) for (const f of fs.readdirSync(path.join(proj, fo)).filter((x) => x.endsWith('.jsonl'))) all.push({ fo, f, m: fs.statSync(path.join(proj, fo, f)).mtimeMs });
+  all.sort((a, b) => b.m - a.m);
+  for (const x of all) {
+    const sub = path.join(proj, x.fo, x.f.replace(/\.jsonl$/, ''), 'subagents'); if (!fs.existsSync(sub)) continue;
+    const metas = fs.readdirSync(sub).filter((n) => n.endsWith('.meta.json') && fs.existsSync(path.join(sub, n.replace('.meta.json', '.jsonl')))).map((n) => ({ n, m: fs.statSync(path.join(sub, n.replace('.meta.json', '.jsonl'))).mtimeMs })).sort((a, b) => b.m - a.m);
+    if (!metas.length) continue;
+    const call = fs.readFileSync(path.join(proj, x.fo, x.f), 'utf8').split('\n').filter(Boolean).reverse().find(isAgentCall); if (!call) continue;
+    const h = fs.readFileSync(path.join(sub, metas[0].n.replace('.meta.json', '.jsonl')), 'utf8').split('\n').filter(Boolean), k = h.findIndex((l) => /"type":"assistant"/.test(l));
+    return { file: x.f, call, meta: JSON.parse(fs.readFileSync(path.join(sub, metas[0].n), 'utf8')), lines: h.slice(0, k >= 0 ? k + 1 : 1) };
+  }
+  return null;
+}
+async function firstReadDone(origin, max = 120e3) {
+  const fd = await feed(origin); let reading = null, data = false;
+  fd.on((ev, txt) => { if (ev === 'data') data = true; else if (ev === 'tick') { try { reading = !!JSON.parse(txt).reading; } catch { /* not JSON */ } } });
+  await until(async () => reading !== null || data, 20e3, 100); if (reading) await until(async () => data, max, 250); fd.close();
+}
 async function c042(ctx) {
-  const dir = fixCopy(ctx), { d } = await live(ctx, dir); if ((await liveReady(d)) === null) return { value: 'the live page showed no data in 90 s', pass: false };
-  await sleep(1500); const FP = '(function(){var s=window.__tool.state(),k=[];document.querySelectorAll(".n[data-k]").forEach(function(e){k.push(e.getAttribute("data-k"))});return JSON.stringify([s.sessions,s.nodes,k.sort(),(document.getElementById("chips")||{}).textContent])})()';
-  const fp0 = await d.js(FP), proj = path.join(dir, 'home', '.claude', 'projects'); let best = null;
-  for (const fo of fs.readdirSync(proj)) for (const f of fs.readdirSync(path.join(proj, fo)).filter((x) => x.endsWith('.jsonl'))) { const p = path.join(proj, fo, f), st = fs.statSync(p); if (!best || st.mtimeMs > best.m) best = { p, m: st.mtimeMs }; }
-  if (!best) cannot('the fixture copy has no transcript');
-  const ls = fs.readFileSync(best.p, 'utf8').split('\n').filter(Boolean); let line = ls.reverse().find((l) => /"name":"(Agent|Task)"/.test(l)) || ls[0];
-  const s = await d.state(); const nowIso = new Date(JSON.parse(fs.readFileSync(path.join(dir, 'fixture.json'), 'utf8')).now + 5000).toISOString();
-  line = line.replace(/"timestamp":"[^"]+"/, '"timestamp":"' + nowIso + '"').replace(/"uuid":"[^"]+"/, '"uuid":"' + crypto.randomUUID() + '"').replace(/"id":"(toolu_|msg_)[^"]+"/g, (m, p) => '"id":"' + p + 'chk' + Date.now() + '"');
-  const t0 = Date.now(); fs.appendFileSync(best.p, line + '\n');
-  const took = await until(async () => (await d.js(FP)) !== fp0, 60e3, 500); void s;
+  const src = helperSource(fixtureOf(ctx).dir); if (!src) cannot('the fixture has no session with a helper and an Agent call');
+  const dir = fixCopy(ctx), { d, s: srv } = await live(ctx, dir); if ((await liveReady(d)) === null) return { value: 'the live page showed no data in 90 s', pass: false };
+  // what a new helper changes: a session's "n helpers" line (draw.js); the rest of a node's text (its "quiet 5 min") runs on
+  // with the clock, so only that count is taken
+  const FP = '(function(){var s=window.__tool.state(),k=[],h=[];document.querySelectorAll(".n[data-k]").forEach(function(e){var n=e.getAttribute("data-k"),m=/(\\d+) helpers?/.exec(e.textContent);k.push(n);if(m)h.push(n+"="+m[1])});return JSON.stringify([s.sessions,s.nodes,k.sort(),h.sort(),(document.getElementById("chips")||{}).textContent])})()';
+  await firstReadDone(srv.origin); let fp0 = await d.js(FP);
+  for (let i = 0; i < 15; i++) { await sleep(2000); const f = await d.js(FP); if (f === fp0) break; fp0 = f; }
+  const shots = process.env.CHECKS_SHOTS_DIR || '', side = ctx.target === 'today' ? 'today' : 'rust'; if (shots) await d.shot(path.join(shots, 'c042-' + side + '-before-new-helper.png'));
+  const proj = path.join(dir, 'home', '.claude', 'projects'), fo = fs.readdirSync(proj).find((x) => fs.existsSync(path.join(proj, x, src.file)));
+  if (!fo) cannot('the fixture copy has no ' + src.file);
+  const parent = path.join(proj, fo, src.file), sub = path.join(proj, fo, src.file.replace(/\.jsonl$/, ''), 'subagents');
+  const iso = new Date(JSON.parse(fs.readFileSync(path.join(dir, 'fixture.json'), 'utf8')).now + 5000).toISOString(), agentId = 'a' + newId(8).slice(0, 16), toolId = 'toolu_chk' + newId(10);
+  const meta = { ...src.meta, toolUseId: toolId }; delete meta.finished;
+  const t0 = Date.now();
+  fs.writeFileSync(path.join(sub, 'agent-' + agentId + '.meta.json'), JSON.stringify(meta));
+  fs.appendFileSync(parent, retime(src.call, iso, null, toolId) + '\n');
+  fs.writeFileSync(path.join(sub, 'agent-' + agentId + '.jsonl'), src.lines.map((l) => retime(l, iso, agentId, null)).join('\n') + '\n');
+  const took = await until(async () => (await d.js(FP)) !== fp0, 60e3, 500);
+  const after = took === null ? '' : await d.js('(document.getElementById("chips")||{}).textContent'); if (shots) { await sleep(1500); await d.shot(path.join(shots, 'c042-' + side + '-after-new-helper.png')); }
   await stopTarget(); fs.rmSync(dir, { recursive: true, force: true });
-  return { value: took === null ? 'nothing changed on the picture within 60 s' : 'shown after ' + Math.round((Date.now() - t0) / 100) / 10 + ' s', pass: took !== null && took <= 40e3 };
+  return { value: took === null ? 'nothing changed on the picture within 60 s of a new helper start' : 'shown after ' + Math.round((Date.now() - t0) / 100) / 10 + ' s (' + String(after).replace(/\s+/g, ' ').trim().slice(0, 120) + ')', pass: took !== null && took <= 40e3 };
 }
 
 // ---- C-043 Start-up; C-044 Memory
@@ -579,7 +629,10 @@ async function c043(ctx) {
     // step 0.4 (F7): the browser is opened after the target starts: attached to the build's own window it is the program's page
     const s = await target(c, fx.dir); d = await openEdge(c); await d.setInject(c.inject || null); await d.shift(s.now); await d.send('Page.navigate', { url: s.url });
     const ok = await until(async () => { const x = await d.js('window.__tool?window.__tool.state():null').catch(() => null); return x && x.live && x.sessions > 0 && x.nodes > 0; }, 120e3, 100);
-    const t = ok === null ? null : Date.now() - s.t0; await stopTarget(); await d.send('Page.navigate', { url: 'about:blank' }); await sleep(500); return t;
+    const t = ok === null ? null : Date.now() - s.t0; await stopTarget();
+    // l2-fin-live-driver: headless Edge outlives the target and is blanked; the build's window ends with the program, and a
+    // navigate sent to it got no answer (1 Dec: "no answer to Page.navigate")
+    if (d.mode === 'edge') await d.send('Page.navigate', { url: 'about:blank' }); await sleep(500); return t;
   };
   for (let i = 0; i < n; i++) { R.push(await once(ref)); if (!same) C.push(await once(cand)); }
   if (d) await d.setInject(null).catch(() => {}); const f = timesFloor(same ? R : C, R), v = f.text + ' ms' + (same ? " (today's tool against itself)" : '');
