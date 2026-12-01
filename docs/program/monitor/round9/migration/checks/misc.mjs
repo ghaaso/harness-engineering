@@ -11,6 +11,7 @@ import { target, stopTarget, until, fill } from './drive.mjs';
 import { fixtureOf, readerCmd } from './data.mjs';
 import { base } from './page.mjs';
 import { sides, runsOf, timesFloor } from './floors.mjs';
+import { makeSample } from './make-fixture.mjs';
 import { pathToFileURL } from 'node:url';
 
 export const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2; };
@@ -189,31 +190,125 @@ function c047(ctx) {
   return { value: (bad.length ? bad.join('; ') : 'a to ' + (ctx.level === 2 ? 'e' : 'd') + ' as stated') + ' (' + given.length + ' files given)', pass: !bad.length };
 }
 
-// ---- C-048, C-049: Windows Sandbox with networking off (F-10: switching it on needs his word)
-export function sandboxRun(ctx, label, script) {
+// ---- C-048, C-049: Windows Sandbox with networking off (F-10: switching it on needs his word); without it, the clean environment below
+export function sandboxRun(ctx, label, script, { sample = false } = {}) {
   const b = targets().build || {}; if (!b.installer || !fs.existsSync(b.installer)) cannot('not built: no installer (targets.json build.installer)');
   const exe = 'C:/Windows/System32/WindowsSandbox.exe'; if (!fs.existsSync(exe)) cannot('not installed: Windows Sandbox (switching it on is an install: his word first, CHECKS.md F-10)');
   const box = fs.mkdtempSync(path.join(os.tmpdir(), 'checks-sandbox-')), outDir = path.join(box, 'out'); fs.mkdirSync(outDir); fs.writeFileSync(path.join(box, 'probe.ps1'), script);
   const wsb = '<Configuration><Networking>Disable</Networking><MappedFolders><MappedFolder><HostFolder>' + path.dirname(b.installer) + '</HostFolder><SandboxFolder>C:\\inst</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder><MappedFolder><HostFolder>' + box + '</HostFolder><SandboxFolder>C:\\box</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder></MappedFolders><LogonCommand><Command>powershell -ExecutionPolicy Bypass -File C:\\box\\probe.ps1</Command></LogonCommand></Configuration>';
+  if (sample) sampleAt(path.join(box, 'sample'), 'C:\\box\\sample\\repo');
   fs.writeFileSync(path.join(box, label + '.wsb'), wsb); spawnSync('cmd', ['/c', 'start', '', path.join(box, label + '.wsb')], { windowsHide: true });
   const end = Date.now() + 600e3; while (Date.now() < end && !fs.existsSync(path.join(outDir, 'result.json'))) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},2000)']);
   spawnSync('taskkill', ['/IM', 'WindowsSandboxClient.exe', '/F'], { windowsHide: true });
   if (!fs.existsSync(path.join(outDir, 'result.json'))) cannot('the sandbox wrote no result in 600 s');
   return JSON.parse(fs.readFileSync(path.join(outDir, 'result.json'), 'utf8').replace(/^\uFEFF/, ''));
 }
-const INSTALL_PS = (b) => '$r=@{};$p=Start-Process -FilePath ("C:\\inst\\"+"' + path.basename(b.installer || '') + '") -ArgumentList "/S" -Wait -PassThru;$r.install=$p.ExitCode;' +
-  '$t0=Get-Date;$s=Start-Process -FilePath "' + (b.startCmd || '') + '" -PassThru;$w=$null;for($i=0;$i -lt 120 -and -not $w;$i++){Start-Sleep -Milliseconds 500;$w=Get-Process | Where-Object { $_.MainWindowTitle } | Where-Object { $_.Id -eq $s.Id }};$r.window=[bool]$w;$r.windowMs=((Get-Date)-$t0).TotalMilliseconds;' +
-  '$r.node=[bool](Get-Command node -ErrorAction SilentlyContinue);$r.python=[bool](Get-Command python -ErrorAction SilentlyContinue);';
+// The sample project (make-fixture.mjs) as another person has it: its transcripts in the folder Claude Code names for the
+// project's path as the program will see it (the sample's own repository), not for this checkout.
+function sampleAt(dir, repoSeen) {
+  makeSample({ out: dir, now: Date.now() }); const p = path.join(dir, 'home', '.claude', 'projects');
+  for (const f of fs.readdirSync(p)) fs.renameSync(path.join(p, f), path.join(p, repoSeen.replace(/[:\\/]/g, '-')));
+}
+// The probe both routes run in PowerShell: install by one command, start by one command (in the sample's repository for
+// C-049, as the plugin starts it in the project), time the window, look for node and python, and for C-049 read the data.
+const psq = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+function probePs(o) {
+  return '$r=@{};$p=Start-Process -FilePath ' + psq(o.installer) + ' -ArgumentList ' + o.installArgs.map(psq).join(',') + ' -Wait -PassThru;$r.install=$p.ExitCode;' +
+    // o.starts timed starts (a timing floor is a median of five, r57-0083); every start but the last is stopped again
+    '$ms=@();$r.window=$true;for($k=0;$k -lt ' + (o.starts || 1) + ';$k++){if($k -gt 0){Stop-Process -Id $s.Id -Force -ErrorAction SilentlyContinue;$s.WaitForExit(10000)|Out-Null;Start-Sleep -Milliseconds 1500};' +
+    '$t0=Get-Date;$s=Start-Process -FilePath "' + o.startCmd + '"' + (o.cwd ? ' -WorkingDirectory ' + psq(o.cwd) : '') + ' -PassThru;$r.pid=$s.Id;$w=$false;' +
+    'for($i=0;$i -lt [int](60000/' + o.poll + ') -and -not $w -and -not $s.HasExited;$i++){Start-Sleep -Milliseconds ' + o.poll + ';$s.Refresh();$w=(-not $s.HasExited) -and ($s.MainWindowHandle -ne 0) -and ($s.MainWindowTitle -ne "")};' +
+    '$ms+=((Get-Date)-$t0).TotalMilliseconds;if(-not $w){$r.window=$false;$r.exited=$s.HasExited;break}};$r.windowMsAll=$ms;$r.windowMs=@($ms|Sort-Object)[[int][math]::Floor(($ms.Count-1)/2)];' +
+    '$r.node=[bool](Get-Command node -ErrorAction SilentlyContinue);$r.python=[bool](Get-Command python -ErrorAction SilentlyContinue);' +
+    // C-049: the data of the program just started, from whichever of its listening ports serves /data.json (7419, or another
+    // free one when 7419 is taken, FM-33; the program also holds its single-start port, which serves nothing); the hooks the
+    // sample shows are the hook parts its calls reach (the parts list itself names every hook the tool knows)
+    (o.data ? '$d=$null;$e="no listening port";for($i=0;$i -lt 120 -and -not ($d -and @($d.sessions).Count);$i++){Start-Sleep -Milliseconds 500;' +
+      'foreach($q in @(Get-NetTCPConnection -OwningProcess $s.Id -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq "127.0.0.1" } | ForEach-Object { $_.LocalPort } | Sort-Object -Unique)){try{$d=Invoke-RestMethod ("http://127.0.0.1:"+$q+"/data.json") -TimeoutSec 5;$r.port=$q;if($d -and @($d.sessions).Count){break}}catch{$e="port "+$q+": $_"}}};' +
+      'if($d){$r.sessions=@($d.sessions).Count;$hs=@($d.events | Where-Object { "$($_.part)" -like "hook:*" } | ForEach-Object { $_.part } | Sort-Object -Unique);$r.hooks=@($d.parts | Where-Object { $hs -contains $_.id } | ForEach-Object { $_.name })}else{$r.error="no data from the program: "+$e};' : '') +
+    '$r | ConvertTo-Json | Set-Content ' + psq(o.out);
+}
+
+// ---- the clean environment (owner r58-0055: another route than Windows Sandbox, with the same result where it can have it)
+// When WindowsSandbox.exe is absent, on this PC: a fresh empty profile (USERPROFILE, APPDATA, LOCALAPPDATA, TEMP, TMP and
+// WebView2's data folder in a new empty folder under C:/rust-work), PATH holding only the Windows system folders (so no node,
+// no python), the installer run by one command into that profile's LOCALAPPDATA, the program started by one command. What a
+// clean machine would lack is read from the installed programs instead: every DLL they import (import and delay-import
+// tables) must be one Windows ships: an API set, or a file of the system folder that is not a redistributable runtime.
+// What it does not prove: the same Windows, registry, installed WebView2 and network as this PC (not a clean machine). The
+// installer writes the uninstall key under HKCU: both keys it writes are exported before and put back after.
+const REDIST = /^(vcruntime|msvcp|msvcr\d|vcomp|concrt|vccorlib|mfc\d|mfcm\d|atl\d|ucrtbased|webview2loader|d3dcompiler_|libgcc|libstdc|libwinpthread)/i;
+export function peImports(buf) {
+  if (buf.length < 0x40 || buf.toString('latin1', 0, 2) !== 'MZ') return null;
+  const pe = buf.readUInt32LE(0x3c); if (buf.toString('latin1', pe, pe + 4) !== 'PE\0\0') return null;
+  const coff = pe + 4, nSec = buf.readUInt16LE(coff + 2), optSize = buf.readUInt16LE(coff + 16), opt = coff + 20, wide = buf.readUInt16LE(opt) === 0x20b, dd = opt + (wide ? 112 : 96), secs = [];
+  for (let i = 0; i < nSec; i++) { const s = opt + optSize + i * 40; secs.push({ va: buf.readUInt32LE(s + 12), vs: buf.readUInt32LE(s + 8), rs: buf.readUInt32LE(s + 16), raw: buf.readUInt32LE(s + 20) }); }
+  const off = (rva) => { for (const s of secs) if (rva >= s.va && rva < s.va + Math.max(s.vs, s.rs)) return rva - s.va + s.raw; return -1; };
+  const str = (rva) => { const o = off(rva); if (o < 0) return ''; let e = o; while (e < buf.length && buf[e]) e++; return buf.toString('latin1', o, e); };
+  const names = new Set(), dir = (k) => buf.readUInt32LE(dd + k * 8);
+  for (const [k, size, at] of [[1, 20, 12], [13, 32, 4]]) { const rva = dir(k); if (!rva) continue; for (let o = off(rva); o >= 0 && o + size <= buf.length; o += size) { const n = buf.readUInt32LE(o + at); if (!n) break; names.add(str(n)); } }
+  return { wide, dlls: [...names].filter(Boolean) };
+}
+export function notShipped(files, sys = process.env.SystemRoot || 'C:\\Windows') {
+  const bad = [];
+  for (const f of files) {
+    const im = peImports(fs.readFileSync(f)); if (!im) continue;
+    for (const n of im.dlls) { const ok = /^(api|ext)-ms-/i.test(n) || (!REDIST.test(n) && [im.wide ? 'System32' : 'SysWOW64', 'System32'].some((d) => fs.existsSync(path.join(sys, d, n)))); if (!ok) bad.push(path.basename(f) + ' imports ' + n); }
+  }
+  return bad;
+}
+const UNINST = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\session-tool', 'HKCU\\Software\\harness\\session-tool'];
+export function cleanRun(ctx, label, { sample = false, data = false, starts = 1 } = {}) {
+  const b = targets().build || {}; if (!b.installer || !fs.existsSync(b.installer)) cannot('not built: no installer (targets.json build.installer)');
+  // the program starts once per PC: a second start finds its one-start port (main.rs SINGLE_PORT) held, asks the first to come
+  // forward and exits. So while another copy runs (another check's), wait for it up to 120 s; then the check cannot run.
+  const held = () => (/127\.0\.0\.1:7449\s+\S+\s+LISTENING\s+(\d+)/.exec(spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8', windowsHide: true }).stdout || '') || [])[1];
+  for (let i = 0; i < 60 && held(); i++) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},2000)']);
+  const other = held(); if (other) cannot('another copy of the session tool runs (pid ' + other + ' holds its one-start port 7449), so a start here would only bring that one forward');
+  const sys = process.env.SystemRoot || 'C:\\Windows', box = fs.mkdtempSync(path.join('C:/rust-work', 'clean-' + label + '-')), P = (...a) => path.join(box, ...a);
+  const prof = P('profile'), local = P('profile', 'AppData', 'Local'), inst = path.join(local, 'session-tool');
+  for (const d of [P('profile', 'AppData', 'Roaming'), local, P('temp'), P('out')]) fs.mkdirSync(d, { recursive: true });
+  const env = { SystemRoot: sys, windir: sys, SystemDrive: sys.slice(0, 2), ComSpec: path.join(sys, 'System32', 'cmd.exe'), PATHEXT: '.COM;.EXE;.BAT;.CMD;.VBS;.JS;.WSF;.MSC', OS: 'Windows_NT',
+    PROCESSOR_ARCHITECTURE: process.env.PROCESSOR_ARCHITECTURE || 'AMD64', NUMBER_OF_PROCESSORS: process.env.NUMBER_OF_PROCESSORS || '1', USERNAME: process.env.USERNAME || 'user',
+    USERPROFILE: prof, HOMEDRIVE: prof.slice(0, 2), HOMEPATH: prof.slice(2), APPDATA: P('profile', 'AppData', 'Roaming'), LOCALAPPDATA: local, TEMP: P('temp'), TMP: P('temp'),
+    WEBVIEW2_USER_DATA_FOLDER: P('profile', 'webview2'), PSModulePath: path.join(sys, 'System32', 'WindowsPowerShell', 'v1.0', 'Modules'),
+    PATH: [path.join(sys, 'System32'), sys, path.join(sys, 'System32', 'Wbem'), path.join(sys, 'System32', 'WindowsPowerShell', 'v1.0')].join(';'), SESSION_TOOL_WINDOW: 'background' };
+  const saved = UNINST.map((k, i) => spawnSync('reg', ['export', k, P('key' + i + '.reg'), '/y'], { windowsHide: true }).status === 0);
+  let r = null, why = null;
+  try {
+    let cwd = null;
+    if (sample) { cwd = P('sample', 'repo'); sampleAt(P('sample'), cwd); fs.cpSync(P('sample', 'home', '.claude'), path.join(prof, '.claude'), { recursive: true }); }
+    fs.writeFileSync(P('probe.ps1'), probePs({ installer: b.installer.split('/').join('\\'), installArgs: ['/S', '/NS', '/D=' + inst], startCmd: b.startCmd, cwd, poll: 25, starts, data, out: P('out', 'result.json') }));
+    const ps = spawnSync(path.join(sys, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', P('probe.ps1')], { env, cwd: box, encoding: 'utf8', timeout: 200e3, windowsHide: true });
+    if (fs.existsSync(P('out', 'result.json'))) r = JSON.parse(fs.readFileSync(P('out', 'result.json'), 'utf8').replace(/^\uFEFF/, ''));
+    else why = 'the probe wrote no result (exit ' + ps.status + ': ' + String(ps.stderr || ps.stdout || '').replace(/\s+/g, ' ').slice(0, 160) + ')';
+    if (r) r.notShipped = fs.existsSync(inst) ? notShipped(fs.readdirSync(inst).map((f) => path.join(inst, f)).filter((f) => /\.(exe|dll)$/i.test(f))) : ['nothing installed in ' + inst];
+  } finally {
+    if (r && r.pid) spawnSync('taskkill', ['/PID', String(r.pid), '/T', '/F'], { windowsHide: true });
+    UNINST.forEach((k, i) => spawnSync('reg', saved[i] ? ['import', P('key' + i + '.reg')] : ['delete', k, '/f'], { windowsHide: true }));
+    for (let i = 0; i < 10; i++) { try { fs.rmSync(box, { recursive: true, force: true }); break; } catch { spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},1000)']); } }
+  }
+  if (!r) cannot(why);
+  return r;
+}
+// the start-up floor C-048 holds the window to: the slowest of today's five starts in the baseline (C-043)
+const startFloor = (ctx) => { const v = ctx.baseline && ctx.baseline.values && ctx.baseline.values['C-043']; return Array.isArray(v) && v.length && v.every(Number.isFinite) ? Math.max(...v) : null; };
+const SANDBOX = 'C:/Windows/System32/WindowsSandbox.exe';
+const CLEAN = 'clean environment, not a clean machine';
 function c048(ctx) {
   const b = targets().build || {}; if (!b.startCmd) cannot('not built: targets.json build.startCmd (the one command the plugin uses to start the program)');
-  const r = sandboxRun(ctx, 'c048', INSTALL_PS(b) + '$r | ConvertTo-Json | Set-Content C:\\box\\out\\result.json');
-  const floor = ctx.baseline && ctx.baseline.values && ctx.baseline.values['C-043'];
-  return { value: 'install exit ' + r.install + ', window ' + r.window + ' after ' + Math.round(r.windowMs) + ' ms, node ' + r.node + ', python ' + r.python, pass: r.install === 0 && r.window && !r.node && !r.python && (!floor || r.windowMs <= floor) };
+  const box = fs.existsSync(SANDBOX), floor = startFloor(ctx);
+  const r = box ? sandboxRun(ctx, 'c048', probePs({ installer: 'C:\\inst\\' + path.basename(b.installer || ''), installArgs: ['/S'], startCmd: b.startCmd, poll: 500, out: 'C:\\box\\out\\result.json' })) : cleanRun(ctx, 'c048', { starts: 5 });
+  const ns = r.notShipped || [];
+  const v = (box ? 'Windows Sandbox: ' : CLEAN + ': ') + 'install exit ' + r.install + ', window ' + r.window + ' after ' + Math.round(r.windowMs) + ' ms (median of ' + [].concat(r.windowMsAll || [r.windowMs]).map(Math.round).join(', ') + '; floor ' + (floor === null ? 'none: no C-043 in baseline.json' : floor + ' ms') + '), node ' + r.node + ', python ' + r.python + (box ? '' : ', DLLs a clean Windows lacks: ' + (ns.length ? ns.slice(0, 3).join('; ') : 'none'));
+  return { value: v, pass: r.install === 0 && r.window === true && !r.node && !r.python && !ns.length && (floor === null || r.windowMs <= floor) };
 }
 function c049(ctx) {
   const b = targets().build || {}; if (!b.startCmd) cannot('not built: targets.json build.startCmd');
-  const r = sandboxRun(ctx, 'c049', 'Copy-Item -Recurse C:\\box\\sample\\home\\.claude $env:USERPROFILE\\.claude;' + INSTALL_PS(b) + 'Start-Sleep 20;try{$d=Invoke-RestMethod "' + (b.pageUrl || 'http://127.0.0.1:7419/') + 'data.json";$r.sessions=@($d.sessions).Count;$r.hooks=@($d.parts | Where-Object { $_.group -eq "Hooks" } | ForEach-Object { $_.name })}catch{$r.error="$_"};$r | ConvertTo-Json | Set-Content C:\\box\\out\\result.json');
-  return { value: 'sessions ' + r.sessions + ', hooks ' + JSON.stringify(r.hooks) + (r.error ? ', error ' + r.error : ''), pass: r.sessions === 2 && Array.isArray(r.hooks) && r.hooks.length === 2 };
+  const box = fs.existsSync(SANDBOX);
+  const r = box ? sandboxRun(ctx, 'c049', 'Copy-Item -Recurse C:\\box\\sample\\home\\.claude $env:USERPROFILE\\.claude;' + probePs({ installer: 'C:\\inst\\' + path.basename(b.installer || ''), installArgs: ['/S'], startCmd: b.startCmd, cwd: 'C:\\box\\sample\\repo', poll: 500, data: true, out: 'C:\\box\\out\\result.json' }), { sample: true }) : cleanRun(ctx, 'c049', { sample: true, data: true });
+  const hooks = r.hooks === undefined || r.hooks === null ? [] : [].concat(r.hooks);
+  return { value: (box ? 'Windows Sandbox: ' : CLEAN + ': ') + 'sessions ' + r.sessions + ', hooks ' + JSON.stringify(hooks) + (r.error && r.sessions === undefined ? ', error ' + r.error : ''), pass: r.sessions === 2 && hooks.length === 2 };
 }
 
 // ---- the hooks on recorded inputs (C-051, C-052, FM-01.hooks, FM-08.hooks, FM-28.pipe)

@@ -331,7 +331,7 @@ add('FM-26.tree', [3], 'the hooks program has no more dependencies than CK/budge
   const r = cargo(['tree', '-p', 'harness-hooks', '-e', 'normal', '--prefix', 'none']); const n = new Set(r.r.out.split('\n').filter(Boolean)).size; return { value: n + ' (budget ' + b.hooksTree + ')', pass: n <= b.hooksTree };
 });
 add('FM-26.async', [3], 'the hooks program does not use tokio', () => { const r = cargo(['tree', '-p', 'harness-hooks', '-i', 'tokio']); const found = /^tokio v/m.test(r.r.out); return { value: found ? 'tokio is in the tree' : 'not in the tree', pass: !found }; });
-todo('FM-26.size', ALL, 'exe, wasm and gzip sizes written to budgets.json; the page with its Wasm at most 500,000 bytes', 'the built program');
+todo('FM-26.size', ALL, 'exe, wasm and gzip sizes written to checks/work/sizes.json (budgets.json is protected); the page with its Wasm at most 500,000 bytes', 'the built program');
 todo('FM-27.count', ALL, 'cargo build runs per helper and the first clean-build time', 'the migration hook log');
 todo('FM-28.pipe', [3], 'each hook run with stdout closed early exits as defined, no panic', 'the Rust hooks program');
 add('FM-29.grep', [2], 'memory.buffer only inside function views(', () => {
