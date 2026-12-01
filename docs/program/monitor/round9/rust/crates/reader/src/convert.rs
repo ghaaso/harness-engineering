@@ -1,13 +1,18 @@
 //! The conversion: the read step's sessions to the page's data (port of `toToolData`).
 
+use crate::app_records::{AppIndex, AppRecord};
 use crate::embedded::Replay;
 use crate::js::{self, MIN_MS, display, feq, num_or, r1, truthy};
 use crate::model::{
-    Away, Day, Event, Helper, HookLine, LastAsk, Owner, PlanItem, Session, SnapSession, Snapshot,
-    ToolData, Waiting, Week,
+    Away, Day, Event, FileFacts, FirstPageFacts, FirstPageInput, Helper, HookLine, LastAsk, Launch,
+    Owner, PlanItem, Session, SnapSession, Snapshot, StatusTimes, ToolData, Waiting, Week,
 };
+use crate::starter::{StarterInput, starter_of_sessions};
+use crate::status::{self, Ask, StatusFacts, status_at};
+use crate::takeover::{TakeOverInput, take_overs};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use truth::{AppField, Known, Place, Starter, not_sent};
 
 const DAY: f64 = 1440.0;
 const BUCKET: f64 = 5.0;
@@ -288,6 +293,8 @@ pub fn to_tool_data(
         })
         .collect();
     let shown_ids: HashSet<&str> = shown.iter().map(|(s, _)| s.id.as_str()).collect();
+    let page = first_page(&snap.first_page, now);
+    let fact_of = |id: &str| page.of_file.get(id).and_then(|k| page.facts.get(*k));
     let tags = make_tags(
         &shown.iter().map(|(s, _)| *s).collect::<Vec<_>>(),
         &replay.tags,
@@ -377,11 +384,9 @@ pub fn to_tool_data(
                 } else {
                     s.title.clone()
                 },
-                parent: if !s.parent.is_empty() && shown_ids.contains(s.parent.as_str()) {
-                    Some(s.parent.clone())
-                } else {
-                    None
-                },
+                // a session the first page does not hold (not of today) was given no starter or status
+                starter: fact_of(&s.id).map_or_else(not_sent, |f| f.starter.clone()),
+                status: fact_of(&s.id).map_or_else(not_sent, |f| f.status.clone()),
                 model: model_of(&s.model),
                 start: m(s.t0),
                 end: if i.open { None } else { Some(m(i.last_act)) },
@@ -620,6 +625,369 @@ pub fn to_tool_data(
         },
         waiting,
         skipped,
+        status_times: page.times,
+        first_page: page.facts,
+    }
+}
+
+// ---- The first page (R-090 to R-092): one session per app record, who started it, who took over, its status ---------
+
+/// The first page's sessions with how each fact is known, and the two times its status rules used.
+#[derive(Debug, Clone, Default)]
+pub struct FirstPage {
+    pub facts: Vec<FirstPageFacts>,
+    pub times: StatusTimes,
+    /// The short id of every file of a session of the first page, to the session's index in `facts`.
+    pub of_file: HashMap<String, usize>,
+}
+
+/// One session of the first page while its facts are worked out.
+struct Member {
+    /// Its short id: its last file's, as today's data names sessions.
+    id: String,
+    /// Indices into `FirstPageInput::files`, the first file first.
+    files: Vec<usize>,
+    /// Its app record, as an index into `FirstPageInput::apps`.
+    app: Option<usize>,
+    /// A starter that is not of today, read from its own file (`build.mjs` `readHidden`).
+    hidden: bool,
+}
+
+/// A session's or file's short id (`build.mjs` `short`).
+fn short(id: &str) -> String {
+    js::slice16(id.strip_prefix("local_").unwrap_or(id), 8)
+}
+
+/// The starter of member `m` (the rule is `starter::starter_of_sessions`); `session_of` names a file's session.
+fn starter_of_member(
+    input: &FirstPageInput,
+    index: &AppIndex,
+    m: &Member,
+    session_of: &dyn Fn(&str) -> Option<String>,
+) -> Known<Starter> {
+    let files: Vec<&FileFacts> = m.files.iter().filter_map(|k| input.files.get(*k)).collect();
+    let ids: Vec<String> = files.iter().map(|f| f.id.clone()).collect();
+    let launches: Vec<Launch> = files
+        .iter()
+        .flat_map(|f| f.launches.iter().cloned())
+        .collect();
+    let app = m.app.and_then(|a| input.apps.get(a));
+    let place = app.map(|a| Place::AppRecord {
+        file: a.file.clone(),
+        field: AppField::SpawnedFrom,
+    });
+    let spawned = app
+        .and_then(|a| index.by_local.get(&a.spawned_from))
+        .and_then(|k| input.apps.get(*k))
+        .map(|a| a.cli.as_str())
+        .filter(|cli| !cli.is_empty());
+    let input = StarterInput {
+        files: &ids,
+        launches: &launches,
+        typed_by_you: files.first().and_then(|f| f.typed_by_you.as_ref()),
+        app_starter: spawned.zip(place.as_ref()),
+    };
+    starter_of_sessions(&input, session_of)
+}
+
+/// The facts the status rules read from the app's record and the closing report: the question asked, archived, said
+/// done (`build.mjs` section 4). The app's summary keeps only whether it needs him (`TurnSummary::needs_action`), not
+/// its words, so a question resting on it carries no words.
+fn app_facts(
+    facts: &mut StatusFacts,
+    app: Option<&AppRecord>,
+    wrap: Option<&(f64, String, Place)>,
+    last_rec: f64,
+) {
+    let edge = app.map_or(0.0, |a| a.last_turn_edge_ms);
+    let edge = if js::num_truthy(edge) { edge } else { last_rec };
+    let summary = app.and_then(|a| a.summary.as_ref().map(|s| (a, s)));
+    let category = summary.map_or("", |(_, s)| s.category.as_str());
+    let at = |a: &AppRecord, field: AppField| Place::AppRecord {
+        file: a.file.clone(),
+        field,
+    };
+    let by_report = wrap.filter(|w| !w.1.is_empty()).map(|w| Ask {
+        at_ms: w.0,
+        words: w.1.clone(),
+        place: w.2.clone(),
+    });
+    let by_summary = summary
+        .filter(|(_, s)| category == "blocked" && s.needs_action)
+        .map(|(a, _)| Ask {
+            at_ms: edge,
+            words: String::new(),
+            place: at(a, AppField::PostTurnSummary),
+        });
+    let human = facts.last_human_ms;
+    facts.ask = match (by_report, by_summary) {
+        (Some(r), _) if human < r.at_ms => Some(r),
+        (_, Some(s)) if human < s.at_ms => Some(s),
+        (r, s) => r.or(s),
+    };
+    if let Some(a) = app {
+        if a.archived {
+            facts.archived = Some((a.archived_ms, at(a, AppField::IsArchived)));
+        }
+        if category == "completed" {
+            facts.said_done = Some((edge, at(a, AppField::PostTurnSummary)));
+        }
+    }
+}
+
+/// What the status rules read of member `m` (`build.mjs` sections 1 and 4).
+fn status_facts(input: &FirstPageInput, m: &Member) -> StatusFacts {
+    let files: Vec<&FileFacts> = m.files.iter().filter_map(|k| input.files.get(*k)).collect();
+    let app = m.app.and_then(|a| input.apps.get(a));
+    let (Some(first), Some(last)) = (files.first().copied(), files.last().copied()) else {
+        return StatusFacts {
+            id: m.id.clone(),
+            ..StatusFacts::default()
+        };
+    };
+    let t1 = js::max_of(files.iter().map(|f| f.t1));
+    let last_record = (js::num_truthy(t1))
+        .then(|| {
+            files
+                .iter()
+                .filter(|f| js::feq(f.t1, t1))
+                .find_map(|f| f.t1_place.clone())
+                .map(|p| (t1, p))
+        })
+        .flatten();
+    if m.hidden {
+        let mut facts = StatusFacts {
+            id: m.id.clone(),
+            start_ms: first.t0,
+            last: last_record,
+            ..StatusFacts::default()
+        };
+        app_facts(&mut facts, app, None, t1);
+        return facts;
+    }
+    let created = app.map_or(0.0, |a| a.created_ms);
+    let last_rec = if js::num_truthy(last.last_msg) {
+        last.last_msg
+    } else {
+        last.t1
+    };
+    let mut facts = StatusFacts {
+        id: m.id.clone(),
+        start_ms: if js::num_truthy(created) {
+            created
+        } else {
+            first.t0
+        },
+        turn_open: last.turn_open,
+        last: last_record,
+        last_human_ms: js::max_of(
+            std::iter::once(0.0).chain(files.iter().flat_map(|f| f.humans.iter().copied())),
+        ),
+        helpers: files
+            .iter()
+            .flat_map(|f| f.helpers.iter().copied())
+            .collect(),
+        silences_ms: files
+            .iter()
+            .flat_map(|f| f.silences_ms.iter().copied())
+            .collect(),
+        pauses_ms: files
+            .iter()
+            .flat_map(|f| f.pauses_ms.iter().copied())
+            .collect(),
+        ..StatusFacts::default()
+    };
+    let wrap = last.wrap.as_ref().or(first.wrap.as_ref());
+    app_facts(&mut facts, app, wrap, last_rec);
+    facts
+}
+
+/// The first page from what the read step gave it: one session per app record, its files joined (R-091); who started
+/// it, recorded or not known, a starter not of today read from its own file and kept (R-090); who took over, worked out
+/// by the two named rules; its status now and over the day by the named rules (R-092). Nothing is guessed: a fact the
+/// records do not give is not known.
+#[must_use]
+pub fn first_page(input: &FirstPageInput, now: f64) -> FirstPage {
+    let files = &input.files;
+    let index = AppIndex::new(&input.apps);
+    // a starter not of today is matched to its app record by `cliSessionId` only, a later record winning (`appByCli`)
+    let mut by_cli_only: HashMap<&str, usize> = HashMap::new();
+    for (k, a) in input.apps.iter().enumerate() {
+        if !a.cli.is_empty() {
+            by_cli_only.insert(a.cli.as_str(), k);
+        }
+    }
+    let by_file: HashMap<&str, usize> = files
+        .iter()
+        .enumerate()
+        .map(|(k, f)| (f.id.as_str(), k))
+        .collect();
+    let by_short: HashMap<String, usize> = files
+        .iter()
+        .enumerate()
+        .map(|(k, f)| (short(&f.id), k))
+        .collect();
+    let mut members: Vec<Member> = input
+        .sessions
+        .iter()
+        .filter_map(|s| {
+            let last = files.get(*s.files.last()?)?;
+            Some(Member {
+                id: short(&last.id),
+                files: s.files.clone(),
+                app: s.app,
+                hidden: false,
+            })
+        })
+        .collect();
+    let mut member_of: HashMap<usize, usize> = HashMap::new();
+    for (m, member) in members.iter().enumerate() {
+        for f in &member.files {
+            member_of.insert(*f, m);
+        }
+    }
+    // starters; a recorded starter that is no session of today is read as one of its own and its starter worked out
+    // in turn (`build.mjs` `sessionFor`)
+    let mut starters: Vec<Known<Starter>> = Vec::new();
+    let mut k = 0usize;
+    while let Some(member) = members.get(k) {
+        let session_of = |id: &str| {
+            by_file.get(id).map(|f| {
+                member_of
+                    .get(f)
+                    .and_then(|m| members.get(*m))
+                    .map_or_else(|| short(id), |m| m.id.clone())
+            })
+        };
+        let starter = starter_of_member(input, &index, member, &session_of);
+        if let Known::Recorded {
+            value: Starter::Session { id },
+            ..
+        } = &starter
+            && let Some(f) = by_short.get(id).copied()
+            && !member_of.contains_key(&f)
+            && let Some(file) = files.get(f)
+        {
+            member_of.insert(f, members.len());
+            members.push(Member {
+                id: id.clone(),
+                files: vec![f],
+                app: by_cli_only.get(file.id.as_str()).copied(),
+                hidden: true,
+            });
+        }
+        starters.push(starter);
+        k = k.saturating_add(1);
+    }
+    let at_id: HashMap<&str, usize> = members
+        .iter()
+        .enumerate()
+        .map(|(k, m)| (m.id.as_str(), k))
+        .collect();
+    let mut facts: Vec<StatusFacts> = members.iter().map(|m| status_facts(input, m)).collect();
+    // take-overs, over every session the rules may name, the starters not of today included
+    let titles: Vec<String> = members
+        .iter()
+        .map(|m| {
+            let first = m.files.first().and_then(|k| files.get(*k));
+            let last = m.files.last().and_then(|k| files.get(*k));
+            let candidates = if m.hidden {
+                vec![last.map(|f| f.title.as_str())]
+            } else {
+                vec![
+                    last.map(|f| f.title.as_str()),
+                    last.map(|f| f.agent_name.as_str()),
+                    first.map(|f| f.title.as_str()),
+                ]
+            };
+            candidates
+                .into_iter()
+                .flatten()
+                .find(|t| !t.is_empty())
+                .unwrap_or_default()
+                .to_string()
+        })
+        .collect();
+    let inputs: Vec<TakeOverInput<'_>> = members
+        .iter()
+        .zip(&starters)
+        .zip(&titles)
+        .zip(&facts)
+        .map(|(((m, starter), title), f)| TakeOverInput {
+            id: &m.id,
+            title,
+            first_text: m
+                .files
+                .first()
+                .and_then(|k| files.get(*k))
+                .map_or("", |f| f.first_text.as_str()),
+            start_ms: f.start_ms,
+            starter,
+        })
+        .collect();
+    let takes = take_overs(&inputs);
+    drop(inputs);
+    // links as indices: the starter and its children (recorded starters only), and the earliest session that took over
+    for (k, starter) in starters.iter().enumerate() {
+        if let Known::Recorded {
+            value: Starter::Session { id },
+            ..
+        } = starter
+            && let Some(p) = at_id.get(id.as_str()).copied()
+        {
+            if let Some(f) = facts.get_mut(k) {
+                f.starter = Some(p);
+            }
+            if let Some(f) = facts.get_mut(p) {
+                f.children.push(k);
+            }
+        }
+    }
+    let mut by_start: Vec<usize> = (0..members.len()).collect();
+    js::sort_num(&mut by_start, |k| {
+        facts.get(*k).map_or(f64::NAN, |f| f.start_ms)
+    });
+    for k in by_start {
+        let from = takes
+            .get(k)
+            .and_then(Option::as_ref)
+            .and_then(|t| at_id.get(t.from.as_str()).copied());
+        if let Some(f) = from.and_then(|f| facts.get_mut(f))
+            && f.taken_by.is_none()
+        {
+            f.taken_by = Some(k);
+        }
+    }
+    let times = status::times(&facts);
+    let now_status = status_at(&facts, &times, now);
+    let mut changes = status::changes(&facts, &times, now).into_iter();
+    let out: Vec<FirstPageFacts> = members
+        .iter()
+        .zip(starters)
+        .zip(takes)
+        .zip(now_status)
+        .map(|(((m, starter), takes), status)| FirstPageFacts {
+            id: m.id.clone(),
+            files: m
+                .files
+                .iter()
+                .filter_map(|k| files.get(*k))
+                .map(|f| short(&f.id))
+                .collect(),
+            starter,
+            takes,
+            status,
+            changes: changes.next().unwrap_or_default(),
+        })
+        .collect();
+    let of_file = member_of
+        .iter()
+        .filter_map(|(f, m)| files.get(*f).map(|f| (short(&f.id), *m)))
+        .collect();
+    FirstPage {
+        facts: out,
+        times,
+        of_file,
     }
 }
 
