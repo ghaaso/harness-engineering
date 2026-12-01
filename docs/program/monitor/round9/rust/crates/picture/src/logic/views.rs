@@ -6,6 +6,7 @@
 
 use serde::Serialize;
 
+use crate::layout::boxes::BoxId;
 use crate::layout::input::{Level, Session};
 
 /// The page shown: Now or History.
@@ -78,6 +79,50 @@ pub fn known(sessions: &[Session], tag: &str, m: f64) -> bool {
 /// The text of the notice for a box with no session in it.
 pub const NO_SESSION_IN_BOX: &str = "No session in the box";
 
+/// Why a step to One session or Its files with none on show is not taken: the page says it beside the outline
+/// (R-015, R-094), so the outline is never the only answer.
+pub const REASON_PICK: &str = "Open a box to go into a session";
+/// Why Narrower does nothing at One session when several are open together.
+pub const REASON_SEVERAL: &str = "Open one session to see its files";
+/// Why Narrower does nothing at Its files.
+pub const REASON_NARROWEST: &str = "Its files is the narrowest view";
+/// Why Wider does nothing at All sessions.
+pub const REASON_WIDEST: &str = "All sessions is the widest view";
+/// Why a box with no children does not open in place.
+pub const REASON_NOTHING_INSIDE: &str = "Nothing started inside this box";
+/// Why a session that has not started by the minute on show is not opened.
+pub const REASON_NOT_STARTED: &str = "That session has not started at this minute";
+
+/// The first page's two-way switch (R-002 as approved): All sessions or Hooks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Switch {
+    All,
+    Hooks,
+}
+
+/// The boxes opened in place, from the top (the path of `box_level`); kept apart from [`View`] so that the opened
+/// boxes can live in the address with his place (R-093).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OpenedBoxes {
+    pub path: Vec<BoxId>,
+}
+
+impl OpenedBoxes {
+    /// A click on a box's chevron (I1): opens it in place, or closes it with everything opened below it. The view and
+    /// his place do not change (R-093). A box with nothing inside it says so.
+    pub fn chevron(&mut self, id: &BoxId, has_children: bool) -> Vec<Effect> {
+        if let Some(at) = self.path.iter().position(|b| b == id) {
+            self.path.truncate(at);
+            return vec![Effect::Redraw { jump: false }];
+        }
+        if !has_children {
+            return vec![Effect::Toast(REASON_NOTHING_INSIDE.to_owned())];
+        }
+        self.path.push(id.clone());
+        vec![Effect::Redraw { jump: false }]
+    }
+}
+
 /// The level as the page numbers it.
 fn number(l: Level) -> i8 {
     match l {
@@ -144,7 +189,7 @@ impl View {
             if !tag.is_empty() {
                 tag.clone_into(&mut self.open);
             } else if number(self.level) < 2 {
-                return vec![Effect::AskPick];
+                return vec![Effect::AskPick, Effect::Toast(REASON_PICK.to_owned())];
             }
             if self.open.is_empty() || !known(sessions, &self.open, m) {
                 l = 1;
@@ -165,6 +210,65 @@ impl View {
         };
         self.level = level_of(l);
         vec![Effect::Redraw { jump: true }]
+    }
+
+    /// The switch: All sessions or Hooks. Pressing the one already shown says so (R-094).
+    pub fn switch(&mut self, to: Switch, sessions: &[Session], m: f64) -> Vec<Effect> {
+        let (n, name) = match to {
+            Switch::All => (0, "All sessions"),
+            Switch::Hooks => (1, "Hooks"),
+        };
+        if number(self.level) == n {
+            return vec![Effect::Toast(format!("Already showing {name}"))];
+        }
+        self.set_level(n, Pick::Nobody, sessions, m)
+    }
+
+    /// Where the one step button goes from here, or why it cannot (R-094): All sessions leads to Hooks, One session
+    /// with one session open leads to its files; Hooks and several open together need a box opened first.
+    pub fn step_target(&self) -> Result<Level, &'static str> {
+        match self.level {
+            Level::All => Ok(Level::Hooks),
+            Level::Hooks => Err(REASON_PICK),
+            Level::Session if self.group.is_empty() => Ok(Level::Files),
+            Level::Session => Err(REASON_SEVERAL),
+            Level::Files => Err(REASON_NARROWEST),
+        }
+    }
+
+    /// The step button's label: it says where it goes, or just "Narrower" where it cannot go.
+    #[must_use]
+    pub fn step_label(&self) -> String {
+        match self.step_target() {
+            Ok(Level::Hooks) => "Narrower to Hooks".to_owned(),
+            Ok(Level::Files) => "Narrower to Its files".to_owned(),
+            _ => "Narrower".to_owned(),
+        }
+    }
+
+    /// The step button pressed: the step, or a visible reason, never the outline alone (R-094, his point 8).
+    pub fn step(&mut self, sessions: &[Session], m: f64) -> Vec<Effect> {
+        match self.step_target() {
+            Ok(to) => self.set_level(number(to), Pick::Nobody, sessions, m),
+            Err(why) => vec![Effect::Toast(why.to_owned())],
+        }
+    }
+
+    /// Wider pressed: one view back, or the reason where there is none.
+    pub fn wider_step(&mut self, sessions: &[Session], m: f64) -> Vec<Effect> {
+        if self.level == Level::All {
+            return vec![Effect::Toast(REASON_WIDEST.to_owned())];
+        }
+        self.wider(sessions, m)
+    }
+
+    /// A click on a box's body (I1): opens that session (One session), or its files where it is the one open. A
+    /// session not yet started at the minute on show says so and changes nothing.
+    pub fn open_box(&mut self, tag: &str, sessions: &[Session], m: f64) -> Vec<Effect> {
+        if !known(sessions, tag, m) {
+            return vec![Effect::Toast(REASON_NOT_STARTED.to_owned())];
+        }
+        self.click(&format!("s:{tag}"), false, sessions, m)
     }
 
     /// `wider()`.
@@ -298,11 +402,120 @@ impl View {
 
 #[cfg(test)]
 mod tests {
+    use super::{
+        Effect, OpenedBoxes, Pick, REASON_NARROWEST, REASON_NOT_STARTED, REASON_NOTHING_INSIDE,
+        REASON_PICK, REASON_SEVERAL, REASON_WIDEST, Switch, View,
+    };
+    use crate::layout::boxes::BoxId;
+    use crate::layout::input::{Level, Session};
     use crate::logic::page::tests::run_views_case;
     use crate::logic::testing::oracle;
     use serde_json::Value;
 
     const ORACLE: &str = include_str!("oracle/views.json");
+
+    fn sessions() -> Vec<Session> {
+        ["A", "B"]
+            .iter()
+            .zip([10.0, 20.0])
+            .map(|(t, start)| Session {
+                tag: (*t).to_owned(),
+                start,
+                ..Session::default()
+            })
+            .collect()
+    }
+
+    fn toasted(e: &[Effect]) -> bool {
+        e.iter().any(|x| matches!(x, Effect::Toast(_)))
+    }
+
+    #[test]
+    fn narrower_names_where_it_goes_and_says_why_not() {
+        let ss = sessions();
+        let mut v = View::default();
+        assert_eq!(v.step_label(), "Narrower to Hooks");
+        assert_eq!(v.step(&ss, 30.0), vec![Effect::Redraw { jump: true }]);
+        assert_eq!(v.level, Level::Hooks);
+        let e = v.step(&ss, 30.0);
+        assert_eq!(e, vec![Effect::Toast(REASON_PICK.to_owned())]);
+        assert_eq!(v.level, Level::Hooks);
+    }
+
+    #[test]
+    fn no_step_ends_in_the_outline_alone() {
+        let ss = sessions();
+        let mut v = View::default();
+        let e = v.set_level(2, Pick::Nobody, &ss, 30.0);
+        assert!(e.contains(&Effect::AskPick) && toasted(&e));
+        let e = v.set_level(3, Pick::Nobody, &ss, 30.0);
+        assert!(e.contains(&Effect::AskPick) && toasted(&e));
+        assert_eq!(v.level, Level::All);
+    }
+
+    #[test]
+    fn switch_and_wider_say_when_nothing_changes() {
+        let ss = sessions();
+        let mut v = View::default();
+        assert!(toasted(&v.switch(Switch::All, &ss, 30.0)));
+        assert_eq!(
+            v.wider_step(&ss, 30.0),
+            vec![Effect::Toast(REASON_WIDEST.to_owned())]
+        );
+        v.switch(Switch::Hooks, &ss, 30.0);
+        assert_eq!(v.level, Level::Hooks);
+        assert!(toasted(&v.switch(Switch::Hooks, &ss, 30.0)));
+        v.wider_step(&ss, 30.0);
+        assert_eq!(v.level, Level::All);
+    }
+
+    #[test]
+    fn a_box_opens_one_session_then_its_files() {
+        let ss = sessions();
+        let mut v = View::default();
+        v.open_box("A", &ss, 30.0);
+        assert_eq!((v.level, v.open.as_str()), (Level::Session, "A"));
+        assert_eq!(v.step_label(), "Narrower to Its files");
+        v.open_box("A", &ss, 30.0);
+        assert_eq!(v.level, Level::Files);
+        assert_eq!(
+            v.step(&ss, 30.0),
+            vec![Effect::Toast(REASON_NARROWEST.to_owned())]
+        );
+        let mut w = View::default();
+        assert_eq!(
+            w.open_box("B", &ss, 15.0),
+            vec![Effect::Toast(REASON_NOT_STARTED.to_owned())]
+        );
+        assert_eq!(w.level, Level::All);
+    }
+
+    #[test]
+    fn several_open_together_cannot_step_to_files() {
+        let ss = sessions();
+        let mut v = View::default();
+        v.drop_box(&["A".to_owned(), "B".to_owned()], &ss, 30.0);
+        assert_eq!(
+            v.step(&ss, 30.0),
+            vec![Effect::Toast(REASON_SEVERAL.to_owned())]
+        );
+    }
+
+    #[test]
+    fn the_chevron_opens_in_place_and_leaves_the_view() {
+        let mut o = OpenedBoxes::default();
+        let (a, b) = (BoxId("A".into()), BoxId("B".into()));
+        assert_eq!(
+            o.chevron(&a, false),
+            vec![Effect::Toast(REASON_NOTHING_INSIDE.to_owned())]
+        );
+        assert!(o.path.is_empty());
+        assert_eq!(o.chevron(&a, true), vec![Effect::Redraw { jump: false }]);
+        o.chevron(&b, true);
+        assert_eq!(o.path, vec![a.clone(), b]);
+        o.chevron(&a, true);
+        assert!(o.path.is_empty());
+    }
 
     #[test]
     fn steps_match_the_page_from_six_start_states() -> Result<(), String> {
