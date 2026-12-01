@@ -1,11 +1,13 @@
 //! The plan view's reader: a group of session transcripts to the plan structure of the approved second drawing
-//! (owner: r58-0039). The JavaScript is the truth: `C:/planview-poc/v2/extract2.mjs` and `structure.mjs`, frozen
-//! unchanged in `oracle/plan/` with the fixture they are compared on (`tests/plan.rs`).
+//! (owner: r58-0039). The JavaScript is the truth: `C:/planview-poc/v2/extract2.mjs` and `structure.mjs`, kept in
+//! `oracle/plan/` with the fixture they are compared on (`tests/plan.rs`) and brought to the checks' reading of a plan
+//! (`migration/checks/pv-plan.mjs`, `planOfTranscript`; unit l2-fix-planview-content).
 //!
-//! "The plan" is a session's task list as every `update_plan` call recorded it (items, advance, done, start). A step's
-//! work is the tool calls made while that step was in progress, matched by time; calls sent in the same message as a
-//! plan change count for the step that change starts. Every field of the drawing's `data.json` but `made` comes from
-//! the transcripts; `made` is the `now` given.
+//! "The plan" is a session's task list as every `update_plan` call recorded it (items, advance, done, start), each call
+//! taken where the transcript holds it, at its own time. An item is the step of its text (a reworded item is a step of
+//! its own); a new step goes after the item before it. A step's work is the tool calls made while that step was in
+//! progress; the order in time is the order the steps were started (or ticked without a start). Every field of the
+//! drawing's `data.json` but `made` comes from the transcripts; `made` is the `now` given.
 //!
 //! Known differences from the JavaScript, all on inputs no transcript holds: a line with no time sorts after the timed
 //! ones (the JavaScript reads it as 0); a text cut in the middle of a surrogate pair ends in U+FFFD (the JavaScript keeps
@@ -21,8 +23,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-/// A reworded step is the same step when more than half of its words stay (the drawing's value, not measured).
-const RENAME_MIN: f64 = 0.5;
 /// A session whose transcript, or a helper's, was written in the last 6 minutes is running.
 const LIVE_MS: f64 = 6.0 * 60_000.0;
 /// Two times this close count as one start (who started whom).
@@ -555,33 +555,6 @@ fn strip_through_step(s: &str) -> String {
     }
 }
 
-/// `words`: lower case, every character but `a-z0-9. ` a space, words over three letters, one closing `s` off.
-fn words(s: &str) -> HashSet<String> {
-    let low: String = s
-        .to_lowercase()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == ' ' {
-                c
-            } else {
-                ' '
-            }
-        })
-        .collect();
-    low.split(' ')
-        .filter(|w| w.len() > 3)
-        .map(|w| w.strip_suffix('s').unwrap_or(w).to_string())
-        .collect()
-}
-
-/// `overlap`: the share of the smaller set of words found in the other.
-fn overlap(a: &str, b: &str) -> f64 {
-    let wa = words(a);
-    let wb = words(b);
-    let n = wa.iter().filter(|w| wb.contains(*w)).count();
-    js::from_usize(n) / js::from_usize(wa.len().min(wb.len()).max(1))
-}
-
 /// `shortPath`: the last two parts of a path, with forward slashes.
 fn short_path(p: &str) -> String {
     let s = p.replace('\\', "/");
@@ -683,7 +656,6 @@ struct Call {
     name: String,
     input: Value,
     t: f64,
-    msg: String,
     plan: bool,
     after_plan: bool,
 }
@@ -821,7 +793,6 @@ fn read_assistant(
             name: js::display(js::get(c, "name")),
             input,
             t,
-            msg: js::display(id),
             plan: false,
             after_plan: false,
         });
@@ -886,20 +857,11 @@ fn read_transcript(files: &[PathBuf], pats: &Pats) -> Result<Tr, ReadError> {
             }
         }
     }
-    // a plan call takes the earliest time of the calls sent in its message, and is applied before them
-    let mut by_msg: HashMap<String, f64> = HashMap::new();
-    for c in &tr.calls {
-        let e = by_msg.entry(c.msg.clone()).or_insert(f64::INFINITY);
-        *e = js::min_of([*e, c.t]);
-    }
+    // every call in the order written, at its own time: a plan change counts from where it stands in the transcript
+    // (the checks' reading, pv-plan.mjs planOfTranscript)
     for c in &mut tr.calls {
         c.plan = c.name.ends_with("update_plan");
-        if c.plan {
-            c.t = by_msg.get(&c.msg).copied().unwrap_or(c.t);
-        }
     }
-    tr.calls
-        .sort_by(|a, b| js::cmp_num(a.t, b.t).then(b.plan.cmp(&a.plan)));
     Ok(tr)
 }
 
@@ -924,10 +886,7 @@ fn work_of<'a>(
     for c in calls {
         let res = results.get(&c.id);
         match c.name.as_str() {
-            "Write" | "Edit" => {
-                if res.is_some_and(|r| r.err) {
-                    continue;
-                }
+            name if is_file_tool(name) => {
                 let (path, how, add, del) = file_change(c, res);
                 let key = path.to_lowercase();
                 let k = if let Some(&k) = at.get(&key) {
@@ -983,6 +942,16 @@ fn work_of<'a>(
         commands,
         reads,
     }
+}
+
+/// A file changed: every call of a file tool, as the checks read it (pv-plan.mjs `FILE_TOOLS`).
+fn is_file_tool(name: &str) -> bool {
+    matches!(name, "Write" | "Edit" | "MultiEdit" | "NotebookEdit")
+}
+
+/// A helper started: `Agent`, or `Task` (pv-plan.mjs `HELPER_TOOLS`).
+fn is_helper(c: &Call) -> bool {
+    c.name == "Agent" || c.name == "Task"
 }
 
 /// `fileChange`: the path, how, lines added and taken out.
@@ -1175,6 +1144,9 @@ impl Step {
 struct Steps {
     arena: Vec<Step>,
     order: Vec<usize>,
+    /// The order in time: each start of a step, and each tick of a step never started, as they happen
+    /// (`(step, time, tick)`).
+    events: Vec<(usize, f64, bool)>,
 }
 
 impl Steps {
@@ -1189,6 +1161,26 @@ impl Steps {
     }
     fn status(&self, id: usize) -> Option<Status> {
         self.get(id).map(|s| s.status)
+    }
+    /// Starts step `id`; a start of a step not in progress is a move in time.
+    fn start(&mut self, id: usize, t: f64) {
+        let Some(s) = self.arena.get_mut(id) else {
+            return;
+        };
+        if s.status != Status::InProgress {
+            self.events.push((id, t, false));
+        }
+        s.start(t);
+    }
+    /// Ticks step `id`; a tick of a step never started is a move in time.
+    fn done(&mut self, id: usize, t: f64) {
+        let Some(s) = self.arena.get_mut(id) else {
+            return;
+        };
+        if s.status != Status::Completed && s.starts.is_empty() {
+            self.events.push((id, t, true));
+        }
+        s.done(t);
     }
     fn insert(&mut self, step: Step, at: usize) -> usize {
         let id = self.arena.len();
@@ -1227,25 +1219,16 @@ fn apply_list(
     let content = |it: &Value| js::display(js::get(it, "content"));
     let status = |it: &Value| js::text(js::get(it, "status")).unwrap_or("").to_string();
     let mut used: HashSet<usize> = HashSet::new();
+    // an item is the step of its text in written order, unless that step is done and the item is not (a new step)
     let mut matched: Vec<Option<usize>> = Vec::with_capacity(items.len());
     for it in items {
         let text = content(it);
         let done_now = status(it) == "completed";
-        let in_cur = cur.iter().copied().find(|&id| {
+        let found = steps.order.iter().copied().find(|&id| {
             steps.get(id).is_some_and(|s| {
                 !used.contains(&id)
                     && s.text == text
                     && !(s.status == Status::Completed && !done_now)
-            })
-        });
-        let found = in_cur.or_else(|| {
-            steps.order.iter().copied().find(|&id| {
-                steps.get(id).is_some_and(|s| {
-                    !used.contains(&id)
-                        && s.text == text
-                        && s.status != Status::Completed
-                        && s.dropped_at.is_some()
-                })
             })
         });
         if let Some(id) = found {
@@ -1253,52 +1236,25 @@ fn apply_list(
         }
         matched.push(found);
     }
-    let mut renamed = 0usize;
-    for (k, it) in items.iter().enumerate() {
-        if matched.get(k).copied().flatten().is_some() {
-            continue;
-        }
-        let text = content(it);
-        let mut best: Option<usize> = None;
-        let mut bv = 0.0;
-        for &id in cur.iter() {
-            let Some(s) = steps.get(id) else { continue };
-            if used.contains(&id) || s.status == Status::Completed {
-                continue;
-            }
-            let v = overlap(&s.text, &text);
-            if v > bv {
-                bv = v;
-                best = Some(id);
-            }
-        }
-        if let Some(id) = best
-            && bv > RENAME_MIN
-            && let Some(s) = steps.get_mut(id)
-        {
-            used.insert(id);
-            s.text.clone_from(&text);
-            s.names.push(text);
-            s.flags.renamed = true;
-            if let Some(slot) = matched.get_mut(k) {
-                *slot = Some(id);
-            }
-            renamed = renamed.saturating_add(1);
-        }
-    }
+    // a new step goes after the step written before it, past the steps the list no longer holds; ticks before starts
     let mut added = 0usize;
     let mut next: Vec<usize> = Vec::with_capacity(items.len());
+    let (mut ticks, mut starts) = (Vec::new(), Vec::new());
     for (k, it) in items.iter().enumerate() {
         let id = if let Some(id) = matched.get(k).copied().flatten() {
             id
         } else {
-            let at = if let Some(prev) = k.checked_sub(1).and_then(|p| next.get(p)) {
-                steps.pos(*prev).map_or(0, |p| p.saturating_add(1))
-            } else if let Some(later) = matched.iter().copied().flatten().next() {
-                steps.pos(later).unwrap_or(0)
-            } else {
-                steps.order.len()
-            };
+            // the first item goes first; a later one after the item before it, past the steps not on the list
+            let mut at = 0;
+            if let Some(prev) = k.checked_sub(1).and_then(|p| next.get(p)) {
+                at = steps.pos(*prev).map_or(0, |p| p.saturating_add(1));
+                while let Some(&x) = steps.order.get(at) {
+                    if matched.contains(&Some(x)) || next.contains(&x) {
+                        break;
+                    }
+                    at = at.saturating_add(1);
+                }
+            }
             let mut s = Step::new(content(it), t, ver);
             if ver > 0 {
                 s.flags.added_later = true;
@@ -1312,12 +1268,18 @@ fn apply_list(
                 s.flags.brought_back = true;
             }
             match status(it).as_str() {
-                "in_progress" => s.start(t),
-                "completed" => s.done(t),
+                "in_progress" => starts.push(id),
+                "completed" => ticks.push(id),
                 _ => s.pend(t),
             }
         }
         next.push(id);
+    }
+    for id in ticks {
+        steps.done(id, t);
+    }
+    for id in starts {
+        steps.start(id, t);
     }
     let mut dropped = 0usize;
     for &id in cur.iter() {
@@ -1337,7 +1299,7 @@ fn apply_list(
     cur.clone_from(&next);
     ListChange {
         added,
-        renamed,
+        renamed: 0,
         dropped,
         next,
     }
@@ -1350,17 +1312,15 @@ fn apply_moves(steps: &mut Steps, cur: &[usize], i: &Value, t: f64) {
             .iter()
             .copied()
             .find(|&id| steps.status(id) == Some(Status::InProgress))
-            && let Some(s) = steps.get_mut(a)
         {
-            s.done(t);
+            steps.done(a, t);
         }
         if let Some(n) = cur
             .iter()
             .copied()
             .find(|&id| steps.status(id) == Some(Status::Pending))
-            && let Some(s) = steps.get_mut(n)
         {
-            s.start(t);
+            steps.start(n, t);
         }
     }
     // `for (const k of i.done || [])`: a string is walked letter by letter
@@ -1370,17 +1330,14 @@ fn apply_moves(steps: &mut Steps, cur: &[usize], i: &Value, t: f64) {
         _ => Vec::new(),
     };
     for k in &done {
-        if let Some(id) = at_one_based(cur, k)
-            && let Some(s) = steps.get_mut(id)
-        {
-            s.done(t);
+        if let Some(id) = at_one_based(cur, k) {
+            steps.done(id, t);
         }
     }
     if let Some(k) = js::get(i, "start").filter(|v| js::truthy(Some(v)))
         && let Some(id) = at_one_based(cur, k)
-        && let Some(s) = steps.get_mut(id)
     {
-        s.start(t);
+        steps.start(id, t);
     }
 }
 
@@ -1426,7 +1383,15 @@ impl Ctx<'_> {
         let kind = js::get(&c.input, "subagent_type");
         Helper {
             agent_id: or_empty(agent),
-            desc: or_empty(js::get(&c.input, "description")),
+            desc: Value::String(js::display(
+                [
+                    js::get(&c.input, "description"),
+                    js::get(&c.input, "subagent_type"),
+                ]
+                .into_iter()
+                .flatten()
+                .find(|v| !v.is_null()),
+            )),
             kind: if js::truthy(kind) {
                 or_empty(kind)
             } else {
@@ -1456,7 +1421,7 @@ impl Ctx<'_> {
                 refused,
             })
         };
-        if c.name == "Agent" {
+        if is_helper(c) {
             return ev("helper", None, None);
         }
         if c.name.ends_with("start_session") {
@@ -1493,12 +1458,6 @@ impl Ctx<'_> {
         }
         None
     }
-}
-
-fn is_skipped_tool(name: &str) -> bool {
-    ["wrap_up", "ToolSearch", "get_usage", "mark_chapter"]
-        .iter()
-        .any(|x| name.contains(x))
 }
 
 fn is_send(name: &str) -> bool {
@@ -1544,9 +1503,6 @@ fn walk_plan(tr: &Tr, calls: &mut [Call]) -> Walk {
     let mut cur: Vec<usize> = Vec::new();
     for (ci, c) in calls.iter_mut().enumerate() {
         if c.plan {
-            if tr.results.get(&c.id).is_some_and(|r| r.err) {
-                continue;
-            }
             w.plan_calls = w.plan_calls.saturating_add(1);
             w.last_plan_t = Some(c.t);
             let i = &c.input;
@@ -1573,9 +1529,6 @@ fn walk_plan(tr: &Tr, calls: &mut [Call]) -> Walk {
             }
             continue;
         }
-        if is_skipped_tool(&c.name) {
-            continue;
-        }
         match step_at(&w.steps, &cur) {
             Some(s) => w.attributed.entry(s).or_default().push(ci),
             None => w.extras.push(ci),
@@ -1599,7 +1552,7 @@ fn step_out(idx: usize, s: &Step, mine: &[&Call], sc: &StepCtx<'_>) -> StepOut {
     let w = work_of(mine.iter().copied(), &tr.results, ctx.pats);
     let helpers: Vec<Helper> = mine
         .iter()
-        .filter(|c| c.name == "Agent")
+        .filter(|c| is_helper(c))
         .map(|c| ctx.helper_of(c))
         .collect();
     let events: Vec<Event> = mine.iter().filter_map(|c| ctx.event_of(c)).collect();
@@ -1749,7 +1702,7 @@ fn build_session(
         |list: &[usize]| -> Vec<&Call> { list.iter().filter_map(|&k| calls.get(k)).collect() };
     let all_helpers: Vec<Helper> = calls
         .iter()
-        .filter(|c| c.name == "Agent")
+        .filter(|c| is_helper(c))
         .map(|c| ctx.helper_of(c))
         .collect();
     let sc = StepCtx {
@@ -1862,18 +1815,12 @@ fn build_session(
             steps: out_steps,
         },
         after_plan: AfterPlan {
-            helpers: after
-                .iter()
-                .filter(|c| c.name == "Agent" && !ctx.err(c))
-                .count(),
+            helpers: after.iter().filter(|c| is_helper(c) && !ctx.err(c)).count(),
             sessions: after
                 .iter()
                 .filter(|c| c.name.ends_with("start_session"))
                 .count(),
-            writes: after
-                .iter()
-                .filter(|c| c.name == "Write" || c.name == "Edit")
-                .count(),
+            writes: after.iter().filter(|c| is_file_tool(&c.name)).count(),
             calls: after.len(),
             last: after.last().map(|c| c.t),
         },
@@ -1909,7 +1856,19 @@ fn build_session(
         link: None,
         structure: SessionStructure::default(),
     };
-    out.structure = measure_session(&out);
+    let time_order: Vec<SeqEvent> = walk
+        .steps
+        .events
+        .iter()
+        .filter_map(|&(id, t, tick)| {
+            walk.steps.pos(id).map(|p| SeqEvent {
+                t,
+                n: p.saturating_add(1),
+                tick,
+            })
+        })
+        .collect();
+    out.structure = measure_session(&out, &time_order);
     Ok(Built {
         first_said: js::slice16(&hum, 400),
         first_said_full: hum,
@@ -2015,30 +1974,10 @@ fn carried_of(
     carried
 }
 
-/// Order in time: every start (or tick without a start) in clock order, repeats in a row folded.
-fn seq_of(steps: &[StepOut]) -> Vec<SeqEvent> {
-    let mut ev: Vec<SeqEvent> = Vec::new();
-    for p in steps {
-        for sp in &p.spans {
-            ev.push(SeqEvent {
-                t: sp[0],
-                n: p.n,
-                tick: false,
-            });
-        }
-        if p.spans.is_empty()
-            && let Some(d) = p.done_at.filter(|&d| time_truthy(d))
-        {
-            ev.push(SeqEvent {
-                t: d,
-                n: p.n,
-                tick: true,
-            });
-        }
-    }
-    ev.sort_by(|a, b| js::cmp_num(a.t, b.t).then(a.n.cmp(&b.n)));
+/// Order in time: every start (or tick without a start) in the order it happened, repeats in a row folded.
+fn seq_of(time_order: &[SeqEvent]) -> Vec<SeqEvent> {
     let mut seq: Vec<SeqEvent> = Vec::new();
-    for e in ev {
+    for &e in time_order {
         if seq.last().is_none_or(|l| l.n != e.n) {
             seq.push(e);
         }
@@ -2194,7 +2133,7 @@ fn parallel_of(steps: &[StepOut]) -> Vec<[usize; 2]> {
 }
 
 /// `measureSession`: the real structure of one session's plan.
-fn measure_session(s: &Session) -> SessionStructure {
+fn measure_session(s: &Session, time_order: &[SeqEvent]) -> SessionStructure {
     let steps = &s.plan.steps;
     let (part_vers, parts) = parts_of(steps, &s.plan.versions);
     let mut step_part: BTreeMap<usize, usize> = BTreeMap::new();
@@ -2204,7 +2143,7 @@ fn measure_session(s: &Session) -> SessionStructure {
         }
     }
     let carried = carried_of(s, &part_vers, &parts, &step_part);
-    let seq = seq_of(steps);
+    let seq = seq_of(time_order);
     let seq_n: Vec<usize> = seq.iter().map(|e| e.n).collect();
     let (step_moves, returns) = moves(&seq_n);
     let edges: Vec<Edge> = step_moves
