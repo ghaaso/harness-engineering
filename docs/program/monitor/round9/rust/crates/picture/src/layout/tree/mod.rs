@@ -129,6 +129,9 @@ const TITLE_LINES: f64 = 6.0;
 const PILL_NAME_W: f64 = 260.0;
 /// Height of a folded stretch's band.
 pub const BAND_H: f64 = 28.0;
+/// Text sizes of a folded stretch in History: larger than the 13 px it had (his point 9); the band is 28 px high.
+const BAND_T: f64 = 15.0;
+const BAND_P: f64 = 14.0;
 
 impl Tree {
     /// A node's number by a reader; `0` for an index that is not there (draw.js would read `undefined`).
@@ -713,7 +716,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     for &i in &shown {
         let Some(n) = tree.all.get(i) else { continue };
         let ly = n.y + if n.card { 25.5 } else { 17.8 };
-        if ly - last_ly < 15.0 {
+        if ly - last_ly < 18.0 {
             continue;
         }
         last_ly = ly;
@@ -729,14 +732,14 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
             },
             hm(day, n.start)
         );
-        let w = tw(m, &lab, 13.0, 400.0) + 8.0;
+        let w = tw(m, &lab, 15.0, 400.0) + 8.0;
         out.begin_put(&Put {
             key: &format!("tm:{}", n.id),
             kind: "time",
             x: margin_x - w,
-            y: ly - 15.0,
+            y: ly - 17.0,
             w,
-            h: 20.0,
+            h: 22.0,
             act: &format!("t:{}", n.start),
             back: false,
             tip: &format!("Play back from {lab}"),
@@ -748,7 +751,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
                 (Attr::X, Val::Num(-4.0)),
                 (Attr::Y, Val::Num(0.0)),
                 (Attr::Width, Val::Num(js::r1(w + 8.0))),
-                (Attr::Height, Val::Num(20.0)),
+                (Attr::Height, Val::Num(22.0)),
                 (Attr::Rx, Val::Num(5.0)),
                 (Attr::Fill, Val::Str("#fff")),
                 (Attr::Stroke, Val::Str("#fff")),
@@ -756,9 +759,9 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         );
         label(
             out,
-            (w, 15.0),
+            (w, 17.0),
             &lab,
-            (13.0, 400.0, colors::GREY),
+            (15.0, 400.0, colors::GREY),
             Some("end"),
         );
         out.list.end();
@@ -832,7 +835,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
                 (Attr::Fill, Val::Str("#9db7f2")),
             ],
         );
-        let blue = (12.5, 400.0, "#3b6fd4");
+        let blue = (14.0, 400.0, "#3b6fd4");
         label(
             out,
             (62.0, js::r1(hh / 2.0 - 2.0)),
@@ -843,7 +846,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         let spent = dur(js::min(a.back, now) - a.left);
         label(
             out,
-            (62.0, js::r1(hh / 2.0 + 12.0)),
+            (62.0, js::r1(hh / 2.0 + 14.0)),
             &spent,
             blue,
             Some("end"),
@@ -851,23 +854,23 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         out.list.end();
     }
     let nl = format!("now {}", hm(day, (now + 1e-6).floor()));
-    let nlw = tw(m, &nl, 13.0, 700.0) + 8.0;
+    let nlw = tw(m, &nl, 15.0, 700.0) + 8.0;
     out.begin_put(&Put {
         key: "tm:now",
         kind: "time",
         x: margin_x - nlw,
         y: tree.tree_bottom + 6.0,
         w: nlw,
-        h: 20.0,
+        h: 22.0,
         act: "",
         back: false,
         tip: "",
     });
     label(
         out,
-        (nlw, 15.0),
+        (nlw, 17.0),
         &nl,
-        (13.0, 700.0, colors::INK),
+        (15.0, 700.0, colors::INK),
         Some("end"),
     );
     out.list.end();
@@ -898,8 +901,8 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         })
         .map(|s| s.tag.as_str())
         .collect();
-    let w1 = tw(m, &t1, 13.0, 600.0);
-    let w2 = tw(m, &t2, 13.0, 400.0);
+    let w1 = tw(m, &t1, BAND_T, 600.0);
+    let w2 = tw(m, &t2, BAND_T, 400.0);
     let wt = if waited.is_empty() {
         String::new()
     } else {
@@ -908,7 +911,7 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
     let ww = if wt.is_empty() {
         0.0
     } else {
-        tw(m, &wt, 12.5, 600.0) + 34.0
+        tw(m, &wt, BAND_P, 600.0) + 36.0
     };
     let lw = 12.0 + w1 + 10.0 + w2 + 12.0;
     let tot = lw + if js::truthy(ww) { ww + 8.0 } else { 0.0 };
@@ -967,12 +970,12 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
             (Attr::Fill, Val::Str("#fff")),
         ],
     );
-    label(out, (12.0, 18.5), &t1, (13.0, 600.0, colors::INK), None);
+    label(out, (12.0, 19.5), &t1, (BAND_T, 600.0, colors::INK), None);
     label(
         out,
-        (12.0 + w1 + 10.0, 18.5),
+        (12.0 + w1 + 10.0, 19.5),
         &t2,
-        (13.0, 400.0, colors::GREY),
+        (BAND_T, 400.0, colors::GREY),
         None,
     );
     if js::truthy(ww) {
@@ -1004,9 +1007,9 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         }
         label(
             out,
-            (px + 24.0, 18.2),
+            (px + 25.0, 19.2),
             &wt,
-            (12.5, 600.0, colors::WAIT),
+            (BAND_P, 600.0, colors::WAIT),
             None,
         );
     }
