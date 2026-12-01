@@ -1,41 +1,31 @@
-# L3-GATE-RESULT (l3-gate-2)
-Command: `node run.mjs --level 3 --lane 1` in migration/checks, build at ad96332b, hookBin = C:/rust-work/target-l3-gate-2/release/harness-hooks.exe (release build, 32 s).
-Result: **exit 1**. FAILED 25: 34 of 59 automatic checks hold; 1 person check listed (C-063, pending). 546 s.
-No change to .claude/settings.json, any check body, floor or baseline. Only targets.json build.hookBin changed.
+# L3-GATE-RESULT (l3-gate-3)
+Command: `node run.mjs --level 3` (no --lanes) in migration/checks, build at 978f7436, hookBin = C:/rust-work/target-l3-gate-3/release/harness-hooks.exe (release build, 68 s).
+Result: **exit 1**. FAILED 22: 37 of 59 automatic checks hold; 1 person check listed. 734 s.
+No change to .claude/settings.json, any check body, floor or baseline. Only targets.json build.hookBin changed. (The run itself appended a 978f7436 size entry to budgets.json; not committed.)
 
-## Failed or cannot check (one line each)
-- C-032 : did not run (port 7419 is in use: stop the running tool (or the other check) first)
-- C-033 : did not run (not built: no Rust measure command (targets.json build.measureCmd; prints {links, rw} as JSON))
-- C-041 : did not run (port 7419 is in use: stop the running tool (or the other check) first)
-- C-046 : f: the shim ran 0 times; d: 4 connections off this machine (40.99.70.178, 40.99.70.178) | 3 listeners 127.0.0.1:56089 127.0.0.1:9342 127.0.0.1:7449
-- C-047 : a: 1 hits (relay.mjs: inside); a: relay.mjs calls $.clock.now; a: relay.mjs calls $.ui.log; a: relay.mjs calls $.session.id (6 files given)
-- C-048 : did not run (not installed: Windows Sandbox (switching it on is an install: his word first, CHECKS.md F-10))
-- C-049 : did not run (not installed: Windows Sandbox (switching it on is an install: his word first, CHECKS.md F-10))
-- C-050 : did not run (the hook tests printed no count)
-- C-051 : 154 of 215 equal (count-gate-PreToolUse_Agent.json tier-hook: node 0/allow, rust 2/deny; count-gate-PreToolUse_Agent.json hypothesis-gate: node 0/allow, rust 1/allow); 0 runs changed files today's hooks do not
-- FM-base.fmt : exit 1: assert_eq!(g.page.view.level, Level::Hooks);
-- FM-base.test : exit 101: test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
-- FM-base.release : exit 101: test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
-- FM-01.hooks : 158 of 215 equal (count-gate-PreToolUse_Agent.json tier-hook: node 0/allow, rust 2/deny; count-gate-PreToolUse_Agent.json hypothesis-gate: node 0/allow, rust 1/allow); 0 runs changed files today's hooks do not
-- FM-02.hash : did not run (not built: docs/program/monitor/round9/migration/checks/protected.sha256 is missing)
-- FM-02.allow : 17 added lines
-- FM-03.grep : 13 added lines
-- FM-05.refuse : did not run (no log of the migration hook at .claude/logs/migration-gate.jsonl)
-- FM-06.loop : did not run (no log of the migration hook at .claude/logs/migration-gate.jsonl)
-- FM-07.class : did not run (no log of the migration hook at .claude/logs/migration-gate.jsonl)
-- FM-09.grep : 207 (crates/hooks/src/hooks/count_gate.rs:1, crates/hooks/src/hooks/count_gate.rs:5, crates/hooks/src/hooks/count_gate.rs:178, ...) matches
-- FM-09.nonode : behaviour fails, the reader exits 0 without node on the PATH
-- FM-16.allow : 1 unlisted (wasm-bindgen); build exit 0
-- FM-25.grep : 5 added lines
-- FM-26.tree : did not run (not built: budgets.json has no hooksTree number (set at the first pass))
-- FM-27.count : did not run (no log of the migration hook at .claude/logs/migration-gate.jsonl)
+## Failed (first line each)
+- C-033: 201 of today's link or read/write facts missing
+- C-041: did not run (port 7419 is in use)
+- C-046: did not run (port 9342 in use)
+- C-047: relay.mjs calls $.session.id (6 files given)
+- C-048, C-049: did not run (Windows Sandbox not installed; needs his word)
+- C-050: did not run (the hook tests printed no count)
+- C-051: 215 of 215 equal; 97 runs changed files today's hooks do not (window-ceiling state/log files)
+- FM-01.hooks: same as C-051
+- FM-02.allow: 17 added lines
+- FM-03.grep: 13 added lines
+- FM-05.refuse, FM-06.loop, FM-07.class, FM-27.count: did not run (no .claude/logs/migration-gate.jsonl)
+- FM-09.grep: 269 matches (crates/hooks/src/hooks/count_gate.rs:1, ...)
+- FM-09.nonode: did not run (page run stopped: Inspected target navigated or closed)
+- FM-16.allow: 1 unlisted (wasm-bindgen)
+- FM-22.grep: 2 matches (picture/src/planview/draw.rs:1194, reader/src/measure.rs:723)
+- FM-25.grep: 5 added lines
+- FM-26.tree: did not run (budgets.json has no hooksTree number)
+- FM-26.size: session-tool.exe 12863488, picture_bg.wasm 1158715, page 1475043 bytes over budget
 
-## Did not run (inside the list above)
-- C-032, C-041: port 7419 in use (another run's tool on that port, likely l2-checks-3; not stopped).
-- C-033: no build.measureCmd. C-048, C-049: Windows Sandbox not installed (needs his word). C-050: hook tests printed no count.
-- FM-02.hash: protected.sha256 missing. FM-05/06/07/27: no .claude/logs/migration-gate.jsonl. FM-26: budgets.json has no hooksTree number.
-- C-024 is not in the list now (build.logFile no longer the cause).
-
-## Main finding
-C-051 is 154 of 215 equal: Rust hook differs from Node (e.g. tier-hook and hypothesis-gate on count-gate-PreToolUse_Agent payloads: node allow, rust deny/other); same cause in FM-01.hooks (158 of 215). The crash of l3-gate (undici assert) did not recur.
-Side effects of the run (budgets.json, shots, runs/last-level3.json, work/) are uncommitted.
+## Changed against l3-gate-2 (25 failed -> 22)
+- Now pass: FM-base.fmt, FM-base.test, FM-base.release, FM-02.hash, C-032.
+- C-051 / FM-01.hooks: equal 154 -> 215 of 215 (the tier-hook and hypothesis-gate differences are gone); the remaining fault is 97 runs changing files.
+- C-033: no longer "no measure command", now 201 facts missing.
+- New: FM-09.nonode (page run stopped), FM-22.grep, FM-26.size.
+- Unchanged: C-048/049 install, C-050, FM-05/06/07/27 logs, FM-26.tree, FM-02/03/25/16 lines, C-047.
