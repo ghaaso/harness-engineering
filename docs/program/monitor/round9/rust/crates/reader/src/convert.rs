@@ -30,7 +30,9 @@ struct Wait {
 
 struct Info {
     humans: Vec<f64>,
-    last_act: f64,
+    /// The last activity (epoch ms), `None` when it is not known: the session's file holds no dated record
+    /// (R-090; a time that is not known is not 0, so no rule below may read it as one).
+    last_act: Option<f64>,
     run_h: Vec<bool>,
     waits: Vec<Wait>,
     open_wait: bool,
@@ -139,9 +141,12 @@ fn make_tags(shown: &[&SnapSession], known: &BTreeMap<String, String>) -> HashMa
 fn info_of(s: &SnapSession, asks: &BTreeMap<String, LastAsk>, now: f64, base: f64) -> Info {
     let mut humans = s.humans.clone();
     js::sort_num(&mut humans, |x| *x);
-    let last_act = js::max_of(
-        std::iter::once(num_or(s.t1, 0.0)).chain(s.helpers.iter().map(|h| num_or(h.t1, 0.0))),
-    );
+    // the snapshot gives a session with no dated record its times as NaN (not known)
+    let last_act = s.t1.is_finite().then(|| {
+        js::max_of(
+            std::iter::once(num_or(s.t1, 0.0)).chain(s.helpers.iter().map(|h| num_or(h.t1, 0.0))),
+        )
+    });
     let run_h: Vec<bool> = s
         .helpers
         .iter()
@@ -212,7 +217,8 @@ fn info_of(s: &SnapSession, asks: &BTreeMap<String, LastAsk>, now: f64, base: f6
     }
     let open_wait = waits.last().is_some_and(|w| w.to.is_none());
     let turn_live = s.turn_open && now - num_or(s.t1, 0.0) < 10.0 * MIN_MS;
-    let open = open_wait || run_h.iter().any(|r| *r) || now - last_act < 30.0 * MIN_MS;
+    let open =
+        open_wait || run_h.iter().any(|r| *r) || last_act.is_some_and(|t| now - t < 30.0 * MIN_MS);
     Info {
         humans,
         last_act,
@@ -288,8 +294,10 @@ pub fn to_tool_data(
         .sessions
         .iter()
         .zip(infos.iter())
+        // a session whose last activity is not known is kept: nothing says it was not active today (R-090)
         .filter(|(_, i)| {
-            i.last_act >= today_start || (i.open_wait && now - i.last_act < 24.0 * 3_600_000.0)
+            i.last_act
+                .is_none_or(|t| t >= today_start || (i.open_wait && now - t < 24.0 * 3_600_000.0))
         })
         .collect();
     let shown_ids: HashSet<&str> = shown.iter().map(|(s, _)| s.id.as_str()).collect();
@@ -361,7 +369,7 @@ pub fn to_tool_data(
                 let end_ms = if i.open {
                     now
                 } else {
-                    js::max_of([i.last_act, last.0])
+                    i.last_act.map_or(last.0, |t| js::max_of([t, last.0]))
                 };
                 let mut acc = 0.0;
                 let mut k = 0usize;
@@ -389,7 +397,13 @@ pub fn to_tool_data(
                 status: fact_of(&s.id).map_or_else(not_sent, |f| f.status.clone()),
                 model: model_of(&s.model),
                 start: m(s.t0),
-                end: if i.open { None } else { Some(m(i.last_act)) },
+                // not known stays NaN, as the snapshot gives it (null over JSON), never a time; `end` has no
+                // not-known form of its own in the model
+                end: if i.open {
+                    None
+                } else {
+                    Some(i.last_act.map_or(f64::NAN, m))
+                },
                 segs,
                 waits,
                 steps: s
