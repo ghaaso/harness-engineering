@@ -701,11 +701,11 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     aim: function (cx, cy) { var p = relPoint(cx, cy); return G.tool.aim(p[0], p[1]); },
     state: function () {
       var f = LASTF || [], flights = 0, folds = 0;
-      if (booted) { var s = G.tool.schedule('hook'); flights = s.flights.length; folds = s.folds.length; }
+      if (booted) { var s = G.tool.air('hook'); flights = s.flights.length; folds = s.folds.length; }
       return { page: page, live: LIVE, m: m, clock: D.hm(Math.floor(m)), level: level, open: open, group: group, rel: ST && ST.header.rel, panes: panes.map(function (p) { return p.kind + ': ' + p.title + (p.keep ? ' (kept)' : ''); }), near: 26, reach: 52, sel: sel, links: ST && ST.header.sel, playing: playing, speed: speed, cap: CAP, scale: f[10], scroll: f.length ? [Math.round(f[13]), Math.round(f[14])] : null, rails: ST && ST.header.rails, nodes: booted ? G.nodeCount() : 0, flights: flights, folds: folds, calls: BASECALLS + pushed, sessions: D.sessions.length, pending: pending.length };
     },
     perf: function (reset) { var p = G.perf(reset); return { frames: p.frames, slowest: Math.round(p.slowest * 10) / 10, over34: p.over34 }; },
-    schedule: function () { return G.tool.schedule('hook'); },
+    schedule: function () { return G.tool.air('hook'); },
     push: function (c) { pushed++; HOOKC.push(c); return G.tool.push(c); },   // as today's addCall: the failure pane reads the pushed calls too
     drawList: function () { return G.tool.drawList(); },
     freshDrawList: function () { return G.tool.freshDrawList(); },

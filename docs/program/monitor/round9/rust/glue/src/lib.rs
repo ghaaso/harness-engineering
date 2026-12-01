@@ -22,6 +22,7 @@
 //! `strings`; the strings of the `top` list are written into it as UTF-16 code units, so a frame needs no second call.
 
 pub mod planview;
+pub mod widths;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -31,7 +32,7 @@ use picture::layout::input::Part;
 use picture::layout::input::{Config, Day, FileFacts, FileUse, Level, Memory, State};
 use picture::layout::js;
 use picture::layout::parts::{part_has_file, part_is_file};
-use picture::layout::text::{ApproxMeasure, tw};
+use picture::layout::text::{ApproxMeasure, MeasureText, tw};
 use picture::layout::{Ctx, Picture, SelInfo, layout_picture};
 use picture::logic::aim;
 use picture::logic::arrows::{ArrowInput, Arrows};
@@ -460,6 +461,8 @@ struct Glue {
     flags: f64,
     /// Live: the replay minute at the page's time zero (`now_ms` 0), so the wall clock's minute is this plus `now_ms`.
     live_offset: Option<f64>,
+    /// The page's text measure (`widths`), given once when the page loads; until then the approximate one.
+    widths: Option<widths::Widths>,
 }
 
 impl Default for Glue {
@@ -478,12 +481,21 @@ impl Default for Glue {
             layout_version: 0.0,
             flags: 0.0,
             live_offset: None,
+            widths: None,
         }
     }
 }
 
 thread_local! {
     static GLUE: RefCell<Glue> = RefCell::new(Glue::default());
+}
+
+/// The measure the layout uses: the page's table when it gave one, else the approximate measure.
+fn measure_of(w: Option<&widths::Widths>) -> &dyn MeasureText {
+    match w {
+        Some(w) => w,
+        None => &ApproxMeasure,
+    }
 }
 
 fn level_no(l: Level) -> f64 {
@@ -788,7 +800,7 @@ impl Glue {
                 state: &state,
                 cfg: &cfg,
                 files: &data.files,
-                measure: &ApproxMeasure,
+                measure: measure_of(self.widths.as_ref()),
             };
             let pic = layout_picture(&ctx, &mut mem).map_err(|e| e.to_string())?;
             if !retry {
@@ -853,7 +865,8 @@ impl Glue {
             .as_ref()
             .filter(|(_, until)| *until > now_ms)
             .map(|(id, until)| (id.as_str(), until - now_ms));
-        let measure = |t: &str, size: f64, weight: f64| tw(&ApproxMeasure, t, size, weight);
+        let text_m = measure_of(self.widths.as_ref());
+        let measure = |t: &str, size: f64, weight: f64| tw(text_m, t, size, weight);
         let frame = self.arrows.frame(&ArrowInput {
             m: self.page.clock.m,
             level: match level {
@@ -964,6 +977,13 @@ impl Glue {
         value: f64,
         text: &str,
     ) -> Result<Value, String> {
+        if kind == "widths" {
+            // the page's measure of the font, before or after the data: the layouts made with the old measure are dropped
+            self.widths = Some(widths::Widths::parse(text)?);
+            self.mems.clear();
+            self.page.dirty = true;
+            return Ok(json!({}));
+        }
         self.data()?;
         let now = self.now_ms;
         let m = self.page.clock.m;
@@ -1123,13 +1143,13 @@ impl Glue {
                 let tags = self.aim_at([x, y]);
                 return Ok(json!({ "aim": tags }));
             }
-            "schedule" => {
+            "air" => {
                 let s = if text == "file" {
                     &self.page.calls.sch_file
                 } else {
                     &self.page.calls.sch_hook
                 };
-                return Ok(json!({ "schedule": s }));
+                return Ok(json!({ "air": s }));
             }
             "push" => {
                 let c: Value =
@@ -1319,7 +1339,7 @@ pub fn frame(ts: f64, w: f64, h: f64, now_ms: f64) -> Result<Vec<f64>, JsError> 
 }
 
 /// One pointer or key event or button command: `kind` ("set", "wheel", "down", "move", "leave", "up", "click", "key",
-/// "level", "wider", "narrower", "page", "play", "speed", "scrub", "hold", "answer", "stop"), its screen point, its number
+/// "level", "wider", "narrower", "page", "play", "speed", "scrub", "hold", "answer", "stop", "aim", "air", "widths"), its screen point, its number
 /// (the wheel's delta, a level, a speed, a minute) and its text (the key, the clicked element's action, or `set`'s
 /// JSON). Returns what the page must do outside the picture (a toast, the sheet, a pane) as JSON text.
 ///
@@ -1597,8 +1617,8 @@ mod tests {
         let call = json!({ "t": 215.0, "sid": "x", "tag": "X", "part": "hook:tier-hook", "result": "refused" });
         g.input("push", 0.0, 0.0, 0.0, &call.to_string())?;
         assert_eq!(g.page.calls.hook.len(), before + 1);
-        let sch = g.input("schedule", 0.0, 0.0, 0.0, "hook")?;
-        assert!(at(&sch, &["schedule", "flights"]).is_array());
+        let sch = g.input("air", 0.0, 0.0, 0.0, "hook")?;
+        assert!(at(&sch, &["air", "flights"]).is_array());
         assert!(at(&g.input("aim", 1.0, 1.0, 0.0, "")?, &["aim"]).is_array());
         assert!(g.input("push", 0.0, 0.0, 0.0, "{").is_err());
         assert!(g.input("jumpgo", 0.0, 0.0, 0.0, "[").is_err());
