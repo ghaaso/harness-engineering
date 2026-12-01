@@ -3,8 +3,9 @@
 
 use super::super::Call;
 use super::super::protect::Mode;
-use super::super::shell::{self, Dialect};
-use super::{Halt, Lang, Step, check, cut_utf16, dyn_refusal, hit_path};
+use super::super::shell::judge::{self, Judge, World};
+use super::super::shell::lexer::Shell;
+use super::{Halt, Lang, Step, check, cut_utf16, dyn_refusal, word};
 use crate::shared::js;
 use std::collections::HashMap;
 use std::path::Path;
@@ -632,9 +633,27 @@ fn shown(x: Option<&String>) -> String {
     cut_utf16(js::trim(x.map(String::as_str).unwrap_or_default()), 60)
 }
 
+/// The JavaScript's `hitPath(p, mode, cwd, verb)`, asked of the guard's [`World`].
+fn hit_path<W: World>(
+    world: &mut W,
+    call: &mut Call,
+    p: &str,
+    mode: Mode,
+    cwd: &Path,
+    verb: &str,
+) -> Step<()> {
+    check(world.hit(call, &word(p.to_owned()), mode, cwd, verb))
+}
+
 /// The JavaScript's `execCalls(code, cwd, lang)`: a command run from inline code is judged as a shell command; one
 /// whose text cannot be read is refused when the command names the journal.
-fn exec_calls(call: &mut Call, code: &[char], cwd: &Path, raw: bool) -> Step<()> {
+fn exec_calls<W: World>(
+    world: &mut W,
+    call: &mut Call,
+    code: &[char],
+    cwd: &Path,
+    raw: bool,
+) -> Step<()> {
     let consts = Consts::new();
     for m in exec_matches(code) {
         let before = m.start.checked_sub(1).and_then(|b| code.get(b));
@@ -679,7 +698,13 @@ fn exec_calls(call: &mut Call, code: &[char], cwd: &Path, raw: bool) -> Step<()>
                 .collect::<Vec<_>>()
                 .join(" "),
         };
-        check(shell::judge_shell(call, &line, Dialect::Sh, cwd, 1))?;
+        let mut judge = Judge {
+            world: &mut *world,
+            call: &mut *call,
+        };
+        if let Err(judge::Halt::Refuse(r)) = judge.judge_shell(&line, Shell::Sh, cwd, 1) {
+            return Err(Halt::Refuse(r));
+        }
     }
     Ok(())
 }
@@ -697,14 +722,20 @@ fn verb_of(mode: Mode, key: &str) -> String {
     )
 }
 
-/// The JavaScript's `checkCode(code, cwd, lang)`.
-pub(super) fn check_code(call: &mut Call, code: &str, cwd: &Path, lang: Lang) -> Step<()> {
+/// The JavaScript's `checkCode(code, cwd, lang)`, each write asked of `world`.
+pub(super) fn check_code<W: World>(
+    world: &mut W,
+    call: &mut Call,
+    code: &str,
+    cwd: &Path,
+    lang: Lang,
+) -> Step<()> {
     if code.is_empty() || js::len(code) > LIMIT {
         return Ok(());
     }
     let raw = lang == Lang::DotNet;
     let chars: Vec<char> = code.chars().collect();
-    exec_calls(call, &chars, cwd, raw)?;
+    exec_calls(world, call, &chars, cwd, raw)?;
     let mut consts = Consts::new();
     for (name, value) in assignments(&chars) {
         if let Some(v) = eval_arg(Some(drop_close(&value)), &consts, raw, 0) {
@@ -722,14 +753,21 @@ pub(super) fn check_code(call: &mut Call, code: &str, cwd: &Path, lang: Lang) ->
                     Mode::Overwrite
                 };
                 if let Some(p) = eval_arg(Some(&inner), &consts, raw, 0) {
-                    hit_path(call, &p, mode, cwd, &format!("{method} (inline code)"))?;
+                    hit_path(
+                        world,
+                        call,
+                        &p,
+                        mode,
+                        cwd,
+                        &format!("{method} (inline code)"),
+                    )?;
                 }
                 if moves
                     && let Some(a) = argv.first().filter(|a| !a.is_empty())
                     && let Some(q) = eval_arg(Some(a), &consts, raw, 0)
                 {
                     let verb = format!("{method} onto (inline code)");
-                    hit_path(call, &q, Mode::Overwrite, cwd, &verb)?;
+                    hit_path(world, call, &q, Mode::Overwrite, cwd, &verb)?;
                 }
             }
             FileCall::Named { key, spec, end } => {
@@ -750,7 +788,14 @@ pub(super) fn check_code(call: &mut Call, code: &str, cwd: &Path, lang: Lang) ->
                                 } else {
                                     Mode::Overwrite
                                 };
-                                hit_path(call, &p, mode, cwd, "open for writing (inline code)")?;
+                                hit_path(
+                                    world,
+                                    call,
+                                    &p,
+                                    mode,
+                                    cwd,
+                                    "open for writing (inline code)",
+                                )?;
                             }
                             None if call.names_journal => {
                                 return Err(Halt::Refuse(dyn_refusal(&format!(
@@ -764,7 +809,9 @@ pub(super) fn check_code(call: &mut Call, code: &str, cwd: &Path, lang: Lang) ->
                     Spec::Args(list) => {
                         for &(idx, mode) in list {
                             match eval_arg(arg(idx), &consts, raw, 0) {
-                                Some(p) => hit_path(call, &p, mode, cwd, &verb_of(mode, &key))?,
+                                Some(p) => {
+                                    hit_path(world, call, &p, mode, cwd, &verb_of(mode, &key))?
+                                }
                                 None if call.names_journal => {
                                     return Err(Halt::Refuse(dyn_refusal(&format!(
                                         "{}({}) in inline code",
