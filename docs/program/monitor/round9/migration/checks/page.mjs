@@ -424,8 +424,27 @@ const MEASURE = '(function(){' + OP + 'var set=[],folds={},ev=[],min=1e9,minW=""
   'document.querySelectorAll("#pic text").forEach(function(t){if(!t.textContent.trim()||op(t)<0.05)return;var c=t.getScreenCTM();if(!c)return;var px=parseFloat(getComputedStyle(t).fontSize)*Math.hypot(c.a,c.b);if(px<min){min=px;minW=t.textContent.trim().slice(0,30)}});' +
   '["#lines","#over"].forEach(function(s){var g=document.querySelector(s);if(!g)return;g.querySelectorAll("path,line,polyline").forEach(function(p){if(op(p)>0.05&&p.getBoundingClientRect().width+p.getBoundingClientRect().height>0)lines++})});' +
   'var st=document.getElementById("stage");return {set:set,folds:folds,ev:ev,minText:Math.round(min*10)/10,minWhat:minW,lines:lines,sw:st.scrollWidth,cw:st.clientWidth,scale:window.__tool.state().scale,err:(document.getElementById("err")||{}).textContent||""}})()';
+// fp-B6 (PLAN.md step 7.8, found by fp-B2; R-008 as approved, owner: fp1-0011): view 0 shows the first level and what sits
+// inside a box is one opening away. In a view-0 state with nothing open (v0, history), each box on show (data-k "s:<id>") is
+// opened alone at the same size and panel, and each box that an opening shows is opened in turn (one level at a time) until no
+// new box appears; the sets go to the state's `opened` ({ <id>: {set, folds, ev, err} }), which C-021 unions for a baseline
+// state that carries "union". No box is skipped; one that shows nothing new costs its wait. `open` is put back afterwards.
+const VIEW0 = (st) => st !== 'arrow' && st.level === 0 && !st.open && !(st.group && st.group.length);
+async function openEach(d, st, panel, first) {
+  const was = (await d.state()).open, opened = {}, todo = first.filter((k) => k.startsWith('s:')), seen = new Set(todo);
+  while (todo.length) {
+    const id = todo.shift().slice(2);
+    await d.set({ ...st, open: id, paused: true, instant: true }, 0); await sleep(350);
+    if (panel && !(await d.js('document.querySelectorAll("#side .pane").length>0'))) { await d.set({ pane: 'doc:briefs' }, 0); await until(() => d.js('document.querySelectorAll("#side .pane").length>0'), 900, 100); await sleep(800); }
+    const v = await d.js(MEASURE); opened[id] = { set: v.set, folds: v.folds, ev: v.ev, err: v.err };
+    for (const k of v.set) if (k.startsWith('s:') && !seen.has(k)) { seen.add(k); todo.push(k); }
+  }
+  await d.set({ ...st, open: was || '', paused: true, instant: true }, 0);
+  return opened;
+}
 const walked = new Map();   // step 0.4: one walk per target and injected script; ctx.walkStates (a test) walks only those states
 export function statesWalk(ctx) {
+  if (ctx.walked) return Promise.resolve(ctx.walked);   // fp-B6: a planted walk (FM-01.breakit of C-021's judgement); run.mjs never sets it
   const key = ctx.target + '|' + (ctx.inject || '') + '|' + (ctx.walkStates || []).join(',');
   if (walked.has(key)) return walked.get(key);
   const LIST = ctx.walkStates ? STATES.filter(([n]) => ctx.walkStates.includes(n)) : STATES;
@@ -439,7 +458,8 @@ export function statesWalk(ctx) {
         if (st === 'arrow') await d.set({ m: f + 0.1, level: 1, paused: true, speed: 10, instant: true }, 0); else await d.set({ ...st, paused: true, instant: true }, 0);
         // RCHK3: waits cut from 700 + 900 ms to what the page needs (the walk took 90 to 150 s, over a command's 150 s)
         await sleep(350); if (panel) { await d.set({ pane: 'doc:briefs' }, 0); await until(() => d.js('document.querySelectorAll("#side .pane").length>0'), 900, 100); await sleep(800); }   // 150 ms caught the narrowing picture mid-move: today differed from today in 6 panel states await d.paint(); await d.frames();
-        out[name + ' | ' + w + 'x' + h + (panel ? ' | panel' : '')] = await d.js(MEASURE);
+        const v = await d.js(MEASURE); if (VIEW0(st)) v.opened = await openEach(d, st, panel, v.set);
+        out[name + ' | ' + w + 'x' + h + (panel ? ' | panel' : '')] = v;
         if (process.env.CHECKS_TRACE) console.error('walk', new Date().toISOString().slice(11, 19), name, w, panel ? 'panel' : '');
       }
     }
@@ -447,18 +467,29 @@ export function statesWalk(ctx) {
   })();
   walked.set(key, p); return p;
 }
-async function c021(ctx) {
-  const w = await statesWalk(ctx), m = {}; for (const [k, v] of Object.entries(w)) m[k] = { set: v.set, folds: v.folds, ev: [...new Set(v.ev)] };
-  const errsSeen = Object.entries(w).filter(([, v]) => v.err).map(([k, v]) => k + ': ' + v.err);
-  if (ctx.baselineMode) return res(ctx, Object.keys(m).length + ' states', true, m);
-  const b = base(ctx, 'C-021'), miss = [];
+// fp-B6: C-021's judgement. A baseline state that carries "union" (fp-B2: view 0, "boxes opened one level at a time") is judged
+// against the union of the walked state and its `opened` states: an element drawn in any of them, a mark shown in any, a fold
+// count reached in any. Every other state against itself alone, as before. A union state the walk did not open is a miss.
+export function judge021(b, m) {
+  const miss = [];
   for (const [k, bv] of Object.entries(b)) {
     const v = m[k]; if (!v) { miss.push(k + ': not walked'); continue; }
-    for (const x of bv.set) if (!v.set.includes(x)) miss.push(k + ': ' + x);
-    for (const [h, n] of Object.entries(bv.folds || {})) if ((v.folds[h] || 0) < n && !v.set.includes(h)) miss.push(k + ': fold ' + h + ' ' + (v.folds[h] || 0) + ' < ' + n);
-    for (const x of bv.ev) if (!v.ev.includes(x)) miss.push(k + ': mark ' + x);
+    if (bv.union && !v.opened) { miss.push(k + ': its boxes were not opened (union: ' + bv.union + ')'); continue; }
+    const all = bv.union ? [v, ...Object.values(v.opened)] : [v];
+    const set = new Set(all.flatMap((s) => s.set)), ev = new Set(all.flatMap((s) => s.ev)), fold = (h) => Math.max(...all.map((s) => (s.folds || {})[h] || 0));
+    for (const x of bv.set) if (!set.has(x)) miss.push(k + ': ' + x);
+    for (const [h, n] of Object.entries(bv.folds || {})) if (fold(h) < n && !set.has(h)) miss.push(k + ': fold ' + h + ' ' + fold(h) + ' < ' + n);
+    for (const x of bv.ev) if (!ev.has(x)) miss.push(k + ': mark ' + x);
   }
-  return { value: miss.length + ' things of today not on show' + (miss.length ? ' (' + miss.slice(0, 4).join('; ') + ')' : '') + ' in ' + Object.keys(b).length + ' states' + (errsSeen.length ? '; page error ' + errsSeen[0] : ''), pass: !miss.length && !errsSeen.length };
+  return miss;
+}
+async function c021(ctx) {
+  const w = await statesWalk(ctx), m = {}, j = {};
+  for (const [k, v] of Object.entries(w)) { m[k] = { set: v.set, folds: v.folds, ev: [...new Set(v.ev)] }; j[k] = { ...m[k], opened: v.opened }; }
+  const errsSeen = Object.entries(w).flatMap(([k, v]) => [[k, v], ...Object.entries(v.opened || {}).map(([id, o]) => [k + ' open ' + id, o])]).filter(([, v]) => v.err).map(([k, v]) => k + ': ' + v.err);
+  if (ctx.baselineMode) return res(ctx, Object.keys(m).length + ' states', true, m);
+  const b = base(ctx, 'C-021'), miss = judge021(b, j), u = Object.values(b).filter((bv) => bv.union).length;
+  return { value: miss.length + ' things of today not on show' + (miss.length ? ' (' + miss.slice(0, 4).join('; ') + ')' : '') + ' in ' + Object.keys(b).length + ' states' + (u ? ' (' + u + ' of them against their union with the boxes opened)' : '') + (errsSeen.length ? '; page error ' + errsSeen[0] : ''), pass: !miss.length && !errsSeen.length };
 }
 async function c022(ctx) {
   const w = await statesWalk(ctx); let min = 1e9, at = '', minS = 9, atS = '';
