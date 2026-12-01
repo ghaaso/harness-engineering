@@ -673,10 +673,15 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     if (o.t) c.t = o.t;
     if (o.paused !== undefined) c.paused = o.paused;
     if (o.level !== undefined) {
-      var g = o.group || o.open || ''; c.level = o.level;
-      if (Array.isArray(g)) { c.group = g; c.open = g[0] || ''; } else c.open = g;
-      if (o.level < 2) c.open = '';
-      if (o.level !== 3 && o.sel === undefined) c.sel = '';
+      // as today's setLevel: a level of 2 or 3 without a session keeps the one open (from 0 or 1 it asks for one)
+      var g = o.group || o.open || '', l = clamp(o.level, 0, 3);
+      if (l >= 2 && !(Array.isArray(g) ? g.length : g)) { if (level < 2) { askPick(); g = null; } else g = open; }
+      if (g !== null) {
+        c.level = l;
+        if (Array.isArray(g)) { c.group = g; c.open = g[0] || ''; } else c.open = g;
+        if (l < 2) c.open = '';
+        if (l !== 3 && o.sel === undefined) c.sel = '';
+      }
     }
     if (o.sel !== undefined) { c.sel = o.sel; if (o.unfold === undefined) c.unfold = false; }
     if (o.unfold !== undefined) c.unfold = !!o.unfold;
