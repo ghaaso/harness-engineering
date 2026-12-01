@@ -11,6 +11,7 @@ use super::text::tw;
 use super::tree::{SessionNode, Tree};
 use super::wall::{Gate, HookResult, Wall};
 use super::{Ctx, Out, Put};
+use truth::{Known, Starter, Status};
 
 /// The height of a session's pill at level 2 (draw.js `PILL_H`).
 const PILL_H: f64 = 26.0;
@@ -34,6 +35,66 @@ fn kids_of<'a>(
     p.kids
         .iter()
         .filter_map(move |&ki| node(tree, ki).map(|k| (ki, k)))
+}
+
+/// How a parent's line to a child is drawn: only a record gives one (R-007 as approved, R-090).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineKind {
+    /// Recorded: the child's starter is the parent. A solid line.
+    Started,
+    /// Worked out: the child took the parent's job over. A dashed line; the rule is given on demand.
+    TookOver,
+}
+
+/// The dash of a took-over line (`.ln.wo` of the approved picture).
+const TOOK_OVER_DASH: &str = "6 5";
+
+/// The starter of a drawn session, with how it is known; `None` when the day's state has no entry for it.
+fn starter_of<'a>(ctx: &Ctx<'a>, n: &SessionNode) -> Option<&'a Known<Starter>> {
+    n.x.and_then(|i| ctx.state.sessions.get(i))
+        .map(|s| &s.starter)
+}
+
+/// Whether he started `n`, recorded: the only way a line comes from him. A starter that is not known gets none.
+pub fn started_by_you(ctx: &Ctx<'_>, n: &SessionNode) -> bool {
+    matches!(
+        starter_of(ctx, n),
+        Some(Known::Recorded {
+            value: Starter::You,
+            ..
+        })
+    )
+}
+
+/// The line from `parent` to `child`: solid for a recorded starter, dashed for a took-over, none for anything not
+/// known or for a starter that is another session (the child's tree parent is never taken as the starter).
+pub fn line_kind(ctx: &Ctx<'_>, parent: &SessionNode, child: &SessionNode) -> Option<LineKind> {
+    match starter_of(ctx, child)? {
+        Known::Recorded {
+            value: Starter::Session { id },
+            ..
+        } if *id == parent.id => Some(LineKind::Started),
+        Known::WorkedOut {
+            value: Starter::Session { id },
+            ..
+        } if *id == parent.id => Some(LineKind::TookOver),
+        _ => None,
+    }
+}
+
+/// A tree line of the given kind: solid through `vline`, dashed for a took-over.
+fn kind_line(out: &mut Out, d: &[Seg], kind: LineKind) {
+    match kind {
+        LineKind::Started => shapes::vline(&mut out.list, d, ARROW),
+        LineKind::TookOver => push_path(
+            out,
+            d,
+            colors::LINE,
+            2.0,
+            Some(TOOK_OVER_DASH),
+            Some("url(#ar)"),
+        ),
+    }
 }
 
 /// A stroked, unfilled path written straight to the `lines` buffer (`L.push('<path ...')`).
@@ -65,9 +126,9 @@ fn push_path(
 }
 
 /// The lines of the tree seen as rails (no opened session).
-fn rails_lines(tree: &Tree, out: &mut Out) {
+fn rails_lines(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
     let sh = shown(tree);
-    let roots: Vec<&&SessionNode> = sh.iter().filter(|n| n.parent.is_none()).collect();
+    let roots: Vec<&&SessionNode> = sh.iter().filter(|n| started_by_you(ctx, n)).collect();
     if !roots.is_empty() {
         let rxs: Vec<f64> = roots.iter().map(|n| n.rx).collect();
         shapes::vline(
@@ -91,22 +152,21 @@ fn rails_lines(tree: &Tree, out: &mut Out) {
     for p in &sh {
         let py = p.y + p.dy;
         for (_, k) in kids_of(tree, p) {
+            let Some(kind) = line_kind(ctx, p, k) else {
+                continue;
+            };
             let ky2 = k.y + k.dy;
             if k.col == p.col {
-                shapes::vline(
-                    &mut out.list,
-                    &[Seg::M(p.rx, py + 6.0), Seg::V(ky2 - 8.0)],
-                    ARROW,
-                );
+                kind_line(out, &[Seg::M(p.rx, py + 6.0), Seg::V(ky2 - 8.0)], kind);
             } else {
-                shapes::vline(
-                    &mut out.list,
+                kind_line(
+                    out,
                     &[
                         Seg::M(p.rx, py + 6.0),
                         Seg::V(ky2 - 22.0),
                         Seg::C(p.rx, ky2 - 9.0, k.rx, ky2 - 24.0, k.rx, ky2 - 8.0),
                     ],
-                    ARROW,
+                    kind,
                 );
             }
         }
@@ -121,43 +181,89 @@ fn rails_lines(tree: &Tree, out: &mut Out) {
     }
 }
 
-/// The lines of the tree seen as a tree (no opened session, no rails).
-fn plain_lines(tree: &Tree, wall: &Wall, out: &mut Out) {
-    let sh = shown(tree);
-    let roots: Vec<&&SessionNode> = sh.iter().filter(|n| n.parent.is_none()).collect();
-    if !roots.is_empty() {
-        let cxs: Vec<f64> = roots.iter().map(|n| n.cx).collect();
-        let ux0 = js::min(tree.x_you, js::min_of(&cxs));
-        let ux1 = js::max(tree.x_you, js::max_of(&cxs));
+/// How far left of the leftmost box the trunk runs that carries the bus down to the roots of wrapped rows.
+const TRUNK_GAP: f64 = 14.0;
+
+/// The bus from him to the roots he started. Roots in the first row hang straight from the bus. Roots that wrapped
+/// into later rows are reached by a trunk down the left of the tree and a branch in the gap above their row, so no
+/// line crosses the boxes of an earlier row.
+fn root_lines(tree: &Tree, all_shown: &[&SessionNode], roots: &[&&SessionNode], out: &mut Out) {
+    if roots.is_empty() {
+        return;
+    }
+    let first_y = all_shown
+        .iter()
+        .filter(|n| n.parent.is_none())
+        .map(|n| n.y)
+        .fold(f64::INFINITY, f64::min);
+    let (top, later): (Vec<&&&SessionNode>, Vec<&&&SessionNode>) =
+        roots.iter().partition(|n| n.y <= first_y + 0.5);
+    let trunk_x = tree.tree_l - TRUNK_GAP;
+    let mut xs: Vec<f64> = top.iter().map(|n| n.cx).collect();
+    xs.push(tree.x_you);
+    if !later.is_empty() {
+        xs.push(trunk_x);
+    }
+    shapes::vline(
+        &mut out.list,
+        &[
+            Seg::M(tree.x_you, tree.y_you + 24.0),
+            Seg::V(tree.y_bus),
+            Seg::M(js::min_of(&xs), tree.y_bus),
+            Seg::H(js::max_of(&xs)),
+        ],
+        None,
+    );
+    for n in &top {
+        shapes::vline(
+            &mut out.list,
+            &[Seg::M(n.cx, tree.y_bus), Seg::V(n.y - 2.0)],
+            ARROW,
+        );
+    }
+    let Some(last_ry) = later.iter().map(|n| n.y - 10.0).reduce(js::max) else {
+        return;
+    };
+    shapes::vline(
+        &mut out.list,
+        &[Seg::M(trunk_x, tree.y_bus), Seg::V(last_ry)],
+        None,
+    );
+    for n in &later {
+        let ry = n.y - 10.0;
         shapes::vline(
             &mut out.list,
             &[
-                Seg::M(tree.x_you, tree.y_you + 24.0),
-                Seg::V(tree.y_bus),
-                Seg::M(ux0, tree.y_bus),
-                Seg::H(ux1),
+                Seg::M(trunk_x, ry),
+                Seg::H(n.cx - 7.0),
+                Seg::Q(n.cx, ry, n.cx, ry + 5.0),
+                Seg::V(n.y - 2.0),
             ],
-            None,
+            ARROW,
         );
-        for n in &roots {
-            shapes::vline(
-                &mut out.list,
-                &[Seg::M(n.cx, tree.y_bus), Seg::V(n.y - 2.0)],
-                ARROW,
-            );
-        }
     }
+    out.bb.ext(trunk_x, tree.y_bus, trunk_x, last_ry);
+}
+
+/// The lines of the tree seen as a tree (no opened session, no rails).
+fn plain_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, out: &mut Out) {
+    let sh = shown(tree);
+    let roots: Vec<&&SessionNode> = sh.iter().filter(|n| started_by_you(ctx, n)).collect();
+    root_lines(tree, &sh, &roots, out);
     for &pi in &tree.shown {
         let Some(p) = node(tree, pi) else {
             continue;
         };
-        let heir = p.heir.and_then(|h| node(tree, h));
+        let heir = p
+            .heir
+            .and_then(|h| node(tree, h))
+            .filter(|h| line_kind(ctx, p, h).is_some());
         let mut end_y = p.y + p.h;
         if let Some(h) = heir {
             end_y = js::max(end_y, h.y);
         }
         for (ki, k) in kids_of(tree, p) {
-            if p.heir != Some(ki) {
+            if p.heir != Some(ki) && line_kind(ctx, p, k).is_some() {
                 end_y = js::max(end_y, k.y - 10.0);
             }
         }
@@ -167,27 +273,30 @@ fn plain_lines(tree: &Tree, wall: &Wall, out: &mut Out) {
         let to_heir = heir.is_some_and(|h| js::feq(end_y, h.y));
         if end_y > p.y + p.h {
             let stop = if to_heir { end_y - 2.0 } else { end_y };
-            shapes::vline(
-                &mut out.list,
-                &[Seg::M(p.cx, p.y + p.h), Seg::V(stop)],
-                if to_heir { ARROW } else { None },
-            );
+            let d = [Seg::M(p.cx, p.y + p.h), Seg::V(stop)];
+            match heir.and_then(|h| line_kind(ctx, p, h)).filter(|_| to_heir) {
+                Some(kind) => kind_line(out, &d, kind),
+                None => shapes::vline(&mut out.list, &d, None),
+            }
         }
         for (ki, k) in kids_of(tree, p) {
             if p.heir == Some(ki) {
                 continue;
             }
+            let Some(kind) = line_kind(ctx, p, k) else {
+                continue;
+            };
             let ry = k.y - 10.0;
             let dir = if k.cx > p.cx { 1.0 } else { -1.0 };
-            shapes::vline(
-                &mut out.list,
+            kind_line(
+                out,
                 &[
                     Seg::M(p.cx, ry),
                     Seg::H(k.cx - 7.0 * dir),
                     Seg::Q(k.cx, ry, k.cx, ry + 5.0),
                     Seg::V(k.y - 2.0),
                 ],
-                ARROW,
+                kind,
             );
         }
     }
@@ -196,20 +305,27 @@ fn plain_lines(tree: &Tree, wall: &Wall, out: &mut Out) {
 /// The chain down to the opened session and the pills of its children.
 fn opened_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, foc: &SessionNode, out: &mut Out) {
     let mut prev_b = tree.y_you + 24.0;
+    let mut prev: Option<&SessionNode> = None;
     let chain = tree
         .anc
         .iter()
         .filter_map(|&i| node(tree, i))
         .chain(std::iter::once(foc));
     for n in chain {
-        shapes::vline(
-            &mut out.list,
-            &[Seg::M(0.0, prev_b), Seg::V(n.y - 2.0)],
-            ARROW,
-        );
+        let kind = match prev {
+            None => started_by_you(ctx, n).then_some(LineKind::Started),
+            Some(p) => line_kind(ctx, p, n),
+        };
+        if let Some(kind) = kind {
+            kind_line(out, &[Seg::M(0.0, prev_b), Seg::V(n.y - 2.0)], kind);
+        }
         prev_b = n.y + n.h;
+        prev = Some(n);
     }
     for (_, k) in kids_of(tree, foc) {
+        let Some(kind) = line_kind(ctx, foc, k) else {
+            continue;
+        };
         let yy = k.y + PILL_H / 2.0;
         let x0 = foc.w / 2.0;
         let x1 = k.cx - k.pill_w / 2.0 - 2.0;
@@ -219,7 +335,7 @@ fn opened_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, foc: &SessionNode, out:
             d.push(Seg::V(yy));
         }
         d.push(Seg::H(x1));
-        shapes::vline(&mut out.list, &d, ARROW);
+        kind_line(out, &d, kind);
     }
     if wall.on || ctx.cfg.level == Level::Files {
         shapes::vline(
@@ -296,8 +412,8 @@ fn draw_you(tree: &Tree, out: &mut Out) {
 /// The bus, the tree's lines and the `you` node.
 pub fn draw_tree_lines(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, out: &mut Out) {
     match tree.focus.and_then(|f| node(tree, f)) {
-        None if tree.rails => rails_lines(tree, out),
-        None => plain_lines(tree, wall, out),
+        None if tree.rails => rails_lines(ctx, tree, out),
+        None => plain_lines(ctx, tree, wall, out),
         Some(foc) => opened_lines(ctx, tree, wall, foc, out),
     }
     draw_you(tree, out);
@@ -374,7 +490,7 @@ pub fn draw_waiting(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
     let mut tags: Vec<&str> = Vec::new();
     let (x_you, y_you) = (tree.x_you, tree.y_you);
     for n in shown(tree) {
-        if !n.card || n.state != "waiting" {
+        if !n.card || super::cards::status_value(ctx, n) != Some(Status::WaitsForYou) {
             continue;
         }
         let (d, right) = if tree.rails {
@@ -448,4 +564,248 @@ pub fn draw_waiting(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
         x_you + 46.0 + tw(ctx.measure, &label, 14.0, 600.0),
         y_you,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::draw::Layer;
+    use crate::layout::input::{Config, Day, FileFacts, SessionState, State};
+    use crate::layout::text::ApproxMeasure;
+    use truth::{Place, Rule, Why};
+
+    fn recorded<T>(value: T) -> Known<T> {
+        Known::recorded(
+            value,
+            Place::SessionLine {
+                file: "a.jsonl".to_string(),
+                line: 1,
+            },
+        )
+    }
+
+    fn node(id: &str, x: usize, cx: f64, y: f64) -> SessionNode {
+        SessionNode {
+            id: id.to_string(),
+            tag: id.to_uppercase(),
+            x: Some(x),
+            card: true,
+            w: 232.0,
+            h: 80.0,
+            cx,
+            y,
+            ..SessionNode::default()
+        }
+    }
+
+    fn sess(id: &str, starter: Known<Starter>) -> SessionState {
+        SessionState {
+            id: id.to_string(),
+            starter,
+            ..SessionState::default()
+        }
+    }
+
+    /// A parent `p` he started, with the children `a` (recorded), `b` (took over), `c` (not known) and `d` (another
+    /// session's starter).
+    fn fixture() -> (Day, State, Tree) {
+        let state = State {
+            sessions: vec![
+                sess("p", recorded(Starter::You)),
+                sess(
+                    "a",
+                    recorded(Starter::Session {
+                        id: "p".to_string(),
+                    }),
+                ),
+                sess(
+                    "b",
+                    Known::worked_out(
+                        Starter::Session {
+                            id: "p".to_string(),
+                        },
+                        Rule::NamesTheSessionItFollows,
+                    ),
+                ),
+                sess("c", Known::not_known(Why::NoStarterRecord)),
+                sess(
+                    "d",
+                    recorded(Starter::Session {
+                        id: "zzz".to_string(),
+                    }),
+                ),
+            ],
+            ..State::default()
+        };
+        let mut p = node("p", 0, 400.0, 100.0);
+        p.kids = vec![1, 2, 3, 4];
+        let kids = [
+            node("a", 1, 100.0, 300.0),
+            node("b", 2, 300.0, 300.0),
+            node("c", 3, 500.0, 300.0),
+            node("d", 4, 700.0, 300.0),
+        ];
+        let mut all = vec![p];
+        all.extend(kids);
+        let tree = Tree {
+            shown: (0..all.len()).collect(),
+            all,
+            x_you: 400.0,
+            y_you: 20.0,
+            y_bus: 70.0,
+            ..Tree::default()
+        };
+        (Day::default(), state, tree)
+    }
+
+    #[test]
+    fn a_line_comes_only_from_a_record() {
+        let (day, state, tree) = fixture();
+        let (cfg, files, measure) = (Config::default(), FileFacts::default(), ApproxMeasure);
+        let ctx = Ctx {
+            day: &day,
+            state: &state,
+            cfg: &cfg,
+            files: &files,
+            measure: &measure,
+        };
+        let [p, rest @ ..] = tree.all.as_slice() else {
+            return;
+        };
+        assert!(started_by_you(&ctx, p));
+        let kinds: Vec<Option<LineKind>> = rest.iter().map(|k| line_kind(&ctx, p, k)).collect();
+        assert_eq!(
+            kinds,
+            vec![Some(LineKind::Started), Some(LineKind::TookOver), None, None]
+        );
+        assert!(rest.iter().all(|k| !started_by_you(&ctx, k)));
+    }
+
+    #[test]
+    fn a_session_the_state_does_not_carry_has_no_line() {
+        let (day, mut state, tree) = fixture();
+        state.sessions.clear();
+        let (cfg, files, measure) = (Config::default(), FileFacts::default(), ApproxMeasure);
+        let ctx = Ctx {
+            day: &day,
+            state: &state,
+            cfg: &cfg,
+            files: &files,
+            measure: &measure,
+        };
+        let [p, a, ..] = tree.all.as_slice() else {
+            return;
+        };
+        assert!(!started_by_you(&ctx, p));
+        assert_eq!(line_kind(&ctx, p, a), None);
+    }
+
+    #[test]
+    fn the_drawn_tree_has_one_solid_one_dashed_and_no_line_for_the_rest() -> Result<(), String> {
+        let (day, state, tree) = fixture();
+        let (cfg, files, measure) = (Config::default(), FileFacts::default(), ApproxMeasure);
+        let ctx = Ctx {
+            day: &day,
+            state: &state,
+            cfg: &cfg,
+            files: &files,
+            measure: &measure,
+        };
+        let mut out = Out::default();
+        plain_lines(&ctx, &tree, &Wall::default(), &mut out);
+        let els = out.list.decode(Layer::Lines).map_err(|e| format!("{e:?}"))?;
+        let paths: Vec<_> = els.iter().filter(|e| e.tag == "path").collect();
+        let dashed = paths
+            .iter()
+            .filter(|e| e.attrs.iter().any(|(k, _)| k == "stroke-dasharray"))
+            .count();
+        // The bus, its arrow to `p`, the stem under `p`, then `a` solid and `b` dashed.
+        assert_eq!(dashed, 1, "one took-over line");
+        assert_eq!(paths.len(), 5, "bus, you to p, stem, a, b: nothing for c and d");
+        Ok(())
+    }
+
+    #[test]
+    fn a_waiting_line_needs_the_status_waits_for_you() {
+        let (day, mut state, tree) = fixture();
+        if let Some(s) = state.sessions.get_mut(1) {
+            s.status = recorded(Status::WaitsForYou);
+        }
+        let (cfg, files, measure) = (Config::default(), FileFacts::default(), ApproxMeasure);
+        let ctx = Ctx {
+            day: &day,
+            state: &state,
+            cfg: &cfg,
+            files: &files,
+            measure: &measure,
+        };
+        let mut out = Out::default();
+        draw_waiting(&ctx, &tree, &mut out);
+        assert!(!out.list.lines.is_empty());
+        let mut quiet = Out::default();
+        let mut state2 = state.clone();
+        if let Some(s) = state2.sessions.get_mut(1) {
+            s.status = Known::not_known(Why::NoRecord);
+        }
+        let ctx2 = Ctx {
+            state: &state2,
+            ..ctx
+        };
+        draw_waiting(&ctx2, &tree, &mut quiet);
+        assert!(quiet.list.lines.is_empty());
+    }
+
+    #[test]
+    fn roots_in_a_later_row_hang_from_a_trunk_not_across_the_first_row() -> Result<(), String> {
+        let state = State {
+            sessions: ["a", "b", "c"]
+                .iter()
+                .map(|id| sess(id, recorded(Starter::You)))
+                .collect(),
+            ..State::default()
+        };
+        let all = vec![
+            node("a", 0, -100.0, 100.0),
+            node("b", 1, 100.0, 100.0),
+            node("c", 2, 0.0, 300.0),
+        ];
+        let tree = Tree {
+            shown: vec![0, 1, 2],
+            all,
+            x_you: 0.0,
+            y_you: 20.0,
+            y_bus: 70.0,
+            tree_l: -220.0,
+            ..Tree::default()
+        };
+        let (day, cfg, files, measure) = (
+            Day::default(),
+            Config::default(),
+            FileFacts::default(),
+            ApproxMeasure,
+        );
+        let ctx = Ctx {
+            day: &day,
+            state: &state,
+            cfg: &cfg,
+            files: &files,
+            measure: &measure,
+        };
+        let mut out = Out::default();
+        plain_lines(&ctx, &tree, &Wall::default(), &mut out);
+        let els = out.list.decode(Layer::Lines).map_err(|e| format!("{e:?}"))?;
+        let paths = els.iter().filter(|e| e.tag == "path").count();
+        // The bus, two drops from it, the trunk and the one branch to the later row.
+        assert_eq!(paths, 5);
+        let straight_to_c = els.iter().any(|e| {
+            e.attrs.iter().any(|(k, v)| {
+                k == "d"
+                    && matches!(v, crate::layout::draw::Decoded::Path(s)
+                        if s.first().is_some_and(|(_, a)| a.first() == Some(&0.0) && a.get(1) == Some(&70.0))
+                            && s.get(1).is_some_and(|(c, a)| *c == 'V' && a.first() == Some(&298.0)))
+            })
+        });
+        assert!(!straight_to_c, "no drop from the bus straight through row one");
+        Ok(())
+    }
 }

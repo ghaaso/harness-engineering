@@ -3,13 +3,117 @@
 //! fitted title, failure label), the rails' dot, the `s:` boxes, and beside an opened session its actions (`op:`)
 //! and, in history, the start times of it and its ancestors (`tm:`).
 
-use super::draw::{Attr, DrawList, Tag, Val};
+use super::boxes::{WorkBox, box_level};
+use super::draw::{Attr, DrawList, Seg, Tag, Val};
 use super::hits::{Bounds, BoxKind, HitBox};
+use super::input::SessionState;
 use super::js;
 use super::shapes::{TextSpec, colors, text as put_text, tri};
 use super::text::{day_name, dur, hm, tw};
 use super::tree::{SessionNode, Tree};
 use super::{Ctx, Out, Put};
+use truth::{Basis, Known, Rule, Status};
+
+/// The session's state at the minute on show, if the day's state has one for it.
+fn state_of<'a>(ctx: &Ctx<'a>, n: &SessionNode) -> Option<&'a SessionState> {
+    n.x.and_then(|i| ctx.state.sessions.get(i))
+}
+
+/// The status of a drawn session with how it is known. A session the state does not carry is not known (`NotSent`),
+/// never "ended" (R-090; the fallback of today's `map_or("ended", …)` is gone).
+pub fn status_known(ctx: &Ctx<'_>, n: &SessionNode) -> Known<Status> {
+    state_of(ctx, n).map_or_else(truth::not_sent, |s| s.status.clone())
+}
+
+/// The word of a known status; `None` when it is not known.
+pub fn status_word(k: &Known<Status>) -> Option<Status> {
+    match k {
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => Some(*value),
+        Known::NotKnown { .. } => None,
+    }
+}
+
+/// The status of a drawn session as a word, `None` when not known.
+pub fn status_value(ctx: &Ctx<'_>, n: &SessionNode) -> Option<Status> {
+    status_word(&status_known(ctx, n))
+}
+
+/// Whether a session is still going: working, waiting for him, or quiet. Not known is not going.
+fn going(s: Option<Status>) -> bool {
+    matches!(
+        s,
+        Some(Status::Working | Status::WaitsForYou | Status::Quiet)
+    )
+}
+
+/// How a fact is known, in the words of the pop-up: the basis, with the rule or the reason (N18, I6).
+pub fn how_known<T>(k: &Known<T>) -> String {
+    match k {
+        Known::Recorded { .. } => "recorded".to_string(),
+        Known::WorkedOut { rule, .. } => format!("worked out: {}", rule.name()),
+        Known::NotKnown { why } => format!("not known: {}", why_words(why)),
+    }
+}
+
+fn why_words(why: &truth::Why) -> &'static str {
+    match why {
+        truth::Why::NoRecord => "no record",
+        truth::Why::NoStarterRecord => "no record of who started it",
+        truth::Why::StarterHasNoFile { .. } => "its starter has no file",
+        truth::Why::RecordsDisagree { .. } => "the records disagree",
+        truth::Why::NoRecordByThen { .. } => "no record by then",
+        truth::Why::NotSent => "the data did not carry it",
+    }
+}
+
+/// The dash of the mark under a worked-out word, and under a word that is not known.
+const WORKED_OUT_DASH: &str = "4 3";
+const NOT_KNOWN_DASH: &str = "2 4";
+
+/// A text said from facts: its mark is the weakest of `under` (`DrawList::say`, SKILLS-RUN rule B4).
+fn said(
+    list: &mut DrawList,
+    at: (f64, f64),
+    t: &str,
+    style: (f64, f64, &str),
+    anchor: Option<&str>,
+    under: &[Known<()>],
+) {
+    let mut attrs = vec![
+        (Attr::X, Val::Num(js::r1(at.0))),
+        (Attr::Y, Val::Num(js::r1(at.1))),
+        (Attr::FontSize, Val::Num(style.0)),
+        (Attr::FontWeight, Val::Num(style.1)),
+        (Attr::Fill, Val::Str(style.2)),
+    ];
+    if let Some(a) = anchor.filter(|a| !a.is_empty()) {
+        attrs.push((Attr::TextAnchor, Val::Str(a)));
+    }
+    list.open(Tag::Text, &attrs);
+    list.say(t, under);
+    list.end();
+}
+
+/// The mark under a word by its basis: a dashed underline for worked out, a dotted one for not known, none for recorded.
+fn mark_under(list: &mut DrawList, x0: f64, x1: f64, y: f64, basis: Basis, color: &str) {
+    let dash = match basis {
+        Basis::Recorded => return,
+        Basis::WorkedOut => WORKED_OUT_DASH,
+        Basis::NotKnown => NOT_KNOWN_DASH,
+    };
+    let d = [Seg::M(js::r1(x0), js::r1(y)), Seg::H(js::r1(x1))];
+    list.open(
+        Tag::Path,
+        &[
+            (Attr::D, Val::Path(&d)),
+            (Attr::Fill, Val::Str("none")),
+            (Attr::Stroke, Val::Str(color)),
+            (Attr::StrokeWidth, Val::Num(1.5)),
+            (Attr::StrokeDasharray, Val::Str(dash)),
+        ],
+    );
+    list.end();
+}
 
 fn rect(list: &mut DrawList, attrs: &[(Attr, Val<'_>)]) {
     list.open(Tag::Rect, attrs);
@@ -67,103 +171,195 @@ fn card_colors(waiting: bool, working: bool) -> (&'static str, &'static str, f64
     }
 }
 
-/// The state text at the card's right edge, with its mark.
-fn card_status(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
-    let (m, now) = (ctx.measure, ctx.cfg.now);
-    let waiting = n.state == "waiting";
-    let working = n.state == "working";
-    let xs = n.x.and_then(|i| ctx.state.sessions.get(i));
-    let session = ctx.day.sessions.get(n.session);
-    let stx = n.w - 12.0;
-    if waiting {
-        let from = xs
-            .and_then(|x| x.wait.as_ref())
-            .map_or(f64::NAN, |w| w.from);
-        let wl = format!("waits for you · {}", dur(now - from));
-        label(
-            list,
-            (stx, 25.5),
-            &wl,
-            (14.0, 700.0, colors::WAIT),
-            Some("end"),
-        );
-        let px = js::r1(stx - tw(m, &wl, 14.0, 700.0) - 15.0);
-        for x in [px, px + 6.4] {
-            rect(
-                list,
-                &[
-                    (Attr::X, Val::Num(x)),
-                    (Attr::Y, Val::Num(14.0)),
-                    (Attr::Width, Val::Num(3.6)),
-                    (Attr::Height, Val::Num(12.0)),
-                    (Attr::Fill, Val::Str(colors::WAIT)),
-                ],
-            );
+/// The state of the session whose word a card shows: the box's holder when the card is a box, else the node's own.
+fn word_state<'a>(
+    ctx: &Ctx<'a>,
+    n: &SessionNode,
+    bx: Option<&WorkBox>,
+) -> Option<&'a SessionState> {
+    match bx {
+        Some(b) => ctx
+            .day
+            .sessions
+            .get(b.holder)
+            .and_then(|h| ctx.state.sessions.iter().find(|s| s.id == h.id)),
+        None => state_of(ctx, n),
+    }
+}
+
+/// The status a card shows: the holder's when it is a box (N18), else the node's own.
+fn card_known(ctx: &Ctx<'_>, n: &SessionNode, bx: Option<&WorkBox>) -> Known<Status> {
+    bx.map_or_else(|| status_known(ctx, n), |b| b.status.clone())
+}
+
+/// The moment a session last did anything up to `now`: its last turn or helper that ended by then, else its start.
+fn last_active(ctx: &Ctx<'_>, session: Option<&super::input::Session>) -> f64 {
+    let now = ctx.cfg.now;
+    let mut last = session.map_or(0.0, |s| s.start);
+    if let Some(s) = session {
+        for g in s.segs.iter().filter(|g| g[1] <= now) {
+            last = js::max(last, g[1]);
         }
-    } else if working {
-        label(
-            list,
-            (stx, 25.5),
-            "working",
-            (13.5, 600.0, colors::WORK),
-            Some("end"),
-        );
-        circle(
+        for h in s.helpers.iter().filter(|h| h.end <= now) {
+            last = js::max(last, h.end);
+        }
+    }
+    last
+}
+
+/// The text of the state at the card's right edge: the status word, and the time it rests on where the data has one.
+/// Never a time that is not in the data (today's `unwrap_or(now)` and `NaN` are gone).
+fn status_text(ctx: &Ctx<'_>, n: &SessionNode, k: &Known<Status>, xs: Option<&SessionState>) -> String {
+    let now = ctx.cfg.now;
+    let session = ctx.day.sessions.get(n.session);
+    let Some(st) = status_word(k) else {
+        return "not known".to_string();
+    };
+    match st {
+        Status::WaitsForYou => xs
+            .and_then(|x| x.wait.as_ref())
+            .map_or_else(
+                || st.word().to_string(),
+                |w| format!("{} · {}", st.word(), dur(now - w.from)),
+            ),
+        Status::Working => st.word().to_string(),
+        Status::Quiet => format!("{} {}", st.word(), dur(now - last_active(ctx, session))),
+        Status::Finished | Status::Abandoned => {
+            let at = xs
+                .and_then(|x| x.since)
+                .filter(|v| js::truthy(*v))
+                .or_else(|| session.and_then(|s| s.end).filter(|v| js::truthy(*v)));
+            at.map_or_else(
+                || st.word().to_string(),
+                |t| format!("{} {}", st.word(), hm(ctx.day, t)),
+            )
+        }
+    }
+}
+
+/// The state text at the card's right edge, with its icon and the mark of how it is known.
+fn card_status(
+    ctx: &Ctx<'_>,
+    n: &SessionNode,
+    bx: Option<&WorkBox>,
+    k: &Known<Status>,
+    list: &mut DrawList,
+) {
+    let m = ctx.measure;
+    let xs = word_state(ctx, n, bx);
+    let t = status_text(ctx, n, k, xs);
+    let st = status_word(k);
+    let stx = n.w - 12.0;
+    let (size, weight, color) = match st {
+        Some(Status::WaitsForYou) => (14.0, 700.0, colors::WAIT),
+        Some(Status::Working) => (13.5, 600.0, colors::WORK),
+        Some(_) => (13.5, 400.0, colors::GREY),
+        None => (13.5, 400.0, colors::FAINT),
+    };
+    let w = tw(m, &t, size, weight);
+    said(list, (stx, 25.5), &t, (size, weight, color), Some("end"), &[k.ground()]);
+    mark_under(list, stx - w, stx, 29.0, k.basis(), color);
+    match st {
+        Some(Status::WaitsForYou) => {
+            let px = js::r1(stx - w - 15.0);
+            for x in [px, px + 6.4] {
+                rect(
+                    list,
+                    &[
+                        (Attr::X, Val::Num(x)),
+                        (Attr::Y, Val::Num(14.0)),
+                        (Attr::Width, Val::Num(3.6)),
+                        (Attr::Height, Val::Num(12.0)),
+                        (Attr::Fill, Val::Str(colors::WAIT)),
+                    ],
+                );
+            }
+        }
+        Some(Status::Working) => circle(
             list,
             &[
-                (
-                    Attr::Cx,
-                    Val::Num(js::r1(stx - tw(m, "working", 13.5, 600.0) - 10.0)),
-                ),
+                (Attr::Cx, Val::Num(js::r1(stx - w - 10.0))),
                 (Attr::Cy, Val::Num(21.0)),
                 (Attr::R, Val::Num(4.5)),
                 (Attr::Fill, Val::Str(colors::WORK)),
             ],
-        );
-    } else if !n.open {
-        let since = xs.and_then(|x| x.since).filter(|v| js::truthy(*v));
-        let at = since
-            .or_else(|| session.and_then(|s| s.end).filter(|v| js::truthy(*v)))
-            .unwrap_or(now);
-        let verb = if xs.is_some_and(|x| x.stopped) {
-            "stopped"
-        } else {
-            "ended"
-        };
-        let t = format!("{verb} {}", hm(ctx.day, at));
-        label(
-            list,
-            (stx, 25.5),
-            &t,
-            (13.5, 400.0, colors::GREY),
-            Some("end"),
-        );
-    } else {
-        let mut last = session.map_or(0.0, |s| s.start);
-        if let Some(s) = session {
-            for g in s.segs.iter().filter(|g| g[1] <= now) {
-                last = js::max(last, g[1]);
-            }
-            for h in s.helpers.iter().filter(|h| h.end <= now) {
-                last = js::max(last, h.end);
-            }
-        }
-        let t = format!("quiet {}", dur(now - last));
-        label(
-            list,
-            (stx, 25.5),
-            &t,
-            (13.5, 400.0, colors::GREY),
-            Some("end"),
-        );
+        ),
+        _ => {}
     }
 }
 
-/// `cardHtml(n)`.
-pub fn card(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
+/// The chevron of a box that holds more than one session: its own control, it opens the box in place and shows what
+/// it started (I1). The body of the box opens that session's record.
+fn chevron(list: &mut DrawList, n: &SessionNode, bx: &WorkBox) {
+    let ev = format!("open|{}", bx.id.0);
+    let (x, y) = (n.w - 30.0, n.h - 30.0);
+    list.open(
+        Tag::G,
+        &[(Attr::Class, Val::Str("ev")), (Attr::DataEv, Val::Str(&ev))],
+    );
+    list.open(Tag::Title, &[]);
+    list.content("Open what it started");
+    list.end();
+    rect(
+        list,
+        &[
+            (Attr::X, Val::Num(js::r1(x))),
+            (Attr::Y, Val::Num(js::r1(y))),
+            (Attr::Width, Val::Num(22.0)),
+            (Attr::Height, Val::Num(22.0)),
+            (Attr::Rx, Val::Num(6.0)),
+            (Attr::Fill, Val::Str("#fff")),
+            (Attr::FillOpacity, Val::Num(0.0)),
+            (Attr::Stroke, Val::Str("none")),
+        ],
+    );
+    let d = [
+        Seg::M(js::r1(x + 8.0), js::r1(y + 5.0)),
+        Seg::L(js::r1(x + 13.0), js::r1(y + 11.0)),
+        Seg::L(js::r1(x + 8.0), js::r1(y + 17.0)),
+    ];
+    list.open(
+        Tag::Path,
+        &[
+            (Attr::D, Val::Path(&d)),
+            (Attr::Fill, Val::Str("none")),
+            (Attr::Stroke, Val::Str(colors::INK)),
+            (Attr::StrokeWidth, Val::Num(1.7)),
+        ],
+    );
+    list.end();
+    list.end();
+}
+
+/// The notes of what is inside a box: "waits inside" and "work inside", both when both hold (I6). Each is counted
+/// from the facts under it, so each is marked as worked out.
+fn inside_notes(ctx: &Ctx<'_>, list: &mut DrawList, n: &SessionNode, bx: &WorkBox) {
+    let counted = [Known::worked_out((), Rule::CountedFromFacts)];
+    let mut x = 12.0;
+    let y = n.h - 9.0;
+    let m_notes = [
+        (!bx.waits_inside.is_empty(), "waits inside", colors::WAIT),
+        (bx.works_inside, "work inside", colors::WORK),
+    ];
+    for (on, text, color) in m_notes {
+        if !on {
+            continue;
+        }
+        said(list, (x, y), text, (13.0, 600.0, color), None, &counted);
+        let w = js::r1(tw(ctx.measure, text, 13.0, 600.0));
+        mark_under(list, x, x + w, y + 3.5, Basis::WorkedOut, color);
+        x += w + 12.0;
+    }
+}
+
+/// `cardHtml(n)`; `bx` is the box the card stands for, when it is one (its name is the root's, its word the holder's).
+pub fn card(ctx: &Ctx<'_>, n: &SessionNode, bx: Option<&WorkBox>, list: &mut DrawList) {
     let m = ctx.measure;
-    let waiting = n.state == "waiting";
-    let working = n.state == "working";
+    let known = card_known(ctx, n, bx);
+    let st = status_word(&known);
+    let waiting = st == Some(Status::WaitsForYou);
+    let working = st == Some(Status::Working);
+    let live = going(st);
     let (stroke, fill, sw, chip) = card_colors(waiting, working);
     rect(
         list,
@@ -198,7 +394,7 @@ pub fn card(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
         (13.5, 700.0, "#fff"),
         Some("middle"),
     );
-    card_status(ctx, n, list);
+    card_status(ctx, n, bx, &known, list);
     let mut ty = 52.0;
     let title_fill = if working || waiting {
         colors::INK
@@ -215,7 +411,7 @@ pub fn card(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
             label(list, (12.0, ty), l, (13.5, 400.0, colors::INK), None);
             ty += 17.0;
         }
-    } else if !n.step_line.is_empty() || n.open {
+    } else if !n.step_line.is_empty() || live {
         if !n.step_line.is_empty() {
             label(
                 list,
@@ -254,7 +450,7 @@ pub fn card(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
             (13.0, 400.0, colors::GREY),
             None,
         );
-    } else if n.open && js::truthy(n.hd) {
+    } else if live && js::truthy(n.hd) {
         let noun = if js::feq(n.hd, 1.0) {
             "helper finished"
         } else {
@@ -268,6 +464,14 @@ pub fn card(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
             (13.0, 400.0, colors::FAINT),
             None,
         );
+    }
+    if n.unseen_fail_names.is_empty()
+        && let Some(b) = bx
+    {
+        inside_notes(ctx, list, n, b);
+    }
+    if let Some(b) = bx.filter(|b| b.members.len() > 1) {
+        chevron(list, n, b);
     }
     if !n.unseen_fail_names.is_empty() {
         let ft = format!("{} failed", n.unseen_fail_names.join(", "));
@@ -294,14 +498,14 @@ pub fn card(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
 }
 
 /// The mark at the left of a pill: a triangle, a dot or the two bars of a wait.
-fn pill_mark(list: &mut DrawList, n: &SessionNode) {
+fn pill_mark(list: &mut DrawList, n: &SessionNode, st: Option<Status>) {
     let fails = !n.unseen_fail_names.is_empty();
     let past = !n.past_fail.is_empty();
     if fails {
         tri(list, 16.0, 13.0, 5.5, colors::FAIL, None);
     } else if past {
         tri(list, 16.0, 13.0, 5.2, "#fff", Some(colors::FAIL));
-    } else if n.state == "working" {
+    } else if st == Some(Status::Working) {
         circle(
             list,
             &[
@@ -311,7 +515,7 @@ fn pill_mark(list: &mut DrawList, n: &SessionNode) {
                 (Attr::Fill, Val::Str(colors::WORK)),
             ],
         );
-    } else if n.state == "waiting" {
+    } else if st == Some(Status::WaitsForYou) {
         for x in [11.0, 17.0] {
             rect(
                 list,
@@ -324,7 +528,7 @@ fn pill_mark(list: &mut DrawList, n: &SessionNode) {
                 ],
             );
         }
-    } else if n.open {
+    } else if going(st) {
         circle(
             list,
             &[
@@ -344,15 +548,16 @@ pub fn pill(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
     let m = ctx.measure;
     let fails = !n.unseen_fail_names.is_empty();
     let past = !n.past_fail.is_empty();
-    let working = n.state == "working";
-    let waiting = n.state == "waiting";
+    let st = status_value(ctx, n);
+    let working = st == Some(Status::Working);
+    let waiting = st == Some(Status::WaitsForYou);
     let stroke = if fails || past {
         colors::FAIL
     } else if working {
         colors::WORK
     } else if waiting {
         colors::WAIT
-    } else if n.open {
+    } else if going(st) {
         "#b5bdc8"
     } else {
         "#d9dde3"
@@ -379,8 +584,8 @@ pub fn pill(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
             (Attr::StrokeWidth, Val::Num(if strong { 1.6 } else { 1.0 })),
         ],
     );
-    pill_mark(list, n);
-    let tc = if n.open { colors::INK } else { colors::GREY };
+    pill_mark(list, n, st);
+    let tc = if going(st) { colors::INK } else { colors::GREY };
     label(list, (10.0 + n.mark, 17.8), &n.tag, (13.0, 700.0, tc), None);
     label(
         list,
@@ -417,15 +622,15 @@ pub fn pill(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
 }
 
 /// The rails' dot at the session's line, inside its node.
-fn rail_dot(out: &mut Out, n: &SessionNode, x: f64) {
+fn rail_dot(out: &mut Out, n: &SessionNode, st: Option<Status>, x: f64) {
     let unseen = !n.unseen_fail_names.is_empty();
     let dc = if unseen {
         colors::FAIL
-    } else if n.state == "working" {
+    } else if st == Some(Status::Working) {
         colors::WORK
-    } else if n.state == "waiting" {
+    } else if st == Some(Status::WaitsForYou) {
         colors::WAIT
-    } else if n.open {
+    } else if going(st) {
         "#fff"
     } else {
         "#aab2bd"
@@ -445,13 +650,36 @@ fn rail_dot(out: &mut Out, n: &SessionNode, x: f64) {
     out.bb.ext(n.rx - 7.0, n.y, n.rx + 7.0, n.y + n.h);
 }
 
+/// The pop-up of a node: its name, its word and how the word is known (I6, the rule behind "quiet"). A box that stands
+/// for a line of work says whose record each part quotes: the name is the root's, the word is the holder's (N18).
+pub fn quote_tip(ctx: &Ctx<'_>, n: &SessionNode, bx: Option<&WorkBox>) -> String {
+    let known = card_known(ctx, n, bx);
+    let word = status_word(&known).map_or("not known", Status::word);
+    let how = how_known(&known);
+    let holder = bx
+        .and_then(|b| ctx.day.sessions.get(b.holder))
+        .filter(|h| h.id != n.id);
+    match holder {
+        Some(h) => format!(
+            "{} · {} · name from {}, word from {} ({}): {word}, {how}",
+            n.tag, n.name, n.tag, h.tag, h.name
+        ),
+        None => format!("{} · {} · {word}, {how}", n.tag, n.name),
+    }
+}
+
 /// Every shown session as a node, in `shown` order; sets `x0`.
 pub fn draw_sessions(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     let shown = tree.shown.clone();
+    let level = box_level(&ctx.day.sessions, &ctx.state.sessions, &[]);
     for i in shown {
         let Some(n) = tree.all.get(i).cloned() else {
             continue;
         };
+        let bx = level
+            .boxes
+            .iter()
+            .find(|b| ctx.day.sessions.get(b.root).is_some_and(|s| s.id == n.id));
         let half = if n.card { n.w } else { n.pill_w };
         let x = n.cx - half / 2.0;
         let unseen = !n.unseen_fail_names.is_empty();
@@ -469,15 +697,15 @@ pub fn draw_sessions(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
             h: n.h + if n.card && unseen { 14.0 } else { 0.0 },
             act: &format!("s:{}", n.tag),
             back: false,
-            tip: &format!("{} · {}{earlier}", n.tag, n.name),
+            tip: &format!("{}{earlier}", quote_tip(ctx, &n, bx)),
         });
         if n.card {
-            card(ctx, &n, &mut out.list);
+            card(ctx, &n, bx, &mut out.list);
         } else {
             pill(ctx, &n, &mut out.list);
         }
         if tree.rails {
-            rail_dot(out, &n, x);
+            rail_dot(out, &n, status_value(ctx, &n), x);
         }
         out.list.end();
         if let Some(t) = tree.all.get_mut(i) {
@@ -556,12 +784,13 @@ pub fn draw_focus_ops(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
     let Some(foc) = tree.focus.and_then(|i| tree.all.get(i)) else {
         return;
     };
+    let foc_status = status_value(ctx, foc);
     let mut ops: Vec<(&str, &str, bool)> = Vec::new();
-    if foc.state == "waiting" {
+    if foc_status == Some(Status::WaitsForYou) {
         ops.push(("answer", "Answer", true));
     }
     ops.push(("app", "Open in the app", false));
-    if foc.open {
+    if going(foc_status) {
         ops.push(("stop", "Stop", false));
     }
     let mut oy = foc.y + 2.0;
@@ -613,5 +842,130 @@ pub fn draw_focus_ops(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
     }
     if ctx.cfg.history {
         draw_times(ctx, tree, foc.w, ops_w, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::boxes::BoxId;
+    use crate::layout::draw::Layer;
+    use crate::layout::input::{Config, Day, FileFacts, Session, State};
+    use crate::layout::text::ApproxMeasure;
+    use truth::{Place, Starter, Why};
+
+    fn session(id: &str, tag: &str, name: &str) -> Session {
+        Session {
+            id: id.to_string(),
+            tag: tag.to_string(),
+            name: name.to_string(),
+            ..Session::default()
+        }
+    }
+
+    fn node(id: &str) -> SessionNode {
+        SessionNode {
+            id: id.to_string(),
+            tag: "AA".to_string(),
+            name: "First name".to_string(),
+            session: 0,
+            x: Some(0),
+            card: true,
+            w: 232.0,
+            h: 90.0,
+            title_lines: vec!["First name".to_string()],
+            ..SessionNode::default()
+        }
+    }
+
+    fn work_box(status: Known<Status>) -> WorkBox {
+        WorkBox {
+            id: BoxId("r".to_string()),
+            root: 0,
+            members: vec![0, 1],
+            holder: 1,
+            handed: 1,
+            helpers: 0,
+            starter: Known::recorded(
+                Starter::You,
+                Place::SessionLine {
+                    file: "a.jsonl".to_string(),
+                    line: 1,
+                },
+            ),
+            status,
+            waits_inside: vec![1],
+            works_inside: true,
+        }
+    }
+
+    fn with_ctx<R>(state: &State, f: impl FnOnce(&Ctx<'_>) -> R) -> R {
+        let day = Day {
+            sessions: vec![session("r", "AA", "First name"), session("h", "BB", "Second")],
+            ..Day::default()
+        };
+        let (cfg, files, measure) = (Config::default(), FileFacts::default(), ApproxMeasure);
+        f(&Ctx {
+            day: &day,
+            state,
+            cfg: &cfg,
+            files: &files,
+            measure: &measure,
+        })
+    }
+
+    #[test]
+    fn a_session_without_a_state_is_not_known_never_ended() {
+        with_ctx(&State::default(), |ctx| {
+            let n = node("r");
+            assert_eq!(status_value(ctx, &n), None);
+            let k = status_known(ctx, &n);
+            assert_eq!(how_known(&k), "not known: the data did not carry it");
+            assert!(quote_tip(ctx, &n, None).contains("not known"));
+            assert!(!quote_tip(ctx, &n, None).contains("ended"));
+        });
+    }
+
+    #[test]
+    fn the_pop_up_of_a_box_names_whose_record_each_part_quotes() {
+        with_ctx(&State::default(), |ctx| {
+            let n = node("r");
+            let bx = work_box(Known::worked_out(Status::Quiet, Rule::WorkUnderIt));
+            let tip = quote_tip(ctx, &n, Some(&bx));
+            assert!(tip.contains("name from AA"), "{tip}");
+            assert!(tip.contains("word from BB (Second)"), "{tip}");
+            assert!(tip.contains("quiet, worked out: work under it"), "{tip}");
+        });
+    }
+
+    #[test]
+    fn a_box_with_members_has_a_chevron_that_opens_it_in_place() -> Result<(), String> {
+        with_ctx(&State::default(), |ctx| {
+            let n = node("r");
+            let bx = work_box(Known::not_known(Why::NoRecord));
+            let mut list = DrawList::default();
+            card(ctx, &n, Some(&bx), &mut list);
+            let els = list.decode(Layer::Nodes).map_err(|e| format!("{e:?}"))?;
+            let evs: Vec<String> = flatten(&els)
+                .iter()
+                .filter_map(|e| {
+                    e.attrs.iter().find_map(|(k, v)| match (k.as_str(), v) {
+                        ("data-ev", crate::layout::draw::Decoded::Str(s)) => Some(s.clone()),
+                        _ => None,
+                    })
+                })
+                .collect();
+            assert_eq!(evs, vec!["open|r".to_string()]);
+            Ok(())
+        })
+    }
+
+    fn flatten(els: &[crate::layout::draw::Element]) -> Vec<&crate::layout::draw::Element> {
+        let mut out = Vec::new();
+        for e in els {
+            out.push(e);
+            out.extend(flatten(&e.children));
+        }
+        out
     }
 }
