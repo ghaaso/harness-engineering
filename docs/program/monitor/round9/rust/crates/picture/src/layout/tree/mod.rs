@@ -264,15 +264,29 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
 
 /// `sizeCard(n)`.
 pub fn size_card(ctx: &Ctx<'_>, n: &mut SessionNode) {
+    let page = ctx.cfg.max_w.filter(|w| js::truthy(*w)).unwrap_or(1e9);
+    size_card_within(ctx, n, page);
+}
+
+/// Narrowest a card is made to wrap its name into.
+const CARD_MIN_W: f64 = 150.0;
+
+/// `sizeCard` for a card that may be at most `cap` wide: the name wraps inside the card, whole, rather than the card
+/// standing wider than the page.
+pub fn size_card_within(ctx: &Ctx<'_>, n: &mut SessionNode, cap: f64) {
     let m = ctx.measure;
+    let cap = js::max(CARD_MIN_W, js::min(CARD_MAX_W, cap));
+    let squeezed = tw(m, &n.name, 15.5, 600.0) + 24.0 > cap;
     let waiting = n.state == "waiting";
     n.card = true;
     let base = if waiting { WW } else { CW };
-    n.w = js::min(
-        js::max(base, tw(m, &n.name, 15.5, 600.0) + 24.0),
-        CARD_MAX_W,
-    );
-    n.title_lines = wrap(m, &n.name, 15.5, 600.0, n.w - 24.0, TITLE_LINES);
+    n.w = js::min(js::max(base, tw(m, &n.name, 15.5, 600.0) + 24.0), cap);
+    let max_lines = if squeezed && cap < CARD_MAX_W {
+        40.0
+    } else {
+        TITLE_LINES
+    };
+    n.title_lines = wrap(m, &n.name, 15.5, 600.0, n.w - 24.0, max_lines);
     let mut h = 37.0 + js::num(n.title_lines.len()) * 19.0;
     let xs = state_of(ctx, n);
     if waiting {
@@ -582,6 +596,35 @@ pub fn lay_tree(ctx: &Ctx<'_>, out: &mut Out) -> Result<Tree, LayoutError> {
     Ok(tree)
 }
 
+/// Lays the tree out in `avail` width. Where a wrapped row still leaves a card past the width, that card is made
+/// narrower (its name wraps inside it, whole) and the tree is laid out again, until nothing is past the width or
+/// the cards are at their narrowest.
+fn narrow_cards_to_fit(ctx: &Ctx<'_>, tree: &mut Tree, avail: f64) {
+    for _ in 0..12 {
+        lay_normal(tree, avail);
+        let limit = tree.tree_l + avail;
+        let mut over: Vec<(usize, f64)> = Vec::new();
+        for &i in &tree.shown {
+            if let Some(n) = tree.all.get(i).filter(|n| n.card) {
+                let past = n.cx + n.w / 2.0 - limit;
+                if past > 0.5 && n.w > CARD_MIN_W + 0.5 {
+                    over.push((i, past));
+                }
+            }
+        }
+        if over.is_empty() {
+            return;
+        }
+        for (i, past) in over {
+            if let Some(n) = tree.all.get_mut(i) {
+                let cap = n.w - past;
+                size_card_within(ctx, n, cap);
+            }
+        }
+    }
+    lay_normal(tree, avail);
+}
+
 /// The tree of the day (draw.js `if (!foc)`): levels 0 and 1, and sessions opened together.
 fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     let cfg = ctx.cfg;
@@ -665,7 +708,7 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         }
     }
     let avail = js::max(0.0, max_w - if hist { 170.0 } else { 0.0 });
-    lay_normal(tree, avail);
+    narrow_cards_to_fit(ctx, tree, avail);
     place_bands(tree, &gaps);
     let roots: Vec<f64> = shown
         .iter()
@@ -1048,9 +1091,15 @@ pub fn lay_focus(ctx: &Ctx<'_>, tree: &mut Tree) {
         (fh, fw) = (f.h, f.w);
         kids.clone_from(&f.kids);
     }
+    let half = ctx
+        .cfg
+        .max_w
+        .filter(|w| js::truthy(*w))
+        .map_or(1e9, |w| w / 2.0);
+    let side_cap = half - (fw / 2.0 + 58.0);
     for &k in &kids {
         if let Some(n) = tree.all.get_mut(k) {
-            size_card(ctx, n);
+            size_card_within(ctx, n, side_cap);
             n.side = true;
             n.cx = fw / 2.0 + 58.0 + n.w / 2.0;
             n.y = ky;
