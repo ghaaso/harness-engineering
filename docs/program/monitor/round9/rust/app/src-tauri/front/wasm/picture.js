@@ -210,7 +210,7 @@ export function state() {
 }
 
 /**
- * New data (the page's `/data.json` or the replay's), as JSON text: the day, the events and the measured links.
+ * New data (the page's `/data.json` or the replay's), as JSON text: the day, the events and the links between them.
  *
  * # Errors
  * A JavaScript error value when the text is not the data the page reads.
