@@ -180,14 +180,24 @@ fn page_url(port: u16) -> String {
     format!("http://{}:{port}", app::HOST)
 }
 
-/// The server's options from the program's arguments; the repository defaults to the folder it was started in.
+/// The repository a start folder belongs to: the nearest folder at or above it that holds `.git` (a folder or, in a
+/// work tree, a file), as today's server takes the repository the tool sits in; the folder itself when none does.
+fn repository_root(start: &Path) -> PathBuf {
+    start
+        .ancestors()
+        .find(|d| d.join(".git").exists())
+        .unwrap_or(start)
+        .to_path_buf()
+}
+
+/// The server's options from the program's arguments; the repository defaults to the root of the one the start folder is in.
 fn options(front: PathBuf) -> Result<Options, Box<dyn std::error::Error>> {
     let all: Vec<String> = std::env::args().collect();
     let mut argv = all.get(1..).unwrap_or_default().to_vec();
     if !argv.iter().any(|a| a == "--repo") {
         let here = std::env::current_dir()?;
         argv.push("--repo".to_owned());
-        argv.push(here.to_string_lossy().into_owned());
+        argv.push(repository_root(&here).to_string_lossy().into_owned());
     }
     let default_front = move || front.clone();
     Ok(app::parse_options_from(
@@ -292,7 +302,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::{
         ACCOUNT_FEATURES, MARGIN, Options, PAGE, Page, WIDTH, app, bind_or_free, browser_args,
-        out_of_sight,
+        out_of_sight, repository_root,
     };
     use std::io::{Read, Write};
     use std::net::TcpStream;
@@ -301,6 +311,21 @@ mod tests {
 
     fn port_of(l: &std::net::TcpListener) -> u16 {
         l.local_addr().map_or(0, |a| a.port())
+    }
+
+    #[test]
+    fn the_repository_is_the_nearest_folder_holding_git() {
+        let base = std::env::temp_dir().join(format!("st-repo-root-{}", std::process::id()));
+        let deep = base.join("a").join("b");
+        assert!(std::fs::create_dir_all(&deep).is_ok());
+        assert!(std::fs::create_dir_all(base.join(".git")).is_ok());
+        assert_eq!(repository_root(&deep), base);
+        let lone = std::env::temp_dir().join(format!("st-no-git-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&lone).is_ok());
+        let got = repository_root(&lone);
+        assert!(got == lone || got.join(".git").exists());
+        std::fs::remove_dir_all(&base).ok();
+        std::fs::remove_dir_all(&lone).ok();
     }
 
     #[test]
