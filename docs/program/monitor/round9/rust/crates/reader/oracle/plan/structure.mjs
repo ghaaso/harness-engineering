@@ -20,10 +20,8 @@ export function measureSession(s) {
     const unfinished = into.filter(n => { const t = parts[n - 1].t; return !(p.doneAt && p.doneAt <= t) });
     carried.push({ step: p.n, from: stepPart[p.n], into, intoUnfinished: unfinished, lists: held.length });
   }
-  // ---- order in time: every time a step went in progress (or was ticked without a start), in clock order
-  const ev = [];
-  for (const p of steps) { p.spans.forEach(sp => ev.push({ t: sp[0], n: p.n })); if (!p.spans.length && p.doneAt) ev.push({ t: p.doneAt, n: p.n, tick: true }) }
-  ev.sort((a, b) => a.t - b.t || a.n - b.n);
+  // ---- order in time: every time a step went in progress (or was ticked without a start), in the order it happened
+  const ev = s.timeOrder;
   const seq = []; for (const e of ev) if (!seq.length || seq.at(-1).n !== e.n) seq.push(e);
   const seen = new Set(), edges = []; let returns = 0;
   seq.forEach((e, i) => { const back = seen.has(e.n); if (back) returns++; if (i) edges.push({ a: seq[i - 1].n, b: e.n, t: e.t, back, plan: e.n === seq[i - 1].n + 1 }); seen.add(e.n) });

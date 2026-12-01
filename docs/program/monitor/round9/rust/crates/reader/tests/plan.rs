@@ -194,7 +194,7 @@ fn plan_group_keeps_several_parents_as_a_dag() -> Result<(), String> {
 }
 
 #[test]
-fn plan_of_the_long_session_has_nine_lists_and_twenty_steps() -> Result<(), String> {
+fn plan_of_the_long_session_has_nine_lists_and_twenty_six_steps() -> Result<(), String> {
     let got = actual()?;
     let lists = got
         .pointer("/sessions/0/plan/versions")
@@ -204,7 +204,8 @@ fn plan_of_the_long_session_has_nine_lists_and_twenty_steps() -> Result<(), Stri
         .pointer("/sessions/0/plan/steps")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
-    assert_eq!((lists, steps), (9, 20));
+    // the checks' reading (pv-plan.mjs planOfTranscript): a reworded item is a step of its own
+    assert_eq!((lists, steps), (9, 26));
     Ok(())
 }
 

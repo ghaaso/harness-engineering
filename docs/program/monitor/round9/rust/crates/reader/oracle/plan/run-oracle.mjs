@@ -1,5 +1,6 @@
-// The plan reader's oracle, part 2: runs the approved drawing's extractor (extract2.mjs and structure.mjs, copied
-// unchanged from C:/planview-poc/v2/) on fixture/ at a fixed "now", and writes expected.json (its data.json).
+// The plan reader's oracle, part 2: runs the approved drawing's extractor (extract2.mjs and structure.mjs, copied from
+// C:/planview-poc/v2/ and brought to the checks' reading of a plan, pv-plan.mjs planOfTranscript, by unit
+// l2-fix-planview-content) on fixture/ at a fixed "now", and writes expected.json (its data.json).
 // Only three lines are changed, in a generated copy: the transcripts folder, "now", and where the result goes.
 //   node run-oracle.mjs
 import fs from 'node:fs';

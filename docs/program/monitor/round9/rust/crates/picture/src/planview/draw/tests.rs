@@ -179,9 +179,15 @@ fn the_form_drawn_is_the_form_measured() -> Result<(), String> {
     let sc = levels::screen(&plan, &Target::new(View::Session, &s.short, 0, 0, false))
         .map_err(|e| e.to_string())?;
     let st = level_state(&plan, &facts, &sc).map_err(|e| e.to_string())?;
-    assert_eq!(st.form, "graph", "session 1: the work went back twice");
-    assert_eq!(st.boxes.len(), 7);
-    assert_eq!(st.steps.as_ref().map(Vec::len), Some(20));
+    // the checks' reading of a plan (unit l2-fix-planview-content): a reworded item is a step of its own, so the work
+    // never went back to a step (pv-plan.mjs planOfTranscript: 18 moves in time, none back), but its written order and
+    // its order in time together hold a cycle; nine lists added steps
+    assert_eq!(
+        st.form, "graph",
+        "session 1: written order and order in time hold a cycle"
+    );
+    assert_eq!(st.boxes.len(), 9);
+    assert_eq!(st.steps.as_ref().map(Vec::len), Some(26));
     Ok(())
 }
 

@@ -354,7 +354,9 @@ pub fn part_key(n: u32) -> String {
     format!("part {n}")
 }
 
-/// The key of step `n` of a session: its text, and `#k` for the k-th step of the same text (the checks' reading).
+/// The key of step `n` of a session: its text, and `#k` for the k-th step of the same text in the order the steps were
+/// added (the list that added it, then its place in the plan), as the checks number them (pv-plan.mjs
+/// `planOfTranscript`).
 #[must_use]
 pub fn step_key(s: &Session, n: u32) -> String {
     let Ok(step) = shape::step(s, n) else {
@@ -364,7 +366,7 @@ pub fn step_key(s: &Session, n: u32) -> String {
         .plan
         .steps
         .iter()
-        .filter(|x| x.n <= n && x.text == step.text)
+        .filter(|x| x.text == step.text && (x.ver, x.n) <= (step.ver, step.n))
         .count();
     if same > 1 {
         format!("{}#{same}", step.text)
@@ -554,10 +556,9 @@ pub struct DetailHelper {
 /// One step up close.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Detail {
-    /// The step's key.
+    /// The step's key, its only name: its text, and `#k` when other steps had the same text (a reworded item is a
+    /// step of its own, so the texts a step had are its key's).
     pub step: String,
-    /// Every text it had.
-    pub names: Vec<String>,
     /// Files changed.
     pub files: Vec<DetailFile>,
     /// Commands run: each command line, or its words where the data has no line.
@@ -1123,7 +1124,6 @@ fn detail(s: &Session, f: Option<&SessionFacts>, n: u32) -> Detail {
     let x = f.and_then(|f| f.step(n));
     Detail {
         step: step_key(s, n),
-        names: x.map(|x| x.names.clone()).unwrap_or_default(),
         files: x.map_or_else(Vec::new, |x| {
             x.files
                 .iter()
