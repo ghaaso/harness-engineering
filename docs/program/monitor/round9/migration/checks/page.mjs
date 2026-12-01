@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { HERE, sleep, cannot } from './lib.mjs';
 import { replay, live, target, stopTarget, openEdge, until, feed } from './drive.mjs';
 import { fixtureOf } from './data.mjs';
+import { ORACLE, verifyFixture } from './make-fixture.mjs';
 import { sides, runsOf, framesFloor, timesFloor, memoryFloor } from './floors.mjs';
 
 const W = (s) => s.level + '|' + (s.group && s.group.length ? [...s.group].sort().join('+') : s.open);
@@ -505,9 +506,14 @@ export function lastLineMs(dir) {
   let last = 0; const go = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); if (e.isDirectory()) go(f); else if (f.endsWith('.jsonl')) for (const l of fs.readFileSync(f, 'utf8').split('\n')) { const m = /"timestamp":"([^"]+)"/.exec(l) || /"t":(\d{12,})/.exec(l); if (m) { const t = /^\d+$/.test(m[1]) ? +m[1] : Date.parse(m[1]); if (t > last) last = t; } } } };
   go(dir); return last;
 }
+// owner: r58-0054 (C-034): the after fixture is a frozen one in the oracle, made by make-fixture.mjs --after from the real
+// files as they stood at 00:05 local on Tue 1 Dec (a run across midnight); its line is the sha256 of its fixture.json, and
+// the folder is proved to match it before the check reads it. --fixture-after or config.json "after" name another.
+export const AFTER_FIXTURE = { dir: ORACLE + '/after-20261201', sha256: '748fc932619b1aa9044b3c150d91f25034dada2fa1b22e9aa75357823ecb10d5' };
 async function c034(ctx) {
   const cfg = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8')); } catch { return {}; } })();
-  const after = ctx.opts['fixture-after'] || cfg.after; if (!after || !fs.existsSync(path.join(after, 'fixture.json'))) cannot('no after fixture: made from real files once a day after 24 Nov has passed (CHECKS.md 2.5; config.json "after" or --fixture-after <dir>)');
+  const after = ctx.opts['fixture-after'] || cfg.after || AFTER_FIXTURE.dir; if (!fs.existsSync(path.join(after, 'fixture.json'))) cannot('no after fixture at ' + after + ': make-fixture.mjs --after <dir> makes one (CHECKS.md 2.5; or --fixture-after <dir>)');
+  const v = verifyFixture(after, after === AFTER_FIXTURE.dir ? AFTER_FIXTURE.sha256 : null); if (v.bad.length) return { value: 'the after fixture ' + after + ' does not match its line: ' + v.bad.slice(0, 3).join(', '), pass: false };
   const emp = fixCopy(ctx), fj = JSON.parse(fs.readFileSync(path.join(emp, 'fixture.json'), 'utf8')); fj.now = lastLineMs(path.join(emp, 'home')) + 2 * 86400e3; fs.writeFileSync(path.join(emp, 'fixture.json'), JSON.stringify(fj));
   const bad = [], seen = [];
   for (const [name, dir] of [['after', after], ['empty', emp]]) {

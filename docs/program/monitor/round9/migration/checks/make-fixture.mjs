@@ -10,6 +10,9 @@
 //                                                               a failure and a refusal (no real file is read)
 //   node make-fixture.mjs --hostile <dir> [--now <ms>]          the sample plus the JSON-lines cases of FAILURE-MODES.md FM-11;
 //                                                               fixture.json names the bad line (badLine) for FM-21.where
+//   node make-fixture.mjs --after <dir> [--now <ms>]            main's copy as the files stood at now (default: 00:05 local of
+//                                                               the last midnight passed); C-034's after fixture, in the oracle
+//   node make-fixture.mjs --measure <dir>                       C-033's frozen tree (makeMeasure), in the oracle
 // The folder is laid out so today's server runs on it unchanged: home/.claude/projects/<folders> (USERPROFILE=home),
 // repo/.claude/logs (HOOK_LOGS), repo/.claude/settings.json, repo/library/INDEX.md; fixture.json holds now, the folders and
 // every file with its size and sha256.
@@ -17,7 +20,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HERE, ROOT, sha } from './lib.mjs';
+import { spawnSync } from 'node:child_process';
+import { HERE, ROOT, TOOL, sha } from './lib.mjs';
 
 const dash = (p) => p.replace(/[:\\/]/g, '-');                       // as tool/server.mjs names a project folder
 export const watched = (repo) => [dash(repo), dash(path.join(repo, 'library')), 'C--research-runs-2026-11-harness-leads'];
@@ -35,24 +39,42 @@ function freshOut(out) {
   fs.mkdirSync(out, { recursive: true });
 }
 
-// ---- main: the copy
-export function makeMain({ out, now, home = os.homedir(), repo = ROOT }) {
+// A JSON-lines file as it stood at the moment `now` (they are only appended to): its lines dated after now are left out, and
+// its time of last writing is its last line's. False when every dated line is later: the file did not exist yet.
+function copyUpTo(src, dst, now) {
+  const out = []; let dated = 0, last = 0;
+  for (const l of fs.readFileSync(src, 'latin1').split('\n')) {
+    let t = NaN; try { const o = JSON.parse(l); t = o && (o.timestamp ? Date.parse(o.timestamp) : Number(o.t)); } catch { /* not a whole line: kept */ }
+    if (Number.isFinite(t)) { dated++; if (t > now) continue; last = Math.max(last, t); }
+    out.push(l);
+  }
+  if (dated && !last) return false;
+  fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, out.join('\n'), 'latin1');
+  if (last) fs.utimesSync(dst, new Date(last), new Date(last));
+  return true;
+}
+
+// ---- main: the copy (upTo: the files as they stood at "now", a moment already past: the after fixture, C-034)
+export function makeMain({ out, now, home = os.homedir(), repo = ROOT, kind = 'main', upTo = false, watch = ROOT }) {
   freshOut(out); now = Number(now) || Date.now();
+  const put = (src, dst) => { if (upTo && src.endsWith('.jsonl')) return copyUpTo(src, dst, now); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst); return true; };
   const store = path.join(home, '.claude', 'projects'), folders = [];
-  for (const name of watched(ROOT)) {                                    // the folders today's server watches: named for its own repository
+  for (const name of watched(watch)) {                                   // the folders today's server watches: named for its own repository (watch: the checkout whose sessions are copied)
     const src = path.join(store, name); if (!fs.existsSync(src)) continue; folders.push(name);
-    for (const f of listFiles(src)) {
+    for (const f of listFiles(src).sort((a, b) => a.endsWith('.meta.json') - b.endsWith('.meta.json'))) {   // a helper's meta after its transcript
       const r = path.relative(src, f).split(path.sep);
       const keep = (r.length === 1 && f.endsWith('.jsonl')) || (r.length === 3 && r[1] === 'subagents' && /\.(jsonl|meta\.json)$/.test(f));
       if (!keep) continue;
-      const dst = path.join(out, 'home', '.claude', 'projects', name, ...r); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(f, dst);
+      const dst = path.join(out, 'home', '.claude', 'projects', name, ...r);
+      if (upTo && f.endsWith('.meta.json') && !fs.existsSync(dst.replace(/\.meta\.json$/, '.jsonl'))) continue;   // a helper not started yet at "now"
+      put(f, dst);
     }
   }
-  const copy = (rel) => { const f = path.join(repo, rel); if (!fs.existsSync(f)) return; const dst = path.join(out, 'repo', rel); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(f, dst); };
+  const copy = (rel) => { const f = path.join(repo, rel); if (!fs.existsSync(f)) return; put(f, path.join(out, 'repo', rel)); };
   const logs = path.join(repo, '.claude', 'logs'); if (fs.existsSync(logs)) for (const f of fs.readdirSync(logs)) if (f.endsWith('.jsonl')) copy(path.join('.claude', 'logs', f));
   copy(path.join('.claude', 'settings.json')); copy(path.join('library', 'INDEX.md'));
   fs.mkdirSync(path.join(out, 'repo', '.claude', 'logs'), { recursive: true });
-  return writeManifest(out, { kind: 'main', now, folders, note: 'the read step also reads .claude/settings.json under each session\'s own working folder (CHECKS.md 2.5, the known leak)' });
+  return writeManifest(out, { kind, now, folders, note: 'the read step also reads .claude/settings.json under each session\'s own working folder (CHECKS.md 2.5, the known leak)' + (upTo ? '; every JSON-lines file as it stood at "now": later lines left out' : '') });
 }
 
 // the newest moment written in a fixture's files: transcript timestamps and hook log times
@@ -129,12 +151,83 @@ export function makeSample({ out, now, hostile = false }) {
   return writeManifest(out, extra);
 }
 
+// ---- frozen trees in the oracle folder (owner: r58-0054, C-033 and C-034): each a folder of its own under C:/rust-work/oracle,
+// its fixture.json holding every file's size and sha256; a check holds the sha256 of that fixture.json (its line) and
+// verifyFixture proves the folder still matches it before the check reads it.
+export const ORACLE = 'C:/rust-work/oracle';
+export function verifyFixture(dir, want) {
+  const fj = path.join(dir, 'fixture.json'); if (!fs.existsSync(fj)) return { bad: ['no fixture.json in ' + dir] };
+  const raw = fs.readFileSync(fj), rec = JSON.parse(raw), bad = [], listed = new Set();
+  if (want && sha(raw) !== want) bad.push('fixture.json is not the one its line names');
+  for (const f of rec.files) { listed.add(f.path); let b; try { b = fs.readFileSync(path.join(dir, f.path)); } catch { bad.push(f.path + ' missing'); continue; } if (b.length !== f.size || sha(b) !== f.sha256) bad.push(f.path + ' changed'); }
+  for (const f of listFiles(dir)) { const r = path.relative(dir, f).split(path.sep).join('/'); if (r !== 'fixture.json' && !listed.has(r)) bad.push(r + ' added'); }
+  return { bad, rec, sha256: sha(raw) };
+}
+
+// Today's tool/src/measure/{common,links,rw}.mjs (C-033's reference) name their inputs in two constants, the repository
+// (common.mjs REPO, which also locates the parts' data.js) and the session folders (rw.mjs PROJ), and write into tool/data/.
+// Run on another tree: the scripts copied as they are into a temporary folder with those two constants pointed at it (each
+// must be found exactly once, or the scripts have changed and this refuses), writing into that folder's data/; the repository
+// is never written (C-035). Returns { links, rw } as links.json and rw.json would hold them.
+const MEASURE_POINTS = { 'common.mjs': [/^export const REPO = '[^']*';$/m, 'export const REPO = '], 'rw.mjs': [/^const PROJ = '[^']*';$/m, 'const PROJ = '] };
+const fwd = (p) => path.resolve(p).split(path.sep).join('/');
+export function todayMeasure({ repo, proj }) {
+  const src = path.join(TOOL, 'src', 'measure'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'checks-measure-')), dst = path.join(tmp, 'src', 'measure'), to = { 'common.mjs': repo, 'rw.mjs': proj };
+  fs.mkdirSync(dst, { recursive: true }); fs.mkdirSync(path.join(tmp, 'data'));
+  try {
+    for (const f of fs.readdirSync(src).filter((x) => x.endsWith('.mjs'))) {
+      let t = fs.readFileSync(path.join(src, f), 'utf8'); const p = MEASURE_POINTS[f];
+      if (p) { const n = (t.match(new RegExp(p[0].source, 'gm')) || []).length; if (n !== 1) throw new Error("today's " + f + ' names its input ' + n + ' times, not once: the measure scripts changed'); t = t.replace(p[0], () => p[1] + "'" + fwd(to[f]) + "';"); }
+      fs.writeFileSync(path.join(dst, f), t);
+    }
+    const out = {};
+    for (const k of ['links', 'rw']) {
+      const r = spawnSync(process.execPath, [path.join(dst, k + '.mjs')], { cwd: tmp, encoding: 'utf8', timeout: 900e3, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+      if (r.status !== 0) throw new Error("today's " + k + '.mjs failed: ' + String(r.stderr || r.error || '').trim().split('\n').slice(-1)[0]);
+      out[k] = JSON.parse(fs.readFileSync(path.join(tmp, 'data', k + '.json'), 'utf8'));
+    }
+    return out;
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+// The forms a folder's path takes inside JSON-lines text: forward slashes, JSON-escaped backslashes, Git Bash's /c/...
+const pathForms = (p) => { const f = fwd(p); return [f, f.replaceAll('/', '\\\\'), '/' + f[0].toLowerCase() + f.slice(2)]; };
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// measure: C-033's frozen tree. repo/ holds the files today's measure reads (every part's files, found by today's links.mjs,
+// and the parts' data.js); home/.claude/projects/<folder>/ the transcripts (and helpers') of the sessions today's rw.mjs
+// measures, with every form of the repository's path pointed at repo/, so a call that touched the repository touches the
+// frozen copy on both sides. Both today's scripts and the build's measure command then run on it.
+export function makeMeasure({ out, repo = ROOT, home = os.homedir() }) {
+  freshOut(out); const proj = path.join(home, '.claude', 'projects'), fRepo = path.join(out, 'repo'), fProj = path.join(out, 'home', '.claude', 'projects');
+  const live = todayMeasure({ repo, proj }), files = new Set(Object.values(live.links.files || {}).flat());
+  const common = fs.readFileSync(path.join(TOOL, 'src', 'measure', 'common.mjs'), 'utf8'); for (const m of common.matchAll(/join\(REPO, '([^']+)'\)/g)) files.add(m[1]);
+  for (const r of files) { const s = path.join(repo, r); if (fs.existsSync(s) && fs.statSync(s).isFile()) { const d = path.join(fRepo, r); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(s, d); } }
+  const from = pathForms(repo).map((x) => new RegExp(reEsc(x), 'gi')), to = pathForms(fRepo), sessions = Object.keys(live.rw);
+  const put = (f, d) => { let t = fs.readFileSync(f, 'latin1'); from.forEach((re, i) => { t = t.replace(re, () => to[i]); }); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.writeFileSync(d, t, 'latin1'); };
+  for (const folder of fs.readdirSync(proj)) {
+    const dir = path.join(proj, folder); let names; try { names = fs.readdirSync(dir); } catch { continue; }
+    for (const n of names) {                                    // as rw.mjs finds them: <session...>.jsonl and its <name>/subagents/
+      if (!n.endsWith('.jsonl') || !sessions.some((s) => n.startsWith(s))) continue;
+      put(path.join(dir, n), path.join(fProj, folder, n));
+      for (const f of listFiles(path.join(dir, n.slice(0, -'.jsonl'.length), 'subagents')).filter((x) => x.endsWith('.jsonl'))) put(f, path.join(fProj, folder, path.relative(dir, f)));
+    }
+  }
+  const frozen = todayMeasure({ repo: fRepo, proj: fProj }), count = (x) => JSON.stringify(x).length;
+  return writeManifest(out, { kind: 'measure', now: Date.now(), from: { repo: fwd(repo), home: fwd(home) }, sessions: sessions.length, partFiles: files.size,
+    same: { links: JSON.stringify(frozen.links) === JSON.stringify(live.links), rw: JSON.stringify(frozen.rw) === JSON.stringify(live.rw) }, sizes: { links: count(frozen.links), rw: count(frozen.rw) } });
+}
+// after: real files as they stood just after midnight (CHECKS.md 2.5), "now" five minutes past the last local midnight
+export const lastMidnight = (t = Date.now()) => { const d = new Date(t); d.setHours(0, 5, 0, 0); if (d.getTime() > t) d.setDate(d.getDate() - 1); return d.getTime(); };
+export const makeAfter = ({ out, now, home, repo = ROOT }) => makeMain({ out, now: Number(now) || lastMidnight(), home, repo, watch: repo, kind: 'after', upTo: true });
+
 // ---- the command line
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2), o = {}; for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) { const k = a[i].slice(2); o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true; }
   try {
     let rec, out;
     if (o.sample || o.hostile) { out = path.resolve(String(o.sample || o.hostile)); rec = makeSample({ out, now: o.now, hostile: !!o.hostile }); }
+    else if (o.measure) { out = path.resolve(String(o.measure)); rec = makeMeasure({ out, repo: o.repo ? path.resolve(String(o.repo)) : undefined }); console.log(JSON.stringify({ same: rec.same, sessions: rec.sessions, partFiles: rec.partFiles })); }
+    else if (o.after) { out = path.resolve(String(o.after)); rec = makeAfter({ out, now: o.now, repo: o.repo ? path.resolve(String(o.repo)) : undefined }); }
     else if (o.empty) { if (!o.out) throw new Error('--empty needs --out <dir>'); out = path.resolve(String(o.out)); rec = makeEmpty({ from: path.resolve(String(o.empty)), out }); }
     else {
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
@@ -142,6 +235,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       rec = makeMain({ out, now: o.now, home: o.home ? path.resolve(String(o.home)) : undefined, repo: o.repo ? path.resolve(String(o.repo)) : undefined });
       if (!o.home && !o['no-config']) { const cf = path.join(HERE, 'config.json'); let c = {}; try { c = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch { /* none */ } c.fixture = out.split(path.sep).join('/'); fs.writeFileSync(cf, JSON.stringify(c, null, 1) + '\n'); }
     }
-    console.log('fixture ' + rec.kind + ' at ' + out + ': ' + rec.files.length + ' files, now ' + new Date(rec.now).toISOString() + (rec.badLine ? ', bad line ' + rec.badLine.file + ':' + rec.badLine.line : ''));
+    console.log('fixture ' + rec.kind + ' at ' + out + ': ' + rec.files.length + ' files, now ' + new Date(rec.now).toISOString() + (rec.badLine ? ', bad line ' + rec.badLine.file + ':' + rec.badLine.line : '') + '; fixture.json sha256 ' + sha(fs.readFileSync(path.join(out, 'fixture.json'))));
   } catch (e) { console.log('FAIL make-fixture found ' + e.message); process.exit(1); }
 }
