@@ -385,10 +385,60 @@ impl Rules<'_> {
 }
 
 /// Each session's changes of status from its start to `now_ms`, in the order of `facts`.
-pub fn changes(
-    _facts: &[StatusFacts],
-    _times: &StatusTimes,
-    _now_ms: f64,
-) -> Vec<Vec<StatusChange>> {
-    Vec::new()
+///
+/// Every condition of the rules compares the time asked with a dated time of the facts, or with a dated time plus the
+/// in-turn or the picked-up time, and holds from that time on or until it (`at < x`, `x <= at`). So the statuses are
+/// constant from one such time to the next, and each change happens at one of them. `status_at` is asked at each such
+/// time from the earliest start to `now_ms`; a session's list starts with its status at its start (at the first such
+/// time when its start is not a finite time) and has an entry wherever its status differs from the one before. Each
+/// entry is `status_at` at its `from_ms`; two "not known by then" are the same status whatever time they name.
+#[must_use]
+pub fn changes(facts: &[StatusFacts], times: &StatusTimes, now_ms: f64) -> Vec<Vec<StatusChange>> {
+    let points = change_points(facts, times, now_ms);
+    let at_points: Vec<Vec<Known<Status>>> =
+        points.iter().map(|&t| status_at(facts, times, t)).collect();
+    facts
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let from = if f.start_ms.is_finite() { f.start_ms } else { f64::NEG_INFINITY };
+            let mut out: Vec<StatusChange> = Vec::new();
+            for (&t, statuses) in points.iter().zip(&at_points).filter(|(t, _)| **t >= from) {
+                let Some(k) = statuses.get(i) else { continue };
+                if out.last().is_none_or(|prev| !same_status(&prev.status, k)) {
+                    out.push(StatusChange { from_ms: t, status: k.clone() });
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+/// The times a status can change at, up to `now_ms`, ascending and each once: every dated time of the facts, and each
+/// of them plus the in-turn time and plus the picked-up time.
+fn change_points(facts: &[StatusFacts], times: &StatusTimes, now_ms: f64) -> Vec<f64> {
+    let in_turn_ms = times.in_turn.minutes * MIN_MS;
+    let picked_up_ms = times.picked_up.minutes * MIN_MS;
+    let mut points: Vec<f64> = facts
+        .iter()
+        .flat_map(dated)
+        .filter(|t| t.is_finite())
+        .flat_map(|t| [t, t + in_turn_ms, t + picked_up_ms])
+        .filter(|t| t.is_finite() && *t <= now_ms)
+        .collect();
+    js::sort_num(&mut points, |t| *t);
+    points.dedup_by(|a, b| a.total_cmp(b).is_eq());
+    points
+}
+
+/// Whether two statuses are the same status: the same word known the same way, or both not known for the same reason
+/// (a "not known by then" names the time it was asked at, which is not part of the status).
+fn same_status(a: &Known<Status>, b: &Known<Status>) -> bool {
+    match (a, b) {
+        (
+            Known::NotKnown { why: Why::NoRecordByThen { .. } },
+            Known::NotKnown { why: Why::NoRecordByThen { .. } },
+        ) => true,
+        _ => a == b,
+    }
 }
