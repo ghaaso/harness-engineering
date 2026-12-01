@@ -22,6 +22,7 @@
 //! `strings`; the strings of the `top` list are written into it as UTF-16 code units, so a frame needs no second call.
 
 pub mod planview;
+pub mod statements;
 pub mod widths;
 
 use std::cell::RefCell;

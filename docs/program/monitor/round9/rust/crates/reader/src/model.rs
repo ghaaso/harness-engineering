@@ -281,3 +281,78 @@ pub struct Waiting {
     pub question: String,
     pub dummy: bool,
 }
+
+// ---- The first page (R-090 to R-092; fp-F0's types, filled by the fp-R units) ------------------------------------------
+// Every fact the first page shows carries how it is known (`truth::Known`). These types are fixed by the skeleton
+// (FM-06): a unit that needs a change says so in its hand-back instead of editing them.
+
+pub use truth::{Known, Place, Rule, Starter, Status};
+
+/// How a `derived-from` record ties a session's file to another session: who launched it, or the file it continues.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaunchVia {
+    Launch,
+    Fork,
+    Clear,
+    Compact,
+}
+
+/// One `derived-from` entry of a session file (`transcript.rs`), with the line it was read on.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Launch {
+    pub via: LaunchVia,
+    /// The other session's id.
+    pub id: String,
+    /// The file id the entry says was started.
+    pub started: String,
+    pub place: Place,
+}
+
+/// A take-over: always worked out, by one of the two named rules, with the words it rests on.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TakeOver {
+    /// The id of the session whose job it took over.
+    pub from: String,
+    pub rule: Rule,
+    pub quote: String,
+}
+
+/// A time the status rules use, computed from the data of each read, with its sample size (R-092).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct Threshold {
+    pub minutes: f64,
+    pub samples: u64,
+}
+
+/// The two times of the status rules: the in-turn silence above which a turn is not "working" (16 min on 1 Dec) and
+/// the pause after which work is rarely picked up again (50 min on 1 Dec).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusTimes {
+    pub in_turn: Threshold,
+    pub picked_up: Threshold,
+}
+
+/// A status in force from a time on; History reads the one in force at its minute (R-028 as approved).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusChange {
+    pub from_ms: f64,
+    pub status: Known<Status>,
+}
+
+/// What the first page knows of one session (R-091: one session per app record, its files joined).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirstPageFacts {
+    pub id: String,
+    /// Its files: the first, then those joined by the app's `cliSessionId` or a fork or clear record.
+    pub files: Vec<String>,
+    pub starter: Known<Starter>,
+    pub takes: Option<TakeOver>,
+    /// The status now.
+    pub status: Known<Status>,
+    /// The status over the day, each change from records dated by then.
+    pub changes: Vec<StatusChange>,
+}

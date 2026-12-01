@@ -1,4 +1,5 @@
 //! The reader: the session files to the page's data (level 1 of the Rust move). Design: `DESIGN.md`.
+pub mod app_records;
 pub mod asks;
 pub mod convert;
 pub mod embedded;
@@ -11,6 +12,9 @@ pub mod model;
 pub mod paths;
 pub mod plan;
 pub mod snapshot;
+pub mod starter;
+pub mod status;
+pub mod takeover;
 pub mod transcript;
 
 use error::{Diag, ReadError};

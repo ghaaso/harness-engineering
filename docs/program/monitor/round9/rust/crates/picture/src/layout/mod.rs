@@ -16,6 +16,7 @@
 //! Work units of phase B (`research-tree/build/rust-plan/l2-layout-*.json`) follow these sections; each is checked
 //! against draw.js on the frozen fixture by its own oracle (`crates/picture/oracle/`).
 
+pub mod boxes;
 pub mod cards;
 pub mod draw;
 pub mod error;
