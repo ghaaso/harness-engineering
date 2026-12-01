@@ -169,12 +169,40 @@
       Array.prototype.forEach.call(d.lines.children, function (o) { o.style.transitionDelay = '0s'; o.style.opacity = 0; setTimeout(function () { o.remove(); }, instant ? 0 : 260); });
       var lg = document.createElementNS(NS, 'g'); lg.setAttribute('class', 'll'); lg.innerHTML = r.lines; lg.style.opacity = 0;
       if (jump && moved && !instant) lg.style.transitionDelay = '.3s';
-      d.lines.appendChild(lg); fresh.push(lg);
+      d.lines.appendChild(lg); fresh.push(lg); tagEnds(lg);
     }
     if (r.over !== overHtml) { overHtml = r.over; d.over.innerHTML = r.over; }
     if (fresh.length) { void getComputedStyle(fresh[0]).opacity; fresh.forEach(function (g) { g.style.opacity = 1; }); }
     if (instant) { void getComputedStyle(d.svg).opacity; d.svg.classList.remove('instant'); }
     document.body.setAttribute('data-scale', cam.s.toFixed(3));
+  }
+
+  // the boxes a line joins (the page's own reading of the drawn line: the layout's lines carry no names): an end that lies on
+  // or within 14 px of one box names it; an end that lies on no box, or on two equally near, names nothing (never a guess)
+  function tagEnds(lg) {
+    var rects = [];
+    Object.keys(els).forEach(function (k) {
+      var e = els[k], g = e.g, key = g.getAttribute('data-a') || g.getAttribute('data-k'), b;
+      try { b = g.getBBox(); } catch (x) { return; }
+      if (!key || !(b.width > 2) || !(b.height > 2)) return;
+      rects.push({ key: key, l: e.x + b.x, t: e.y + b.y, r: e.x + b.x + b.width, b: e.y + b.y + b.height });
+    });
+    function near(p) {
+      var best = null, tie = false;
+      rects.forEach(function (q) {
+        var dx = Math.max(q.l - p.x, 0, p.x - q.r), dy = Math.max(q.t - p.y, 0, p.y - q.b), dd = Math.sqrt(dx * dx + dy * dy);
+        if (dd > 14) return;
+        if (!best || dd < best.d - 0.5) { best = { key: q.key, d: dd }; tie = false; } else if (Math.abs(dd - best.d) <= 0.5 && q.key !== best.key) tie = true;
+      });
+      return best && !tie ? best.key : null;
+    }
+    Array.prototype.forEach.call(lg.querySelectorAll('path'), function (p) {
+      if (typeof p.getTotalLength !== 'function') return;
+      var len; try { len = p.getTotalLength(); } catch (x) { return; }
+      if (!(len > 1)) return;
+      var a = near(p.getPointAtLength(0)), z = near(p.getPointAtLength(len));
+      if (a && z && a !== z) { p.setAttribute('data-from', a); p.setAttribute('data-to', z); }
+    });
   }
 
   // ---------- the address (N13): the view, the opened box and his place are in the page's address ----------
@@ -188,10 +216,7 @@
   function writeAddress() {
     addrTimer = 0;
     if (!mod || !dom || typeof history === 'undefined') return;
-    var st = G.state(), v = st.view || {}, parts = [];
-    if (v.level !== undefined && v.level !== null) parts.push('v=' + encodeURIComponent(v.level));
-    if (v.open) parts.push('o=' + encodeURIComponent(v.open));
-    if (v.page === 'history') parts.push('p=history');
+    var a = G.input('address', 0, 0, 0, '').address, parts = a ? [a] : [];
     parts.push('y=' + Math.round(dom.stage.scrollTop), 'x=' + Math.round(dom.stage.scrollLeft));
     var h = '#' + parts.join('&');
     if (location.hash !== h) history.replaceState(null, '', h);
@@ -312,8 +337,13 @@
     }
     return out;
   };
+  // inputs a module built before the keyboard and places step does not know: refused with "unknown kind", and only that
+  // refusal is let pass (every other error still shows); the page then simply has no such step
+  var NEWER = { focus: 1, chevron: 1, places: 1, address: 1 };
   G.input = function (kind, x, y, v, t) {
-    var out = cross(function () { return mod.input(kind, x || 0, y || 0, v || 0, t || ''); });
+    var out;
+    try { out = cross(function () { return mod.input(kind, x || 0, y || 0, v || 0, t || ''); }); }
+    catch (e) { if (NEWER[kind] && /unknown kind/.test(String(e && e.message || e))) return {}; throw e; }
     return out ? JSON.parse(out) : {};
   };
   G.set = function (o) { lastSet = JSON.stringify(o); return G.input('set', 0, 0, 0, lastSet); };
@@ -384,6 +414,14 @@
   }
   G.handle = handle;
   // the sessions outlined for a moment (a click that asks him to pick one) or by a dragged box
+  // the box the module names takes the keyboard (not a click: no pane opens for it)
+  var quiet = false;
+  G.focusBox = function (id) {
+    var g = els[id] && els[id].g;
+    if (!g) Object.keys(els).forEach(function (k) { if (!g && els[k].g.getAttribute('data-a') === id) g = els[k].g; });
+    if (!g || !g.focus) return;
+    quiet = true; try { g.focus(); if (g.scrollIntoView) g.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } finally { quiet = false; }
+  };
   G.pick = function (on) { Object.keys(els).forEach(function (k) { if (k.indexOf('s:') === 0) els[k].g.classList.toggle('pick', !!on); }); };
   G.nodeCount = function () { return Object.keys(els).length; };
 
@@ -412,6 +450,9 @@
     });
     d.stage.addEventListener('mouseleave', function () { pending = null; G.input('leave', 0, 0, 0, ''); });
     d.stage.addEventListener('click', function (e) {
+      // a box's chevron opens it in place (I1) and takes no step of its own
+      var ch = e.target.closest ? e.target.closest('[data-chev]') : null;
+      if (ch) { var cb = ch.closest('.n'); if (cb) { handle(G.input('chevron', 0, 0, 0, boxKey(cb))); return; } }
       // a failure or refusal tag is the page's (it opens what it was): the node it lies on takes no step, as in today's page
       if (e.target.closest && e.target.closest('[data-ev]')) return;
       var el = e.target.closest ? e.target.closest('.n.act, [data-a]') : null;
@@ -424,9 +465,16 @@
       if (el.getAttribute('data-k')) acted = el.getAttribute('data-k');
       handle(G.input('click', 0, 0, G.panesOpen() ? 1 : 0, el.getAttribute('data-a')));
     }
+    // the module knows which box has the keyboard (arrows move it; n and p go to the next box that waits)
+    function boxKey(el) { return el.getAttribute('data-a') || el.getAttribute('data-k') || ''; }
     d.stage.addEventListener('focusin', function (e) {
       var el = e.target && e.target.closest ? e.target.closest('.n') : null;
-      if (el && el === e.target && el.matches && el.matches(':focus-visible')) openBox(el);
+      if (!el || el !== e.target) return;
+      G.input('focus', 0, 0, 0, boxKey(el));
+      if (!quiet && el.matches && el.matches(':focus-visible')) openBox(el);
+    });
+    d.stage.addEventListener('focusout', function (e) {
+      if (e.target && e.target.classList && e.target.classList.contains('n') && !(e.relatedTarget && e.relatedTarget.classList && e.relatedTarget.classList.contains('n'))) G.input('focus', 0, 0, 0, '');
     });
     d.stage.addEventListener('scroll', addressSoon, { passive: true });
     document.addEventListener('keydown', function (e) {
@@ -435,7 +483,7 @@
       if (onBox && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openBox(e.target); return; }
       var typing = /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
       var bits = G.overlays() | (typing ? 4 : 0), out = G.input('key', 0, 0, bits, e.key);
-      if (Object.keys(out).length || (!typing && ['/', '+', '=', '-', ' ', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0)) e.preventDefault();
+      if (Object.keys(out).length || (!typing && ['/', '+', '=', '-', ' ', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0) || (onBox && e.key.indexOf('Arrow') === 0)) e.preventDefault();
       handle(out);
     });
   };
