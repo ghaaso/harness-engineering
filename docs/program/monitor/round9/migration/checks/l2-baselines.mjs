@@ -21,6 +21,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { HERE, MON, TOOL, readJson } from './lib.mjs';
+import { ORACLE_DIR as FP_ORACLE } from './first-page-data.mjs';
 
 export const ORACLE = 'C:/rust-work/oracle';
 const LIST = path.join(HERE, 'oracle.sha256');
@@ -60,13 +61,17 @@ function layoutsJson(flag) {
   return JSON.parse(line);
 }
 
-/** The element lists record: { made, sha256: { draw, data }, configs, sets } from layouts.mjs. */
+/** The element lists record: { made, sha256: { draw, data, facts, firstPageData }, configs, sets } from layouts.mjs. fp-B2 (owner:
+ *  fp1-0011): the view-0 sets come from the first-page oracle, so its facts.json and data.json are pinned beside draw.js and
+ *  data.js. */
 export function setsRecord() {
   const draw = path.join(TOOL, 'src', 'draw.js'), data = path.resolve(TOOL, '..', '..', 'round8', 'clickable', 'shared', 'data.js');
-  const before = { draw: hashFile(draw), data: hashFile(data) };
+  const facts = path.join(FP_ORACLE, 'facts.json'), fpData = path.join(FP_ORACLE, 'data.json');
+  const pin = () => ({ draw: hashFile(draw), data: hashFile(data), facts: hashFile(facts), firstPageData: hashFile(fpData) });
+  const before = pin();
   const configs = layoutsJson('--configs').configs, sets = layoutsJson('--sets');
-  const after = { draw: hashFile(draw), data: hashFile(data) };
-  if (before.draw !== after.draw || before.data !== after.data) throw new Error('draw.js or data.js changed while the element lists were taken');
+  const after = pin();
+  if (Object.keys(after).some((k) => before[k] !== after[k])) throw new Error('draw.js, data.js or the first-page oracle changed while the element lists were taken');
   if (sets.length !== configs.length) throw new Error(sets.length + ' element lists for ' + configs.length + ' configurations');
   return { made: new Date().toISOString(), sha256: after, configs, sets };
 }
