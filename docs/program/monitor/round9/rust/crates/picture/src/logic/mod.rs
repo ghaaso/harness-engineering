@@ -61,9 +61,14 @@ pub(crate) mod testing {
     /// Every number as an `f64`, recursively.
     pub fn norm(v: &Value) -> Value {
         match v {
-            Value::Number(n) => n.as_f64().and_then(Number::from_f64).map_or(Value::Null, Value::Number),
+            Value::Number(n) => n
+                .as_f64()
+                .and_then(Number::from_f64)
+                .map_or(Value::Null, Value::Number),
             Value::Array(a) => Value::Array(a.iter().map(norm).collect()),
-            Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), norm(x))).collect()),
+            Value::Object(o) => {
+                Value::Object(o.iter().map(|(k, x)| (k.clone(), norm(x))).collect())
+            }
             other => other.clone(),
         }
     }

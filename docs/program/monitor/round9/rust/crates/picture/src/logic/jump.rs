@@ -28,12 +28,25 @@ pub struct JumpItem {
 
 /// `jumpItems(q)`: `parts` in the data's order, each with whether it has a file (`partHasFile`).
 #[must_use]
-pub fn jump_items(q: &str, sessions: &[Session], parts: &[(String, Part, bool)], m: f64) -> Vec<JumpItem> {
+pub fn jump_items(
+    q: &str,
+    sessions: &[Session],
+    parts: &[(String, Part, bool)],
+    m: f64,
+) -> Vec<JumpItem> {
     let q = q.trim().to_lowercase();
     let mut out: Vec<JumpItem> = Vec::new();
     for s in sessions {
-        if s.start <= m + 0.01 && (q.is_empty() || format!("{} {}", s.tag, s.name).to_lowercase().contains(&q)) {
-            out.push(JumpItem { k: "s".to_owned(), id: s.tag.clone(), a: s.tag.clone(), b: s.name.clone(), c: "session".to_owned() });
+        if s.start <= m + 0.01
+            && (q.is_empty() || format!("{} {}", s.tag, s.name).to_lowercase().contains(&q))
+        {
+            out.push(JumpItem {
+                k: "s".to_owned(),
+                id: s.tag.clone(),
+                a: s.tag.clone(),
+                b: s.name.clone(),
+                c: "session".to_owned(),
+            });
         }
     }
     for (id, p, has_file) in parts {
@@ -43,7 +56,13 @@ pub fn jump_items(q: &str, sessions: &[Session], parts: &[(String, Part, bool)],
         let file = p.file.clone().unwrap_or_default();
         if format!("{} {}", p.name, file).to_lowercase().contains(&q) {
             let c = if p.group == "Hooks" { "hook" } else { "file" };
-            out.push(JumpItem { k: "p".to_owned(), id: id.clone(), a: p.name.clone(), b: file, c: c.to_owned() });
+            out.push(JumpItem {
+                k: "p".to_owned(),
+                id: id.clone(),
+                a: p.name.clone(),
+                b: file,
+                c: c.to_owned(),
+            });
         }
     }
     out.truncate(MAX_ITEMS);
@@ -53,17 +72,33 @@ pub fn jump_items(q: &str, sessions: &[Session], parts: &[(String, Part, bool)],
 /// `sessionUsing(pid)`: the tag of a session that read or wrote the part (`rw_has(session id, part)`), used it by `m`, or
 /// has a helper started by `m` on it; the open session first, then the newest. `None` when none has.
 #[must_use]
-pub fn session_using(pid: &str, sessions: &[Session], calls: &Calls, rw_has: &dyn Fn(&str, &str) -> bool, open: &str, m: f64) -> Option<String> {
+pub fn session_using(
+    pid: &str,
+    sessions: &[Session],
+    calls: &Calls,
+    rw_has: &dyn Fn(&str, &str) -> bool,
+    open: &str,
+    m: f64,
+) -> Option<String> {
     let mut c: Vec<&Session> = sessions.iter().filter(|s| s.start <= m).collect();
     c.sort_by(|a, b| {
         let (ao, bo) = (a.tag == open, b.tag == open);
-        bo.cmp(&ao).then_with(|| b.start.partial_cmp(&a.start).unwrap_or(std::cmp::Ordering::Equal))
+        bo.cmp(&ao).then_with(|| {
+            b.start
+                .partial_cmp(&a.start)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
     });
     c.into_iter()
         .find(|s| {
             rw_has(&s.id, pid)
-                || calls.file_by.get(&s.id).is_some_and(|v| v.iter().any(|q| q.part == pid && q.t <= m))
-                || s.helpers.iter().any(|h| h.start <= m && h.parts.iter().any(|p| p == pid))
+                || calls
+                    .file_by
+                    .get(&s.id)
+                    .is_some_and(|v| v.iter().any(|q| q.part == pid && q.t <= m))
+                || s.helpers
+                    .iter()
+                    .any(|h| h.start <= m && h.parts.iter().any(|p| p == pid))
         })
         .map(|s| s.tag.clone())
 }
@@ -85,7 +120,13 @@ fn esc(s: &str) -> String {
 
 /// `jumpGo(it)`: a session opens; a hook shows on Hooks with a ring; a file opens in Its files of the session using it,
 /// picked, or a notice says no session has used it so far today.
-pub fn jump_go(view: &mut View, item: &JumpItem, using: Option<&str>, sessions: &[Session], m: f64) -> Vec<Effect> {
+pub fn jump_go(
+    view: &mut View,
+    item: &JumpItem,
+    using: Option<&str>,
+    sessions: &[Session],
+    m: f64,
+) -> Vec<Effect> {
     if item.k == "s" {
         return view.set_level(2, Pick::One(&item.id), sessions, m);
     }
@@ -95,7 +136,10 @@ pub fn jump_go(view: &mut View, item: &JumpItem, using: Option<&str>, sessions: 
         return fx;
     }
     match using.filter(|t| !t.is_empty()) {
-        None => vec![Effect::Toast(format!("No session has used <b>{}</b> so far today", esc(&item.a)))],
+        None => vec![Effect::Toast(format!(
+            "No session has used <b>{}</b> so far today",
+            esc(&item.a)
+        ))],
         Some(tag) => {
             let mut fx = view.set_level(3, Pick::One(tag), sessions, m);
             view.sel.clone_from(&item.id);
@@ -121,7 +165,24 @@ mod tests {
 
     fn helpers(v: Option<&Value>) -> Vec<Helper> {
         v.and_then(Value::as_array)
-            .map(|a| a.iter().map(|h| Helper { start: h.get("start").and_then(Value::as_f64).unwrap_or_default(), parts: h.get("parts").and_then(Value::as_array).map(|p| p.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default(), ..Helper::default() }).collect())
+            .map(|a| {
+                a.iter()
+                    .map(|h| Helper {
+                        start: h.get("start").and_then(Value::as_f64).unwrap_or_default(),
+                        parts: h
+                            .get("parts")
+                            .and_then(Value::as_array)
+                            .map(|p| {
+                                p.iter()
+                                    .filter_map(Value::as_str)
+                                    .map(str::to_owned)
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                        ..Helper::default()
+                    })
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -134,7 +195,14 @@ mod tests {
             .and_then(Value::as_array)
             .ok_or("no sessions")?
             .iter()
-            .map(|x| Session { id: s(x.get("id")), tag: s(x.get("tag")), name: s(x.get("name")), start: x.get("start").and_then(Value::as_f64).unwrap_or_default(), helpers: helpers(x.get("helpers")), ..Session::default() })
+            .map(|x| Session {
+                id: s(x.get("id")),
+                tag: s(x.get("tag")),
+                name: s(x.get("name")),
+                start: x.get("start").and_then(Value::as_f64).unwrap_or_default(),
+                helpers: helpers(x.get("helpers")),
+                ..Session::default()
+            })
             .collect();
         let parts: Vec<(String, Part, bool)> = o
             .get("parts")
@@ -143,22 +211,45 @@ mod tests {
             .iter()
             .map(|p| {
                 let file = s(p.get("file"));
-                let part = Part { name: s(p.get("name")), group: s(p.get("group")), file: (!file.is_empty()).then_some(file), dummy: false };
-                (s(p.get("id")), part, p.get("has_file").and_then(Value::as_bool).unwrap_or_default())
+                let part = Part {
+                    name: s(p.get("name")),
+                    group: s(p.get("group")),
+                    file: (!file.is_empty()).then_some(file),
+                    dummy: false,
+                };
+                (
+                    s(p.get("id")),
+                    part,
+                    p.get("has_file")
+                        .and_then(Value::as_bool)
+                        .unwrap_or_default(),
+                )
             })
             .collect();
         let rw = o.get("rw").cloned().unwrap_or_default();
-        let rw_has = |sid: &str, pid: &str| rw.get(sid).and_then(|r| r.get(pid)).is_some_and(|v| !v.is_null());
+        let rw_has = |sid: &str, pid: &str| {
+            rw.get(sid)
+                .and_then(|r| r.get(pid))
+                .is_some_and(|v| !v.is_null())
+        };
         for c in o.get("items").and_then(Value::as_array).ok_or("no items")? {
             let m = c.get("m").and_then(Value::as_f64).unwrap_or_default();
             let q = s(c.get("q"));
-            same(&format!("jumpItems {q:?} {m}"), &json!(jump_items(&q, &sessions, &parts, m)), c.get("items"))?;
+            same(
+                &format!("jumpItems {q:?} {m}"),
+                &json!(jump_items(&q, &sessions, &parts, m)),
+                c.get("items"),
+            )?;
         }
         for c in o.get("using").and_then(Value::as_array).ok_or("no using")? {
             let m = c.get("m").and_then(Value::as_f64).unwrap_or_default();
             let (pid, open) = (s(c.get("pid")), s(c.get("open")));
             let got = session_using(&pid, &sessions, &calls, &rw_has, &open, m).unwrap_or_default();
-            same(&format!("sessionUsing {pid} {open} {m}"), &json!(got), c.get("tag"))?;
+            same(
+                &format!("sessionUsing {pid} {open} {m}"),
+                &json!(got),
+                c.get("tag"),
+            )?;
         }
         Ok(())
     }

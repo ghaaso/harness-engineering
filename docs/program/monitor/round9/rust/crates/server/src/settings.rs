@@ -63,14 +63,23 @@ mod tests {
         let file = d.join("data").join("page-settings.json");
         assert_eq!(load(&file), "null", "no file: null");
         let body = r#"{"__checks_kept":"yes","zoom":"2","quote":"a \"b\" é"}"#;
-        assert!(save(&file, body.as_bytes()).is_ok(), "the folder is made and the file written");
+        assert!(
+            save(&file, body.as_bytes()).is_ok(),
+            "the folder is made and the file written"
+        );
         assert_eq!(
             load(&file),
             r#"{"__checks_kept":"yes","zoom":"2","quote":"a \"b\" é"}"#
         );
-        assert!(save(&file, b"{}").is_ok(), "an empty object replaces the old one");
+        assert!(
+            save(&file, b"{}").is_ok(),
+            "an empty object replaces the old one"
+        );
         assert_eq!(load(&file), "{}");
-        assert!(!file.with_extension("new").exists(), "the file written beside is renamed");
+        assert!(
+            !file.with_extension("new").exists(),
+            "the file written beside is renamed"
+        );
         std::fs::remove_dir_all(&d).ok();
     }
 
@@ -83,9 +92,17 @@ mod tests {
             let refused = save(&file, bad).map_err(|e| e.kind());
             assert_eq!(refused, Err(ErrorKind::InvalidData));
         }
-        assert_eq!(load(&file), r#"{"a":"1"}"#, "a refused body leaves the file as it was");
+        assert_eq!(
+            load(&file),
+            r#"{"a":"1"}"#,
+            "a refused body leaves the file as it was"
+        );
         assert!(std::fs::write(&file, "[\"x\"]").is_ok());
-        assert_eq!(load(&file), "null", "a file holding something else reads as none");
+        assert_eq!(
+            load(&file),
+            "null",
+            "a file holding something else reads as none"
+        );
         std::fs::remove_dir_all(&d).ok();
     }
 }
