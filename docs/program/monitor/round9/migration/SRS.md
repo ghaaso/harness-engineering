@@ -100,21 +100,29 @@ Two rules hold for every floor:
 
 ### 6.1 The picture
 
-**R-001 The approved picture.** A process tree on layers, read top to bottom: him at the root; the sessions as a tree
-under him (a line means "started"); a dashed line back to him from a session that waits for him; the hooks as one layer
-under the sessions, grouped by what they check, each carrying the tags of the sessions it let through, refused or
-failed on; the opened session's helpers (kind and model, finished and running); the parts they touch at the bottom.
-- Source: FEEDBACK.md: "Yes, okay, it looks fine." (the approval of this picture); MAPPING.md "The base picture chosen".
+**R-001 The approved picture.** The first page is a tree read top to bottom: him at the root, then one box per session he started, holding all that came
+of it. Opening a box shows what that session started, each again as one box, one level at a time. A line from a parent
+is drawn only where a record shows who started the session. A take-over that was worked out is a dashed arrow, with its
+rule given on demand. A starter that is not known is drawn as not known, never as a line from him. A box that waits for
+him carries the one accent colour. The hooks are one block on the first page and have their own view (Hooks).
+- Source: FEEDBACK.md: "Yes, okay, it looks fine." (the approval of this picture); MAPPING.md "The base picture chosen".;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
 - Floor: every layer is drawn in its view, and the stranger test passes. Today: the layers are drawn (main group of
   `shoot.mjs`, shots `level0-all-sessions` to `level3-files`, looked at; tool/NOTES.md "Checked"). The stranger test:
   not measured; no person was put through it (tool/NOTES.md "Not done").
 - Check: C-021 (nothing drawn today is missing), C-060 (stranger test), C-061 (his look). Levels 1, 2.
 
-**R-002 Four views, one at a time.** All sessions, Hooks, One session (or several), Its files. Each view is its own
-view; detail is never all on one page.
+**R-002 Four views, one at a time.** Four views: All sessions, Hooks, One session (or several), Its files. On the page they are one switch (All sessions,
+Hooks), one step button that says where it goes, and boxes that open One session and Its files. No control looks like
+another that behaves differently.
 - Source: FEEDBACK.md: "we don't want it to occupy all of this occupying the same page. That would make it very a shit
   ton of stuff, a shitstorm to handle for the user. So we need to keep it clean." Round 8 FEEDBACK: "keeping a simple
-  overview, and then the user having the option to expand that by his choice".
+  overview, and then the user having the option to expand that by his choice".;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
 - Floor: each of the four views is reached by the step buttons, the wheel, `+`, Narrower and Esc as C-002 and C-005
   say. Today: measured, all four reached by script (main, checks and fix groups of `shoot.mjs`; tool/NOTES.md "Checked").
 - Check: C-002, C-005, C-017. Levels 1, 2.
@@ -154,29 +162,41 @@ heading or the captions under the hooks. A label with no clear place goes into t
   Checked; `shoot.mjs` group `fix`, part 3).
 - Check: C-003. Levels 1, 2.
 
-**R-007 No mesh of lines.** Lines are drawn only for "started", for "waits for you", for a failure, and for the picked
-file's links. A picked file gets at most as many link lines as fit in the gaps, each on its own track, crossing no file
-and no other line; every other linked file is outlined and says how it is linked.
+**R-007 No mesh of lines.** Lines are drawn only for "started" (recorded), for "took over" (worked out, dashed), for a failure, and for the picked
+file's links. The rest of R-007 stays: a picked file gets at most as many link lines as fit in the gaps, each on its own
+track, crossing no file and no other line; every other linked file is outlined and says how it is linked. (A waiting box
+shows its accent; the dashed line back to him goes.)
 - Source: NEXT-ROUND-8 goal 12 ("no mesh of lines"); MAPPING.md ("full wiring is the mesh of lines"); tool/NOTES.md
-  "Two fixes", 1.
+  "Two fixes", 1.;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
 - Floor: (a) lines on the picture ≤ today's count at the same moment and view; (b) link lines cross 0 files and 0 other
   lines. Today: (a) not measured; measurement: C-028 baseline. (b) not measured by a check; held by the layout rule
   (tool/NOTES.md "Two fixes", 1); measurement: C-018.
 - Check: C-018, C-028. Levels 1, 2.
 
-**R-008 Nothing dropped.** Every session, hook, helper and part the data has at a given minute and view is on the
-picture: drawn, wrapped to another row, folded into a count, or in a fold chip with its count. Readability comes from
-layout, never from leaving things out.
+**R-008 Nothing dropped.** Every session, hook, helper and part the data has at a given minute is either on the picture or one opening away. It is
+drawn, wrapped to another row, folded into a count, or folded into a box that says in words that work or a wait is
+inside. Readability comes from layout, never from leaving things out.
 - Source: his note "Readable without removing": "DONOT reduce the complexity and miss things"; "Quiet is allowed, gone
-  is not. Keep an inventory and check the rebuilt page against it."
-- Floor: the set of things drawn ⊇ today's set at the same moment, view and window size. Today: not measured as a set;
-  measurement: C-021 baseline.
+  is not. Keep an inventory and check the rebuilt page against it.";
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
+- Floor: the union of what is drawn over every box opened one level at a time ⊇ today's set at the same moment and
+  window size. Today: not measured as a set; measurement: C-021 baseline, remade with the union-over-levels rule
+  (FIRST-PAGE-ORCH.md (b), baselines 1).
 - Check: C-021. Levels 1, 2.
 
-**R-009 Fits any window.** The picture is never drawn smaller than 0.95 of full size. When it would be, the drawing
-changes instead (the tree turns into rails, the hooks wrap into rows) and what is left over scrolls downward. No sideways
-scroll.
-- Source: tool/NOTES.md section 1; his note "Readable without removing" (readable at about 1870 px).
+**R-009 Fits any window.** The picture is never drawn smaller than 0.95 of full size. When it would be, rows of boxes wrap under their parent,
+keeping the tree's shape with no rails, and what is left over scrolls downward. There is no sideways scroll. At 800 x
+600 and at 600 px wide, "You", the first box that waits for him and the count of waits can be reached. Smallest text ≥
+11.9 px.
+- Source: tool/NOTES.md section 1; his note "Readable without removing" (readable at about 1870 px).;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
 - Floor: scale ≥ 0.95 in every view at 1870 x 1050 and 800 x 600, panel closed and open; smallest drawn text ≥ 11.9 px
   owner: r57-0083 (was 12 px; today measures 11.9 px);
   sideways scroll 0 px. Today: measured, scale 1.0 in every view at 800 x 600, no sideways scroll in the 16 narrow
@@ -185,7 +205,7 @@ scroll.
   owner: r57-0083
   The live Now page is no taller than today's on the same data (his note "Glance, not tables" asks for one screen; today:
   measured 1,572 px tall at 1870 on the live data of 17:53, tool/NOTES.md "Two fixes", 2).
-- Check: C-015, C-016, C-022, C-023, C-027. Levels 1, 2.
+- Check: C-015, C-016, C-022, C-023, C-027, C-094. Levels 1, 2.
 
 **R-010 Every layout runs clean.** Across the fixed set of layouts (four moments, Now and History, wide and narrow,
 every view, and several-sessions views wide, beside the panel and narrow) no layout throws, none has a missing number,
@@ -214,15 +234,20 @@ close, opens both, each expanded, with one line that says how they relate.
   measured (side group; tool/NOTES.md "Five changes", 4; shot `wheel-2-between-two`, looked at).
 - Check: C-012. Levels 1, 2.
 
-**R-013 A dragged box chooses a range.** Press and drag anywhere draws a box that names what it covers while it is
-dragged and outlines it. On release, two or more sessions open together, one opens alone, none says so. A box over hooks
-only takes the sessions marked on those hooks now.
+**R-013 A dragged box chooses a range.** Pressing on empty space and dragging draws the range box, as today: it names what it covers while it is dragged and
+outlines it; on release, two or more sessions open together, one opens alone, none says so; a box over hooks only takes
+the sessions marked on those hooks now. Pressing on a box moves the box: its lines follow, the tree's structure does not
+change, and its place is kept across a refresh, a change of view and a restart. A box that has focus moves with the
+arrow keys.
 - Source: FEEDBACK-2.md: "I click on one left corner, I drag it to a certain block of session, define a range of the
-  range of sessions or the range of stuff that I want to see expanded on, and see the relations".
+  range of sessions or the range of stuff that I want to see expanded on, and see the relations".;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
 - Floor: the box from BR1 to past UX at 03:29 names and opens the four sessions BR1, HAP, UX, BR2; a box on empty space
   says it holds none. Today: measured (side group; tool/NOTES.md "Five changes", 5). A box over hooks only and over very
   many sessions: not measured (tool/NOTES.md "Not done"); measurement: C-013 parts c and d.
-- Check: C-013, C-014. Levels 1, 2.
+- Check: C-013 (its press starts on empty space), C-014, C-092, C-095. Levels 1, 2.
 
 **R-014 Several sessions in one view.** The several-sessions view is the one-session view grown: the chosen sessions as
 cards in the same tree (lines say who started whom), the hooks once with the sessions' tags, one line on how they relate,
@@ -232,12 +257,15 @@ each session's helpers in its own row, shared parts drawn once and outlined firs
   Today: measured (side group; build: 24 several-sessions layouts clean).
 - Check: C-013, C-020. Levels 1, 2.
 
-**R-015 A step button never picks a session for him.** "One session" and "Its files" with no session on show ask him to
-click one and outline every session for a moment. Leaving for All sessions or Hooks forgets the open session; a start
-with view 2 and no session named opens Hooks.
-- Source: FEEDBACK-2.md (misrouting, quoted under R-011); tool/NOTES.md "Three fixes", 2.
+**R-015 A step button never picks a session for him.** No control picks a session for him. One session and Its files open from a box. "Narrower to Hooks" goes to Hooks; where
+a step cannot be taken, the page says why. Leaving for All sessions or Hooks forgets the open session; a start with view
+2 and no session named opens Hooks.
+- Source: FEEDBACK-2.md (misrouting, quoted under R-011); tool/NOTES.md "Three fixes", 2.;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
 - Floor: the 12 steps of C-002 all give the wanted view. Today: measured, 12 of 12 (fix group, part 2).
-- Check: C-002. Levels 1, 2.
+- Check: C-002 (remade with the new controls), C-093. Levels 1, 2.
 
 **R-016 Jump by name.** `/` opens a box; typing a session, a hook or a file and Enter goes there.
 - Source: tool/NOTES.md section 4.
@@ -341,28 +369,37 @@ marked as the replay.
 - Floor: yes. Today: yes, the notice says nothing carries the answer into the app (tool/NOTES.md section 4).
 - Check: C-007 part d, C-061. Levels 1, 2.
 
-**R-027 Who waits for him is right.** A session waits for him only when its last turn ended by asking: its last closing
-report carries an `ask` or `blocked: true`, or a question tool call has no answer yet. A closing report with no question
-is finished. The waiting list carries the session's own question; an invented question is used only for a report that is
-blocked without one, and is marked as invented.
+**R-027 Who waits for him is right.** A session waits for him only when a record shows it asked him: its closing report carries an ask, or the app's summary
+of its last turn is blocked with a step for him. In either case no message from him came after it and nobody took the
+job over. The page marks the wait as worked out and shows the record under it.
 - Source: tool/NOTES.md "Two fixes", 2 (ten false waits made the live Now page about 3,400 px tall); his note "Glance,
-  not tables" ("a glance must say where it is heading and what is wrong").
-- Floor: on the fixture, the set of waits equals today's set; an extra wait fails, a missing one fails. Today: measured,
-  1 wait on the read of 17:41 (10 before the fix) and 2 live at 17:53 (tool/NOTES.md "Two fixes", 2).
+  not tables" ("a glance must say where it is heading and what is wrong").;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
+- Floor: on the fixture, the set of waits equals the first-page oracle's set (checks/first-page-oracle.mjs); an extra
+  wait fails, a missing one fails. Today: the oracle's set is measured by that script on the fixture it names;
+  today's tool's own set (1 wait on the read of 17:41, 2 live at 17:53, tool/NOTES.md "Two fixes", 2) follows
+  the old rule.
 - Check: C-031. Levels 1, 2.
 
 ### 6.6 Pages and time
 
-**R-028 Now and History.** Now is the current state, updating by itself. History is the same tree with a clock in the
-margin, his absences, quiet stretches of 30 minutes or more folded into one band with their length and who waited,
-failures kept in place, and playback from a clicked time. History is carried over as it is and not redesigned.
+**R-028 Now and History.** History is the same layered tree as Now, with a clock: the same boxes, drawn larger, one level at a time. The status at
+a past time comes only from records dated by then; otherwise it is not known. Today's History checks stay: the clock in
+the margin, his absences, quiet stretches of 30 minutes or more folded into one band with their length and who waited,
+failures kept in place, and playback from a clicked time. (His point 9 is later than FEEDBACK-3's "ignore the history
+for now".)
 - Source: NEXT-ROUND-8 (l): "separate pages on it for like viewing the past history and viewing the current state";
   FEEDBACK-3.md: "let's just ignore the history for now"; FEEDBACK-2.md: "The history is understandable as well ...
-  we'll just wait on that".
+  we'll just wait on that".;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
 - Floor: History keeps every check of today: a click in the margin plays back from that time, Now returns to its own
   time, History's labels have 0 overlaps, History's frames meet R-040. Today: measured (checks group: margin plays from
   10:33, Now returns to 03:29; fix group: History walks 0 overlaps; frames 329 at 60x, slowest 16.8 ms).
-- Check: C-005, C-003, C-006. Levels 1, 2.
+- Check: C-005, C-003, C-006, C-090 (status at a past time). Levels 1, 2.
 
 **R-029 Any day works.** The tool works on any date, across midnight, and on a day with no session.
 - Source: tool/live/NOTES.md ("`D.dayName` in `data.js` knows only 18 to 24 Nov; from Wed 25 Nov the page's own copy must
@@ -387,8 +424,15 @@ model, start, end, stretches of work, waits, steps, plan, token trend and total,
 start, end, tokens and parts), hook calls and failures (time, session, hook, result), parts used, his messages and
 absences, and the waiting list. More is allowed: a filled field that is empty today (a helper's parts, the helper behind
 a hook call, one event per use of a part) or a new field passes.
+One exception: the parent. Today's parent is guessed from the title where no launch record names one, and is empty when
+the parent is not on show. It is replaced by the starter with how it is known, judged against the first-page oracle
+(`first-page-poc/measure.mjs` and `build.mjs` run on the same fixture; checks/first-page-oracle.mjs). (Added
+2026-12-01.)
 - Source: MIGRATION-BRIEF section 2.2 ("the Rust reader yields at least every fact today's reader yields from the same
-  session files (more is allowed)"); FEEDBACK-3 (d).
+  session files (more is allowed)"); FEEDBACK-3 (d).;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
 - Floor: 100% of today's facts present and equal. Today: not measured (no Rust reader yet); the reference is today's
   reader's output on the fixture (about 1 MB of data for about 56 sessions and 540 helpers on 24 Nov, tool/live/NOTES.md
   "Measured").
@@ -484,6 +528,58 @@ rest hidden, with a path back up.
   reached. Today: no plan view.
 - Check: C-086 (and C-060, C-061 for his look). Level 2.
 
+### 6.10 Truth, and the first page in layers (added 2026-12-01)
+
+His approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"), for his review of the tool (TOOL-REVIEW-2026-12-01.md;
+point 10, truth, outranks the other nine) and the approved picture (first-page-poc/first-page.png, version 3).
+owner: fp1-0011
+
+**R-090 Never a guess shown as fact.** The tool never shows as fact what it does not know. Every fact the reader gives and every statement the page makes
+carries how it is known: recorded (with the record's place), worked out (with the rule's name) or not known. In Rust
+this is a type, so code that uses 'not known' as a value does not compile. The three are drawn differently, and a
+statement takes the mark of the weakest fact under it.
+- Source: TOOL-REVIEW-2026-12-01.md point 10 and his words added at about 14:50 UTC ("This is basically lying in some way,
+  even if it's a mistake"); the mechanisms borrowed there: provenance of data, and "missing is not a value".
+  owner: fp1-0011
+- Floor: the planted cases are never drawn as fact, and 0 statements lack a record. The planted cases
+  (checks/truth.mjs): parent not known, parent hidden, parent guessed, status not known. Today: today's reader
+  gives the guessed parent as a fact and puts the unknown and the hidden one under him (TOOL-REVIEW "Where the
+  tool does this today"); C-090 run on today's reader is its break-it run.
+- Check: C-090 (its reader half and its page half). Levels 1, 2.
+
+**R-091 One session, one box.** A session with two files (fork or clear) is one session, joined by the app's record and by the fork or clear record.
+- Source: first-page-poc README.md "Counts at 20:02" (today's tool drew 7 boxes under him, 1 of them the second file of a
+  session); FIRST-PAGE-ORCH.md (a) point 2.
+  owner: fp1-0011
+- Floor: on the fixture, the sessions and their files equal the first-page oracle's. Today: today's tool draws a second
+  file as a session of its own; the oracle's count is measured by checks/first-page-oracle.mjs on the fixture it
+  names.
+- Check: C-030 and C-031 against the first-page oracle (FM-01.data). Levels 1, 2.
+
+**R-092 One true status word.** Each session has one status word (working, waits for you, quiet, finished, abandoned, not known), set by the named rules
+of `first-page-poc/README.md` ('The rules'). The two times are computed from the data each read.
+- Source: TOOL-REVIEW-2026-12-01.md point 3 ("it would be written finished instead of quiet ... abandoned, etc.").
+  owner: fp1-0011
+- Floor: on the fixture, every session's word and how it is known equal the first-page oracle's; the planted "status
+  not known" is drawn as not known. Today: the page's D.stateAt writes "quiet" whenever no end is recorded.
+- Check: FM-01.data against the first-page oracle, and C-090. Levels 1, 2.
+
+**R-093 His place is kept.** Changing the view, opening a box or a refresh never moves his place: the thing he acted on keeps its place on screen.
+The view, the opened box and his place are in the address.
+- Source: TOOL-REVIEW-2026-12-01.md point 6 ("It takes me to the top of the page when, like, it should update the page
+  accordingly and not move my perspective of the page").
+  owner: fp1-0011
+- Floor: the box he acted on moves ≤ 1 px across Hooks and back, starting from a scrolled place. Today: it jumps to the
+  top (glue.js sets scrollTop to 0 on a jump; FIRST-PAGE-ORCH.md (a) point 6).
+- Check: C-091. Levels 1, 2.
+
+**R-094 Every control answers.** Every control either does something he can see or says why it cannot.
+- Source: TOOL-REVIEW-2026-12-01.md point 8 ("if I click narrower, what happens? Nothing really happened").
+  owner: fp1-0011
+- Floor: every press of Narrower changes the page or shows a reason. Today: with no session open it outlines the
+  sessions for 1,800 ms, which he saw as nothing.
+- Check: C-093. Levels 1, 2.
+
 ## 7. Non-functional requirements
 
 **R-040 Frames.** The picture never stutters, in any view, page or speed, with the panel open or closed.
@@ -498,9 +594,13 @@ rest hidden, with a path back up.
 - Check: C-004, C-006, C-011. Levels 1, 2.
 
 **R-041 No jumps on refresh.** When new data arrives, a thing that did not change stays where it was.
-- Source: NEXT-ROUND-8 goal 10; MAPPING.md ("nothing that was drawn moves").
+A box he moved stays where he put it. (Added 2026-12-01.)
+- Source: NEXT-ROUND-8 goal 10; MAPPING.md ("nothing that was drawn moves").;
+  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
+  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
+  owner: fp1-0011
 - Floor: things unchanged by a refresh move 0 px. Today: not measured; measurement: C-029.
-- Check: C-029. Levels 1, 2.
+- Check: C-029, C-092. Levels 1, 2.
 
 **R-042 A hook call reaches the picture at once.** From a line added to a hook log to the event leaving the program.
 - Source: FEEDBACK.md ("a live updating animated type sheet"); tool/NOTES.md section 5.
@@ -656,6 +756,12 @@ values: R-040 frames (judged against today's tool in the same run), the smallest
 and memory floors (the build's median of five runs against the slowest of today's five).
 owner: r57-0083
 
+Changes made: 2026-12-01, on his approve of the 16 lines of FIRST-PAGE-ORCH.md (b) ("Yes, all 16"): the statements of
+R-001, R-002, R-007, R-008 (and its floor), R-009, R-013, R-015, R-027 (and its floor) and R-028 changed; R-031 and R-041
+gained a sentence; R-090 to R-094 added (section 6.10). The baselines that freeze today's layout are remade as
+FIRST-PAGE-ORCH.md (b) says, each from JavaScript run on real files.
+owner: fp1-0011
+
 ## 11. Open facts
 
 Each is measured, never guessed, and never put to him as a choice (CLAUDE.md rule 7).
@@ -686,3 +792,5 @@ owner: r58-0039 Floors with a value measured today (by script, by a measurement 
 R-016, R-017, R-018, R-019, R-020, R-023, R-024, R-026, R-027, R-028, R-030, R-032, R-040, R-042, R-044 (live), R-047,
 R-053, R-055). The rest have no measured value today and name the measurement that gives one; the yes-or-no floors of
 R-025, R-029, R-048 to R-050 and R-052 are known to be "no" today.
+Added 2026-12-01: R-090 to R-094 (section 6.10), 81 in all.
+owner: fp1-0011

@@ -13,6 +13,8 @@
 //   node make-fixture.mjs --after <dir> [--now <ms>]            main's copy as the files stood at now (default: 00:05 local of
 //                                                               the last midnight passed); C-034's after fixture, in the oracle
 //   node make-fixture.mjs --measure <dir>                       C-033's frozen tree (makeMeasure), in the oracle
+//   main also copies the desktop app's records of its sessions (copyAppRecords; fp-F1a), unless --after; fixture.json names
+//   their profiles (appProfiles) and count (appRecords). --repo also names the checkout whose session folders are copied.
 // The folder is laid out so today's server runs on it unchanged: home/.claude/projects/<folders> (USERPROFILE=home),
 // repo/.claude/logs (HOOK_LOGS), repo/.claude/settings.json, repo/library/INDEX.md; fixture.json holds now, the folders and
 // every file with its size and sha256.
@@ -23,17 +25,17 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { HERE, ROOT, TOOL, sha } from './lib.mjs';
 
-const dash = (p) => p.replace(/[:\\/]/g, '-');                       // as tool/server.mjs names a project folder
+export const dash = (p) => p.replace(/[:\\/]/g, '-');                       // as tool/server.mjs names a project folder
 export const watched = (repo) => [dash(repo), dash(path.join(repo, 'library')), 'C--research-runs-2026-11-harness-leads'];
 const inside = (base, p) => { const r = path.relative(path.resolve(base), path.resolve(p)); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 
 function listFiles(dir) { const o = []; const go = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); if (e.isDirectory()) go(f); else o.push(f); } }; if (fs.existsSync(dir)) go(dir); return o; }
-function writeManifest(out, extra) {
+export function writeManifest(out, extra) {
   const files = listFiles(out).filter((f) => path.basename(f) !== 'fixture.json').map((f) => { const b = fs.readFileSync(f); return { path: path.relative(out, f).split(path.sep).join('/'), size: b.length, sha256: sha(b) }; });
   const rec = { made: new Date().toISOString(), ...extra, files };
   fs.writeFileSync(path.join(out, 'fixture.json'), JSON.stringify(rec, null, 1)); return rec;
 }
-function freshOut(out) {
+export function freshOut(out) {
   if (inside(ROOT, out)) throw new Error('the fixture holds whole transcripts: it goes outside the repository, not ' + out);
   if (fs.existsSync(out) && fs.readdirSync(out).length) throw new Error(out + ' is not empty: a fixture is never written over');
   fs.mkdirSync(out, { recursive: true });
@@ -74,7 +76,33 @@ export function makeMain({ out, now, home = os.homedir(), repo = ROOT, kind = 'm
   const logs = path.join(repo, '.claude', 'logs'); if (fs.existsSync(logs)) for (const f of fs.readdirSync(logs)) if (f.endsWith('.jsonl')) copy(path.join('.claude', 'logs', f));
   copy(path.join('.claude', 'settings.json')); copy(path.join('library', 'INDEX.md'));
   fs.mkdirSync(path.join(out, 'repo', '.claude', 'logs'), { recursive: true });
-  return writeManifest(out, { kind, now, folders, note: 'the read step also reads .claude/settings.json under each session\'s own working folder (CHECKS.md 2.5, the known leak)' + (upTo ? '; every JSON-lines file as it stood at "now": later lines left out' : '') });
+  const app = upTo ? { profiles: [], records: 0 } : copyAppRecords(home, out);
+  return writeManifest(out, { kind, now, folders, appProfiles: app.profiles, appRecords: app.records, note: 'the read step also reads .claude/settings.json under each session\'s own working folder (CHECKS.md 2.5, the known leak)' + (upTo ? '; every JSON-lines file as it stood at "now": later lines left out' : '') });
+}
+
+// The desktop app's own records of its sessions (fp-F1a, for the first-page oracle; R-031 as changed): every
+// <home>/AppData/Local/Claude-Data/<profile>/claude-code-sessions/**/local_*.json, the profile found by its folder for whoever runs
+// this (R-052), never by this PC's name. Copied with their times of last writing, to the same places under <out>/home. They hold
+// only their latest state, so an upTo fixture (the after fixture) leaves them out: a record written after "now" would tell the
+// oracle what was not known yet (R-090).
+export function appRecordDirs(home) {
+  const base = path.join(home, 'AppData', 'Local', 'Claude-Data'); let list = [];
+  try { list = fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()); } catch { return []; }
+  return list.map((e) => ({ profile: e.name, dir: path.join(base, e.name, 'claude-code-sessions') })).filter((x) => fs.existsSync(x.dir));
+}
+export function copyAppRecords(home, out) {
+  const profiles = [], seen = { records: 0 };
+  for (const { profile, dir } of appRecordDirs(home)) {
+    let n = 0;
+    for (const f of listFiles(dir)) {
+      if (!/^local_.*.json$/.test(path.basename(f))) continue;
+      const dst = path.join(out, 'home', 'AppData', 'Local', 'Claude-Data', profile, 'claude-code-sessions', path.relative(dir, f));
+      fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(f, dst);
+      const st = fs.statSync(f); fs.utimesSync(dst, st.atime, st.mtime); n++;
+    }
+    if (n) { profiles.push(profile); seen.records += n; }
+  }
+  return { profiles, records: seen.records };
 }
 
 // the newest moment written in a fixture's files: transcript timestamps and hook log times
@@ -232,7 +260,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else {
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
       out = path.resolve(String(o.out || path.join(os.homedir(), 'session-tool-checks', 'fixture-' + stamp)));
-      rec = makeMain({ out, now: o.now, home: o.home ? path.resolve(String(o.home)) : undefined, repo: o.repo ? path.resolve(String(o.repo)) : undefined });
+      rec = makeMain({ out, now: o.now, home: o.home ? path.resolve(String(o.home)) : undefined, repo: o.repo ? path.resolve(String(o.repo)) : undefined, watch: o.repo ? path.resolve(String(o.repo)) : undefined });   // --repo: also the checkout whose sessions are copied (fp-F1a; as makeAfter does)
       if (!o.home && !o['no-config']) { const cf = path.join(HERE, 'config.json'); let c = {}; try { c = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch { /* none */ } c.fixture = out.split(path.sep).join('/'); fs.writeFileSync(cf, JSON.stringify(c, null, 1) + '\n'); }
     }
     console.log('fixture ' + rec.kind + ' at ' + out + ': ' + rec.files.length + ' files, now ' + new Date(rec.now).toISOString() + (rec.badLine ? ', bad line ' + rec.badLine.file + ':' + rec.badLine.line : '') + '; fixture.json sha256 ' + sha(fs.readFileSync(path.join(out, 'fixture.json'))));
