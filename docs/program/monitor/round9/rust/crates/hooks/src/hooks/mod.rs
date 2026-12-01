@@ -17,6 +17,7 @@ pub mod owner_report;
 pub mod plan_gate;
 pub mod record_guard;
 pub mod tier_hook;
+pub mod unit_gate;
 pub mod window_ceiling;
 
 use crate::shared::context::Context;
@@ -34,7 +35,7 @@ pub struct Hook {
 /// The hooks, in PLAN.md's order: every call (window-ceiling, tier-hook, record-guard); helper starts and gates
 /// (plan-gate, count-gate, fanout-gate, creep-gate, migration-gate); the rest (owner-report, journal-watch,
 /// library-start); then those wired after the plan (got-reminder, hypothesis-gate, owner-guard).
-pub const HOOKS: [Hook; 14] = [
+pub const HOOKS: [Hook; 15] = [
     Hook {
         name: "window-ceiling",
         entry: window_ceiling::entry,
@@ -90,6 +91,10 @@ pub const HOOKS: [Hook; 14] = [
     Hook {
         name: "owner-guard",
         entry: owner_guard::entry,
+    },
+    Hook {
+        name: "unit-gate",
+        entry: unit_gate::entry,
     },
 ];
 
