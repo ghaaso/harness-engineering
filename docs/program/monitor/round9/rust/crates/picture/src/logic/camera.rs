@@ -108,6 +108,91 @@ pub fn pic_pt(client: [f64; 2], origin: [f64; 2], cam: &Cam) -> [f64; 2] {
     ]
 }
 
+/// A box of the picture as the anchor rule sees it: its key and its top left in the picture's own units.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Placed<'a> {
+    pub key: &'a str,
+    pub x: f64,
+    pub y: f64,
+}
+
+/// Where a picture point is on the screen: `pt * s + t - scroll` on each axis (the stage's scroll offsets are 0 when the
+/// picture fits).
+#[must_use]
+pub fn screen_pt(pt: [f64; 2], cam: &Cam, scroll: [f64; 2]) -> [f64; 2] {
+    [
+        pt[0] * cam.s + cam.tx - scroll[0],
+        pt[1] * cam.s + cam.ty - scroll[1],
+    ]
+}
+
+/// The box that keeps its place (scroll anchoring, N5 of his point 6): the one he acted on when it is still drawn, else
+/// the first box in view (top to bottom, then left to right). A box is in view when its top left lies on the stage.
+/// `None` when nothing qualifies, so the caller keeps the scroll it has.
+#[must_use]
+pub fn pick_anchor<'a>(
+    boxes: &[Placed<'a>],
+    acted: Option<&str>,
+    cam: &Cam,
+    scroll: [f64; 2],
+    stage: Stage,
+) -> Option<&'a str> {
+    if let Some(k) = acted
+        && let Some(b) = boxes.iter().find(|b| b.key == k)
+    {
+        return Some(b.key);
+    }
+    boxes
+        .iter()
+        .filter(|b| {
+            let p = screen_pt([b.x, b.y], cam, scroll);
+            p[0] >= 0.0 && p[0] <= stage.w && p[1] >= 0.0 && p[1] <= stage.h
+        })
+        .min_by(|a, b| {
+            let (pa, pb) = (
+                screen_pt([a.x, a.y], cam, scroll),
+                screen_pt([b.x, b.y], cam, scroll),
+            );
+            pa[1].total_cmp(&pb[1]).then(pa[0].total_cmp(&pb[0]))
+        })
+        .map(|b| b.key)
+}
+
+/// The scroll offsets that put the anchor, now at `new_pt` under `cam`, where it was on the screen before (it was at
+/// `old_pt` under `prev` with scroll `prev_scroll`). Clamped to what the stage can scroll: `cam.w` and `cam.h` are the
+/// scroll size, 0 on an axis that does not scroll.
+#[must_use]
+pub fn anchored_scroll(
+    prev: &Cam,
+    prev_scroll: [f64; 2],
+    old_pt: [f64; 2],
+    new_pt: [f64; 2],
+    cam: &Cam,
+    stage: Stage,
+) -> [f64; 2] {
+    let was = screen_pt(old_pt, prev, prev_scroll);
+    let now = screen_pt(new_pt, cam, [0.0, 0.0]);
+    [
+        (now[0] - was[0]).clamp(0.0, (cam.w - stage.w).max(0.0)),
+        (now[1] - was[1]).clamp(0.0, (cam.h - stage.h).max(0.0)),
+    ]
+}
+
+/// The scroll offsets with no anchor: what he had, held inside what the new picture can scroll (never reset to 0).
+#[must_use]
+pub fn kept_scroll(scroll: [f64; 2], cam: &Cam, stage: Stage) -> [f64; 2] {
+    [
+        scroll[0].clamp(0.0, (cam.w - stage.w).max(0.0)),
+        scroll[1].clamp(0.0, (cam.h - stage.h).max(0.0)),
+    ]
+}
+
+/// N15: a picture laid out for `max_width` and fitted by `fit_cam` scrolls only downward (no sideways scroll).
+#[must_use]
+pub fn scrolls_sideways(cam: &Cam) -> bool {
+    cam.w != 0.0
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -184,5 +269,111 @@ pub(crate) mod tests {
             )?;
         }
         Ok(())
+    }
+    fn stage(w: f64, h: f64) -> Stage {
+        Stage { w, h }
+    }
+
+    #[test]
+    fn the_box_he_acted_on_keeps_its_place() {
+        let prev = Cam {
+            s: 1.0,
+            tx: 0.0,
+            ty: 0.0,
+            w: 0.0,
+            h: 2000.0,
+        };
+        let cam = Cam {
+            s: 1.0,
+            tx: 0.0,
+            ty: 0.0,
+            w: 0.0,
+            h: 2400.0,
+        };
+        // scrolled 500 down; the box was at picture y 700 (screen 200); the new layout puts it at 900
+        let out = anchored_scroll(
+            &prev,
+            [0.0, 500.0],
+            [10.0, 700.0],
+            [10.0, 900.0],
+            &cam,
+            stage(1000.0, 800.0),
+        );
+        let after = screen_pt([10.0, 900.0], &cam, out);
+        assert!((after[1] - 200.0).abs() <= 1.0, "moved to {after:?}");
+    }
+
+    #[test]
+    fn a_change_of_view_does_not_reset_the_scroll() {
+        let cam = Cam {
+            s: 1.0,
+            tx: 0.0,
+            ty: 0.0,
+            w: 0.0,
+            h: 3000.0,
+        };
+        let out = kept_scroll([0.0, 640.0], &cam, stage(1000.0, 800.0));
+        assert!((out[1] - 640.0).abs() < f64::EPSILON);
+        let short = Cam { h: 900.0, ..cam };
+        assert!(
+            (kept_scroll([0.0, 640.0], &short, stage(1000.0, 800.0))[1] - 100.0).abs()
+                < f64::EPSILON
+        );
+    }
+
+    #[test]
+    fn anchor_is_the_acted_box_else_the_first_in_view() {
+        let cam = Cam {
+            s: 1.0,
+            tx: 0.0,
+            ty: 0.0,
+            w: 0.0,
+            h: 3000.0,
+        };
+        let boxes = [
+            Placed {
+                key: "a",
+                x: 10.0,
+                y: 100.0,
+            },
+            Placed {
+                key: "b",
+                x: 10.0,
+                y: 700.0,
+            },
+            Placed {
+                key: "c",
+                x: 300.0,
+                y: 700.0,
+            },
+        ];
+        let st = stage(1000.0, 800.0);
+        assert_eq!(
+            pick_anchor(&boxes, Some("c"), &cam, [0.0, 0.0], st),
+            Some("c")
+        );
+        assert_eq!(
+            pick_anchor(&boxes, Some("gone"), &cam, [0.0, 0.0], st),
+            Some("a")
+        );
+        assert_eq!(pick_anchor(&boxes, None, &cam, [0.0, 650.0], st), Some("b"));
+        assert_eq!(pick_anchor(&boxes, None, &cam, [0.0, 2000.0], st), None);
+    }
+
+    #[test]
+    fn small_windows_scroll_only_downward() {
+        for (w, h) in [(800.0, 600.0), (600.0, 800.0)] {
+            let mw = max_width(w);
+            // a picture as wide as the layout may be, and tall
+            let bb = Bounds {
+                x0: -mw / 2.0,
+                y0: 0.0,
+                x1: mw / 2.0,
+                y1: 3000.0,
+            };
+            let cam = fit_cam(&bb, stage(w, h));
+            assert!(!scrolls_sideways(&cam), "{w} x {h}: {cam:?}");
+            assert!(cam.h > h, "it scrolls down");
+        }
     }
 }
