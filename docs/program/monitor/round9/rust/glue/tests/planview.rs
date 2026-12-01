@@ -89,7 +89,10 @@ fn served() -> Result<String, String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let profile = me
         .ancestors()
-        .find(|p| p.join(format!("server{}", std::env::consts::EXE_SUFFIX)).is_file())
+        .find(|p| {
+            p.join(format!("server{}", std::env::consts::EXE_SUFFIX))
+                .is_file()
+        })
         .ok_or("no built server beside the test")?;
     let exe = profile.join(format!("server{}", std::env::consts::EXE_SUFFIX));
     let root = std::env::temp_dir().join(format!("pv-view-4-{}", std::process::id()));
@@ -97,7 +100,13 @@ fn served() -> Result<String, String> {
     let dash: String = repo
         .to_string_lossy()
         .chars()
-        .map(|c| if matches!(c, ':' | '\\' | '/') { '-' } else { c })
+        .map(|c| {
+            if matches!(c, ':' | '\\' | '/') {
+                '-'
+            } else {
+                c
+            }
+        })
         .collect();
     let folder = home.join(".claude").join("projects").join(dash);
     let fixture = rust_dir().join("crates/reader/oracle/plan/fixture");

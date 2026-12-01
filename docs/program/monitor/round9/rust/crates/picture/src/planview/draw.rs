@@ -1333,7 +1333,7 @@ impl Cx<'_> {
         w: f64,
         lines: f64,
     ) -> f64 {
-        let lh = (size * 1.3).round();
+        let lh = js::round(size * 1.3);
         let mut at = y;
         for l in wrap(&self.m, s, size, weight, w, lines) {
             self.text(x, at, &l, (size, weight, fill), Anchor::Start);
