@@ -215,7 +215,18 @@ async function c012(ctx) {
 }
 
 // ---- C-013 The dragged box
-async function drag(d, p0, p1, hold = 400) {
+// fp-B4 (FIRST-PAGE-ORCH.md (b) 6; R-013 as approved): a press on a box now moves the box, so the range box starts on empty
+// space. A start on a box (or a control) is moved up and left in 4 px steps, which only widens the box, until the point is
+// empty; after 12 steps the box is not drawn and its label says why (the part fails with it).
+const ON_BOX = (p) => '(function(){var e=document.elementFromPoint(' + Math.round(p[0]) + ',' + Math.round(p[1]) + ');return !!(e&&e.closest(\'#stage [data-a], #stage .n[data-k], button, [role="button"]\'))})()';
+export async function emptyStart(d, p) {
+  const q = [p[0], p[1]];
+  for (let i = 0; i <= 12; i++) { if (!(await d.js(ON_BOX(q)))) return q; q[0] -= 4; q[1] -= 4; }
+  return null;
+}
+async function drag(d, p00, p1, hold = 400) {
+  const p0 = await emptyStart(d, p00);
+  if (!p0) return { label: 'no empty space to start the box near ' + p00.map(Math.round).join(','), release: async () => {} };
   await d.mouse('mouseMoved', p0[0], p0[1]); await d.mouse('mousePressed', p0[0], p0[1], { button: 'left', clickCount: 1 });
   for (let i = 1; i <= 6; i++) await d.mouse('mouseMoved', p0[0] + (p1[0] - p0[0]) * i / 6, p0[1] + (p1[1] - p0[1]) * i / 6, { button: 'left', buttons: 1 });
   await sleep(hold); const label = await d.js('(function(){var e=document.querySelector("#box span");return e?e.textContent:""})()');
@@ -293,21 +304,37 @@ async function c014(ctx) {
 
 // ---- C-015 and C-016 The pane's size; beside the panel
 const PROBE = '(function(){' + OP + 'var s=document.getElementById("stage"),h=[];document.querySelectorAll(\'.n[data-k^="h:"]\').forEach(function(e){if(op(e)>0.05&&e.getBoundingClientRect().width>0)h.push(e.getAttribute("data-k"))});return {sw:s.scrollWidth,cw:s.clientWidth,hooks:h,scale:window.__tool.state().scale}})()';
+// fp-B4 (R-009 as approved): sideways scroll is the stage's or the whole page's, whichever is more; the Tier hook by either key
+const SIDEWAYS = '(function(){var s=document.getElementById("stage"),de=document.documentElement;return Math.max(0,s.scrollWidth-s.clientWidth,de.scrollWidth-de.clientWidth)})()';
+const TIER = '[data-k="h:hook:tier-hook"], [data-a="h:hook:tier-hook"]';
+async function probe(d) { const p = await d.js(PROBE), x = await d.js(SIDEWAYS); p.sw = Math.max(p.sw, p.cw + x); return p; }
+// fp-B4 (R-009 as approved: "at 800 x 600 and at 600 px wide"): the same run at 800 x 600 and at 600 x 800
 async function c015(ctx) {
   const d = await replay(ctx), rows = [], bad = [];
-  await d.size(800, 600); await d.home();
-  const look = async (label) => { await d.paint(); await sleep(200); await d.paint(); const p = await d.js(PROBE), e = await d.err(); rows.push(label + ' ' + (Math.round(p.scale * 1000) / 1000) + (p.sw > p.cw + 1 ? ' scrolls ' + (p.sw - p.cw) + ' px' : '')); if (!(p.scale >= 0.95) || p.sw > p.cw + 1 || e) bad.push(label + (e ? ' page error ' + e : '')); };
+  for (const [w, h] of [[800, 600], [600, 800]]) {
+  await d.size(w, h); await d.home();
+  const look = async (label0) => { const label = label0 + ' at ' + w; await d.paint(); await sleep(200); await d.paint(); const p = await probe(d), e = await d.err(); rows.push(label + ' ' + (Math.round(p.scale * 1000) / 1000) + (p.sw > p.cw + 1 ? ' scrolls ' + (p.sw - p.cw) + ' px' : '')); if (!(p.scale >= 0.95) || p.sw > p.cw + 1 || e) bad.push(label + (e ? ' page error ' + e : '')); };
   for (const [l, st] of [['view 0', { level: 0 }], ['view 1', { level: 1 }], ['view 2 BR1', { level: 2, open: 'BR1' }], ['view 3 BR1', { level: 3, open: 'BR1' }], ['History', { page: 'history', level: 0, instant: true }]]) { await d.set(st, 1100); await look(l); }
   await d.set({ page: 'now', level: 2, open: 'UX', t: '03:29', paused: true, instant: true }, 900); await d.set({ answer: 'UX' }, 600); await look('the answer sheet'); await d.key('Escape', 400);
-  await d.home(); await d.set({ level: 1 }, 900); await d.clickAt('[data-k="h:hook:tier-hook"]', { top: true }); await look('view 1, Tier hook pane');
-  await d.set({ panes: 0 }, 300); await d.size(1870, 1050);
+  await d.home(); await d.set({ level: 1 }, 900); if (await d.clickAt(TIER, { top: true })) await look('view 1, Tier hook pane'); else bad.push('view 1 at ' + w + ': no Tier hook to open');
+  await d.set({ panes: 0 }, 300);
+  }
+  await d.size(1870, 1050);
   return { value: 'scale ' + rows.join(', ') + (bad.length ? ' | below the floor: ' + bad.join('; ') : ''), pass: !bad.length };
 }
+// fp-B4 (R-009 as approved: "at 1870 x 1050 and 800 x 600, panel closed and open"): beside the panel at both sizes
 async function c016(ctx) {
-  const d = await replay(ctx); await d.home(); await d.set({ level: 1 }, 1100); await d.paint();
-  const p0 = await d.js(PROBE); await d.clickAt('[data-k="h:hook:tier-hook"]', { top: true }); await d.paint(); await sleep(200); const p1 = await d.js(PROBE), s = await d.state();
-  const lost = p0.hooks.filter((h) => !p1.hooks.includes(h)), e = await errCheck(d, 'C-016'); await d.set({ panes: 0 }, 300);
-  return { value: 'pane ' + panesOf(s).length + ', scale ' + p1.scale + ', sideways ' + Math.max(0, p1.sw - p1.cw) + ' px, ' + p1.hooks.length + ' of ' + p0.hooks.length + ' hooks on show' + (lost.length ? ' (lost ' + lost.join(', ') + ')' : '') + (e ? '; page error ' + e : ''), pass: panesOf(s).length >= 1 && p1.scale >= 0.95 && p1.sw <= p1.cw + 1 && !lost.length && !e };
+  const d = await replay(ctx), out = []; let ok = true;
+  try {
+    for (const [w, h] of [[1870, 1050], [800, 600]]) {
+      await d.size(w, h); await d.home(); await d.set({ level: 1 }, 1100); await d.paint();
+      const p0 = await probe(d); await d.clickAt(TIER, { top: true }); await d.paint(); await sleep(200); const p1 = await probe(d), s = await d.state();
+      const lost = p0.hooks.filter((x) => !p1.hooks.includes(x)), e = await errCheck(d, 'C-016'); await d.set({ panes: 0 }, 300);
+      out.push(w + ' x ' + h + ': pane ' + panesOf(s).length + ', scale ' + p1.scale + ', sideways ' + Math.max(0, p1.sw - p1.cw) + ' px, ' + p1.hooks.length + ' of ' + p0.hooks.length + ' hooks on show' + (lost.length ? ' (lost ' + lost.join(', ') + ')' : '') + (e ? '; page error ' + e : ''));
+      ok = ok && panesOf(s).length >= 1 && p1.scale >= 0.95 && p1.sw <= p1.cw + 1 && p0.hooks.length > 0 && !lost.length && !e;
+    }
+  } finally { await d.size(1870, 1050); }
+  return { value: out.join('; '), pass: ok };
 }
 
 // ---- C-017 The views and the arrow

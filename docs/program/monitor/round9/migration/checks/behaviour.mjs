@@ -70,6 +70,8 @@ export function judgeFix(text) {
   const walks = p3.filter((l) => l.includes('| hook rows up to')), sweeps = p3.filter((l) => l.includes('| samples'));
   // step 0.4 (folded): the first WRONG line is in the value, so a failure says what was wrong
   const sum = (ls, want, e) => { const ok = ls.filter((l) => l.startsWith('ok')).length, w = ls.find((l) => l.startsWith('WRONG')); return { value: ok + ' of ' + want + ' as wanted, ' + e + ' page errors' + (ls.length < want ? ' (only ' + ls.length + ' ran)' : '') + (w ? ' (' + w.replace(/\s+/g, ' ').slice(0, 200) + ')' : ''), pass: ok === want && ls.length === want && e === 0 }; };
+  // fp-B4: run.mjs's C-002 is now the remade steps of fp-page.mjs; 'C-002' here stays part 2 of today's fix group (the old
+  // step buttons #l2 and #l3, which R-002 as approved removes), as fm-more.mjs's FM-01.picture and FM-09.nonode still read it
   return {
     'C-001': sum(p1, 11, errors(body[1])), 'C-002': sum(p2, 12, errors(body[2])),
     'C-003': sum(walks, 10, errors(body[3])), 'C-004': { ...sum(sweeps, 3, 0), sweeps: sweeps.map((l) => { try { return JSON.parse(/\| frames (\{.*\})\s*$/.exec(l)[1]); } catch { return null; } }).filter(Boolean) },
