@@ -122,6 +122,8 @@ mod tests {
     use crate::shared::context::Context;
     use std::path::Path;
 
+    const AWAITING_PORT: &[&str] = &["hypothesis-gate"];
+
     #[test]
     fn every_name_is_found_once() {
         for hook in &HOOKS {
@@ -141,7 +143,7 @@ mod tests {
     #[test]
     fn the_entries_awaiting_their_ports_end_as_an_unknown_name() {
         let ctx = Context::from_parts(Vec::new(), None, Path::new("."));
-        for name in ["hypothesis-gate"] {
+        for name in AWAITING_PORT {
             assert!(find(name).is_some(), "{name}");
             assert_eq!(run(name, &ctx), unknown(name), "{name}");
             let (code, out, err) = run(name, &ctx).parts();
