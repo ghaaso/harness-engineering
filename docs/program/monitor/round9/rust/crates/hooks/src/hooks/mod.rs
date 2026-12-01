@@ -118,11 +118,9 @@ pub fn unknown(name: &str) -> Outcome {
 
 #[cfg(test)]
 mod tests {
-    use super::{HOOKS, find, run, unknown};
+    use super::{HOOKS, find, run};
     use crate::shared::context::Context;
     use std::path::Path;
-
-    const AWAITING_PORT: &[&str] = &["hypothesis-gate"];
 
     #[test]
     fn every_name_is_found_once() {
@@ -138,18 +136,5 @@ mod tests {
         let (code, out, err) = run("no-such-hook", &ctx).parts();
         assert_eq!((code, out.as_str()), (1, ""));
         assert!(err.contains("no-such-hook"));
-    }
-
-    #[test]
-    fn the_entries_awaiting_their_ports_end_as_an_unknown_name() {
-        let ctx = Context::from_parts(Vec::new(), None, Path::new("."));
-        for name in AWAITING_PORT {
-            assert!(find(name).is_some(), "{name}");
-            assert_eq!(run(name, &ctx), unknown(name), "{name}");
-            let (code, out, err) = run(name, &ctx).parts();
-            assert_eq!((code, out.as_str()), (1, ""), "{name}");
-            let head = format!("harness-hooks: no hook named {name:?}; the hooks are ");
-            assert!(err.starts_with(&head), "{name}");
-        }
     }
 }
