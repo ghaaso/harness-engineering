@@ -1,13 +1,18 @@
 //! The read step: the stored sessions, their helpers, who started whom, the marks pinned where they happened
 //! (port of the part of the read step that reaches the page's data).
 
-use crate::app_records::AppRecord;
+use crate::app_records::{AppIndex, AppRecord};
 use crate::embedded::PartsIndex;
 use crate::error::{Diag, ReadError};
 use crate::js::{self, display_or_empty, get, truthy};
 use crate::lines::read_jsonl;
-use crate::model::{Launch, LaunchVia, Mark, SnapHelper, SnapSession, Snapshot, Visit};
+use crate::model::{
+    FileFacts, FileSession, FirstPageInput, Launch, LaunchVia, Mark, SnapHelper, SnapSession,
+    Snapshot, Visit,
+};
+use crate::status::HelperSpan;
 use crate::transcript::{RawVisit, Transcript, TranscriptCtx, read_transcript, word_before_colon};
+use regex::Regex;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -275,10 +280,7 @@ fn assemble_session(
             h.model.clone()
         };
         helpers.push(Helper {
-            id: hf
-                .name
-                .replacen("agent-", "", 1)
-                .replacen(".meta.json", "", 1),
+            id: helper_id(&hf.name),
             kind: hf.kind,
             model,
             finished: truthy(get(&hf.meta, "finished")),
@@ -288,11 +290,7 @@ fn assemble_session(
     js::sort_num(&mut helpers, |h| h.t.t0);
     Some(Full {
         id: f.id,
-        folder: f
-            .folder_path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        folder: folder_name(&f.folder_path),
         hooks_on: hooks_in_settings(px, &t.cwd),
         t,
         helpers,
@@ -612,7 +610,8 @@ fn visits_slim(v: &[RawVisit], base: f64, px: &PartsIndex) -> Vec<Visit> {
         .collect()
 }
 
-/// Reads every stored session and its helpers.
+/// Reads every stored session and its helpers, without the app's records: no file is joined to another by the app's
+/// record, and no starter rests on it. The first page's facts need [`read_snapshot_with`].
 ///
 /// # Errors
 /// `ReadError::Io` when the folder of the sessions cannot be listed.
@@ -622,8 +621,36 @@ pub fn read_snapshot(
     px: &PartsIndex,
     diag: &mut Diag,
 ) -> Result<Snapshot, ReadError> {
+    read_all_files(sources, None, now_ms, px, diag)
+}
+
+/// Reads every stored session and its helpers, and what the first page reads: today's files joined into sessions by
+/// [`join_files`] with the app's `records` (R-091), and the files a launch record or an app record may name as a
+/// starter.
+///
+/// # Errors
+/// `ReadError::Io` when the folder of the sessions cannot be listed.
+pub fn read_snapshot_with(
+    sources: &Sources,
+    records: &[AppRecord],
+    now_ms: f64,
+    px: &PartsIndex,
+    diag: &mut Diag,
+) -> Result<Snapshot, ReadError> {
+    read_all_files(sources, Some(records), now_ms, px, diag)
+}
+
+/// The read; the first page's input is read only when the app's records are given (`Some`, which may be empty).
+fn read_all_files(
+    sources: &Sources,
+    records: Option<&[AppRecord]>,
+    now_ms: f64,
+    px: &PartsIndex,
+    diag: &mut Diag,
+) -> Result<Snapshot, ReadError> {
     let logs = read_hook_logs_of(&sources.repo);
     let mut sessions: Vec<Full> = Vec::new();
+    let mut paths: HashMap<(String, String), FilePaths> = HashMap::new();
     if sources.store.exists() {
         let folders = std::fs::read_dir(&sources.store).map_err(|source| ReadError::Io {
             path: sources.store.clone(),
@@ -645,6 +672,25 @@ pub fn read_snapshot(
             }
         }
         let mut reads = read_jobs(&jobs, px);
+        for f in &listed {
+            let sub = f.folder_path.join(&f.id).join("subagents");
+            paths.insert(
+                (folder_name(&f.folder_path), f.id.clone()),
+                FilePaths {
+                    file: f.folder_path.join(format!("{}.jsonl", f.id)),
+                    helpers: f
+                        .helpers
+                        .iter()
+                        .map(|h| {
+                            (
+                                helper_id(&h.name),
+                                sub.join(h.name.replacen(".meta.json", ".jsonl", 1)),
+                            )
+                        })
+                        .collect(),
+                },
+            );
+        }
         for f in listed {
             if let Some(s) = assemble_session(f, &mut reads, px, diag) {
                 sessions.push(s);
@@ -653,6 +699,9 @@ pub fn read_snapshot(
     }
     js::sort_num(&mut sessions, |s| s.t.t0);
     find_parents(&mut sessions);
+    let first_page = records.map_or_else(FirstPageInput::default, |r| {
+        first_page_input(&sessions, &paths, r, now_ms)
+    });
     let base = js::min_of(sessions.iter().map(|s| s.t.t0));
     let slim = sessions
         .iter()
@@ -716,7 +765,390 @@ pub fn read_snapshot(
         made: now_ms,
         base,
         sessions: slim,
+        first_page,
     })
+}
+
+// ---- What the first page reads of each file (R-090 to R-092; `first-page-poc/measure.mjs` `readSession`) ----------------
+
+/// Where a session file and its helpers' files are.
+struct FilePaths {
+    file: PathBuf,
+    /// Helper id to its transcript.
+    helpers: HashMap<String, PathBuf>,
+}
+
+/// A helper's id from its meta file's name.
+fn helper_id(meta_name: &str) -> String {
+    meta_name
+        .replacen("agent-", "", 1)
+        .replacen(".meta.json", "", 1)
+}
+
+/// A folder's own name.
+fn folder_name(p: &Path) -> String {
+    p.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// A path as the reader shows it (forward slashes, no verbatim prefix), as `transcript.rs` writes it in a place.
+fn shown_path(path: &Path) -> String {
+    let s = path.display().to_string().replace('\\', "/");
+    s.strip_prefix("//?/")
+        .map_or_else(|| s.clone(), str::to_string)
+}
+
+/// When a file was last written (epoch ms), 0 when it cannot be told.
+fn modified_ms(p: &Path) -> f64 {
+    std::fs::metadata(p)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+/// How many UTF-16 units of the first message are kept (`measure.mjs`: `.slice(0, 14000)`).
+const FIRST_TEXT_UNITS: usize = 14_000;
+/// A silence inside a turn is counted when it is longer than a minute.
+const SILENCE_MS: f64 = 60_000.0;
+/// System reminders, removed from the first message's text.
+const REMINDER: &str = r"(?s)<system-reminder>.*?</system-reminder>";
+
+/// One file's records as the first page reads them.
+#[derive(Default)]
+struct Pulse {
+    t0: f64,
+    t1: f64,
+    t1_line: u64,
+    last_msg: f64,
+    turn_open: bool,
+    title: String,
+    agent_name: String,
+    first_text: Option<String>,
+    humans: Vec<f64>,
+    /// (time, the question asked, line) of the last closing report.
+    wrap: Option<(f64, String, u64)>,
+    /// The times of its dated messages and replies.
+    stamps: Vec<f64>,
+    /// (time, whether a turn opens): each message to it, and each reply that ends a turn, in the order read.
+    edges: Vec<(f64, bool)>,
+}
+
+/// `textOf`: a message's text, its parts joined by a space.
+fn text_of(c: Option<&Value>) -> String {
+    match c {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .map(|x| match x {
+                Value::String(s) => s.clone(),
+                _ => match get(x, "text").filter(|v| truthy(Some(v))) {
+                    Some(t) => js::display(Some(t)),
+                    None => match get(x, "content").filter(|v| truthy(Some(v))) {
+                        Some(inner) => text_of(Some(inner)),
+                        None => String::new(),
+                    },
+                },
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => String::new(),
+    }
+}
+
+impl Pulse {
+    /// Reads one file as `measure.mjs` `readSession` does. A line that is not JSON is passed over here without a count:
+    /// the transcript's own read of the same file has counted it (FM-21), and a second count would change today's.
+    fn of(path: &Path, reminder: &Regex) -> Self {
+        let mut p = Self::default();
+        let Ok(bytes) = std::fs::read(path) else {
+            return p;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        let mut line = 0u64;
+        for raw in text.split('\n') {
+            line = line.saturating_add(1);
+            let raw = raw.trim_end_matches('\r');
+            if raw.trim().is_empty() {
+                continue;
+            }
+            if let Ok(o) = serde_json::from_str::<Value>(raw)
+                && o.is_object()
+            {
+                p.read(&o, line, reminder);
+            }
+        }
+        p
+    }
+
+    fn read(&mut self, o: &Value, line: u64, reminder: &Regex) {
+        let t = js::ms_of(get(o, "timestamp"));
+        let typ = js::text(get(o, "type")).unwrap_or("");
+        if js::num_truthy(t) {
+            if !js::num_truthy(self.t0) {
+                self.t0 = t;
+            }
+            if t > self.t1 {
+                self.t1 = t;
+                self.t1_line = line;
+            }
+        }
+        if typ == "custom-title" && truthy(get(o, "customTitle")) {
+            self.title = js::display(get(o, "customTitle"));
+        }
+        if typ == "agent-name" && truthy(get(o, "agentName")) {
+            self.agent_name = js::display(get(o, "agentName"));
+        }
+        let message = get(o, "message").filter(|m| truthy(Some(m)));
+        if typ == "user"
+            && let Some(m) = message
+        {
+            let content = get(m, "content");
+            let is_result = content.and_then(Value::as_array).is_some_and(|c| {
+                c.iter()
+                    .any(|x| js::text(get(x, "type")) == Some("tool_result"))
+            });
+            if !is_result && !truthy(get(o, "isMeta")) {
+                let origin = get(o, "turnOrigin")
+                    .filter(|v| truthy(Some(v)))
+                    .or_else(|| get(o, "origin").filter(|v| truthy(Some(v))));
+                if self.first_text.is_none() {
+                    let text = text_of(content);
+                    let clean = reminder.replace_all(&text, "");
+                    self.first_text = Some(js::slice16(js::trim(&clean), FIRST_TEXT_UNITS));
+                }
+                if js::text(origin) == Some("human") {
+                    self.humans.push(t);
+                }
+                self.last_msg = t;
+                self.turn_open = true;
+                self.edges.push((t, true));
+            } else if is_result {
+                self.last_msg = t;
+                self.turn_open = true;
+            }
+        }
+        if typ == "assistant"
+            && let Some(m) = message
+        {
+            let ends = matches!(
+                js::text(get(m, "stop_reason")),
+                Some("end_turn" | "stop_sequence")
+            );
+            self.last_msg = t;
+            self.turn_open = !ends;
+            if ends {
+                self.edges.push((t, false));
+            }
+            for c in get(m, "content")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if js::text(get(c, "type")) == Some("tool_use")
+                    && js::text(get(c, "name")).is_some_and(|n| n.ends_with("wrap_up"))
+                {
+                    let ask = get(c, "input")
+                        .and_then(|i| get(i, "ask"))
+                        .filter(|v| truthy(Some(v)));
+                    self.wrap = Some((t, display_or_empty(ask), line));
+                }
+            }
+        }
+        if js::num_truthy(t) && (typ == "user" || typ == "assistant") {
+            self.stamps.push(t);
+        }
+    }
+
+    /// The pauses between a turn's end and the next message to it, in ms (`measure.mjs` `pauses`, before rounding).
+    fn pauses_ms(&self) -> Vec<f64> {
+        self.edges
+            .windows(2)
+            .filter_map(|w| match w {
+                [(a, false), (b, true)] => Some(b - a),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The silences over a minute inside its open turns, on the timeline of the file and its helpers (`measure.mjs`).
+    fn silences_ms(&self, helper_stamps: &[f64]) -> Vec<f64> {
+        let mut all: Vec<f64> = self.stamps.iter().chain(helper_stamps).copied().collect();
+        js::sort_num(&mut all, |t| *t);
+        let (mut next, mut open, mut prev) = (0usize, false, 0.0_f64);
+        let mut out = Vec::new();
+        for t in all {
+            while let Some((at, opens)) = self.edges.get(next).copied().filter(|(at, _)| *at <= t) {
+                if !open && opens {
+                    prev = at;
+                }
+                open = opens;
+                next = next.saturating_add(1);
+            }
+            if open && js::num_truthy(prev) && t > prev {
+                let gap = t - prev;
+                if gap > SILENCE_MS {
+                    out.push(gap);
+                }
+            }
+            prev = t;
+        }
+        out
+    }
+}
+
+/// `f` over `items` on up to `MAX_READERS` threads, in the order of `items`. A part whose thread failed is done again
+/// here, so every item has its result.
+fn par_map<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .clamp(1, MAX_READERS);
+    let size = items.len().div_ceil(workers).max(1);
+    let f = &f;
+    std::thread::scope(|scope| {
+        let parts: Vec<_> = items
+            .chunks(size)
+            .map(|chunk| {
+                (
+                    chunk,
+                    scope.spawn(move || chunk.iter().map(f).collect::<Vec<U>>()),
+                )
+            })
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|(chunk, h)| h.join().unwrap_or_else(|_| chunk.iter().map(f).collect()))
+            .collect()
+    })
+}
+
+/// One file's facts for the first page; its helpers, silences and pauses only for a file of today.
+fn file_facts(s: &Full, p: &FilePaths, today: bool, reminder: &Regex) -> FileFacts {
+    let pulse = Pulse::of(&p.file, reminder);
+    let file = shown_path(&p.file);
+    let (pauses_ms, silences_ms, helpers) = if today {
+        let mut stamps = Vec::new();
+        let mut spans = Vec::new();
+        for h in &s.helpers {
+            if let Some(path) = p.helpers.get(&h.id) {
+                stamps.extend(Pulse::of(path, reminder).stamps);
+            }
+            spans.push(HelperSpan {
+                last_ms: h.t.t1,
+                finished: h.finished,
+            });
+        }
+        (pulse.pauses_ms(), pulse.silences_ms(&stamps), spans)
+    } else {
+        (Vec::new(), Vec::new(), Vec::new())
+    };
+    FileFacts {
+        id: s.id.clone(),
+        today,
+        t0: pulse.t0,
+        t1: pulse.t1,
+        t1_place: (pulse.t1_line > 0).then(|| Place::SessionLine {
+            file: file.clone(),
+            line: pulse.t1_line,
+        }),
+        last_msg: pulse.last_msg,
+        turn_open: pulse.turn_open,
+        title: pulse.title,
+        agent_name: pulse.agent_name,
+        first_text: pulse.first_text.unwrap_or_default(),
+        typed_by_you: s
+            .t
+            .first_message
+            .as_ref()
+            .and_then(|m| m.typed_place())
+            .cloned(),
+        launches: s.t.launches.clone(),
+        humans: pulse.humans,
+        wrap: pulse
+            .wrap
+            .map(|(t, ask, line)| (t, ask, Place::SessionLine { file, line })),
+        pauses_ms,
+        silences_ms,
+        helpers,
+    }
+}
+
+/// What the first page reads: today's files (written and last dated since local midnight of `now_ms`, as `measure.mjs`
+/// filters them) joined into sessions by [`join_files`] with the app's records, and every other file that a launch
+/// record or an app record names, which may be a starter that is not of today.
+fn first_page_input(
+    sessions: &[Full],
+    paths: &HashMap<(String, String), FilePaths>,
+    records: &[AppRecord],
+    now_ms: f64,
+) -> FirstPageInput {
+    let day0 = js::local_midnight(now_ms);
+    let Ok(reminder) = Regex::new(REMINDER) else {
+        return FirstPageInput {
+            day0,
+            apps: records.to_vec(),
+            ..FirstPageInput::default()
+        };
+    };
+    let index = AppIndex::new(records);
+    let mut named: HashSet<&str> = sessions
+        .iter()
+        .flat_map(|s| s.t.launches.iter())
+        .filter(|l| l.via == LaunchVia::Launch)
+        .map(|l| l.id.as_str())
+        .collect();
+    named.extend(
+        records
+            .iter()
+            .filter_map(|r| index.by_local.get(&r.spawned_from))
+            .filter_map(|k| records.get(*k))
+            .map(|r| r.cli.as_str()),
+    );
+    let chosen: Vec<(&Full, &FilePaths, bool)> = sessions
+        .iter()
+        .filter_map(|s| {
+            let p = paths.get(&(s.folder.clone(), s.id.clone()))?;
+            let today = s.t.t1 >= day0 && modified_ms(&p.file) >= day0;
+            (today || named.contains(s.id.as_str())).then_some((s, p, today))
+        })
+        .collect();
+    let files: Vec<FileFacts> =
+        par_map(&chosen, |(s, p, today)| file_facts(s, p, *today, &reminder));
+    let joined: Vec<FileSession> = {
+        let at: HashMap<&str, usize> = files
+            .iter()
+            .enumerate()
+            .map(|(k, f)| (f.id.as_str(), k))
+            .collect();
+        let links: Vec<FileLink<'_>> = files
+            .iter()
+            .filter(|f| f.today)
+            .map(|f| FileLink {
+                id: &f.id,
+                t0: f.t0,
+                launches: &f.launches,
+                app: index.by_cli.get(&f.id).copied(),
+            })
+            .collect();
+        join_files(&links, records)
+            .iter()
+            .map(|j| FileSession {
+                files: j
+                    .files
+                    .iter()
+                    .filter_map(|id| at.get(id.as_str()).copied())
+                    .collect(),
+                app: j.app,
+            })
+            .collect()
+    };
+    FirstPageInput {
+        day0,
+        files,
+        sessions: joined,
+        apps: records.to_vec(),
+    }
 }
 
 #[cfg(test)]
