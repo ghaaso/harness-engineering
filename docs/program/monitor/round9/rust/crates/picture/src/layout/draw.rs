@@ -15,7 +15,7 @@ use super::error::LayoutError;
 use super::js;
 use super::text;
 use std::collections::HashMap;
-use truth::{Basis, Known, Statement};
+use truth::{Basis, Known, Stated, Statement};
 
 /// The class `say` gives a text resting on a worked-out fact: the page's one dash (I9), a dashed underline.
 pub const WORKED_OUT_CLASS: &str = "wo";
@@ -191,16 +191,40 @@ impl DrawList {
     /// inside the `<text>`, so the text drawn is exactly the statement's text. Measure [`text::said`], not `text`, before
     /// fitting: it is what is drawn.
     pub fn say(&mut self, text: &str, under: &[Known<()>]) {
-        let mark = truth::weakest(under);
-        let shown = text::said(text, mark);
+        self.say_statement(Statement::new(text, under.to_vec()));
+    }
+
+    /// [`say`](Self::say) for a text that states `session`'s starter or status, `fact`: the statement carries what it is
+    /// about (`Statement::about`), so C-090 can judge it. The fact joins `under`, so the text is never drawn in a mark
+    /// stronger than the fact's own, and a fact that is not known gives no value.
+    pub fn say_about<T: Stated>(
+        &mut self,
+        text: &str,
+        under: &[Known<()>],
+        session: &str,
+        fact: &Known<T>,
+    ) {
+        self.say_statement(Statement::new(text, under.to_vec()).about(session, fact));
+    }
+
+    /// Draws a statement's text in its mark's style as the open element's content, and lists it with the text drawn.
+    fn say_statement(&mut self, mut st: Statement) {
+        let shown = text::said(&st.text, st.mark);
         if let Some(top) = self.open.last().copied().filter(|o| !o.node) {
-            if let Some(class) = mark_class(mark) {
+            if let Some(class) = mark_class(st.mark) {
                 self.add_class(top, class);
             }
-            self.wrap_with_title(&text::told(mark, under));
+            self.wrap_with_title(&text::told(st.mark, &st.under));
         }
         self.content(&shown);
-        self.statements.push(Statement::new(shown, under.to_vec()));
+        st.text = shown;
+        self.statements.push(st);
+    }
+
+    /// Lists a statement the page makes by a mark that is not text (a line from a starter, a status dot), so
+    /// `__tool.statements()` gives it with its record and what it is about (C-090). Nothing is drawn here: the mark is.
+    pub fn say_by_mark(&mut self, st: Statement) {
+        self.statements.push(st);
     }
 
     /// Adds `class` to the open element `top`: joined to its class if it has one, else as a new attribute.

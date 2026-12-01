@@ -9,7 +9,7 @@ use picture::layout::draw::{
     WORKED_OUT_CLASS,
 };
 use picture::layout::text::{self, TextRole};
-use truth::{Basis, Known, Place, Rule, Why};
+use truth::{About, Basis, Fact, Known, Place, Rule, Starter, Stated, Statement, Status, Why};
 
 type Res = Result<(), String>;
 
@@ -245,6 +245,85 @@ fn a_frame_starts_with_no_statements() {
     assert_eq!(l.statements().len(), 1);
     l.clear();
     assert!(l.statements().is_empty());
+}
+
+/// Says `text` about `session`'s `fact` in one `<text>`, and gives the decoded lines buffer.
+fn said_about_in_text<T: Stated>(
+    text: &str,
+    under: &[Known<()>],
+    session: &str,
+    fact: &Known<T>,
+) -> Result<(DrawList, Vec<Element>), String> {
+    let mut l = DrawList::default();
+    l.set_layer(Layer::Lines);
+    l.open(Tag::Text, &[]);
+    l.say_about(text, under, session, fact);
+    l.end();
+    let got = l.decode(Layer::Lines).map_err(|e| format!("{e:?}"))?;
+    Ok((l, got))
+}
+
+#[test]
+fn a_said_starter_carries_what_it_is_about() -> Res {
+    let starter = Known::recorded(
+        Starter::Session {
+            id: "p1".to_string(),
+        },
+        Place::SessionLine {
+            file: "c1.jsonl".to_string(),
+            line: 1,
+        },
+    );
+    let (l, _) = said_about_in_text("started by A1", &[], "c1", &starter)?;
+    let st = l.statements().first().ok_or("nothing listed")?;
+    let about = st.topic().ok_or("no about")?;
+    assert_eq!(
+        (about.session(), about.fact(), about.value(), st.mark),
+        ("c1", Fact::Starter, Some("p1"), Basis::Recorded)
+    );
+    assert!(st.has_record(), "the starter's record lies under it");
+    Ok(())
+}
+
+#[test]
+fn a_status_not_known_is_said_with_no_value_and_its_mark() -> Res {
+    let status: Known<Status> = Known::not_known(Why::NoRecord);
+    let (l, got) = said_about_in_text("not known", &[line(2)], "h4", &status)?;
+    let (_, t) = wrapped(&got)?;
+    assert_eq!(
+        class(t).as_deref(),
+        Some(NOT_KNOWN_CLASS),
+        "drawn as not known"
+    );
+    let st = l.statements().first().ok_or("nothing listed")?;
+    let about = st.topic().ok_or("no about")?;
+    assert_eq!(
+        (about.session(), about.fact(), about.value(), st.mark),
+        ("h4", Fact::Status, None, Basis::NotKnown),
+        "a recorded fact beside it does not lift the gap, and no value is given"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_mark_that_is_not_text_is_listed_and_draws_nothing() -> Res {
+    let mut l = DrawList::default();
+    l.set_layer(Layer::Lines);
+    let working = Known::worked_out(Status::Working, Rule::InATurn);
+    l.say_by_mark(Statement::new("working", Vec::new()).about("w1", &working));
+    assert!(
+        l.decode(Layer::Lines)
+            .map_err(|e| format!("{e:?}"))?
+            .is_empty()
+    );
+    let st = l.statements().first().ok_or("nothing listed")?;
+    assert_eq!(
+        st.topic().and_then(About::value),
+        Some("working"),
+        "a status dot states the word"
+    );
+    assert_eq!(st.mark, Basis::WorkedOut);
+    Ok(())
 }
 
 #[test]
