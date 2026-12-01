@@ -142,9 +142,7 @@ fn count(n: usize) -> u64 {
 /// A session's last record, its helpers' included (`build.mjs`: `lastT = max(t1, …helpers t1 || 0)`).
 fn last_t(f: &StatusFacts) -> f64 {
     let own = f.last.as_ref().map_or(0.0, |(t, _)| *t);
-    js::max_of(
-        std::iter::once(own).chain(f.helpers.iter().map(|h| js::num_or(h.last_ms, 0.0))),
-    )
+    js::max_of(std::iter::once(own).chain(f.helpers.iter().map(|h| js::num_or(h.last_ms, 0.0))))
 }
 
 /// Every time a session's facts are dated by.
@@ -401,12 +399,19 @@ pub fn changes(facts: &[StatusFacts], times: &StatusTimes, now_ms: f64) -> Vec<V
         .iter()
         .enumerate()
         .map(|(i, f)| {
-            let from = if f.start_ms.is_finite() { f.start_ms } else { f64::NEG_INFINITY };
+            let from = if f.start_ms.is_finite() {
+                f.start_ms
+            } else {
+                f64::NEG_INFINITY
+            };
             let mut out: Vec<StatusChange> = Vec::new();
             for (&t, statuses) in points.iter().zip(&at_points).filter(|(t, _)| **t >= from) {
                 let Some(k) = statuses.get(i) else { continue };
                 if out.last().is_none_or(|prev| !same_status(&prev.status, k)) {
-                    out.push(StatusChange { from_ms: t, status: k.clone() });
+                    out.push(StatusChange {
+                        from_ms: t,
+                        status: k.clone(),
+                    });
                 }
             }
             out
@@ -436,8 +441,12 @@ fn change_points(facts: &[StatusFacts], times: &StatusTimes, now_ms: f64) -> Vec
 fn same_status(a: &Known<Status>, b: &Known<Status>) -> bool {
     match (a, b) {
         (
-            Known::NotKnown { why: Why::NoRecordByThen { .. } },
-            Known::NotKnown { why: Why::NoRecordByThen { .. } },
+            Known::NotKnown {
+                why: Why::NoRecordByThen { .. },
+            },
+            Known::NotKnown {
+                why: Why::NoRecordByThen { .. },
+            },
         ) => true,
         _ => a == b,
     }
