@@ -45,7 +45,9 @@ def tiny_model(directory, vocab_words, seed):
     from transformers import BertConfig, BertModel, BertTokenizerFast
 
     torch.manual_seed(seed)
-    vocab = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]"] + [w for w in vocab_words if w and not w.startswith("[")]
+    # [PAD] at 0 and the pass's words at their own ids, so a word the BERT tokenizer keeps whole keeps its shard id
+    vocab = ["[PAD]"] + [w if w and not w.startswith("[") else f"[w{k}]" for k, w in enumerate(vocab_words, 1)]
+    vocab += ["[UNK]", "[CLS]", "[SEP]", "[MASK]"]
     os.makedirs(directory, exist_ok=True)
     with open(os.path.join(directory, "vocab.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(dict.fromkeys(vocab)) + "\n")

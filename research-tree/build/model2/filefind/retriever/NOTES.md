@@ -21,3 +21,7 @@ stores/vectors.py; sentence-transformers 6.3.0's cached loss, GradCache mixin, t
 - test_corrected_loss_vs_softmax.py: 4 passed in 44.53s (the first universe, random vectors at scale 20, put the
   softmax's mass on one or two spans and the correction barely mattered: a fault of the test's set-up, replaced by a
   universe whose mass is spread over dozens of spans). Left: the loss-falls test, broken copies, the three commands.
+- test_loss_falls.py: 1 passed in 6.28s (16 examples of the stand-in, 12 passes, 24 steps: loss 3.20 at step 1 to
+  0.001 at step 24; the re-encoding writes unit vectors from the trained weights). On the way: sentence-transformers'
+  trainer needs `datasets`, which the image lacks; the job runs on the transformers Trainer directly (M14's
+  parenthesis, ORCH section 11), handed back. Left: broken copies, the row's three commands, notes.

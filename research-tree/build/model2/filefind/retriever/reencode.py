@@ -32,5 +32,6 @@ def reencode_store(store_path, model, *, out_dir, name: str, batch_size: int) ->
     finally:
         con.close()
     vs = encode_spans(model, [r[0] for r in rows], [r[1] for r in rows], batch_size=batch_size)
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
     vs.save(Path(out_dir), name)
     return vs
