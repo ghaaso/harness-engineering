@@ -1,0 +1,24 @@
+[card gate] PyTorch allocator capped at 1600 MiB (the job declared 2000 MiB to the gate); PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+20:20:52 run hybrid-worker --job hybrid --out /out/hybrid/hybrid/det-whole1 --lr 0.001 --steps 300 --deterministic
+/opt/kge/lib/python3.11/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+PEAK_MIB 408
+20:21:46 exit 0
+20:21:46 run hybrid-worker --job hybrid --out /out/hybrid/hybrid/det-whole2 --lr 0.001 --steps 300 --deterministic
+/opt/kge/lib/python3.11/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+PEAK_MIB 408
+20:22:31 exit 0
+20:22:31 run hybrid-worker --job hybrid --out /out/hybrid/hybrid/det-cut --lr 0.001 --steps 300 --deterministic --die-after-step 150
+/opt/kge/lib/python3.11/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+20:22:58 exit -9
+20:22:58 run hybrid-worker --job hybrid --out /out/hybrid/hybrid/det-cut --lr 0.001 --steps 300 --deterministic
+/opt/kge/lib/python3.11/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+PEAK_MIB 408
+20:23:26 exit 0
+20:23:27 DETERMINISM hybrid: two unbroken runs differ by norm-relative 0 (max relative 0); cut and resumed against unbroken: norm-relative 0 (max relative 0)
+SMOKE {"versions":{"python":"3.11.2","torch":"2.15.0+cu132","cuda":"13.2","transformers":"5.24.0","sentence-transformers":"6.3.0","numpy":"2.4.6","torch-geometric":"2.8.1","pins_sha256":"557c7d39cc0b76793173cad6f55d19f66a91738ed489b2cdfe7e01c7445903fa"},"card":"NVIDIA GeForce RTX 5070 12199 MiB","job":"hybrid_deterministic","steps":300,"loss_at":{"1":5.152805805206299,"10":5.273486137390137,"50":0.0,"100":0.34796619415283203,"200":0.00011920928955078125,"300":6.326039147097617e-05},"examples_seen":1200,"checkpoint_hash":"fc6a5f2abdf1c2113592833a3d4bb90060f71593ba34edb2ea0ebd9a8e95ba7e","resumed_equals_unbroken":true,"scorer":{"unbroken_twice_max_rel_diff":0.0,"resumed_max_rel_diff":0.0,"lr":0.001,"deterministic_algorithms":true}}
+PEAK_MIB 118
+[card gate] peak reserved 118 MiB, peak allocated 103 MiB (this process, torch.cuda)
