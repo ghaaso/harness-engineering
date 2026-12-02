@@ -12,3 +12,6 @@ Copy `C:/model-build/units/mb-ROWS`, branch `mb/u/mb-ROWS`, cut from `mb/land` a
 - test_no_negative_from_named_files.py: 8 passed in 4.72s (the four guard sets of I1/1, I2/1, C2/1, C2/2 by hand;
   no stored retriever, reader or linear wrong row of a guarded file; valid group reads no later history; property
   test over 200 random pools; linear rows keep their files). Left: probabilities, shards, orders, broken copies.
+- test_sampled_rows_probability.py: 6 passed in 2.95s (stored retriever p = 7 / pool or 1, reader p = 12 / wrong
+  spans of the list by the definitions, linear pi; shard log p equals the table's; hand-worked 0.7, 0.6, 200/420;
+  inclusion rates at p over 4,000 draws for every item). Left: shards, orders, broken copies.
