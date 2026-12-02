@@ -10,6 +10,10 @@
 //!
 //! The oracle folder is `FP_ORACLE`, else the frozen `C:/rust-work/oracle/first-page-20261201T1802Z`; with neither
 //! present the tests fail, they do not skip.
+//!
+//! fp-K3's oracle (PLAN.md step 9.0; the audit's B3, his point 10): a record another session writes while the read runs
+//! (dated after the time the read was made) changes no status at the read, and two reads of the same files give the
+//! same words.
 
 use reader::status::{Ask, HelperSpan, StatusFacts, status_at, times};
 use serde_json::Value;
@@ -405,7 +409,7 @@ fn every_status_now_equals_build_mjs_on_the_fixture() -> Result<(), String> {
     let o = load()?;
     let list = sessions(&o)?;
     let facts = facts_of(&list);
-    let got = status_at(&facts, &times(&facts), o.now);
+    let got = status_at(&facts, &times(&facts), o.now, o.now);
     let rows = self::list(&o.facts, "sessions");
     if got.len() != rows.len() || rows.is_empty() {
         return Err(format!(
@@ -450,7 +454,7 @@ fn the_planted_session_with_no_record_is_not_known() -> Result<(), String> {
         start_ms: o.now,
         ..StatusFacts::default()
     });
-    let got = status_at(&facts, &times(&facts), o.now);
+    let got = status_at(&facts, &times(&facts), o.now, o.now);
     match got.last() {
         Some(Known::NotKnown { why: Why::NoRecord }) => Ok(()),
         other => Err(format!("the planted session gave {other:?}")),
@@ -464,7 +468,7 @@ fn six_hours_before_the_read_no_status_rests_on_the_summary_or_the_archive_flag(
     let list = sessions(&o)?;
     let facts = facts_of(&list);
     let at = o.now - 360.0 * MIN_MS;
-    let got = status_at(&facts, &times(&facts), at);
+    let got = status_at(&facts, &times(&facts), at, o.now);
     let mut wrong = Vec::new();
     for (k, f) in got.iter().zip(&facts) {
         let latest_only = matches!(
@@ -487,5 +491,74 @@ fn six_hours_before_the_read_no_status_rests_on_the_summary_or_the_archive_flag(
         Ok(())
     } else {
         Err(format!("{not_known} not known; wrong: {wrong:?}"))
+    }
+}
+
+/// A session that the read saw start and write 5 s after the time the read was made: on live data sessions write
+/// during the 4 to 8 s read, so their records are dated after the read's time (the audit's B3).
+fn written_during_the_read(read_ms: f64) -> StatusFacts {
+    let at = read_ms + 5_000.0;
+    let id = "planted-written-during-the-read".to_string();
+    StatusFacts {
+        id: id.clone(),
+        start_ms: at,
+        turn_open: true,
+        last: Some((at, Place::SessionLine { file: id, line: 0 })),
+        ..StatusFacts::default()
+    }
+}
+
+#[test]
+fn a_record_written_during_the_read_leaves_every_other_status_as_it_was() -> Result<(), String> {
+    let o = load()?;
+    let list = sessions(&o)?;
+    let facts = facts_of(&list);
+    let before = status_at(&facts, &times(&facts), o.now, o.now);
+    let mut with = facts;
+    with.push(written_during_the_read(o.now));
+    let after = status_at(&with, &times(&with), o.now, o.now);
+    let diffs: Vec<String> = list
+        .iter()
+        .zip(&before)
+        .zip(&after)
+        .filter(|((_, b), a)| b != a)
+        .map(|((j, b), a)| format!("{}: {b:?}, with the record {a:?}", j.id))
+        .collect();
+    if diffs.is_empty() && after.len() == before.len() + 1 {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} of {} statuses changed:\n{}",
+            diffs.len(),
+            before.len(),
+            diffs.join("\n")
+        ))
+    }
+}
+
+#[test]
+fn two_reads_of_the_same_files_give_the_same_words() -> Result<(), String> {
+    let o = load()?;
+    let mut facts = facts_of(&sessions(&o)?);
+    facts.push(written_during_the_read(o.now));
+    let t = times(&facts);
+    // the first read was made before the planted record was written, the second after it
+    let first = status_at(&facts, &t, o.now, o.now);
+    let second = status_at(&facts, &t, o.now + 6_000.0, o.now + 6_000.0);
+    let diffs: Vec<String> = facts
+        .iter()
+        .zip(first.iter().zip(&second))
+        .filter(|(_, (a, b))| describe(a) != describe(b))
+        .map(|(f, (a, b))| format!("{}: {a:?}, then {b:?}", f.id))
+        .collect();
+    if diffs.is_empty() && first.len() == facts.len() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} of {} words differ:\n{}",
+            diffs.len(),
+            facts.len(),
+            diffs.join("\n")
+        ))
     }
 }
