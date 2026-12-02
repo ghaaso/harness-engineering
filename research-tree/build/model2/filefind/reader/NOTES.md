@@ -155,3 +155,37 @@ merge/cut.py, stores (links, changes), channels/g.py, calib/costs.py (head).
   order; the budget for both readers; a Hypothesis oracle over 300 stores; missing inputs). First run: 2 failed, the
   stand-in reader keyed on the uncut code (pass 2 reads the code as cut): the test's table fixed. Left: broken copies,
   the row's tests on the committed state, the rest of this section.
+- Broken copies done (five, below); all failed on their invariant's test. Left: the row's six commands and
+  test_two_pass.py on the committed state, the rest of this section.
+
+### Broken copies (scratch `C:/model-build/target-mb-READ/c26/broken`, a fresh copy of model2 from HEAD 79fd18a8 for each, one mutation in passes.py shown by diff, test_two_pass.py through the lane; the passing run is the final run below)
+
+```
+== broken passes.py (1 anchors without the caller's cut):
+<         up = above_cut(s, pass1[s])
+>         up = bool(pass1[s] > 0)
+FAILED ...::test_anchors_are_pass_ones_above_the_cut_and_pass_two_never_moves_them (and 5 more)
+6 failed, 3 passed in 4.58s
+== broken passes.py (2 the closure reads a link in one direction only):
+<         for k in DIRECTED:
+>         for k in DIRECTED[::2]:
+FAILED ...::test_the_closure_joins_exactly_the_files_tied_to_an_anchor
+FAILED ...::test_the_closure_is_the_files_whose_line_would_show_a_tie (and 4 more)
+6 failed, 3 passed in 4.90s
+== broken passes.py (3 the line written against the anchors' files, the judged span not taken out):
+<     line = facts_line_for(con, {s: facts[s] for s in reading}, "anchor", anchors, asked_at)
+>     line = facts_line_for(con, {s: facts[s] for s in reading}, "anchor", [Anchor("", a.file, None) for a in anchors], asked_at)
+FAILED ...::test_pass_two_reads_lines_relative_to_the_anchors_never_its_own (and 6 more)
+7 failed, 2 passed in 4.56s
+== broken passes.py (4 pass 2 reads every candidate again):
+<     base = [s for s in cands if c2[s] != c1[s]] + new
+>     base = list(cands) + new
+FAILED ...::test_pass_two_reads_what_is_new_or_changed_and_the_rest_keep_pass_one (and 4 more)
+5 failed, 4 passed in 4.54s
+== broken passes.py (5 a greedy fill past the first input that does not fit):
+<             break
+>             continue
+FAILED ...::test_pass_two_fills_the_readers_tokens_as_the_longest_prefix[150m]
+FAILED ...::test_pass_two_fills_the_readers_tokens_as_the_longest_prefix[0.6b]
+2 failed, 7 passed in 4.12s
+```
