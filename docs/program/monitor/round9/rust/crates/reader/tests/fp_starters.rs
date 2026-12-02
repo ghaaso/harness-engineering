@@ -1,0 +1,370 @@
+//! fp-M1's oracle (PLAN.md step 10.1; S2 of the verdict, his points 2 and 4; R-001, R-031, R-090): every start the
+//! records hold is a starter of the first page, with the place it was read.
+//!
+//! The fixture carries the shapes of the records his live sessions keep (read on 2 Dec, ids and field names only, no
+//! message text): the app's record of a session that another started holds `spawnedFrom.sessionId`, an app id
+//! (`local_...`), never a transcript id, and `startChain` {`firstSessionId`, `depth`}; the starter's own app record maps
+//! that app id to its transcript (`cliSessionId`). The started session's transcript opens with a `derived-from` line
+//! whose `sessions[0]` is {`type`, `id`: the starter's transcript id, `via`: `launch`, `started`: its own id}. The cases:
+//! both records (A, and P whose starter ran the day before), the app's record alone (B), the launch line alone (C), and
+//! a session he started (Y, first message marked as typed by him). Every expected value below is the record written,
+//! never the reader's output (FM-01).
+//!
+//! The reader program runs on the fixture with the arguments the server gives it, plus `--app-data`.
+
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+type Res<T> = Result<T, String>;
+
+/// "Now": 1 Dec 2026, 12:00 UTC (the same calendar day from UTC-11 to UTC+11, so every record of today is today).
+const NOW_MS: u64 = 1_796_126_400_000;
+/// The day before, 11:30 UTC: when the starter of P ran.
+const YESTERDAY_MS: u64 = 1_796_038_200_000;
+
+/// The transcript ids (the files' names) and the app's ids of the planted sessions.
+const Y: &str = "c1c1c1c1-0000-4000-8000-0000000000c1";
+const A: &str = "c2c2c2c2-0000-4000-8000-0000000000c2";
+const B: &str = "c3c3c3c3-0000-4000-8000-0000000000c3";
+const C: &str = "c4c4c4c4-0000-4000-8000-0000000000c4";
+const H: &str = "c5c5c5c5-0000-4000-8000-0000000000c5";
+const P: &str = "c6c6c6c6-0000-4000-8000-0000000000c6";
+
+fn local(id: &str) -> String {
+    format!("local_d{}", id.get(1..).unwrap_or(id))
+}
+
+fn short(id: &str) -> String {
+    id.chars().take(8).collect()
+}
+
+/// Where a recorded starter is read, as the fixture writes it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum At {
+    /// The `derived-from` launch line (line 1 of the started session's file).
+    Launch,
+    /// The app's record, field `spawnedFrom`.
+    App,
+    /// Both, the launch line first.
+    Both,
+    /// The first message, marked as typed by him (line 2: line 1 is the title).
+    Typed,
+}
+
+/// One planted start: the session, who started it (`None`: he did), and where the records say so.
+struct Start {
+    session: &'static str,
+    by: Option<&'static str>,
+    at: At,
+}
+
+const STARTS: &[Start] = &[
+    Start {
+        session: Y,
+        by: None,
+        at: At::Typed,
+    },
+    Start {
+        session: A,
+        by: Some(Y),
+        at: At::Both,
+    },
+    Start {
+        session: B,
+        by: Some(A),
+        at: At::App,
+    },
+    Start {
+        session: C,
+        by: Some(A),
+        at: At::Launch,
+    },
+    Start {
+        session: P,
+        by: Some(H),
+        at: At::Both,
+    },
+    Start {
+        session: H,
+        by: None,
+        at: At::Typed,
+    },
+];
+
+fn iso(ms: u64) -> Res<String> {
+    // only two days are written: the day of now and the day before, each from its midnight UTC
+    let today0 = NOW_MS.saturating_sub(43_200_000);
+    let (day, base) = if ms >= today0 {
+        ("2026-12-01", today0)
+    } else {
+        ("2026-11-30", today0.saturating_sub(86_400_000))
+    };
+    let s = ms
+        .checked_sub(base)
+        .and_then(|d| d.checked_div(1000))
+        .ok_or("a time before its day")?;
+    let (h, rest) = (
+        s.checked_div(3600).unwrap_or(0),
+        s.checked_rem(3600).unwrap_or(0),
+    );
+    let (m, sec) = (
+        rest.checked_div(60).unwrap_or(0),
+        rest.checked_rem(60).unwrap_or(0),
+    );
+    Ok(format!("{day}T{h:02}:{m:02}:{sec:02}.000Z"))
+}
+
+/// `minutes` before now, or before the day-before time for the starter of yesterday.
+fn at(minutes: u64, yesterday: bool) -> Res<String> {
+    let from = if yesterday { YESTERDAY_MS } else { NOW_MS };
+    iso(from
+        .checked_sub(minutes.saturating_mul(60_000))
+        .ok_or("a time before 1970")?)
+}
+
+/// The lines of one session's file: its title, the launch line when its starter's record names it, its first message
+/// (marked as typed by him for a session he started), and one reply. No message text: placeholders only.
+fn transcript(s: &Start, minutes: u64, yesterday: bool, cwd: &str) -> Res<Vec<Value>> {
+    let mut lines = vec![
+        json!({ "type": "custom-title", "customTitle": short(s.session), "sessionId": s.session }),
+    ];
+    if let (Some(by), At::Launch | At::Both) = (s.by, s.at) {
+        // the shape of line 1 in his files: the launch line comes first; the title follows it
+        lines.insert(
+            0,
+            json!({ "type": "derived-from", "sessionId": s.session,
+                    "sessions": [{ "type": "session", "id": by, "via": "launch", "started": s.session }] }),
+        );
+    }
+    let mut first = json!({ "type": "user", "timestamp": at(minutes, yesterday)?, "sessionId": s.session, "cwd": cwd,
+                            "uuid": format!("u-{}", short(s.session)), "message": { "role": "user", "content": "x" } });
+    if s.by.is_none()
+        && let Some(o) = first.as_object_mut()
+    {
+        o.insert("turnOrigin".into(), json!("human"));
+    }
+    lines.push(first);
+    lines.push(json!({ "type": "assistant", "timestamp": at(minutes.saturating_sub(1), yesterday)?,
+                       "sessionId": s.session, "cwd": cwd, "uuid": format!("a-{}", short(s.session)),
+                       "message": { "id": format!("msg-{}", short(s.session)), "role": "assistant", "model": "m",
+                                    "content": [{ "type": "text", "text": "y" }], "stop_reason": "end_turn",
+                                    "usage": { "input_tokens": 1, "output_tokens": 1 } } }));
+    Ok(lines)
+}
+
+/// The app's record of a session: its app id, its transcript id, and where another started it, the starter's app id
+/// with the chain the app writes.
+fn app_record(s: &Start, minutes: u64, yesterday: bool) -> Value {
+    let from = if yesterday { YESTERDAY_MS } else { NOW_MS };
+    let created = from.saturating_sub(minutes.saturating_mul(60_000));
+    let mut r = json!({ "sessionId": local(s.session), "cliSessionId": s.session, "title": short(s.session),
+                        "createdAt": created, "lastActivityAt": created.saturating_add(60_000), "isArchived": false });
+    if let (Some(by), At::App | At::Both) = (s.by, s.at)
+        && let Some(o) = r.as_object_mut()
+    {
+        o.insert("spawnedFrom".into(), json!({ "sessionId": local(by) }));
+        o.insert(
+            "startChain".into(),
+            json!({ "firstSessionId": local(Y), "depth": 1 }),
+        );
+    }
+    r
+}
+
+fn write(path: &Path, text: &str) -> Res<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The fixture in a fresh folder: the session files under `home`, the app's records under `app`.
+fn plant(name: &str) -> Res<PathBuf> {
+    let fx = std::env::temp_dir().join(format!("fp-m1-{name}-{}", std::process::id()));
+    if fx.exists() {
+        std::fs::remove_dir_all(&fx).map_err(|e| format!("{}: {e}", fx.display()))?;
+    }
+    let repo = fx.join("repo");
+    let cwd = repo.to_string_lossy().replace('\\', "/");
+    write(&repo.join(".claude").join("settings.json"), "{}\n")?;
+    write(&repo.join("library").join("INDEX.md"), "# index\n")?;
+    std::fs::create_dir_all(repo.join(".claude").join("logs")).map_err(|e| e.to_string())?;
+    let proj = fx
+        .join("home")
+        .join(".claude")
+        .join("projects")
+        .join("C--fx-repo");
+    let records = fx
+        .join("app")
+        .join("Claude-Data")
+        .join("claude_fx")
+        .join("claude-code-sessions")
+        .join("a1")
+        .join("b1");
+    for (k, s) in STARTS.iter().enumerate() {
+        let yesterday = s.session == H;
+        let minutes = 40_u64.saturating_sub(u64::try_from(k).unwrap_or(0).saturating_mul(5));
+        let lines = transcript(s, minutes, yesterday, &cwd)?;
+        let text: Vec<String> = lines.iter().map(Value::to_string).collect();
+        let file = proj.join(format!("{}.jsonl", s.session));
+        write(&file, &format!("{}\n", text.join("\n")))?;
+        let last = if yesterday { YESTERDAY_MS } else { NOW_MS }
+            .saturating_sub(minutes.saturating_sub(1).saturating_mul(60_000));
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .and_then(|f| {
+                let when = SystemTime::UNIX_EPOCH
+                    .checked_add(Duration::from_millis(last))
+                    .ok_or_else(|| std::io::Error::other("a time out of range"))?;
+                f.set_modified(when)
+            })
+            .map_err(|e| format!("{}: {e}", file.display()))?;
+        if s.session != C {
+            let r = app_record(s, minutes, yesterday);
+            write(
+                &records.join(format!("{}.json", local(s.session))),
+                &r.to_string(),
+            )?;
+        }
+    }
+    Ok(fx)
+}
+
+fn run_reader(fx: &Path) -> Res<Value> {
+    let repo = fx.join("repo");
+    let output = Command::new(env!("CARGO_BIN_EXE_reader"))
+        .arg("--now")
+        .arg(NOW_MS.to_string())
+        .arg("--home")
+        .arg(fx.join("home"))
+        .arg("--repo")
+        .arg(&repo)
+        .arg("--logs")
+        .arg(repo.join(".claude").join("logs"))
+        .arg("--app-data")
+        .arg(fx.join("app"))
+        .output()
+        .map_err(|e| format!("the reader did not start: {e}"))?;
+    let err = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() || err.contains("panicked at") {
+        return Err(format!("the reader failed ({}): {err}", output.status));
+    }
+    serde_json::from_slice(&output.stdout).map_err(|e| format!("the reader printed no JSON: {e}"))
+}
+
+fn text<'a>(v: &'a Value, k: &str) -> &'a str {
+    v.get(k).and_then(Value::as_str).unwrap_or("")
+}
+
+/// What a place says, as the fixture would write it: `(kind, file name, line or field)`.
+fn place_is(p: &Value, kind: &str, file: &str, line_or_field: &str) -> bool {
+    let name = text(p, "file").rsplit('/').next().unwrap_or("");
+    let third = match p.get("line").and_then(Value::as_u64) {
+        Some(l) => l.to_string(),
+        None => text(p, "field").to_string(),
+    };
+    text(p, "kind") == kind && name == file && third == line_or_field
+}
+
+/// Why the starter the reader gave for `s` is not the planted one, if it is not.
+fn wrong(s: &Start, starter: Option<&Value>) -> Option<String> {
+    let Some(k) = starter else {
+        return Some("no starter given".into());
+    };
+    let want_value = match s.by {
+        None => json!({ "kind": "you" }),
+        Some(by) => json!({ "kind": "session", "id": short(by) }),
+    };
+    if text(k, "how") != "recorded" || k.get("value") != Some(&want_value) {
+        return Some(format!(
+            "gave {} {}, the records say {want_value}",
+            text(k, "how"),
+            k.get("value").map_or_else(String::new, Value::to_string),
+        ));
+    }
+    let p = k.get("place").cloned().unwrap_or(Value::Null);
+    let launch = |q: &Value| place_is(q, "session_line", &format!("{}.jsonl", s.session), "1");
+    let app = |q: &Value| {
+        place_is(
+            q,
+            "app_record",
+            &format!("{}.json", local(s.session)),
+            "spawnedFrom",
+        )
+    };
+    let typed = |q: &Value| place_is(q, "session_line", &format!("{}.jsonl", s.session), "2");
+    let ok = match s.at {
+        At::Launch => launch(&p),
+        At::App => app(&p),
+        At::Typed => typed(&p),
+        At::Both => {
+            text(&p, "kind") == "both"
+                && p.get("first").is_some_and(launch)
+                && p.get("second").is_some_and(app)
+        }
+    };
+    (!ok).then(|| format!("read at {p}, the records are at {:?}", s.at))
+}
+
+#[test]
+fn every_recorded_start_is_a_starter_with_its_place() -> Res<()> {
+    let fx = plant("starters")?;
+    let data = run_reader(&fx);
+    std::fs::remove_dir_all(&fx).map_err(|e| format!("{}: {e}", fx.display()))?;
+    let data = data?;
+    let page = data
+        .get("firstPage")
+        .and_then(Value::as_array)
+        .ok_or("the data has no firstPage")?;
+    let mut faults = Vec::new();
+    for s in STARTS {
+        let row = page.iter().find(|f| text(f, "id") == short(s.session));
+        match row {
+            None => faults.push(format!("{}: not on the first page", short(s.session))),
+            Some(f) => {
+                if let Some(why) = wrong(s, f.get("starter")) {
+                    faults.push(format!("{}: {why}", short(s.session)));
+                }
+            }
+        }
+    }
+    if faults.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} of {} starts not given as recorded: {}",
+            faults.len(),
+            STARTS.len(),
+            faults.join("; ")
+        ))
+    }
+}
+
+#[test]
+fn a_starter_that_ran_the_day_before_is_given_with_its_own_starter() -> Res<()> {
+    // P's starter H ran the day before: the page keeps H (read from its own file) with its own start, so the chain
+    // from P to him is there for the picture, which decides what is on show
+    let fx = plant("hidden")?;
+    let data = run_reader(&fx);
+    std::fs::remove_dir_all(&fx).map_err(|e| format!("{}: {e}", fx.display()))?;
+    let data = data?;
+    let page = data
+        .get("firstPage")
+        .and_then(Value::as_array)
+        .ok_or("the data has no firstPage")?;
+    let h = page
+        .iter()
+        .find(|f| text(f, "id") == short(H))
+        .ok_or("the starter of the day before is not on the first page")?;
+    let starter = h.get("starter").cloned().unwrap_or(Value::Null);
+    if text(&starter, "how") == "recorded"
+        && starter.get("value") == Some(&json!({ "kind": "you" }))
+    {
+        Ok(())
+    } else {
+        Err(format!("its own start is given as {starter}"))
+    }
+}
