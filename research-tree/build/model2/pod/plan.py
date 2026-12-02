@@ -57,6 +57,8 @@ def load(path_or_dict, full=True):
             start = _req(j, "start_min", name)
             if not (0 <= start < end <= pod_end):
                 raise PlanError(f"job {name!r}: slot {start}-{end} not inside 0-{pod_end}")
+            if not isinstance(j.get("count", False), bool) or (j.get("count") and kind != "main"):
+                raise PlanError(f"job {name!r}: 'count' is true or false, and only a main lane's job is counted")
             jobs[name] = dict(j, card=card, lane=li, lane_kind=kind, after=list(j.get("after", [])),
                               groups=list(j.get("groups", [])))
     for q in queue:
@@ -111,6 +113,12 @@ def lane_jobs(plan, card):
         if lane["card"] == card:
             out.append((lane["kind"], [j["name"] for j in lane["jobs"]]))
     return out
+
+
+def counted_jobs(plan, card=None):
+    """The main jobs whose examples are counted by CP 322-323's rule (plan field "count"), in lane order; one card's or all."""
+    return [j["name"] for lane in plan["lanes"] if lane["kind"] == "main" and card in (None, lane["card"])
+            for j in lane["jobs"] if j.get("count")]
 
 
 def lane_predecessor(plan, name):

@@ -13,7 +13,7 @@ see each other's ends:
     mps.json             the sharing mode for the small lanes (mps.py, written in the first five minutes)
     queue/<item>.claim   a queue item taken by one card (created with O_EXCL: two cards never take the same item)
     status/<card>.txt    the card's status file, rewritten at every change
-    logs/, ckpt/<job>/, hb/<job>
+    logs/, ckpt/<job>/     ckpt/<job> is the job's output folder (POD_CKPT_DIR): its checkpoints and heartbeat.json
 
 Started again after a crash, the command reads `ended/` (those jobs are not run again), counts each job's launches in its
 journal (restarts are not given back), and kills a job's process group that the journal shows still alive (no second
@@ -97,7 +97,7 @@ class CardRunner:
         mine = [n for _, names in self.lanes for n in names]
         self.commands = P.load_commands(plan, commands, names=mine)
         self.all_commands = commands if isinstance(commands, dict) else P.load_commands(plan, commands, names=[])
-        for d in ("ended", "journal", "logs", "ckpt", "hb", "status", "queue"):
+        for d in ("ended", "journal", "logs", "ckpt", "status", "queue"):
             os.makedirs(os.path.join(state, d), exist_ok=True)
         self.journal = os.path.join(state, "journal", f"card-{card}.jsonl")
         self.t0 = pod_t0(state)
@@ -179,7 +179,7 @@ class CardRunner:
         self._status(name, state="running")
         sup = Supervisor(name, argv or self.commands[name]["argv"], env=self._env(name, lane_kind),
                          log_dir=os.path.join(self.state, "logs"), ckpt_dir=os.path.join(self.state, "ckpt", name),
-                         heartbeat_path=os.path.join(self.state, "hb", name), hard_end_wall=hard_end,
+                         hard_end_wall=hard_end,
                          journal_path=self.journal, heartbeat_timeout_s=self.timeout, max_restarts=self.max_restarts,
                          poll_s=self.poll_s, tries_before=tries.get(name, 0), cwd=self.cwd,
                          nice=10 if lane_kind == "cpu" else 0)

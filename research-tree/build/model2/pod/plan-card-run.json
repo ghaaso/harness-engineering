@@ -1,14 +1,14 @@
 {
-  "_source": "CP M3 table (lines 190-201), CP M4 (229-237), CP M8 queue (394-398); spec M2 point 2 (the 3:40 encoding and the 4:20 refit cover the merge-fit group), M3 (model B beside the hybrid, never in the drop order), M7 (the reference drops last), M10 (the hybrid and model B score the validation lists before the reader's last reading). Minutes from the pod's start. The placement of the arms on cards and the hard end of the hybrid and model B at 4:00 are this unit's reading: NOTES.md, handed back.",
+  "_source": "CP M3 table (lines 190-201), CP M4 (229-237), CP M8 queue (394-398); spec M2 point 2 (the 3:40 encoding and the 4:20 refit cover the merge-fit group), M3 (model B beside the hybrid, never in the drop order), M7 (the reference drops last), M10 (the hybrid and model B score the validation lists before the reader's last reading); \"count\": the main jobs whose examples are counted by CP 322-323's rule from the rate read at 0:05-0:20, every reader of spec M5 point 4 (the 150 M in 4:20-7:30 included) and the retriever. Minutes from the pod's start. The placement of the arms on cards and the hard end of the hybrid and model B at 4:00 are this unit's reading: NOTES.md, handed back.",
   "pod_end_min": 480,
   "jobs_from_min": 20,
   "cards": {"1": {"gpu": 0}, "2": {"gpu": 1}, "3": {"gpu": 2}, "cpu": {"gpu": null}},
   "lanes": [
     {"card": "1", "kind": "main", "jobs": [
-      {"name": "c1_retriever", "start_min": 20, "end_min": 220, "role": "pipeline retriever, tuned"},
+      {"name": "c1_retriever", "count": true, "start_min": 20, "end_min": 220, "role": "pipeline retriever, tuned"},
       {"name": "c1_reencode", "start_min": 220, "end_min": 260, "role": "spans encoded again with the tuned retriever",
        "groups": ["validation", "merge_fit", "calibration"]},
-      {"name": "c1_reader150", "start_min": 260, "end_min": 450, "role": "pipeline 150 M reader on the frozen shortlists"},
+      {"name": "c1_reader150", "count": true, "start_min": 260, "end_min": 450, "role": "pipeline 150 M reader on the frozen shortlists"},
       {"name": "c1_final_read", "start_min": 450, "end_min": 480, "role": "validation read in full, tuned and untuned shortlists",
        "after": ["cpu_merge_refit"], "groups": ["validation"]}
     ]},
@@ -17,7 +17,7 @@
       {"name": "arm_kinds_merged", "start_min": 20, "end_min": 450, "role": "arm: one relation for all link kinds"}
     ]},
     {"card": "2", "kind": "main", "jobs": [
-      {"name": "c2_reader150_graph", "start_min": 20, "end_min": 450, "role": "graph family 150 M reader on the linear stage's top 16"},
+      {"name": "c2_reader150_graph", "count": true, "start_min": 20, "end_min": 450, "role": "graph family 150 M reader on the linear stage's top 16"},
       {"name": "c2_final_read", "start_min": 450, "end_min": 480, "role": "validation read in full, as trained and as used",
        "after": ["hybrid_score_val", "model_b_score_val"], "groups": ["validation"]}
     ]},
@@ -35,7 +35,7 @@
       {"name": "arm_no_marks", "start_min": 240, "end_min": 450, "role": "arm: start marks and weights at zero"}
     ]},
     {"card": "3", "kind": "main", "jobs": [
-      {"name": "c3_reader06", "start_min": 20, "end_min": 450, "role": "Qwen3-Reranker-0.6B, fully fine-tuned"},
+      {"name": "c3_reader06", "count": true, "start_min": 20, "end_min": 450, "role": "Qwen3-Reranker-0.6B, fully fine-tuned"},
       {"name": "c3_final_read", "start_min": 450, "end_min": 480, "role": "validation read in full, with card 1's tuned shortlists",
        "after": ["cpu_merge_refit"], "groups": ["validation"]}
     ]},

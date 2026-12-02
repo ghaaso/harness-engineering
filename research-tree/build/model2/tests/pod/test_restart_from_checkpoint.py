@@ -13,6 +13,7 @@ import time
 
 from conftest import Run, toy, wait_for, toy_plan, plain_mps
 from pod.watchdog import read_journal
+from pod.scheduler import CardRunner
 
 
 def test_killed_job_resumes_from_its_checkpoint(tmp_path):
@@ -106,3 +107,41 @@ def test_card_command_started_again_resumes(tmp_path):
     out = json.load(open(os.path.join(state, "ckpt", "j2", "result.json")))
     assert out["acc"] == sum(range(30))  # 435, worked by hand: 29 * 30 / 2
     assert out["resumed_from"] >= 4
+
+
+# ---- the seam with the training code (review entry B1): the real runtime's loop under the watchdog
+REAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "realjob.py")
+
+
+def real_card(tmp_path, *args, timeout_s):
+    """One main job, the landed runtime's loop (realjob.py), through the card command; its output folder is the pod's
+    POD_CKPT_DIR = <state>/ckpt/real."""
+    state = str(tmp_path / "run")
+    plain_mps(state)
+    plan = toy_plan([{"card": "1", "kind": "main", "jobs": [{"name": "real", "start_min": 0, "end_min": 100}]}])
+    cmds = {"real": {"argv": [sys.executable, REAL, str(tmp_path / "shards"), *[str(x) for x in args]]}}
+    res = CardRunner(plan, cmds, "1", state, minute_s=60.0, poll_s=0.05, heartbeat_timeout_s=timeout_s).run()
+    return os.path.join(state, "ckpt", "real"), res["real"]
+
+
+def test_the_real_training_loop_beats_and_is_never_killed_as_hung(tmp_path):
+    # 24 steps, 0.5 s each: about 12 s of steps, twice the watchdog's 6 s, after the start-up (imports) of a few seconds.
+    out, res = real_card(tmp_path, 24, "--step-s", 0.5, timeout_s=6.0)
+    assert res["state"] == "done", res
+    assert res["ends"] == [{"try": 1, "end": "exit", "rc": 0}]
+    hb = json.load(open(os.path.join(out, "heartbeat.json")))
+    assert (hb["step"], hb["examples_seen"]) == (24, 24 * 8)      # 8 examples a step, worked in realjob.py
+    assert json.load(open(os.path.join(out, "status.json")))["state"] == "finished"
+
+
+def test_a_real_job_that_stops_beating_is_killed_and_restarted_from_its_checkpoint(tmp_path):
+    # try 1 checkpoints at steps 4, 8 and 12 and stops beating after step 12 (about 6 s of steps, as long as the
+    # watchdog's period); it is killed as hung and try 2 resumes from step-000000012 and runs to step 16.
+    out, res = real_card(tmp_path, 16, "--step-s", 0.5, "--every-steps", 4, "--hang-at-step", 12, timeout_s=6.0)
+    assert res["state"] == "done", res
+    assert [(e["try"], e["end"], e["rc"]) for e in res["ends"]] == [(1, "hang", None), (2, "exit", 0)]
+    hist = [json.loads(x) for x in open(os.path.join(out, "history.jsonl"))]
+    starts = [h for h in hist if h["state"] == "running" and h["step"] in (0, 12) and "resumed_from" in h]
+    assert [(h["resumed_from"], h["restarts"]) for h in starts] == [(None, 0), ("step-000000012", 1)]
+    st = json.load(open(os.path.join(out, "status.json")))
+    assert (st["state"], st["step"], st["examples_seen"], st["restarts"]) == ("finished", 16, 128, 1)

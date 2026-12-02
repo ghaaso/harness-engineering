@@ -4,6 +4,8 @@ installs the same pins as the image (spec M14). Property tests use Hypothesis fr
 import os
 import re
 import shutil
+import subprocess
+import sys
 
 import pytest
 from hypothesis import given, settings, strategies as st, HealthCheck
@@ -92,14 +94,14 @@ def test_copy_back_manifest_checks_what_arrives_on_the_pc(tmp_path):
     state = str(tmp_path / "run")
     tree(state, {"ckpt/j/ckpt.json": b'{"step": 4}', "ckpt/j/ckpt.json.tmp": b"half", "status/card-1.txt": b"j done\n",
                  "ended/j.json": b"{}", "other/not-copied": b"x"})
-    path, n, _ = copyback.once(state)
+    path, n, _, _ = copyback.once(state)
     assert open(os.path.join(state, "copyback", "latest")).read().strip() == "copyback/" + os.path.basename(path)
     listed = [e[2] for e in hashes.parse(path)]
     assert listed == ["ckpt/j/ckpt.json", "ended/j.json", "status/card-1.txt"]   # no .tmp, nothing outside the parts
     pc = str(tmp_path / "pc")
-    for rel in listed:                       # what the PC half's tar would bring
+    for rel in listed:                       # what the PC half's tar brings
         os.makedirs(os.path.dirname(os.path.join(pc, rel)), exist_ok=True)
-        shutil.copy(os.path.join(state, rel), os.path.join(pc, rel))
+        shutil.copy(os.path.join(path[:-len(".sha256")], rel), os.path.join(pc, rel))   # from the frozen copy
     assert hashes.verify(pc, path) == []
     with open(os.path.join(pc, "ckpt/j/ckpt.json"), "r+b") as f:
         f.seek(10)
@@ -127,3 +129,84 @@ def test_a_changed_version_is_seen():
     assert pins.diff({"torch": "2.15.0+cu132", "numpy": "2.4.6"}, have) == []
     assert pins.diff({"torch": "2.15.0", "numpy": "2.4.6"}, have) == ["VERSION torch: 2.15.0+cu132, pinned 2.15.0"]
     assert pins.diff({"torch": "2.15.0+cu132"}, have) == ["EXTRA numpy==2.4.6"]
+
+
+# ---- the copy-back while a job moves on (review entry B2): the pod half, then the PC half (pull-back.sh) as written,
+# through a stand-in for ssh (it runs the command here, the pod's /workspace/run mapped to the test's state folder; the
+# call numbered CUT_AT is a cut connection, exit 255) and for the 30-minute sleep (it stops the loop after PERIODS).
+FAKE_SSH = r"""#!/bin/bash
+n=$(( $(cat "$CALLS" 2>/dev/null || echo 0) + 1 )); echo $n > "$CALLS"
+[ "$n" = "${CUT_AT:-0}" ] && exit 255
+c="${@: -1}"
+exec bash -c "${c//\/workspace\/run/$STATE}"
+"""
+FAKE_SLEEP = r"""#!/bin/bash
+n=$(( $(cat "$SLEEPS" 2>/dev/null || echo 0) + 1 )); echo $n > "$SLEEPS"
+[ "$n" -ge "$PERIODS" ] && kill -TERM $PPID
+exit 0
+"""
+REAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "realjob.py")
+
+
+def real_steps(tmp_path, state, steps):
+    """The landed runtime's loop (realjob.py) to `steps`, a checkpoint every step (the runtime keeps the last two)."""
+    env = dict(os.environ, POD_CKPT_DIR=os.path.join(state, "ckpt", "real"), POD_TRY="1", POD_JOB="real")
+    r = subprocess.run([sys.executable, REAL, str(tmp_path / "shards"), str(steps), "--every-steps", "1"], env=env,
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-2000:]
+
+
+def pull_back(tmp_path, state, periods, cut_at=0):
+    b = tmp_path / "bin"
+    b.mkdir(exist_ok=True)
+    for name, body in (("ssh", FAKE_SSH), ("sleep", FAKE_SLEEP)):
+        (b / name).write_text(body)
+        os.chmod(b / name, 0o755)
+    for f in ("calls", "sleeps"):
+        (tmp_path / f).unlink(missing_ok=True)
+    env = dict(os.environ, PATH=f"{b}:{os.environ['PATH']}", POD_SSH="pod", STATE=state, CALLS=str(tmp_path / "calls"),
+               SLEEPS=str(tmp_path / "sleeps"), PERIODS=str(periods), CUT_AT=str(cut_at))
+    r = subprocess.run(["bash", os.path.join(MODEL, "pod", "pull-back.sh"), str(tmp_path / "pc")], env=env,
+                       capture_output=True, text=True, timeout=120)
+    return r.stdout + r.stderr
+
+
+def pod_at_step_4(tmp_path):
+    state = str(tmp_path / "run")
+    real_steps(tmp_path, state, 4)                    # checkpoints step-3 and step-4 kept; LATEST names step-4
+    ck = os.path.join(state, "ckpt", "real", "checkpoints")
+    tree(ck, {".tmp-step-000000005/model.pt": b"half",   # a checkpoint being written ...
+              "step-000000005/model.pt": b"half"})       # ... and a folder with a checkpoint's name still being written
+    tree(state, {"logs/real.log": b"line 1\n", "journal/card-1.jsonl": b'{"ev": "start"}\n',
+                 "status/card-1.txt": b"real\tstate=running\n"})
+    r = subprocess.run([sys.executable, "-m", "pod.copyback", "--state", state, "--once"], capture_output=True,
+                       text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return state
+
+
+def test_a_job_that_moves_on_by_a_step_between_manifest_and_pull_passes_the_check(tmp_path):
+    state = pod_at_step_4(tmp_path)
+    real_steps(tmp_path, state, 5)       # the job moves on: step 5 written, step-3 deleted, the cut write removed
+    with open(os.path.join(state, "logs", "real.log"), "ab") as f:
+        f.write(b"line 2\n")             # and its log grows
+    out = pull_back(tmp_path, state, periods=1)
+    assert "every file and hash checked" in out and "CHECK FAILED" not in out, out
+    pc = tmp_path / "pc" / (tmp_path / "pc" / "LAST-GOOD").read_text().strip()
+    from filefind.train.runtime import latest_checkpoint
+    assert latest_checkpoint(pc / "ckpt" / "real").name == "step-000000004"   # whole, and the runtime resumes from it
+    got = sorted(str(p.relative_to(pc)).replace(os.sep, "/") for p in pc.rglob("*") if p.is_file())
+    assert [g for g in got if "checkpoints" in g] == ["ckpt/real/checkpoints/LATEST",
+                                                      "ckpt/real/checkpoints/step-000000004/model.pt",
+                                                      "ckpt/real/checkpoints/step-000000004/progress.json",
+                                                      "ckpt/real/checkpoints/step-000000004/state.pt"]
+    assert (pc / "logs" / "real.log").read_bytes() == b"line 1\n"           # the log as it stood at the manifest
+
+
+def test_the_pc_half_says_a_failed_period_and_tries_again_at_the_next(tmp_path):
+    state = pod_at_step_4(tmp_path)
+    out = pull_back(tmp_path, state, periods=2, cut_at=3)   # call 3 is period 1's transfer: the connection is cut
+    lines = [x for x in out.splitlines() if "copy-back" in x]
+    assert len(lines) == 2 and "CHECK FAILED" in lines[0] and "tried again at the next period" in lines[0], out
+    assert "every file and hash checked" in lines[1], out
+    assert (tmp_path / "pc" / "LAST-GOOD").exists()
