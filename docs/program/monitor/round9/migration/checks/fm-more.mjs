@@ -88,17 +88,24 @@ const normText = (t) => String(t).replace(/\s+/g, ' ').trim();
 //              name from the replay's data in its texts (N10, N21: never cut)
 //   OneWord    a session box whose texts today hold a status word holds one of R-092's six words
 //   FewerLines the layout's lines are no more than today's (R-007 (a)), counted by stroke as setOf counts them
+//   Required   (fp-N4) a retired class frees an element's place, never its presence: an element of a retired class that the
+//              approved picture draws in every one of its layouts (view 0's sets, the layouts with no ops of today's draw.js;
+//              him at the root first, R-001) is required in the Wasm layout wherever the frozen layout drew it
 export function judgeLayouts(js, wasm, j) {
   const kept = [], props = [], drift = [], retired = Object.fromEntries(RETIRED.map((r) => [r.cls, 0]));
+  const opsAll = js.map((_, i) => j.opsOf(i)), pic = js.filter((_, i) => !opsAll[i]);
+  const required = new Set(pic.length ? pic.reduce((a, s) => a.filter((e) => s.includes(e)), pic[0]) : []);
   js.forEach((set, i) => {
-    const ops = j.opsOf(i);
+    const ops = opsAll[i];
     if (!ops) { kept.push(set); return; }
     const made = new Set(j.elementsOfOps(ops));
     if (made.size !== new Set(set).size || set.some((e) => !made.has(e))) { drift.push(i); kept.push(set); return; }
     const keep = new Set(j.elementsOfOps(ops.filter((o) => !RETIRED.some((r) => r.of(o))))), byCls = RETIRED.map((r) => new Set(j.elementsOfOps(ops.filter(r.of))));
     kept.push(set.filter((e) => keep.has(e)));
     for (const e of set) if (!keep.has(e)) { const n = byCls.findIndex((s) => s.has(e)); if (n >= 0) retired[RETIRED[n].cls]++; }
-    const got = wasm[i] || [], said = new Map(got.filter((x) => x.startsWith('text ')).map((x) => { const p = x.indexOf(' ', 5); return [x.slice(5, p), ' ' + x.slice(p + 1) + ' ']; }));
+    const got = wasm[i] || [], have = new Set(got);
+    for (const e of set) if (!keep.has(e) && required.has(e) && !have.has(e)) props.push(i + ': Required ' + e + ' (drawn in every layout of the approved picture) not drawn');
+    const said =new Map(got.filter((x) => x.startsWith('text ')).map((x) => { const p = x.indexOf(' ', 5); return [x.slice(5, p), ' ' + x.slice(p + 1) + ' ']; }));
     const texts = new Map(); for (const o of ops) if (o.op === 'text' && /^s:/.test(o.key)) { if (!texts.has(o.key)) texts.set(o.key, []); texts.get(o.key).push(o.text); }
     for (const [k, ts] of texts) {
       const name = normText(j.nameOf(k) || ''), has = (w) => (said.get(k) || '').includes(' ' + w + ' ');
