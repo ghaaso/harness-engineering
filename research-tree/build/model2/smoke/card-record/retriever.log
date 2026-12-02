@@ -1,0 +1,41 @@
+[card gate] PyTorch allocator capped at 3600 MiB (the job declared 4000 MiB to the gate); PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+20:00:43 end check: planted token absent from the spans of 8 questions
+20:00:43 end check: rows read back: 8 questions, 16 retriever examples
+20:00:43 end check: every retriever positive is a span of a right file of its question
+20:00:45 examples 16, passes 150, order 2400, steps 300
+<All keys matched successfully>
+20:00:55 untuned 0.16666666666666666 chance {'uniform': 0.052051439766721344, 'popularity': 0.4083333333333333}
+20:00:55 run retr-worker --rows /out/retriever/rows --spans /out/retriever/spans.json --order /out/retriever/order.json --out /out/retriever/whole
+<All keys matched successfully>
+steps run in this process: [1] .. [300]
+PEAK_MIB 3006
+20:03:32 exit 0
+20:03:32 run retr-worker --rows /out/retriever/rows --spans /out/retriever/spans.json --order /out/retriever/order.json --out /out/retriever/cut --die-after-step 150
+<All keys matched successfully>
+20:04:48 exit -9
+20:04:48 checkpoint the resume starts from: checkpoint-100
+20:04:48 run retr-worker --rows /out/retriever/rows --spans /out/retriever/spans.json --order /out/retriever/order.json --out /out/retriever/cut --resume
+<All keys matched successfully>
+steps run in this process: [101] .. [300]
+PEAK_MIB 3006
+20:06:51 exit 0
+20:06:55 resumed against unbroken: weights max relative difference 0
+<All keys matched successfully>
+20:07:01 loaded /out/retriever/whole/checkpoint-100/model.safetensors <All keys matched successfully>
+<All keys matched successfully>
+20:07:04 loaded /out/retriever/whole/checkpoint-300/model.safetensors <All keys matched successfully>
+20:07:05 NOISE_FLOOR |measure(step 300) - measure(step 100)| = 0.125000 (0.8750 -> 0.7500); fixture, one cluster, 8 questions
+20:07:05 M6 point 3: loss 3.5064 -> 0.000062; falling True; diverged False
+SMOKE {"versions":{"python":"3.11.2","torch":"2.15.0+cu132","cuda":"13.2","transformers":"5.24.0","sentence-transformers":"6.3.0","numpy":"2.4.6","torch-geometric":"2.8.1","pins_sha256":"557c7d39cc0b76793173cad6f55d19f66a91738ed489b2cdfe7e01c7445903fa"},"card":"NVIDIA GeForce RTX 5070 12199 MiB","job":"retriever","steps":300,"loss_at":{"1":3.506402015686035,"10":3.3098535537719727,"50":0.0016636049840599298,"100":0.0001457291655242443,"200":4.605814683600329e-05,"300":6.20901701040566e-05},"examples_seen":2400,"checkpoint_hash":"46cf1ea21144d5d821985e4e68c498dd9bc8b985c17f088be2c27bef70a0cebc","resumed_equals_unbroken":true,"scorer":{"measure_mean":0.75,"questions":8,"per_question":{"C1/1":1.0,"C2/1":0.0,"C2/2":0.0,"E1/1":1.0,"E2/1":1.0,"I1/1":1.0,"I2/1":1.0,"I3/1":1.0},"untuned_measure_mean":0.16666666666666666,"chance":{"uniform":0.052051439766721344,"popularity":0.4083333333333333},"noise_floor":0.125,"weights_max_rel_diff":0.0,"interval":"none: the stand-in is one cluster (the evaluation package needs at least two strata of clusters)","status":"finished"}}
+20:07:07 shuffle: 16 of 16 examples got another example's positive
+20:07:07 run retr-worker --rows /out/retriever/rows --spans /out/retriever/spans.json --order /out/retriever/order.json --perm /out/retriever/perm.json --out /out/retriever/shuf
+<All keys matched successfully>
+steps run in this process: [1] .. [300]
+PEAK_MIB 3008
+20:10:03 exit 0
+<All keys matched successfully>
+20:10:08 loaded /out/retriever/shuf/checkpoint-300/model.safetensors <All keys matched successfully>
+20:10:09 SHUFFLE_TEST trained on shuffled answers, scored on the true ones: 0.3958; chance uniform 0.0521, by training answers 0.4083; trained on true answers 0.7500; no interval (one cluster)
+SMOKE {"versions":{"python":"3.11.2","torch":"2.15.0+cu132","cuda":"13.2","transformers":"5.24.0","sentence-transformers":"6.3.0","numpy":"2.4.6","torch-geometric":"2.8.1","pins_sha256":"557c7d39cc0b76793173cad6f55d19f66a91738ed489b2cdfe7e01c7445903fa"},"card":"NVIDIA GeForce RTX 5070 12199 MiB","job":"retriever_shuffled","steps":300,"loss_at":{"1":4.542344093322754,"10":4.824772357940674,"50":0.5008406639099121,"100":0.02661735750734806,"200":0.6218842267990112,"300":0.15989425778388977},"examples_seen":2400,"checkpoint_hash":"91dd1c080bfdb7dac0fd24a33ade7ad94c3ece6ff88614d60624a711dbd67b0f","resumed_equals_unbroken":false,"scorer":{"measure_mean":0.3958333333333333,"questions":8,"chance":{"uniform":0.052051439766721344,"popularity":0.4083333333333333},"trained_on_true_answers":0.75,"examples_moved":16,"resumed_equals_unbroken_note":"not run for this job: false is printed for 'not tested'","interval":"none: the stand-in is one cluster (the evaluation package needs at least two strata of clusters)"}}
+PEAK_MIB 2308
+[card gate] peak reserved 2308 MiB, peak allocated 2230 MiB (this process, torch.cuda)
