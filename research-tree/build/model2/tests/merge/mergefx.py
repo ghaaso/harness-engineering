@@ -41,7 +41,8 @@ def all_rows(t: QuestionTable, weight: float) -> Rows:
 
 def merge_question(rng, qid, n_files, n_right, channels=None, kind=None):
     """A merge-fit or validation question: each channel returns about 60 % of the files, a right file a bit more
-    often and with higher scores; each file has one to three spans of 100 to 900 tokens."""
+    often and with higher scores; each file has one to three spans of 100 to 900 tokens. It has no patch file and no
+    incidental row, so its never-negative set (mb-ROWS's guard) is its right files."""
     from filefind.merge.features import CHANNELS, KINDS, merge_table
     from filefind.merge.fit import ListInputs
     channels = CHANNELS if channels is None else channels
@@ -54,7 +55,7 @@ def merge_question(rng, qid, n_files, n_right, channels=None, kind=None):
             if rng.random() < (0.8 if f in right else 0.6):
                 sc[f] = float(rng.normal(1.5 if f in right else 0.0, 1.0))
         scores[c] = sc
-    t = merge_table(qid, kind or KINDS[int(rng.integers(3))], scores, channels, right)
+    t = merge_table(qid, kind or KINDS[int(rng.integers(3))], scores, channels, right, right)
     spans = {f: [f"{f}#s{j}" for j in range(int(rng.integers(1, 4)))] for f in t.candidates}
     tokens = {s: int(rng.integers(100, 900)) for ss in spans.values() for s in ss}
     return t, ListInputs(spans, tokens)

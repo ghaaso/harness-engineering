@@ -16,6 +16,12 @@ validation question's candidates in the merge's order, cut at the frozen list's 
 mean is weighted by the caller's weight per validation question (required: M9's measure weights or another rule,
 handed back).
 
+The rows the fit trains on (M13 point 1, M8 point 1; the review's B1): a question's right files among its candidates,
+label 1, and its candidates outside its never-negative set (the table's, from mb-ROWS's guard), label 0; a file of that
+set that is not right (its own patch's files, an incidental row's file, ...) has no row and is out of every pair and
+every normalisation (`training_rows`). The validation group's rows are every candidate: its labels are read as they are
+(M13 point 6) and the stop measure cuts every candidate.
+
 Rows are sorted by question id and the group sizes come from that same order (RK 4.1). A question's weight (M9:
 mb-LABEL `training_weights`, its weight over its kind's total) reaches LightGBM as the weight of each of its rows
 (M2 point 6), and only after `row_weight_check` has shown on its fixture that the library gives a question the share
@@ -144,9 +150,20 @@ def row_weight_check() -> dict:
 # --- the fit --------------------------------------------------------------------------------------------------------------
 
 def _stack(tables):
+    """Every candidate of each table (the validation group's rows: read as they are, M13 point 6)."""
     X = np.vstack([t.X for t in tables])
     y = np.concatenate([[1.0 if c in t.right else 0.0 for c in t.candidates] for t in tables])
     return X, y, [len(t.candidates) for t in tables]
+
+
+def training_rows(t: MergeTable):
+    """The rows the merge trains on for one question (M2 point 1, M13 point 1, M8 point 1): every right file among its
+    candidates, label 1, and every candidate outside its never-negative set, label 0; a file of that set that is not
+    right is neither a positive nor a negative and has no row. Returns (indices into `t.candidates`, labels)."""
+    if not isinstance(t.never_negative, frozenset):
+        raise MergeError(f"{t.question_id}: its table carries no never-negative set (M13 point 1)")
+    idx = [i for i, c in enumerate(t.candidates) if c in t.right or c not in t.never_negative]
+    return np.array(idx, dtype=np.int64), np.array([1.0 if t.candidates[i] in t.right else 0.0 for i in idx])
 
 
 def merge_scores(fit: MergeFit, t: MergeTable) -> np.ndarray:
@@ -185,7 +202,8 @@ def fit_merge(name: str, train: dict, weights: dict, cluster_of: dict, valid: di
               valid_weights: dict, *, channels, truncation_level: int, num_leaves: int, learning_rate: float,
               budget: int = FROZEN_BUDGET, max_trees: int = MAX_TREES, min_trees: int = MIN_TREES,
               patience: int = PATIENCE) -> MergeFit:
-    """`train`: {question: MergeTable} of the merge-fit group; `weights`: {question: its weight over its kind's total};
+    """`train`: {question: MergeTable} of the merge-fit group, each with the question's never-negative set (its rows
+    are `training_rows`); `weights`: {question: its weight over its kind's total};
     `cluster_of`: {question: cluster} of the training questions; `valid`: {question: MergeTable} of the validation
     group with `valid_lists` {question: ListInputs} and `valid_weights` {question: weight in the stop measure}."""
     import lightgbm as lgb
@@ -207,9 +225,12 @@ def fit_merge(name: str, train: dict, weights: dict, cluster_of: dict, valid: di
     if not scored_valid or set(scored_valid) - set(valid_lists) or set(scored_valid) - set(valid_weights):
         raise MergeError("the stop measure needs validation questions with a right file, each with its lists and weight")
     tq = sorted(train)
-    tabs = [train[q] for q in tq if train[q].candidates]
-    X, y, sizes = _stack(tabs)
-    w = np.concatenate([np.full(len(t.candidates), weights[t.question_id]) for t in tabs])
+    rows = {q: training_rows(train[q]) for q in tq}
+    tabs = [train[q] for q in tq if len(rows[q][0])]
+    X = np.vstack([t.X[rows[t.question_id][0]] for t in tabs])
+    y = np.concatenate([rows[t.question_id][1] for t in tabs])
+    sizes = [len(rows[t.question_id][0]) for t in tabs]
+    w = np.concatenate([np.full(n, weights[t.question_id]) for t, n in zip(tabs, sizes)])
     kind_col = len(column_names(channels)) - 1
     dtr = lgb.Dataset(X, y, group=sizes, weight=w, categorical_feature=[kind_col], free_raw_data=False)
     vq = [q for q in scored_valid if valid[q].candidates]
@@ -233,12 +254,18 @@ def fit_merge(name: str, train: dict, weights: dict, cluster_of: dict, valid: di
     trees = min(max(best, min_trees), booster.current_iteration())
     fit = MergeFit(name, booster, trees, channels, params, frozenset(tq), frozenset(cluster_of[q] for q in tq), {})
     final = share(np.concatenate([merge_scores(fit, t) for t in vtabs]) if vtabs else np.zeros(0), None)[1]
-    losses = [target_loss(merge_order(fit, t), t.right, params) for t in tabs]
+
+    def trained_order(t):          # the question's training rows in the merge's order (the target is over these)
+        idx = rows[t.question_id][0]
+        return order_by(t.question_id, [t.candidates[i] for i in idx], merge_scores(fit, t)[idx])
+
+    losses = [target_loss(trained_order(t), t.right, params) for t in tabs]
     fit.report.update({
         "fit": name, "channels": list(channels), "trees": trees, "truncation_level": truncation_level,
         "budget": budget, "valid_share_inside_budget": final, "valid_questions": len(scored_valid),
         "valid_questions_no_candidate": len(no_cand),
         "train_questions": len(tq), "train_rows": int(len(y)),
+        "train_rows_never_negative": sum(len(train[q].candidates) - len(rows[q][0]) for q in tq),
         "train_questions_no_right_candidate": sum(1 for t in [train[q] for q in tq] if not (t.right & set(t.candidates))),
         "train_target_loss_at_T": float(np.mean([v for v in losses if v is not None])) if any(
             v is not None for v in losses) else None,
