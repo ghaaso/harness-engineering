@@ -125,3 +125,108 @@ One test fault on the first run, in the test, not the code: `git diff --no-index
 No gate refused a call. No install, no download; every container started with `--rm`, one at a time, network off.
 
 DONE
+
+## Repair of 2 Dec (review entry 3.1: the training weights took questions with no pair, and two groups at once)
+
+The one repair round for entry 3.1 of `research-tree/build/model-build/reviews/mb-FIX-REVIEW.md`. Copy
+`C:/model-build/units/mb-LABEL`, branch `mb/u/mb-LABEL`: `mb/land` (7befe033) merged in first as a new merge commit
+(141c4b7d; `--no-ff`, as the branch was an ancestor of the line), then the repair (17ae14c5). Changed:
+`filefind/labels/weights.py` (`training_weights` and one sentence of the module text) and `tests/labels/test_weights.py`;
+nothing else (`git diff --stat 141c4b7d 17ae14c5`: these two files, 143 lines added, 15 removed).
+
+What 3.1 found: M8 point 1's "a question with no rankable right file gives no training pair" was held by no test and
+no caller. `training_questions` returning every question (L21) passed all 25 label tests, and `training_weights(questions)`
+weighted whatever it was handed: no-pair questions took a share of their repository's total, and two groups were
+scaled and capped together (probe P2).
+
+The repair: `training_weights(questions, counts, repos, group)`. `counts` are the questions' `QuestionCounts` (from
+`carry_all`, or `read_counts` of the stored label counts) and say whether each gives a training pair; `repos` are the
+contract's repository rows, whose `group` is the question's group (DC section 5); `group` is the group the weights are
+for, one of the contract's five, with no default. It raises `LabelError` (weights.py 115-128) for a question with no
+pair, a question with no counts, a question whose repository has no row, a question of another group, and a group that
+is not the contract's. The weighting itself is unchanged: the earlier training tests' hand-worked values hold under the
+new call. `training_questions(questions, counts)` is unchanged; it is the selection the caller makes first.
+
+Tests, in `tests/labels/test_weights.py` (the file of the row's third command, so the landing runs them):
+- `test_training_totals_over_the_questions_that_train`: the row's check over the examples that train. Three train
+  repositories labelled through `carry_all` (fixture `labelled`); gh-1 holds two questions with a pair and one with no
+  pair for each way M8 point 1 gives (an added file only, an incidental file only, a file created between the two
+  commits only). By hand: the selection keeps 6 of 9; units 2, 1, 3, median 2, cap 1/2; totals gh-1 1, gh-2 1/2
+  (capped), gh-3 1; the kind 5/2. Each repository's total is summed from the per-question weights, not read back.
+- `test_a_question_with_no_pair_is_refused`: all of gh-1, and each no-pair question alone, raise; so does a question
+  with no counts.
+- `test_two_groups_in_one_call_are_refused`: the review's P2 (gh-1 train, gh-3 valid) raises for either group; train
+  alone gives 1/2 and 1/2 by hand; a missing repository row and a group not in the contract raise.
+- Changed to the new call: the three hand-worked training tests and the property test. The stand-in's now takes its
+  counts from its own labels (`carry_all`, `training_questions`, then the weights with the stand-in's `repos`, gh-0 in
+  train).
+
+Failing, then passing (`d2-embed-gpu:4`, network off, one container at a time, through the lane; the scratch copies in
+`C:/model-build/target-mb-label/`, each broken copy shown by diff against 17ae14c5 before its run):
+```
+(old: the tree at 141c4b7d, the unrepaired code, with the new test file) test_weights.py
+E       TypeError: training_weights() takes 1 positional argument but 4 were given   (7 times)
+7 failed, 5 passed in 2.58s
+(old, a probe in the scratch copy only: the old training_weights(questions) on the same labelled repositories)
+PROBE gh-1 weights: {'gh-1/C2/1': 0.2, 'gh-1/C2/2': 0.2, 'gh-1/C2/3': 0.2, 'gh-1/C2/4': 0.2, 'gh-1/C2/5': 0.2}
+E       assert 0.4 == 1.0 ± 1.0e-06          (gh-1's total over its two questions that train)
+E       Failed: DID NOT RAISE LabelError    (gh-1 of train and gh-3 in one call)
+2 failed in 1.02s
+(l21: 17ae14c5 with training_questions returning every question, weights.py:152) tests/labels/
+FAILED research-tree/build/model2/tests/labels/test_weights.py::test_training_totals_over_the_questions_that_train
+E         At index 2 diff: 'gh-1/C2/3' != 'gh-2/C2/1'
+1 failed, 27 passed in 2.92s
+(nopair: 17ae14c5 with the no-pair refusal off, weights.py:123) tests/labels/
+E       Failed: DID NOT RAISE LabelError
+FAILED research-tree/build/model2/tests/labels/test_weights.py::test_a_question_with_no_pair_is_refused
+1 failed, 27 passed in 2.86s
+(group: 17ae14c5 with the group refusal off, weights.py:127) tests/labels/
+E       Failed: DID NOT RAISE LabelError
+FAILED research-tree/build/model2/tests/labels/test_weights.py::test_two_groups_in_one_call_are_refused
+1 failed, 27 passed in 3.08s
+
+(the row's three commands as written, MB_COPY=C:/model-build/units/mb-LABEL, the copy at 17ae14c5, nothing uncommitted)
+== test_label_mapping
+10 passed in 1.88s
+exit 0
+== test_carried_ranges
+6 passed in 1.54s
+exit 0
+== test_weights
+12 passed in 1.46s
+exit 0
+(docker ps -a --filter ancestor=d2-embed-gpu:4: 0 left)
+```
+
+**What mb-ROWS must pass** (it writes the training weights into the example orders; nothing else calls this):
+```
+_, counts = carry_all(Git(git_dir), questions, answers)   # per repository; or counts = read_counts(path)
+tw = training_weights(training_questions(qs, counts), counts, repos, group)
+```
+- `qs`: only questions of repositories whose `repos.group` is the group trained, selected by the caller before the
+  call; every kind at once is fine (kinds are kept apart inside).
+- Only questions that give a pair: `training_questions` selects them from the counts.
+- `counts`: the `QuestionCounts` of every question passed; `repos`: the row of every question's repository.
+- `group`: stated, no default (`train` for the trained stages; whether the merges' `merge_fit` takes these weights is
+  M2's to say, not this unit's).
+- Anything else raises `LabelError`. Out: `tw.weight[question_id]`, one weight per question, and `tw.kind_total[kind]`,
+  by which each kind's loss is divided (M9 point 3).
+
+Handed back:
+- On what a rankable right file is: nothing. Every case of the stand-in (test_label_mapping's table: right M, D and R
+  files, an added file, a file created between the two commits, a lockfile row) and of the new test (an added file, a
+  `generated` row, a file created between, right files) is settled by M8 point 1's text.
+- Point 7 above (which questions the training weights are over) is now held by the code: the questions handed in,
+  each with a pair, of one group. One consequence with point 6 (units = the sum of 1/`n_in_unit` over the questions
+  handed in): a unit whose questions do not all give a pair counts as a fraction of a unit, and its questions that
+  train keep 1/`n_in_unit` as the contract gives it. Whether `n_in_unit` should count only the unit's questions that
+  train is not stated; built literally.
+
+The unit gate (U3) refused one Write: a probe file in a scratch directory, `C:/model-build/scratch-mb-LABEL/`, that I
+had made with shell commands outside the unit's paths (only the Write was seen). The scratch was moved to the unit's
+build folder `C:/model-build/target-mb-label/`, the place the gate's message names, and the first directory removed.
+No other gate refused a call. Left on disk: `C:/model-build/target-mb-label/` (old, l21, nopair, group; 4.6 MB), for
+the end: remove. Nothing else of the review is repaired here. No install, no download. Window and tokens of this round
+were not counted by it.
+
+DONE
