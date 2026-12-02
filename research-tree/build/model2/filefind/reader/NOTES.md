@@ -20,3 +20,5 @@ causal-LM branch and LogitScore) and Transformer.forward.
 ## Progress (as the work went)
 - test_facts_line_both_forms.py: 4 passed in 4.34s (the ties, the channel facts and both forms worked by hand; the
   pass stores each form cut). Left: the anchors, loss, decode, weights and loss-falls tests, broken copies, notes.
+- test_anchors_exclude_judged_span.py: 4 passed in 8.25s (the pass's every item, a Hypothesis property over 300 drawn
+  questions, the draw's wrong share over 2,000 draws, the disjoint pools). Left: loss, decode, weights, loss falls.
