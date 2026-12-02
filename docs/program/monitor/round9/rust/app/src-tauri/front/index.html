@@ -180,7 +180,8 @@ h1 { margin: 0 6px 0 0; font-size: 21px; font-weight: 700; line-height: 1.2; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2.5px solid #e07b00; outline-offset: 2px; }
 .chip, #clock, #replay { font-variant-numeric: tabular-nums; }
 @media (max-width: 1150px) { h1 { font-size: 18px; } }
-@media (max-width: 760px) {
+/* beside the picture only where the picture still has its readable width (C-023, R-009): the widest wrapped picture needs about 580 px, the panel at least 280, so under 1000 px the panel goes below it and the picture keeps the full width and scrolls downward */
+@media (max-width: 1000px) {
   #mid { flex-direction: column; }
   #side { width: auto; height: 42%; border-left: 0; border-top: 2px solid #18212d; }
 }
@@ -527,7 +528,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   // The page cannot read files itself: the tool's server reads them (GET /file, read-only, inside the repository only).
   var side = $('side'), panes = [];
   var HOWTO = 'This page was opened from the disk, and a page opened from the disk cannot read files. To read it here, start the tool’s server and open the served page:<pre class="mc">node docs/program/monitor/round9/tool/server.mjs\n\nhttp://127.0.0.1:7419/          your live sessions\nhttp://127.0.0.1:7419/?replay   this replay</pre>Until then, VS Code and File pane above open the file outside the tool.';
-  function sideSync() { side.hidden = !panes.length; document.body.style.setProperty('--side', panes.length && window.innerWidth > 760 ? side.offsetWidth + 'px' : '0px'); }
+  function sideSync() { side.hidden = !panes.length; document.body.style.setProperty('--side', panes.length && window.innerWidth > 1000 ? side.offsetWidth + 'px' : '0px'); }
   function paneHead(d) {
     return '<div class="ph"><span class="pk pk-' + d.kind + '">' + d.kind + '</span><b title="' + esc(d.title) + '">' + esc(d.title) + '</b><span class="pbs">' +
       '<button data-keep title="Keep this one open: the next click then opens beside it">Keep</button>' +
