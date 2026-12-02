@@ -54,6 +54,13 @@ const APPROACH: f64 = 10.0;
 /// `GUTTER` would run too near the row above.
 const TIGHT: f64 = 6.0;
 
+/// How far inside the edge that faces his trunk a line from the trunk comes down into a box: past the box's rounded
+/// corner and the arrow's half width, and well short of the middle of the box above.
+const LAND: f64 = 14.0;
+/// The middle of the gap between two rows of cards (`CARD_GAP` of the tree, 26 px): where a line from the trunk turns
+/// toward the box below.
+const GAP_ROW: f64 = 13.0;
+
 /// A point of a route.
 type Pt = (f64, f64);
 
@@ -315,6 +322,17 @@ fn down_way(s: Pt, t: Pt, rows: Vec<f64>) -> Way {
         plain: down_plain(s, t, &rows),
         rows,
     }
+}
+
+/// The way of a line from him down his trunk (from `s`, under him) into the top of `n`, which hangs beside the trunk
+/// ([`Tree::trunk`]): down the trunk to the middle of the gap above `n`, across to `LAND` inside the edge of `n` that
+/// faces the trunk, and down into its top. Every turn stays in the trunk's channel or that gap, so the line never comes
+/// down under the body of the box above `n` (his point 10: an arrow out of the middle of a box's underside reads as
+/// started by that box).
+fn trunk_way(s: Pt, n: &SessionNode) -> Way {
+    let b = session_box(n);
+    let x = if n.cx < s.0 { b.r - LAND } else { b.l + LAND };
+    down_way(s, (x, n.y - 2.0), vec![n.y - GAP_ROW, n.y - APPROACH])
 }
 
 /// A routed line: its points, and whether it keeps clear of every box it does not join (`false`: drawn straight because
@@ -879,8 +897,9 @@ fn starter_line(ctx: &Ctx<'_>, out: &mut Out, router: &Router, tie: &Tie<'_>, wa
     say_line(ctx, out, tie.from, tie.child, tie.kind);
 }
 
-/// The lines of the tree (no opened session): from him to each box he started, and from each box to each shown box it
-/// started or that took over from it.
+/// The lines of the tree (no opened session): from him to each box he started (down the bus into its top, or down his
+/// trunk into its top near the trunk when his boxes hang on both sides of it), and from each box to each shown box it started or that
+/// took over from it.
 fn plain_lines(ctx: &Ctx<'_>, tree: &Tree, router: &Router, out: &mut Out) {
     let you = (tree.x_you, tree.y_you + 24.0);
     for n in shown(tree).into_iter().filter(|n| started_by_you(ctx, n)) {
@@ -889,8 +908,13 @@ fn plain_lines(ctx: &Ctx<'_>, tree: &Tree, router: &Router, out: &mut Out) {
             child: n,
             kind: LineKind::Started,
         };
-        let rows = vec![tree.y_bus, n.y - APPROACH, n.y - TIGHT];
-        let way = down_way(you, (n.cx, n.y - 2.0), rows);
+        let way = match tree.trunk {
+            Some(t) => trunk_way((t, you.1), n),
+            None => {
+                let rows = vec![tree.y_bus, n.y - APPROACH, n.y - TIGHT];
+                down_way(you, (n.cx, n.y - 2.0), rows)
+            }
+        };
         starter_line(ctx, out, router, &tie, &way);
     }
     for p in shown(tree) {

@@ -56,6 +56,9 @@ pub struct SessionNode {
     /// The session on show that a record says started it; `None` when the record names him, a session not on show, or
     /// nothing, or the starter is worked out or not known (the module's contract).
     pub parent: Option<usize>,
+    /// A box at the top that a line from him comes to: no parent on show, and its start recorded as his
+    /// ([`lines::started_by_you`](super::lines::started_by_you), the one test the lines use). Set where the tree is laid.
+    pub from_you: bool,
     /// The box it stands for on the first page and in History; `None` in the other views.
     pub work: Option<WorkBox>,
     pub unseen_fail_names: Vec<String>,
@@ -147,6 +150,9 @@ pub struct Tree {
     pub y_you: f64,
     pub y_bus: f64,
     pub bus_x: f64,
+    /// His trunk's x when his boxes do not fit one row: they hang on both sides of it, each reached from the side, and
+    /// `x_you` stands over it ([`lay_normal`]); `None` when his line is the bus over one row.
+    pub trunk: Option<f64>,
     pub box_x: f64,
     pub margin_x: f64,
     pub max_col: Option<usize>,
@@ -590,9 +596,151 @@ enum Arrange {
     Clock,
 }
 
-/// Puts the shown sessions in a normal tree: roots in a row (wrapping into rows when they do not fit), each with its children below it (see `Tree::block`).
-/// Sets `y`, `cx` (centred on 0), `tree_l`, `tree_r`, `tree_bottom`. No rails and no sideways scroll for any box
-/// that fits. `avail` is the width the picture may have; `arrange` says how the roots stand.
+/// Where the roots' blocks stand, relative to the top left of the part they make: the nodes placed, its width, its bottom.
+struct Part {
+    placed: Placed,
+    w: f64,
+    bottom: f64,
+}
+
+impl Tree {
+    /// `roots` side by side from the left, starting at `y0`, wrapping into a new row when the next block passes `avail`
+    /// (`clock`: one under another). Each block is given at most `avail` (on the clock its root's own width).
+    fn wrap_roots(&self, roots: &[usize], avail: f64, clock: bool, y0: f64) -> Part {
+        let mut placed: Placed = Vec::new();
+        let (mut x, mut y, mut row_h, mut w) = (0.0_f64, y0, 0.0_f64, 0.0_f64);
+        for &r in roots {
+            // on the clock a block is given only its root's own width: what it opened wraps one under another
+            let room = if clock {
+                let (a, rr) = self.reach(r);
+                a + rr
+            } else {
+                js::min(self.ideal_w(r, 0), avail)
+            };
+            let b = self.block(r, room, 0);
+            if x > 0.0 && (clock || x + b.w > avail) {
+                y += row_h + CARD_GAP;
+                x = 0.0;
+                row_h = 0.0;
+            }
+            for (ni, cx, by) in b.placed {
+                placed.push((ni, x + cx, y + by));
+            }
+            row_h = js::max(row_h, b.h);
+            w = js::max(w, x + b.w);
+            x += b.w + CG;
+        }
+        Part {
+            placed,
+            w,
+            bottom: y + row_h,
+        }
+    }
+
+    /// His boxes when they do not fit one row: hung in rows on both sides of his trunk, the first on the left, the next
+    /// on the right, each block's near edge `stub` from the trunk, so his line reaches each box from the side and runs
+    /// past no box it does not end at (the trunk's channel holds no box). One column, right of the trunk, when two do
+    /// not fit. The stub is half the width left over, kept between `CG / 2` and `CG`. Returns the part and the trunk's
+    /// x in it.
+    fn hang(&self, his: &[usize], avail: f64) -> (Part, f64) {
+        let half = js::max(0.0, (avail - CG) / 2.0);
+        let blocks: Vec<Block> = his
+            .iter()
+            .map(|&r| self.block(r, js::min(self.ideal_w(r, 0), half), 0))
+            .collect();
+        let widest = |bs: &[Block], side: usize, step: usize| {
+            bs.iter()
+                .skip(side)
+                .step_by(step)
+                .map(|b| b.w)
+                .fold(0.0, js::max)
+        };
+        let (wl, wr) = (widest(&blocks, 0, 2), widest(&blocks, 1, 2));
+        let two = wl <= half + 0.5 && wr <= half + 0.5;
+        let blocks = if two {
+            blocks
+        } else {
+            let room = js::max(0.0, avail - CG / 2.0);
+            his.iter()
+                .map(|&r| self.block(r, js::min(self.ideal_w(r, 0), room), 0))
+                .collect()
+        };
+        let (trunk, stub, w) = if two {
+            let stub = js::min(CG, js::max(CG / 2.0, (avail - wl - wr) / 2.0));
+            (wl + stub, stub, wl + 2.0 * stub + wr)
+        } else {
+            let all_w = widest(&blocks, 0, 1);
+            let stub = js::min(CG, js::max(CG / 2.0, avail - all_w));
+            (0.0, stub, stub + all_w)
+        };
+        let per_row = if two { 2 } else { 1 };
+        let mut placed: Placed = Vec::new();
+        let mut y = 0.0_f64;
+        for row in blocks.chunks(per_row) {
+            let mut row_h = 0.0_f64;
+            for (k, b) in row.iter().enumerate() {
+                let x = if two && k == 0 {
+                    trunk - stub - b.w
+                } else {
+                    trunk + stub
+                };
+                for &(ni, cx, by) in &b.placed {
+                    placed.push((ni, x + cx, y + by));
+                }
+                row_h = js::max(row_h, b.h);
+            }
+            y += row_h + CARD_GAP;
+        }
+        let bottom = js::max(0.0, y - CARD_GAP);
+        (Part { placed, w, bottom }, trunk)
+    }
+
+    /// The roots of `Arrange::Rows`. The span of his line holds only the boxes it comes to (R-001, R-090; his point 10):
+    /// the rest (a starter not on show or not known) stand outside it, each group in its order. When every root fits
+    /// one row, the rest stand at its left and his boxes at its right under the bus. Else his boxes stand first, in one
+    /// row under the bus when they fit it, else hung on both sides of his trunk ([`Tree::hang`]), centred over the
+    /// picture, and the rest stand in the rows below the last of his, which his line never reaches. Returns the part and
+    /// his trunk's x in it, if any.
+    fn lay_rows(&self, roots: &[usize], avail: f64) -> (Part, Option<f64>) {
+        let (his, rest): (Vec<usize>, Vec<usize>) = roots
+            .iter()
+            .partition(|&&i| self.all.get(i).is_some_and(|n| n.from_you));
+        let row_w = |rs: &[usize]| {
+            rs.iter()
+                .map(|&r| self.block(r, js::min(self.ideal_w(r, 0), avail), 0).w)
+                .sum::<f64>()
+                + CG * js::num(rs.len().saturating_sub(1))
+        };
+        if his.is_empty() || row_w(roots) <= avail {
+            let order: Vec<usize> = rest.iter().chain(&his).copied().collect();
+            return (self.wrap_roots(&order, avail, false, 0.0), None);
+        }
+        let (mut part, trunk) = if his.len() < 2 || row_w(&his) <= avail {
+            (self.wrap_roots(&his, avail, false, 0.0), None)
+        } else {
+            let (p, t) = self.hang(&his, avail);
+            (p, Some(t))
+        };
+        let below = (!rest.is_empty())
+            .then(|| self.wrap_roots(&rest, avail, false, part.bottom + CARD_GAP));
+        let w = js::max(part.w, below.as_ref().map_or(0.0, |b| b.w));
+        let off = (w - part.w) / 2.0;
+        for p in &mut part.placed {
+            p.1 += off;
+        }
+        if let Some(b) = below {
+            part.placed.extend(b.placed);
+            part.bottom = b.bottom;
+        }
+        part.w = w;
+        (part, trunk.map(|t| t + off))
+    }
+}
+
+/// Puts the shown sessions in a normal tree: roots in rows (see [`Tree::lay_rows`]; on the clock one under another), each
+/// with its children below it (see `Tree::block`). Sets `y`, `cx` (centred on 0), `tree_l`, `tree_r`, `tree_bottom` and
+/// `trunk`. No rails and no sideways scroll for any box that fits. `avail` is the width the picture may have; `arrange`
+/// says how the roots stand.
 fn lay_normal(tree: &mut Tree, avail: f64, arrange: Arrange) {
     let mut roots: Vec<usize> = tree
         .shown
@@ -600,45 +748,25 @@ fn lay_normal(tree: &mut Tree, avail: f64, arrange: Arrange) {
         .copied()
         .filter(|&i| tree.all.get(i).is_some_and(|n| n.parent.is_none()))
         .collect();
-    let clock = arrange == Arrange::Clock;
-    if clock {
+    let (part, trunk) = if arrange == Arrange::Clock {
         // stable; a start that is not known orders after every known one (R-090: no time is made up for it)
         let start = |i: usize| tree.all.get(i).and_then(|n| n.start).unwrap_or(f64::NAN);
         roots.sort_by(|&a, &b| js::cmp_num(start(a), start(b)));
-    }
-    let mut placed: Placed = Vec::new();
-    let (mut x, mut y, mut row_h, mut tree_w) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
-    for &r in &roots {
-        // on the clock a block is given only its root's own width: what it opened wraps one under another
-        let room = if clock {
-            let (a, rr) = tree.reach(r);
-            a + rr
-        } else {
-            js::min(tree.ideal_w(r, 0), avail)
-        };
-        let b = tree.block(r, room, 0);
-        if x > 0.0 && (clock || x + b.w > avail) {
-            y += row_h + CARD_GAP;
-            x = 0.0;
-            row_h = 0.0;
-        }
-        for (ni, cx, by) in b.placed {
-            placed.push((ni, x + cx, y + by));
-        }
-        row_h = js::max(row_h, b.h);
-        tree_w = js::max(tree_w, x + b.w);
-        x += b.w + CG;
-    }
-    let tb = y + row_h;
-    for (ni, cx, y) in placed {
+        (tree.wrap_roots(&roots, avail, true, 0.0), None)
+    } else {
+        tree.lay_rows(&roots, avail)
+    };
+    let tree_w = part.w;
+    for (ni, cx, y) in part.placed {
         if let Some(n) = tree.all.get_mut(ni) {
             n.cx = cx - tree_w / 2.0;
             n.y = y;
         }
     }
+    tree.trunk = trunk.map(|t| t - tree_w / 2.0);
     tree.tree_l = -tree_w / 2.0;
     tree.tree_r = tree_w / 2.0;
-    tree.tree_bottom = tb;
+    tree.tree_bottom = part.bottom;
 }
 
 /// Makes room for each folded quiet stretch: the band stands above the first session that started after it, and that
@@ -833,6 +961,7 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         }
         n.deep = n.open && n.card;
         n.heir = None;
+        n.from_you = n.parent.is_none() && super::lines::started_by_you(ctx, &n);
         if let Some(slot) = tree.all.get_mut(i) {
             *slot = n;
         }
@@ -870,17 +999,22 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     };
     narrow_cards_to_fit(ctx, tree, page_w, arrange);
     place_bands(ctx, tree, &gaps);
-    let roots: Vec<f64> = shown
-        .iter()
-        .filter_map(|&i| tree.all.get(i))
-        .filter(|n| n.parent.is_none())
-        .map(|n| n.cx)
-        .collect();
-    tree.x_you = if roots.is_empty() {
-        0.0
-    } else {
-        (js::min_of(&roots) + js::max_of(&roots)) / 2.0
+    // he stands over his trunk, else over the middle of the boxes his line comes to (the bus spans only them), else
+    // over the middle of the roots
+    let mid = |his: bool| -> Option<f64> {
+        let xs: Vec<f64> = shown
+            .iter()
+            .filter_map(|&i| tree.all.get(i))
+            .filter(|n| n.parent.is_none() && (n.from_you || !his))
+            .map(|n| n.cx)
+            .collect();
+        (!xs.is_empty()).then(|| (js::min_of(&xs) + js::max_of(&xs)) / 2.0)
     };
+    tree.x_you = tree
+        .trunk
+        .or_else(|| mid(true))
+        .or_else(|| mid(false))
+        .unwrap_or(0.0);
     if hist && !shown.is_empty() {
         draw_clock(ctx, tree, out);
     }
