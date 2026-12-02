@@ -152,7 +152,11 @@ kbd { font: 12px Consolas, monospace; border: 1px solid #c3c9d2; border-radius: 
   #head { padding: 6px 12px; gap: 6px 10px; min-height: 0; }
   #pages button { height: 30px; padding: 0 10px; font-size: 14px; }
   #clock { margin: 0; }
-  #levels { order: 5; flex-basis: 100%; gap: 8px; font-size: 14px; }
+  #levels { order: 5; gap: 8px; font-size: 14px; }
+  #right { display: contents; }
+  #jumpb { margin-left: auto; }
+  #chips { order: 6; margin-left: auto; }
+  #jumpb kbd { display: none; }
   #views button, .end { height: 30px; padding: 0 10px; font-size: 14px; }
   #where { display: none; }
   #right { gap: 10px; }
@@ -401,13 +405,13 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   // ---------- the head: the numbers and buttons that follow the picture ----------
   var VIEWS = ['All sessions', 'Hooks', 'One session', 'Its files'];
   function waitFacts() {
-    var c = window.__tool && window.__tool.counts ? window.__tool.counts() : null;
-    return c && typeof c.waiting === 'number' ? { known: true, n: c.waiting, tags: c.waitingTags || [] } : { known: false, n: 0, tags: [] };
+    var c = booted ? G.input('counts', 0, 0, 0, '') : null, w = c && c.waits;
+    return w && typeof w.n === 'number' ? { known: true, n: w.n, text: w.text, tags: w.sessions || [] } : { known: false, n: 0, text: '', tags: [] };
   }
   function header() {
     var hist = page === 'history', grp = level === 2 && group.length > 1, W = waitFacts();
     // the count is the glue's (counts(), one set of facts with the boxes); a page that has none says nothing about waits
-    var chips = W.known ? (W.n ? '<button class="chip wait" data-ans="' + esc(W.tags[0] || '') + '" title="Answer here"><i class="dot" aria-hidden="true"></i><span>' + W.n + (W.n > 1 ? ' sessions wait for you' : ' session waits for you') + '</span></button>' : '<span class="chip nowait">nothing waits for you</span>') : '';
+    var chips = W.known ? (W.n ? '<button class="chip wait" data-ans="' + esc(W.tags[0] || '') + '" title="Answer here"><i class="dot" aria-hidden="true"></i><span>' + esc(W.text) + '</span></button>' : '<span class="chip nowait">' + esc(W.text) + '</span>') : '';
     var nar = window.innerWidth <= 1150, key = chips + level + open + group.join() + page + nar;
     if (key !== headKey) {
       headKey = key; $('chips').innerHTML = chips;
@@ -751,6 +755,8 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       if (booted) { var s = G.tool.air('hook'); flights = s.flights.length; folds = s.folds.length; }
       return { page: page, live: LIVE, m: m, clock: D.hm(Math.floor(m)), level: level, open: open, group: group, rel: ST && ST.header.rel, panes: panes.map(function (p) { return p.kind + ': ' + p.title + (p.keep ? ' (kept)' : ''); }), near: 26, reach: 52, sel: sel, links: ST && ST.header.sel, playing: playing, speed: speed, cap: CAP, scale: f[10], scroll: f.length ? [Math.round(f[13]), Math.round(f[14])] : null, rails: ST && ST.header.rails, nodes: booted ? G.nodeCount() : 0, flights: flights, folds: folds, calls: BASECALLS + pushed, sessions: D.sessions.length, pending: pending.length };
     },
+    counts: function () { return booted ? G.input('counts', 0, 0, 0, '') : null; },
+    statements: function () { return booted ? G.input('statements', 0, 0, 0, '').statements : []; },
     perf: function (reset) { var p = G.perf(reset); return { frames: p.frames, slowest: Math.round(p.slowest * 10) / 10, over34: p.over34 }; },
     schedule: function () { return G.tool.air('hook'); },
     push: function (c) { pushed++; HOOKC.push(c); return G.tool.push(c); },   // as today's addCall: the failure pane reads the pushed calls too
