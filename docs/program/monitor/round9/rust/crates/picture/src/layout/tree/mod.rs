@@ -1,9 +1,31 @@
 //! The sessions of the day (draw.js "the sessions of the day", "the tree", "one session"): which sessions are drawn,
-//! card or pill and their sizes, rows in start order, columns where a child that takes over keeps its parent's line,
-//! wrapped rows under a parent when the tree is wider than `maxW`, the clock down the side with the owner's absences and the
-//! folded quiet stretches (history), and the one-session view with its chain of ancestors and its children beside it.
-//! Also the helpers of the opened session (`hs`), which levels 2 and 3 read.
+//! their sizes, a normal tree with wrapped rows under a parent when the tree is wider than `maxW`, the clock down the
+//! side with the owner's absences and the folded quiet stretches (history), and the one-session view with its chain of
+//! starters above and what it started beside it. Also the helpers of the opened session (`hs`), which levels 2 and 3
+//! read.
+//!
+//! **Contract for fp-K2 (cards), fp-K7 (lines) and fp-K8 (History)**, written by fp-K1 before the bodies (FM-06):
+//! - Who started whom comes only from the state's `starter` with how it is known (R-001, R-090), through
+//!   [`boxes::layers`]: the picture's `Session` has no `parent`. [`SessionNode::parent`] is the session on show that a
+//!   record says started it (`Known::Recorded` of `Starter::Session`; loops cut as `boxes.rs` cuts them), else `None`;
+//!   [`SessionNode::kids`] are the sessions it started, in order of start. Nothing else makes a parent.
+//! - All sessions and History (no group, no session opened): [`Tree::shown`] holds the box roots of the opened levels
+//!   ([`Tree::levels`]): the first page (one box per session he started, or whose starter is not known or not on show,
+//!   in `boxes.rs`'s order), then for each box opened ([`Tree::opened`], from the top) the boxes of what its root
+//!   started, one level at a time. A shown node's `kids` hold only its shown children (those of an opened box); its
+//!   [`SessionNode::work`] is the box it stands for (members, holder, starter, status, waits and work inside).
+//! - A shown node with no parent is a box at the top: a line from him only where `work.starter` is
+//!   `Known::Recorded { value: Starter::You, .. }`; a starter not known or not on show is drawn as such, never as a line
+//!   from him. A node with a parent hangs under it, joined by a recorded line.
+//! - A box's size follows its name and the width on offer only ([`size_box`]: `BOX_W` wide, the name wrapped whole at
+//!   15.5 px weight 600 inside 12 px each side, `BOX_PAD + lines x BOX_LINE` high: the name's baselines at 19 + 19 i,
+//!   the status line's at `h - 17`); never a status word, a step, helpers or a failure. With the order fixed by the
+//!   roots' start, a refresh that changes words moves no box (R-041, C-029).
+//! - Several sessions opened together (`group`) and one session opened (`focus`) keep their cards
+//!   ([`size_card`]) and the recorded starters above them.
+//! - The boxes opened come in through [`lay_tree_opened`]; [`lay_tree`] is the first page with none opened.
 
+use super::boxes::{self, BoxId, BoxLevel, WorkBox};
 use super::draw::{Attr, Tag, Val};
 use super::error::LayoutError;
 use super::input::{Level, SessionState};
@@ -29,8 +51,13 @@ pub struct SessionNode {
     pub open: bool,
     /// Index into `st.sessions`; `None` is `EMPTY`.
     pub x: Option<usize>,
+    /// The sessions on show that a record says it started, in order of start (on the first page: only those shown).
     pub kids: Vec<usize>,
+    /// The session on show that a record says started it; `None` when the record names him, a session not on show, or
+    /// nothing, or the starter is worked out or not known (the module's contract).
     pub parent: Option<usize>,
+    /// The box it stands for on the first page and in History; `None` in the other views.
+    pub work: Option<WorkBox>,
     pub unseen_fail_names: Vec<String>,
     pub fail_ids: Vec<String>,
     pub past_ids: Vec<String>,
@@ -92,10 +119,15 @@ pub struct HelperSlot {
 /// What the tree placed, for the sections after it.
 #[derive(Debug, Clone, Default)]
 pub struct Tree {
-    /// The day's sessions in start order (`all`).
+    /// The day's sessions on show at the minute, in start order (`all`).
     pub all: Vec<SessionNode>,
-    /// Indices into `all` of the sessions drawn, in draw order (`shown`).
+    /// Indices into `all` of the sessions drawn, in draw order (`shown`): on the first page and in History the box roots
+    /// of the opened levels, level by level.
     pub shown: Vec<usize>,
+    /// The levels of boxes on show, from the top: the first page, then the level each opened box opens to.
+    pub levels: Vec<BoxLevel>,
+    /// The boxes opened, from the top (the steps of the path that named a box at their level).
+    pub opened: Vec<BoxId>,
     /// The opened session (`foc`).
     pub focus: Option<usize>,
     /// The sessions opened together (`GRP`).
@@ -178,22 +210,37 @@ fn hook_name(ctx: &Ctx<'_>, id: &str) -> String {
         .map_or_else(|| id.to_string(), |p| p.name.clone())
 }
 
-/// The sessions of the day, their parents and children, failures and the opened one(s) (draw.js up to `foc`).
+/// The sessions of the day, who started whom by the records, failures and the opened one(s) (draw.js up to `foc`),
+/// with no box opened.
 pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
+    Ok(select_opened(ctx, &[]))
+}
+
+/// [`select_sessions`] with the boxes opened along `opened` (the module's contract).
+fn select_opened(ctx: &Ctx<'_>, opened: &[BoxId]) -> Tree {
     let cfg = ctx.cfg;
-    let day0 = (cfg.now / 1440.0).floor() * 1440.0;
+    let day0 = boxes::day_start(cfg.now);
     let mut list: Vec<(usize, &super::input::Session)> = ctx
         .day
         .sessions
         .iter()
         .enumerate()
-        .filter(|(_, s)| s.times.on_show(cfg.now, day0))
+        .filter(|(_, s)| boxes::on_show_at(s, cfg.now))
         .collect();
     list.sort_by(|a, b| a.1.times.cmp_start(&b.1.times));
-    let mut by_id: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-    for (k, (_, s)) in list.iter().enumerate() {
-        by_id.insert(s.id.as_str(), k);
-    }
+    // the node of each of the day's sessions on show (`all` is in start order)
+    let node_of: std::collections::HashMap<usize, usize> = list
+        .iter()
+        .enumerate()
+        .map(|(k, (si, _))| (*si, k))
+        .collect();
+    let layers = boxes::layers(
+        &ctx.day.sessions,
+        &ctx.state.sessions,
+        &ctx.day.took_over(),
+        opened,
+        cfg.now,
+    );
     let mut all: Vec<SessionNode> = Vec::with_capacity(list.len());
     for (si, s) in &list {
         let x = ctx.state.sessions.iter().rposition(|t| t.id == s.id);
@@ -224,7 +271,12 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
             open: matches!(state.as_str(), "working" | "waiting" | "quiet"),
             state,
             x,
-            parent: s.parent.as_deref().and_then(|p| by_id.get(p).copied()),
+            parent: layers
+                .starter
+                .get(*si)
+                .copied()
+                .flatten()
+                .and_then(|p| node_of.get(&p).copied()),
             fail_ids: uniq(failed.iter().map(|m| m.part.clone()).collect()),
             unseen_fail_names: unseen,
             past_ids,
@@ -242,9 +294,16 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
             n.kids.push(k);
         }
     }
+    let opened = layers
+        .levels
+        .last()
+        .map(|l| l.path.clone())
+        .unwrap_or_default();
     let mut tree = Tree {
         all,
         day0,
+        levels: layers.levels,
+        opened,
         y_you: -78.0,
         y_bus: -34.0,
         ..Tree::default()
@@ -267,7 +326,30 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
         tree.focus = tree.all.iter().position(|n| n.tag == cfg.open);
         tree.missing = tree.focus.is_none();
     }
-    Ok(tree)
+    tree
+}
+
+/// Width of a box on the first page and in History (the approved picture's boxes); it narrows only to fit the page.
+pub const BOX_W: f64 = 240.0;
+/// A box's height besides its name: the room above the name, its status line and the room below (the approved
+/// picture: 76 px for a name on two lines).
+pub const BOX_PAD: f64 = 38.0;
+/// The height of one line of a box's name.
+pub const BOX_LINE: f64 = 19.0;
+
+/// The size of a box of the first page or History, at most `cap` wide: from its name and the width alone, so a changed
+/// status word, step, helper count or failure never changes it (R-041; the module's contract). The name wraps whole.
+pub fn size_box(ctx: &Ctx<'_>, n: &mut SessionNode, cap: f64) {
+    let m = ctx.measure;
+    n.card = true;
+    n.w = js::max(CARD_MIN_W, js::min(BOX_W, cap));
+    n.title_lines = wrap(m, &n.name, 15.5, 600.0, n.w - 24.0, 40.0);
+    n.report_lines.clear();
+    n.step_line.clear();
+    let xs = state_of(ctx, n);
+    n.hr = xs.map_or(0.0, |x| js::num(x.helpers_running.len()));
+    n.hd = xs.map_or(0.0, |x| x.helpers_done);
+    n.h = BOX_PAD + js::num(n.title_lines.len()) * BOX_LINE;
 }
 
 /// `sizeCard(n)`.
@@ -380,10 +462,11 @@ impl Tree {
         })
     }
 
-    /// Height of a node with the failure label hung under a card.
+    /// Height of a node with the failure label hung under a card. A box of the first page keeps its own height: what
+    /// marks a failure on it stays inside the gap below it, so a failure moves nothing (R-041).
     fn extent_h(&self, i: usize) -> f64 {
         self.all.get(i).map_or(0.0, |n| {
-            n.h + if n.card && !n.unseen_fail_names.is_empty() {
+            n.h + if n.work.is_none() && n.card && !n.unseen_fail_names.is_empty() {
                 14.0
             } else {
                 0.0
@@ -580,21 +663,20 @@ fn place_bands(tree: &mut Tree, gaps: &[Band]) {
     tree.tree_bottom = bottom;
 }
 
-/// `hasOpen(n)`: the session or any session it started is not ended.
-fn has_open(all: &[SessionNode], i: usize, depth: usize) -> bool {
-    all.get(i).is_some_and(|n| {
-        n.open
-            || (depth < all.len()
-                && n.kids
-                    .iter()
-                    .any(|&k| has_open(all, k, depth.saturating_add(1))))
-    })
+/// The whole tree section: everything from the sessions of the day to the one-session view, with the clock nodes
+/// (`tm:`, `aw:`, `band:`, `bandt:`) put into `out`; no box opened.
+pub fn lay_tree(ctx: &Ctx<'_>, out: &mut Out) -> Result<Tree, LayoutError> {
+    lay_tree_opened(ctx, out, &[])
 }
 
-/// The whole tree section: everything from the sessions of the day to the one-session view, with the clock nodes
-/// (`tm:`, `aw:`, `band:`, `bandt:`) put into `out`.
-pub fn lay_tree(ctx: &Ctx<'_>, out: &mut Out) -> Result<Tree, LayoutError> {
-    let mut tree = select_sessions(ctx)?;
+/// [`lay_tree`] with the boxes opened along `opened`, from the top (`OpenedBoxes::path` of the page): each opened box's
+/// level hangs under it, one level at a time (the module's contract).
+pub fn lay_tree_opened(
+    ctx: &Ctx<'_>,
+    out: &mut Out,
+    opened: &[BoxId],
+) -> Result<Tree, LayoutError> {
+    let mut tree = select_opened(ctx, opened);
     if tree.missing {
         return Ok(Tree {
             missing: true,
@@ -631,21 +713,47 @@ fn narrow_cards_to_fit(ctx: &Ctx<'_>, tree: &mut Tree, avail: f64) {
         for (i, past) in over {
             if let Some(n) = tree.all.get_mut(i) {
                 let cap = n.w - past;
-                size_card_within(ctx, n, cap);
+                if n.work.is_some() {
+                    size_box(ctx, n, cap);
+                } else {
+                    size_card_within(ctx, n, cap);
+                }
             }
         }
     }
     lay_normal(tree, avail);
 }
 
-/// The tree of the day (draw.js `if (!foc)`): levels 0 and 1, and sessions opened together.
+/// The box roots of the opened levels as nodes, level by level, each with its box (the module's contract).
+fn box_roots(ctx: &Ctx<'_>, tree: &mut Tree) -> Vec<usize> {
+    let mut shown: Vec<usize> = Vec::new();
+    for level in &tree.levels {
+        for b in &level.boxes {
+            let Some(k) = ctx
+                .day
+                .sessions
+                .get(b.root)
+                .and_then(|s| tree.all.iter().position(|n| n.id == s.id))
+                .filter(|k| !shown.contains(k))
+            else {
+                continue;
+            };
+            if let Some(n) = tree.all.get_mut(k) {
+                n.work = Some(b.clone());
+            }
+            shown.push(k);
+        }
+    }
+    shown
+}
+
+/// The tree of the day (draw.js `if (!foc)`): the first page and History as the boxes of the opened levels, and
+/// sessions opened together.
 fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     let cfg = ctx.cfg;
     let (hist, now) = (cfg.history, cfg.now);
     let max_w = cfg.max_w.filter(|w| js::truthy(*w)).unwrap_or(1e9);
     let count = tree.all.len();
-    let open: Vec<bool> = (0..count).map(|i| has_open(&tree.all, i, 0)).collect();
-    let is_open = |i: usize| open.get(i).copied().unwrap_or(false);
     let mut in_s = vec![false; count];
     let group = tree.group.clone();
     if let Some(g) = &group {
@@ -668,28 +776,26 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         }
     }
     let marked = |i: usize| in_s.get(i).copied().unwrap_or(false);
-    let shown: Vec<usize> = (0..count)
-        .filter(|&i| {
-            if group.is_some() {
-                marked(i)
-            } else {
-                hist || is_open(i)
-            }
-        })
-        .collect();
+    let shown: Vec<usize> = if group.is_some() {
+        (0..count).filter(|&i| marked(i)).collect()
+    } else {
+        box_roots(ctx, tree)
+    };
     tree.shown.clone_from(&shown);
+    let page_w = js::max(0.0, max_w - if hist { 170.0 } else { 0.0 });
     for &i in &shown {
         let Some(mut n) = tree.all.get_mut(i).map(std::mem::take) else {
             continue;
         };
         if group.is_some() {
             n.kids.retain(|&k| marked(k));
-        } else if !hist {
-            n.kids.retain(|&k| is_open(k));
+            // A pill holds neither a whole name nor a status word (his point 1: every box shows both), so every box
+            // is a card; the picked or open one keeps its extra lines inside the card.
+            size_card(ctx, &mut n);
+        } else {
+            n.kids.retain(|k| shown.contains(k));
+            size_box(ctx, &mut n, page_w);
         }
-        // A pill holds neither a whole name nor a status word (his point 1: every box shows both), so every box is a
-        // card; the picked or open one keeps its extra lines inside the card.
-        size_card(ctx, &mut n);
         n.deep = n.open && n.card;
         n.heir = None;
         if let Some(slot) = tree.all.get_mut(i) {
@@ -720,8 +826,7 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
             });
         }
     }
-    let avail = js::max(0.0, max_w - if hist { 170.0 } else { 0.0 });
-    narrow_cards_to_fit(ctx, tree, avail);
+    narrow_cards_to_fit(ctx, tree, page_w);
     place_bands(tree, &gaps);
     let roots: Vec<f64> = shown
         .iter()
