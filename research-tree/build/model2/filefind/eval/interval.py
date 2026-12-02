@@ -168,6 +168,7 @@ class Reading:
     kind_estimates: Mapping[str, float]
     questions: int
     clusters: int
+    question_ids: tuple[str, ...] = ()   # sorted: two readings compared side by side must hold the same questions
 
 
 def _reading(table: ClusterTable, order, level, series) -> Reading:
@@ -186,7 +187,8 @@ def _reading(table: ClusterTable, order, level, series) -> Reading:
             cells[c] = None
     kinds = sorted({k for k, _ in table.cells})
     kind_est = {k: float(np.mean([est[c] for c in table.cells if c[0] == k])) for k in kinds}
-    return Reading(comb, cells, est, kind_est, len(table.question_ids), len(table.clusters))
+    return Reading(comb, cells, est, kind_est, len(table.question_ids), len(table.clusters),
+                   question_ids=tuple(table.question_ids))
 
 
 def reading(obs: Sequence[Obs], design: Design, *, stratum_order: Sequence[str], level: float = LEVEL) -> Reading:

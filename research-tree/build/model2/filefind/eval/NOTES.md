@@ -114,3 +114,6 @@ Figures the simulations printed (fixed seeds; stated cases, not our data):
   and the rule's statement and `LookResult.deciding` name, at every look, the clusters whose removal changes a job's
   gain sign (M9 "Refuted if": "the proposal names that cluster"). The rule test's hand-built intervals now carry 60
   leave-one-out values and names. Left: six test files, the broken-copy runs, the ready marker.
+- `test_chance_level_shuffle_scorer.py` written: 8 passed (with the leave-one-out and hand cases: `28 passed in 3.36s`).
+  Package changed (lock 864d9cec...): `Reading.question_ids`; `chance.shuffle_verdict` now refuses a shuffled model
+  read on other questions with the same counts (it compared counts only). Left: five test files, broken copies, marker.

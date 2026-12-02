@@ -116,7 +116,8 @@ class ShuffleVerdict:
 
 
 def shuffle_verdict(shuffled: Reading, levels: ChanceLevels) -> ShuffleVerdict:
-    if (shuffled.questions, shuffled.clusters) != (levels.uniform.questions, levels.uniform.clusters):
+    if (shuffled.questions, shuffled.clusters, shuffled.question_ids) != (
+            levels.uniform.questions, levels.uniform.clusters, levels.uniform.question_ids):
         raise EvalError("the shuffled model and the chance level must be read on the same questions")
     s = shuffled.combined
     u = levels.uniform.combined.estimate
