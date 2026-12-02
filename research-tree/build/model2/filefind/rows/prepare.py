@@ -135,12 +135,13 @@ def question_rows(prep: Prepared, inp: RowInputs, rng) -> QuestionRows:
         partner_best = [order[f][0] for f in top_partners if order.get(f)]
         pool = retriever_pool([s for s, _ in bm][:POOL_BM25], enc[:POOL_ENCODER], partner_best, prep.span_file,
                               banned)
-        retr = retriever_examples(q.question_id, prep.right_spans, pool, rng) if prep.counts.has_pair else ()
-        items = reader_items(q.question_id, inp.reader_list, prep.span_file, prep.right_spans, banned, rng)
+        pair = prep.counts.has_pair        # M8 point 1: a question with no rankable right file gives no training pair
+        retr = retriever_examples(q.question_id, prep.right_spans, pool, rng) if pair else ()
+        items = reader_items(q.question_id, inp.reader_list, prep.span_file, prep.right_spans, banned, rng) if pair else ()
         contents = tuple(cut_content(q.kind, q.text, it.file, inp.facts_line(it.span_id), prep.span_text[it.span_id],
                                      inp.offsets) for it in items)
         anchors, dropped = item_draws(len(items), rng)
-        lin = linear_rows(inp.table, banned, rng, inp.weight) if inp.table is not None else None
+        lin = linear_rows(inp.table, banned, rng, inp.weight) if (pair and inp.table is not None) else None
         files = tuple(inp.file_order)[:200]
         sk = inp.starts_by_kind
         unknown = set(sk) - {"change", "named", "trace"}
