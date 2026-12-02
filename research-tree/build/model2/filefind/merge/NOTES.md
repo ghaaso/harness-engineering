@@ -115,3 +115,80 @@ Left on disk for the end: `C:/model-build/target-mb-MERGE/` (the lane scripts, t
 Marked ready after this commit: `C:/model-build/units/_ready/mb-MERGE` (empty).
 
 DONE
+
+## Repair of 2 Dec (review entry B1: the merge trained on the question's own and incidental files as wrong files)
+
+The one repair round for B1 of `research-tree/build/model-build/reviews/mb-ROWS-REVIEW.md`; nothing else of the review
+is repaired here (B2 is mb-ROWS's; E1 to E10 are for the end). Copy `C:/model-build/units/mb-MERGE`, branch
+`mb/u/mb-MERGE`: `git merge mb/land` first, a fast-forward from d23a0193 to f2b043ff (the branch was an ancestor, so
+no merge commit; nothing reset, rebased or amended); then the repair, 2688bde6. Scratch:
+`C:/model-build/target-mb-MERGE-repair/`.
+
+What B1 found: `fit._stack` labelled every candidate 1 if right else 0, and neither `merge_table` nor `fit_merge` took a
+never-negative set, so a change question's own patch files and an incidental row's file were wrong rows of merge v0,
+against M13 point 1 and M8 point 1 (merge v0 is a trained stage, M2 point 1).
+
+The guard's form: it reaches the merge as mb-ROWS's `Guard.files`, file paths at `base_commit` (the candidates' form),
+the same set mb-ROWS hands mb-GCOL's `select_rows` as `never_negative`. On the merge-fit group it holds the right,
+own and incidental files and no later history (M13 point 1: "on the training group only"; mb-ROWS's `guard` raises if
+handed later history there). So the designs fix the form, and nothing is handed back about it.
+
+What changed (only the row's paths):
+- `features.py`: `merge_table(qid, kind, scores, channels, right, never_negative)`: the set is required (no default);
+  None, a string or a non-string path raises `MergeError`. It rides on the table, `MergeTable.never_negative`, so the
+  fit reads one copy of it: a second argument of `fit_merge` would be a second copy of the same set (code structure,
+  the builder's by the specification's "Names used here").
+- `fit.py`: `training_rows(t)`: the right files among the candidates (label 1) and the candidates outside the set
+  (label 0); a file of the set that is not right has no row, so it is in no pair and no normalisation; a table without
+  the set raises. `fit_merge` stacks these rows (a question left with no row is left out, as one with no candidate
+  was). The validation rows and every use-time order keep every candidate (M13 point 6: read as they are). The report:
+  `train_rows` counts the rows trained on; `train_rows_never_negative` (new) the rows kept out;
+  `train_target_loss_at_T` is read over the rows trained on (as landed it too counted the guard's files as wrong).
+- `__init__.py`: the usage line passes `g.files`; `training_rows` exported. `tests/merge/mergefx.py`: the fixture's
+  questions have no patch file and no incidental row, so their set is their right files (the other tests unchanged).
+
+The test added: `tests/merge/test_lightgbm_weight_check.py::test_the_fit_keeps_the_guard_s_files_out_of_the_wrong_rows`,
+in the file of the row's weight-check command so that every landing runs it (the row file is not this unit's path).
+The review's four-file case, worked by hand in its docstring: candidates poetry.lock (an incidental row's file),
+src/other.py, src/own.py (the patch's file), src/right.py (right); the set from mb-ROWS's own `guard(..., "merge_fit")`
+on that patch and two labels. It asserts, in the booster's own training set, the question's rows as (file, label):
+`[('src/other.py', 0.0), ('src/right.py', 1.0)]`, their weights 0.5, 0.5, no other question losing a row, the report's
+counts, all four files still ranked at use, and that a table is refused without the set or with None.
+
+Failing, then passing (`d2-embed-gpu:4`, network off, one container at a time, through the lane):
+```
+(the landed code, f2b043ff, with only the test file changed)
+>       with pytest.raises(TypeError):
+E       Failed: DID NOT RAISE TypeError
+FAILED research-tree/build/model2/tests/merge/test_lightgbm_weight_check.py::test_the_fit_keeps_the_guard_s_files_out_of_the_wrong_rows
+1 failed, 4 passed in 5.20s   exit 1
+
+(a scratch copy of the repair, training_rows keeping every candidate, shown by diff, then restored)
+<     idx = [i for i, c in enumerate(t.candidates) if c in t.right or c not in t.never_negative]
+>     idx = list(range(len(t.candidates)))   # BROKEN: the guard ignored
+E         At index 0 diff: ('poetry.lock', 0.0) != ('src/other.py', 0.0)
+E         Left contains 2 more items, first extra item: ('src/own.py', 0.0)
+1 failed, 4 passed in 5.30s   exit 1
+
+(the repair, before the commit)
+5 passed in 5.03s   exit 0
+```
+
+The row's six commands as written, on commit 2688bde6 (nothing uncommitted), through the lane:
+```
+== test_planted_feature_oof         2 passed in 6.67s   exit 0
+== test_folds_disjoint_by_cluster   7 passed in 7.31s   exit 0
+== test_lightgbm_weight_check       5 passed in 7.88s   exit 0
+== test_rank40_case                 3 passed in 6.79s   exit 0
+== test_cut_budget_exact            3 passed in 6.89s   exit 0
+== test_frozen_lists                2 passed in 5.06s   exit 0
+docker ps -a --filter ancestor=d2-embed-gpu:4: 0 left
+```
+
+For whoever writes the driver that joins the two units (E4: none exists yet): each question's table is made with its
+own guard's files (`Prepared.guard.files` from mb-ROWS's `prepare_repository`, of the question's group), merge v1's
+refit (mb-POD, 4:20) included. Handed back: nothing. No gate refused a call; no install, no download. Left on disk for
+the end: `C:/model-build/target-mb-MERGE-repair/` (the lane scripts and the broken copy, about 2 MB): remove. Marked
+ready after this commit: `C:/model-build/units/_ready/mb-MERGE` (empty).
+
+DONE
