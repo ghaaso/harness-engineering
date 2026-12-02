@@ -110,7 +110,7 @@ def inputs_of(prep, tw, tok):
                      starts_by_kind=sk)
 
 
-def run_pass(s, work, questions=None, group=None, seed=SEED):
+def run_pass(s, work, questions=None, group=None, seed=SEED, edges=None):
     """Prepare, draw and write the rows of the stand-in's questions (all, or those given), as the pass would."""
     t = s.fixture.tables
     repo = t["repos"][0]
@@ -129,8 +129,8 @@ def run_pass(s, work, questions=None, group=None, seed=SEED):
     rng = np.random.default_rng(seed)
     inputs = {p.question.question_id: inputs_of(p, tw, tok) for p in preps}
     rows = [question_rows(p, inputs[p.question.question_id], rng) for p in preps]
-    train_X = np.concatenate([r.linear.rows.X for r in rows if r.linear is not None and r.group == "train"])
-    edges = fit_edges(train_X)
+    if edges is None:   # fitted on the training group only; a pass of another group is handed the training edges
+        edges = fit_edges(np.concatenate([r.linear.rows.X for r in rows if r.linear is not None and r.group == "train"]))
     out = write_rows(work / "rows", rows, span_text={p.question.question_id: p.span_text for p in preps},
                      encode_tokens=tok.encode, pad_id=0, len_question=2048, len_span=1024, edges=edges,
                      p_anchors=P_ANCHORS, p_facts_dropped=P_FACTS_DROPPED)

@@ -9,3 +9,6 @@ Copy `C:/model-build/units/mb-ROWS`, branch `mb/u/mb-ROWS`, cut from `mb/land` a
   moment, by git and by the history's own times; the planted token in no table or decoded shard; the leak test
   reports a planted later commit and a wrong date; I3/1 moved back to 2025-04-05: r1x and r2x cut, 9 commits kept).
   Left: the other four test files, broken copies, notes.
+- test_no_negative_from_named_files.py: 8 passed in 4.72s (the four guard sets of I1/1, I2/1, C2/1, C2/2 by hand;
+  no stored retriever, reader or linear wrong row of a guarded file; valid group reads no later history; property
+  test over 200 random pools; linear rows keep their files). Left: probabilities, shards, orders, broken copies.
