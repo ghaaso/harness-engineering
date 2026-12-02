@@ -250,7 +250,7 @@ def _rows(table):
 
 
 @pytest.mark.parametrize("table", list(CONTRACT))
-@settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture,
+@settings(max_examples=40, deadline=None, database=None, suppress_health_check=[HealthCheck.function_scoped_fixture,
                                                                    HealthCheck.filter_too_much, HealthCheck.too_slow])
 @given(data=st.data())
 def test_any_valid_row_round_trips(table, data, tmp_path):
