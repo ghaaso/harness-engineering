@@ -1,0 +1,19 @@
+# mb-GMODEL notes (plan rows C35 to C43; spec M3, M6, M7, M11, M14; learning N, RK section 7)
+
+Kept in this unit's own folder, not the copy's root. Copy `C:/model-build/units/mb-GMODEL`, branch `mb/u/mb-GMODEL`,
+cut from `mb/land` at 8a938f8a (`kit-unit start`, exit 0). Paths owned: `research-tree/build/model2/filefind/graph/model/`,
+`research-tree/build/model2/tests/graph_model/`. Scratch: `C:/model-build/target-mb-GMODEL/`.
+
+## Read before code (2 Dec 2026)
+
+OVERRIDES.md; the five skills (reference only); MODEL-BUILD-UNIT.md; the row; MECHANISMS-NEURAL.md and
+MECHANISMS-RANKING.md in full; LANDING-NOTES.md; the owner's words (MODEL-BUILD-STATE.md, his word of 10:15 UTC;
+DATA-CONTRACT-STATE.md); spec M3, M6, M7, M11, M14, and the lines of M1 (link kinds, forms, offset) and M9 (weights)
+that M11 points at; INVENTORY C33 to C43; GTH 8-47; MH M7; A7.c.1 (the loss); the "Handed back" sections of mb-GCOL,
+mb-ROWS (point 9) and mb-TRAIN. Image d2-embed-gpu:4: torch 2.15.0+cu132, torch_geometric 2.8.1, hypothesis 6.170.27,
+pytest 9.2.0, numpy 2.4.6.
+
+## Progress (as the work went)
+
+- Built `config.py`, `batch.py`, `layers.py`, `hybrid.py`, `loss.py`, `jobs.py`; `test_correction_zero_baseline.py`
+  passes through the lane (23 passed). Left: the other six row tests, the loss test, broken copies, notes.
