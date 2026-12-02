@@ -102,3 +102,8 @@ brute-force recount written from the replay with plain loops (not from the store
 existing recall function); the image's versions of lightgbm and scikit-learn (M14).
 
 No gate refused a call. No install, no download, no container started.
+
+## 6. Second builder: progress lines (2 Dec 2026)
+
+- Built `columns/` (view, lagcurve, blocks, table) and `tests/graph_columns/` fixture; `test_columns_bruteforce_asof.py`
+  passes through the lane (5 passed). Left: manifest, offset order, first stage (rows, linear, trees, arms, report).
