@@ -124,3 +124,5 @@ Figures the simulations printed (fixed seeds; stated cases, not our data):
   Left: `test_test_scored_once.py`, `test_package_hash.py`, the broken-copy runs, the marker.
 - `test_test_scored_once.py` written: `5 passed in 2.15s` (package unchanged; 8 callers at once: 1 scored, 7 refused).
   Left: `test_package_hash.py`, the broken-copy runs, the marker.
+- `test_package_hash.py` written: `7 passed in 3.37s` (package unchanged). All ten files exist. Left: the broken-copy
+  runs, the full run of the ten row commands, the notes' last part, the marker.
