@@ -15,7 +15,7 @@ use truth::{Known, Rule, Starter, Status, Why};
 
 /// The day's data: sessions, parts and the owner's absences (`D`).
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(from = "DayWire")]
 pub struct Day {
     /// Minutes in a day of the week clock (`WK_DAY` of data.js).
     pub wk_day: f64,
@@ -29,8 +29,89 @@ pub struct Day {
     pub away: Vec<Away>,
     /// The reader's take-overs (always worked out, never recorded): who took over whose job, by which rule. Absent
     /// when the data carries none; then every box's holder is its root.
-    #[serde(default)]
     pub take_overs: Vec<TakeOverFact>,
+    /// The reader's sessions of today as their files (`firstPage[]`: `id` and `files`; R-091). Each of `sessions` is
+    /// one file; a session the reader joined from several (a fork, a clear, the app's continuation) is one session of
+    /// the picture, and each of its files carries it in [`Session::joined`] from the day's reading on. Empty when the
+    /// data carries none: then every file is its own session.
+    pub session_files: Vec<SessionFiles>,
+}
+
+/// The day as the data writes it; [`Day`] adds to each session the reader's session it is one of.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DayWire {
+    wk_day: f64,
+    day_names: Vec<String>,
+    sessions: Vec<Session>,
+    parts: BTreeMap<String, Part>,
+    away: Vec<Away>,
+    #[serde(default)]
+    take_overs: Vec<TakeOverFact>,
+    #[serde(default)]
+    session_files: Vec<SessionFiles>,
+}
+
+impl From<DayWire> for Day {
+    fn from(w: DayWire) -> Self {
+        let mut sessions = w.sessions;
+        {
+            let owner = SessionFiles::owners(&w.session_files);
+            for s in &mut sessions {
+                s.joined = owner.get(s.id.as_str()).map(|id| (*id).to_owned());
+            }
+        }
+        Self {
+            wk_day: w.wk_day,
+            day_names: w.day_names,
+            sessions,
+            parts: w.parts,
+            away: w.away,
+            take_overs: w.take_overs,
+            session_files: w.session_files,
+        }
+    }
+}
+
+/// One session of the reader's first page as its files (`firstPage[]`: `id` and `files`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct SessionFiles {
+    /// The session's id as the reader names it (its last file's short id).
+    pub id: String,
+    /// Its files' short ids, the first first, as the reader joined them (`snapshot::join_files`).
+    #[serde(default)]
+    pub files: Vec<String>,
+}
+
+impl SessionFiles {
+    /// Each file the reader names in a session, to that session's id: its `files` and its own `id` (the reader names a
+    /// session by one of its files). A file two sessions name is in neither: which one holds it would be a guess (R-090;
+    /// the reader's own rule for a file two files claim). One rule for the picture and the glue.
+    #[must_use]
+    pub fn owners(all: &[Self]) -> BTreeMap<&str, &str> {
+        let mut claims: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for s in all {
+            let mut named: Vec<&str> = s
+                .files
+                .iter()
+                .map(String::as_str)
+                .chain(std::iter::once(s.id.as_str()))
+                .filter(|f| !f.is_empty())
+                .collect();
+            named.sort_unstable();
+            named.dedup();
+            for f in named {
+                claims.entry(f).or_default().push(s.id.as_str());
+            }
+        }
+        claims
+            .into_iter()
+            .filter_map(|(f, by)| match by.as_slice() {
+                [one] => Some((f, *one)),
+                _ => None,
+            })
+            .collect()
+    }
 }
 
 /// One take-over as the reader sends it: session `by` took over the job of session `from`, by the named `rule`.
@@ -70,6 +151,10 @@ pub struct Session {
     pub helpers: Vec<Helper>,
     /// `[from, to, sentence]`: only the two minutes are read by the layout.
     pub waits: Vec<Wait>,
+    /// The reader's session this file is one of (R-091): the id of the one entry of [`Day::session_files`] that names
+    /// it ([`SessionFiles::owners`]). `None` where none or several name it: the file is its own session (R-090: a join is
+    /// never guessed from tags, names or times). Set when the day is read, never by the data's session itself.
+    pub joined: Option<String>,
 }
 
 /// A session as the data writes it: `start` and `end` (`null` while it runs) where its times are known, else a
@@ -99,6 +184,7 @@ impl From<SessionWire> for Session {
             segs: w.segs,
             helpers: w.helpers,
             waits: w.waits,
+            joined: None,
         }
     }
 }
