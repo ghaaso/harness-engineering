@@ -139,7 +139,8 @@ $ (extra) test_loss_right_files_and_weights.py
 5 passed, 1 warning in 4.57s
 ```
 
-The warnings are PyTorch Geometric's import-time notice that `torch.jit.script` is deprecated. Hypothesis keeps its
+One warning in each is PyTorch's notice, at PyTorch Geometric's import, that `torch.jit.script` is deprecated; the second
+of test_sum_not_mean is PyTorch's notice on reading a number from a tensor that needs a gradient (its line 67). Hypothesis keeps its
 example database in `.hypothesis/` at the copy's root (ignored by git; nothing else is written outside the unit's paths).
 No gate refused a call. No install, no download; every container `--rm`, network off, one at a time, nothing on the card.
 
