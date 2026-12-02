@@ -22,7 +22,7 @@ use super::draw::{Attr, Layer, Seg, Tag, Val};
 use super::input::Level;
 use super::js;
 use super::shapes::{self, TextSpec, colors};
-use super::tree::{SessionNode, Tree};
+use super::tree::{SessionNode, Tree, UNDER};
 use super::wall::{Gate, HookResult, Wall};
 use super::{Ctx, Out, Put};
 use truth::{Known, Starter, Statement};
@@ -616,20 +616,46 @@ impl Router {
         })
     }
 
-    /// The route of one line joining `ends`: the first designed shape that holds; else the cheapest route on the grid,
-    /// centred; else (no route exists) the straight line from its start to its end, marked not clear.
-    fn route(&self, way: &Way, ends: [&str; 2]) -> Route {
+    /// The same boxes with the band `UNDER` under each box the line does not join added to the box: a line that runs
+    /// there, or turns there into the box below, reads as started by the box above it (his point 10, R-090).
+    fn banded(&self, ends: [&str; 2]) -> Self {
+        let obs = self
+            .obs
+            .iter()
+            .map(|o| {
+                let b = if ends.contains(&o.key.as_str()) {
+                    o.b
+                } else {
+                    o.b + UNDER
+                };
+                Obstacle { b, ..o.clone() }
+            })
+            .collect();
+        Self { obs }
+    }
+
+    /// The first designed shape that holds; else the cheapest route on the grid that holds, centred.
+    fn found(&self, way: &Way, ends: [&str; 2]) -> Option<Vec<Pt>> {
         if let Some(p) = way.plain.iter().find(|p| self.holds(p, way, ends)) {
-            return Route {
-                pts: p.clone(),
-                clear: true,
-            };
+            return Some(p.clone());
         }
-        if let Some(p) = self.search(way, ends).filter(|p| self.holds(p, way, ends)) {
-            return Route {
-                pts: self.centre(p, way, ends),
-                clear: true,
-            };
+        self.search(way, ends)
+            .filter(|p| self.holds(p, way, ends))
+            .map(|p| self.centre(p, way, ends))
+    }
+
+    /// The route of one line joining `ends`: a route that keeps out of the band under every box it does not join
+    /// ([`Router::banded`]) when one exists, else one that keeps clear of the boxes themselves (each: the first designed
+    /// shape that holds, else the cheapest route on the grid, centred); else (no route exists) the straight line from
+    /// its start to its end, marked not clear. The layout gives every line from his trunk the room for the first
+    /// (`FEED_GAP` of the tree).
+    fn route(&self, way: &Way, ends: [&str; 2]) -> Route {
+        if let Some(pts) = self
+            .banded(ends)
+            .found(way, ends)
+            .or_else(|| self.found(way, ends))
+        {
+            return Route { pts, clear: true };
         }
         let end = match way.arrive {
             Arrive::At(t, _) => t,
@@ -898,8 +924,8 @@ fn starter_line(ctx: &Ctx<'_>, out: &mut Out, router: &Router, tie: &Tie<'_>, wa
 }
 
 /// The lines of the tree (no opened session): from him to each box he started (down the bus into its top, or down his
-/// trunk into its top near the trunk when his boxes hang on both sides of it), and from each box to each shown box it started or that
-/// took over from it.
+/// trunk into its top near the trunk when his boxes hang on both sides of it or stand in History's column), and from
+/// each box to each shown box it started or that took over from it.
 fn plain_lines(ctx: &Ctx<'_>, tree: &Tree, router: &Router, out: &mut Out) {
     let you = (tree.x_you, tree.y_you + 24.0);
     for n in shown(tree).into_iter().filter(|n| started_by_you(ctx, n)) {
