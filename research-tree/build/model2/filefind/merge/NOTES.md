@@ -99,3 +99,19 @@ Merge v1 is `fit_merge` on the tuned S and P (mb-POD at 4:20); the merge without
 channels; the test group's lists are cut on the PC afterwards with `freeze_pipeline`.
 
 No gate refused a call. Every container `--rm`, network off, one at a time.
+
+## Final run: the row's six commands as written, on commit 0c341840 (nothing uncommitted), through the lane
+
+```
+== test_planted_feature_oof         2 passed in 8.23s   exit 0
+== test_folds_disjoint_by_cluster   7 passed in 4.06s   exit 0
+== test_lightgbm_weight_check       4 passed in 3.91s   exit 0
+== test_rank40_case                 3 passed in 4.48s   exit 0
+== test_cut_budget_exact            3 passed in 4.66s   exit 0
+== test_frozen_lists                2 passed in 3.55s   exit 0
+```
+The one container of the image left at the end was mb-EVAL's (its copy mounted, auto-remove on), not this unit's.
+Left on disk for the end: `C:/model-build/target-mb-MERGE/` (the lane scripts, the broken copy, about 2 MB): remove.
+Marked ready after this commit: `C:/model-build/units/_ready/mb-MERGE` (empty).
+
+DONE
