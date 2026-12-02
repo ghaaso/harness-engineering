@@ -222,6 +222,9 @@ def hybrid_score(model, qs, dims) -> dict:
 
 
 def cmd_hybrid_worker(a):
+    if a.deterministic:
+        os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+        torch.use_deterministic_algorithms(True)
     from filefind.graph.model import jobs as gj
     from filefind.graph.model.loss import BatchWeight, loss_sum
     from filefind.train import CHECKPOINT_EVERY_S, TrainConfig, permutation_order, train
@@ -300,6 +303,38 @@ def cmd_hybrids(a):
         emit({"versions": line.versions(), "card": line.card_name(), "job": job, "steps": STEPS,
               "loss_at": {s: la[s] for s in line.LOSS_STEPS if s <= STEPS}, "examples_seen": sa["examples_seen"],
               "checkpoint_hash": line.checkpoint_hash(whole), "resumed_equals_unbroken": ok_eq, "scorer": scorer})
+    print("PEAK_MIB", peak_mib())
+
+
+def cmd_hybrid_determinism(a):
+    """Why did the cut hybrid runs not equal the unbroken ones? Their losses already differed in the 7th digit at step 3,
+    before the kill: two unbroken processes of one job are not the same run (atomic adds in the typed sum, BF16). This
+    runs the job twice unbroken and once cut, all with deterministic algorithms, and compares the three."""
+    import shutil
+    lr = json.loads((OUT / "hybrid_rate.json").read_text())["taken"]
+    outs = {k: OUT / "hybrid" / a.job / f"det-{k}" for k in ("whole1", "whole2", "cut")}
+    for p in outs.values():
+        shutil.rmtree(p, ignore_errors=True)
+    base = lambda k: ["hybrid-worker", "--job", a.job, "--out", str(outs[k]), "--lr", repr(lr), "--steps", str(STEPS), "--deterministic"]
+    worker(base("whole1"))
+    worker(base("whole2"))
+    worker([*base("cut"), "--die-after-step", str(CUT_AT)], expect_kill=True)
+    worker(base("cut"))
+    w = {k: torch.load(p / "final.pt", weights_only=True) for k, p in outs.items()}
+    d_two = rel_diff(w["whole2"], w["whole1"])
+    d_cut = rel_diff(w["cut"], w["whole1"])
+    norm = lambda x, y: float(sum(((x[k].float() - y[k].float()) ** 2).sum() for k in x) ** 0.5 / sum((y[k].float() ** 2).sum() for k in y) ** 0.5)
+    log(f"DETERMINISM {a.job}: two unbroken runs differ by norm-relative {norm(w['whole2'], w['whole1']):.3g} (max relative {d_two:.3g}); "
+        f"cut and resumed against unbroken: norm-relative {norm(w['cut'], w['whole1']):.3g} (max relative {d_cut:.3g})")
+    sa = json.loads((outs["whole1"] / "status.json").read_text())
+    sb = json.loads((outs["cut"] / "status.json").read_text())
+    la = loss_by_step(outs["whole1"])
+    emit({"versions": line.versions(), "card": line.card_name(), "job": a.job + "_deterministic", "steps": STEPS,
+          "loss_at": {s: la[s] for s in line.LOSS_STEPS if s <= STEPS}, "examples_seen": sa["examples_seen"],
+          "checkpoint_hash": line.checkpoint_hash(outs["whole1"]),
+          "resumed_equals_unbroken": bool(sa["examples_seen"] == sb["examples_seen"] and d_cut <= 1e-4),
+          "scorer": {"unbroken_twice_max_rel_diff": d_two, "resumed_max_rel_diff": d_cut, "lr": lr,
+                     "deterministic_algorithms": True}})
     print("PEAK_MIB", peak_mib())
 
 
@@ -503,6 +538,9 @@ def main(argv=None):
     w.add_argument("--lr", type=float, required=True)
     w.add_argument("--steps", type=int, required=True)
     w.add_argument("--die-after-step", type=int)
+    w.add_argument("--deterministic", action="store_true")
+    d = sub.add_parser("hybrid-determinism")
+    d.add_argument("--job", default="hybrid")
     sub.add_parser("retriever")
     r = sub.add_parser("retr-worker")
     r.add_argument("--rows", required=True)
@@ -513,7 +551,7 @@ def main(argv=None):
     r.add_argument("--die-after-step", type=int)
     r.add_argument("--resume", action="store_true")
     a = ap.parse_args(argv)
-    {"probe": cmd_probe, "toy": cmd_toy, "hybrids": cmd_hybrids, "hybrid-worker": cmd_hybrid_worker,
+    {"probe": cmd_probe, "toy": cmd_toy, "hybrids": cmd_hybrids, "hybrid-worker": cmd_hybrid_worker, "hybrid-determinism": cmd_hybrid_determinism,
      "retriever": cmd_retriever, "retr-worker": cmd_retr_worker}[a.cmd](a)
     return 0
 
