@@ -120,3 +120,5 @@ Figures the simulations printed (fixed seeds; stated cases, not our data):
 - `test_segments.py` written: `7 passed in 1.82s` (package unchanged). Met on the way: a segment read per (kind, tier)
   cell gives no interval when each cell rests on one cluster (by design, DC 139). Left: four test files, broken copies.
 - `test_two_readings.py` written: `6 passed in 1.51s` (package unchanged). Left: three test files, broken copies, marker.
+- `test_table_730.py` written: `5 passed in 1.62s` (package unchanged; one fault of my own test helper fixed first).
+  Left: `test_test_scored_once.py`, `test_package_hash.py`, the broken-copy runs, the marker.
