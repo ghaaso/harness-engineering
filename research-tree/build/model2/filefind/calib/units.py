@@ -8,15 +8,23 @@ and NotStated is raised: handed back, never chosen here.
 """
 from __future__ import annotations
 
-from ..labels.weights import measure_weights, repo_measure_weight, stratum_group_shares
+from ..labels.weights import measure_weights, repo_measure_weight, repo_of, stratum_group_shares
 from .costs import CalibError, NotStated
 
 
+def _check_ids(questions):
+    for q in questions:
+        if repo_of(q.question_id) != q.repo_id:
+            raise CalibError(f"{q.question_id}: a question id begins with its repository id {q.repo_id}")
+
+
 def m9_question_weights(repos, questions, host_tiers) -> dict:
+    _check_ids(questions)
     return measure_weights(repos, questions, {q.question_id: 1.0 for q in questions}, host_tiers)
 
 
 def m9_cluster_weights(repos, questions, host_tiers) -> dict:
+    _check_ids(questions)
     host_tiers = frozenset(host_tiers)
     shares = stratum_group_shares(repos)
     by_id = {r.repo_id: r for r in repos}

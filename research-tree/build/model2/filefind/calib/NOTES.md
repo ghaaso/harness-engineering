@@ -137,3 +137,6 @@ through the lane, the notes' end, the ready marker. No gate refused a call.
   repository effects, halves; broken copies; the row's commands; the notes' end.
 - `test_simulation_mean_window.py` and `test_repository_effects.py`: "4 passed in 13.66s" together (lane). Left:
   halves; broken copies; the row's commands; the notes' end.
+- `test_halves.py`: "4 passed in 1.79s" (lane), after two faults of the test's own data, not of the code: question ids
+  must begin with the repository id (mb-LABEL's `repo_of`; `units.py` now checks it), and pass-1 logits drawn without
+  relation to the labels were rightly refused (slope <= 0). Left: broken copies; the row's commands; the notes' end.
