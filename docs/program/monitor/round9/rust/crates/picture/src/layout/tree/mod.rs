@@ -451,6 +451,15 @@ const CARD_GAP: f64 = 26.0;
 const PILL_GAP: f64 = 12.0;
 /// Gap between two wrapped rows of children.
 const ROW_GAP: f64 = 12.0;
+/// The band under a box's bottom edge that no line it does not start from runs in (the router's `UNDER`): a line
+/// nearer under a box reads as started by it (the 22:00 design gate read History's feeds 12 px under a box so).
+pub const UNDER: f64 = 16.0;
+/// How far the arrow of a line reaches above the top of the box it goes into (the marker `ar`: 7 strokes of 2 px).
+const ARROW_REACH: f64 = 14.0;
+/// The gap above a box his line comes into from his trunk (History's column, the rows his boxes hang in): the band
+/// under whatever stands above it, the arrow's reach, and room between them, so his line turns toward the box in the
+/// lower part of the gap, nearer the box it goes into, and runs under no other box (R-001, R-090; his point 10).
+const FEED_GAP: f64 = UNDER + ARROW_REACH + 6.0;
 
 /// Where one block's boxes stand, relative to the block's top left: node, box centre, top.
 type Placed = Vec<(usize, f64, f64)>;
@@ -619,7 +628,9 @@ impl Tree {
             };
             let b = self.block(r, room, 0);
             if x > 0.0 && (clock || x + b.w > avail) {
-                y += row_h + CARD_GAP;
+                // on the clock his line comes into a box from his trunk beside the column: [`FEED_GAP`] above it
+                let fed = clock && self.all.get(r).is_some_and(|n| n.from_you);
+                y += row_h + if fed { FEED_GAP } else { CARD_GAP };
                 x = 0.0;
                 row_h = 0.0;
             }
@@ -689,9 +700,10 @@ impl Tree {
                 }
                 row_h = js::max(row_h, b.h);
             }
-            y += row_h + CARD_GAP;
+            // every row below the first is fed from the trunk: [`FEED_GAP`] above it
+            y += row_h + FEED_GAP;
         }
-        let bottom = js::max(0.0, y - CARD_GAP);
+        let bottom = js::max(0.0, y - FEED_GAP);
         (Part { placed, w, bottom }, trunk)
     }
 
@@ -752,7 +764,14 @@ fn lay_normal(tree: &mut Tree, avail: f64, arrange: Arrange) {
         // stable; a start that is not known orders after every known one (R-090: no time is made up for it)
         let start = |i: usize| tree.all.get(i).and_then(|n| n.start).unwrap_or(f64::NAN);
         roots.sort_by(|&a, &b| js::cmp_num(start(a), start(b)));
-        (tree.wrap_roots(&roots, avail, true, 0.0), None)
+        // his trunk runs down beside the column, `CG` right of its widest block, so it passes no box nearer than that
+        // and each line from him turns off it into the top of its own box in the gap above that box ([`FEED_GAP`])
+        let his = roots
+            .iter()
+            .any(|&i| tree.all.get(i).is_some_and(|n| n.from_you));
+        let part = tree.wrap_roots(&roots, avail, true, 0.0);
+        let trunk = his.then_some(part.w + CG);
+        (part, trunk)
     } else {
         tree.lay_rows(&roots, avail)
     };
@@ -793,7 +812,14 @@ fn place_bands(ctx: &Ctx<'_>, tree: &mut Tree, gaps: &[Band]) {
             .map(|&i| tree.val(i, |n| n.y))
             .reduce(js::min);
         let h = tall(g);
-        let room = 12.0 + h + 14.0;
+        // a box his line comes into from his trunk keeps [`FEED_GAP`] under the band, as under a box
+        let fed = top.is_some_and(|t| {
+            shown
+                .iter()
+                .filter_map(|&i| tree.all.get(i))
+                .any(|n| n.from_you && js::feq(n.y, t))
+        });
+        let room = 12.0 + h + if fed { FEED_GAP } else { 14.0 };
         match top {
             Some(t) => {
                 if first_start.is_some_and(|s| s < edge) {
