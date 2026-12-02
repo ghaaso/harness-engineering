@@ -387,34 +387,46 @@ fn fixture_day() -> Result<Day, String> {
     })
 }
 
+/// The date of the app's fact a status rests on (the archive flag's `archiveSetAtMs`, the summary's turn edge; 0 when
+/// it has none), `None` when the status rests on no fact of the app's summary or archive flag.
+fn app_fact_date(f: &StatusFacts, k: &Known<Status>) -> Option<f64> {
+    let summary_ask = f
+        .ask
+        .as_ref()
+        .filter(|a| matches!(a.place, Place::AppRecord { .. }));
+    match k {
+        Known::Recorded {
+            place: Place::AppRecord { .. },
+            ..
+        } => Some(f.archived.as_ref().map_or(0.0, |(t, _)| *t)),
+        Known::WorkedOut {
+            rule: Rule::SaidDone,
+            ..
+        } => Some(f.said_done.as_ref().map_or(0.0, |(t, _)| *t)),
+        Known::WorkedOut {
+            value: Status::WaitsForYou,
+            ..
+        } => summary_ask.map(|a| a.at_ms),
+        _ => None,
+    }
+}
+
 /// What is wrong with a status at a past time `at`: it rests on a record dated after `at`, or on the app's summary or
-/// archive flag (they hold only the latest state).
+/// archive flag when that is dated after `at` or not dated.
 fn wrong_at_past(f: &StatusFacts, k: &Known<Status>, at: f64) -> Option<String> {
     let after = f.start_ms > at || last_t(f) > at;
     let by_then = matches!(k, Known::NotKnown { why: Why::NoRecordByThen { at_ms } } if at_ms.total_cmp(&at).is_eq());
     if after && !by_then {
         return Some(format!("{}: records after the time, yet {k:?}", f.id));
     }
-    let summary_ask = f
-        .ask
-        .as_ref()
-        .is_some_and(|a| matches!(a.place, Place::AppRecord { .. }));
-    let latest_only = match k {
-        Known::Recorded {
-            place: Place::AppRecord { .. },
-            ..
-        }
-        | Known::WorkedOut {
-            rule: Rule::SaidDone,
-            ..
-        } => true,
-        Known::WorkedOut {
-            value: Status::WaitsForYou,
-            ..
-        } => summary_ask,
-        _ => false,
-    };
-    latest_only.then(|| format!("{}: rests on the app's latest state: {k:?}", f.id))
+    // fp1-0023: the summary and archive flag are dated records (R-028): wrong only when dated after `at` or undated
+    let not_by_then = app_fact_date(f, k).is_some_and(|t| !(t > 0.0 && t <= at));
+    not_by_then.then(|| {
+        format!(
+            "{}: rests on the app's state not dated by then: {k:?}",
+            f.id
+        )
+    })
 }
 
 #[test]
@@ -439,22 +451,14 @@ fn at_three_past_times_the_status_rests_only_on_records_dated_by_then() -> Resul
             } else {
                 not_known += 1;
             }
-            let now_latest = matches!(
-                k_now,
-                Known::Recorded {
-                    place: Place::AppRecord { .. },
-                    ..
-                } | Known::WorkedOut {
-                    rule: Rule::SaidDone,
-                    ..
-                }
-            );
+            // fp1-0023: a summary or archive flag dated by `at` holds then (R-028), so none of them is held back
+            let now_latest = app_fact_date(f, k_now).is_some_and(|t| t > 0.0 && t <= at);
             if now_latest && f.start_ms <= at && last_t(f) <= at && !k.is_known() {
                 latest_held_back += 1;
             }
         }
     }
-    if wrong.is_empty() && known > 0 && not_known > 0 && latest_held_back > 0 {
+    if wrong.is_empty() && known > 0 && not_known > 0 && latest_held_back == 0 {
         Ok(())
     } else {
         Err(format!(
@@ -600,8 +604,7 @@ fn one_turn_and_one_archived_session_change_where_the_rules_say() {
         archived: Some((at(5.0), archived.clone())),
         ..StatusFacts::default()
     };
-    // the read is made at minute 120; before it the archive flag (the latest state only) says nothing, whatever the
-    // other session's records are dated, so b is finished from the read on
+    // fp1-0023: the archive flag is dated (archiveSetAtMs, minute 5) and holds from then on (R-028), not from the read
     let got = changes(&[a, b], &times, at(120.0));
     let by_then = Known::not_known(Why::NoRecordByThen { at_ms: s });
     let want = vec![
@@ -629,7 +632,7 @@ fn one_turn_and_one_archived_session_change_where_the_rules_say() {
                 status: by_then,
             },
             StatusChange {
-                from_ms: at(120.0),
+                from_ms: at(5.0),
                 status: Known::recorded(Status::Finished, archived),
             },
         ],

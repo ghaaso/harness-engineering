@@ -471,16 +471,19 @@ fn six_hours_before_the_read_no_status_rests_on_the_summary_or_the_archive_flag(
     let got = status_at(&facts, &times(&facts), at, o.now);
     let mut wrong = Vec::new();
     for (k, f) in got.iter().zip(&facts) {
-        let latest_only = matches!(
-            k,
+        // fp1-0023: the summary and archive flag are dated records (R-028): wrong only when dated after `at` or undated
+        let rests_on = match k {
             Known::Recorded {
                 place: Place::AppRecord { .. },
                 ..
-            } | Known::WorkedOut {
+            } => Some(f.archived.as_ref().map_or(0.0, |(t, _)| *t)),
+            Known::WorkedOut {
                 rule: Rule::SaidDone,
                 ..
-            }
-        );
+            } => Some(f.said_done.as_ref().map_or(0.0, |(t, _)| *t)),
+            _ => None,
+        };
+        let latest_only = rests_on.is_some_and(|t| !(t > 0.0 && t <= at));
         let after = f.start_ms > at && k.is_known();
         if latest_only || after {
             wrong.push(format!("{}: {k:?}", f.id));
