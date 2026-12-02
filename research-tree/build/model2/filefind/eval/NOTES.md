@@ -117,3 +117,5 @@ Figures the simulations printed (fixed seeds; stated cases, not our data):
 - `test_chance_level_shuffle_scorer.py` written: 8 passed (with the leave-one-out and hand cases: `28 passed in 3.36s`).
   Package changed (lock 864d9cec...): `Reading.question_ids`; `chance.shuffle_verdict` now refuses a shuffled model
   read on other questions with the same counts (it compared counts only). Left: five test files, broken copies, marker.
+- `test_segments.py` written: `7 passed in 1.82s` (package unchanged). Met on the way: a segment read per (kind, tier)
+  cell gives no interval when each cell rests on one cluster (by design, DC 139). Left: four test files, broken copies.
