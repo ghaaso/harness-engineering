@@ -80,7 +80,7 @@ fn both_waits_reach_the_header_count_and_each_box_says_waits_inside() -> Result<
             Some("2 sessions wait for you"),
             "at {w} px: {counts}"
         );
-        let inside = list.iter().filter(|s| text(s) == "waits inside").count();
+        let inside = list.iter().filter(|s| text(s) == "1 waits inside").count();
         assert_eq!(inside, 2, "at {w} px: MMSA and RMTA each hold a wait");
     }
     Ok(())

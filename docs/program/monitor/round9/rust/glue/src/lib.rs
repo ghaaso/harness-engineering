@@ -49,7 +49,8 @@ pub mod widths;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use picture::layout::boxes::{BoxId, box_level_with};
+use picture::layout::boxes::{BoxId, box_level_at, box_level_with};
+use picture::layout::cards::waiting_on_box;
 use picture::layout::hits::{Bounds, BoxKind, HitBox};
 use picture::layout::input::Part;
 use picture::layout::input::{
@@ -825,6 +826,17 @@ impl Ask {
     }
 }
 
+/// The words the header says over what the boxes on show account for: with `shown` of the waiting sessions on the boxes
+/// (each box's own word and its note "3 wait inside"), the rest are said as not on show in the same statement, so
+/// the number the header gives is the boxes' sum plus the ones it names as not on show and never a silent drop (fp-N6).
+fn say_not_on_show(waits: &mut Count, shown: usize) -> usize {
+    let off = waits.n().saturating_sub(shown);
+    if off > 0 {
+        waits.statement.text = format!("{}, {off} not on show", waits.statement.text);
+    }
+    off
+}
+
 /// One count as the page reads it (the module header's `C`).
 fn count_json(c: &Count) -> Value {
     let mut o = Map::new();
@@ -941,6 +953,8 @@ struct Glue {
     reads: ReadTimes,
     /// The asks of the sessions waiting at the last layout, in the order of the waits count (R-027).
     asks: Vec<Ask>,
+    /// The waiting sessions the boxes on show account for and those not on show, at the last layout of the first page.
+    waits_split: Option<(usize, usize)>,
 }
 
 impl Default for Glue {
@@ -951,6 +965,7 @@ impl Default for Glue {
             mems: BTreeMap::new(),
             arrows: Arrows::default(),
             pic: Picture::default(),
+            waits_split: None,
             top: Vec::new(),
             strs: Vec::new(),
             max_w: None,
@@ -1293,7 +1308,20 @@ impl Glue {
                 measure: measure_of(self.widths.as_ref()),
             };
             let readings = data.readings(&self.reads);
-            let pic = layout_picture_with(&ctx, &mut mem, &readings).map_err(|e| e.to_string())?;
+            let mut off_show = None;
+            let mut pic =
+                layout_picture_with(&ctx, &mut mem, &readings).map_err(|e| e.to_string())?;
+            if self.page.view.level == Level::All {
+                let level = box_level_at(
+                    &data.day.sessions,
+                    &state.sessions,
+                    &data.day.took_over(),
+                    &self.page.opened.path,
+                    cfg.now,
+                );
+                let shown = level.boxes.iter().map(waiting_on_box).sum();
+                off_show = Some((shown, say_not_on_show(&mut pic.header.counts.waits, shown)));
+            }
             if !retry {
                 self.mems.insert(key, mem);
             }
@@ -1346,6 +1374,7 @@ impl Glue {
                 .collect();
             self.asks = asks;
             self.pic = pic;
+            self.waits_split = off_show;
             self.strs.clear();
             for s in &self.pic.list.strings {
                 put_str(&mut self.strs, s);
@@ -1831,6 +1860,10 @@ impl Glue {
         let c = &self.pic.header.counts;
         let mut waits = count_json(&c.waits);
         if let Some(o) = waits.as_object_mut() {
+            if let Some((on, off)) = self.waits_split {
+                o.insert("onShow".into(), json!(on));
+                o.insert("notOnShow".into(), json!(off));
+            }
             o.insert(
                 "asks".into(),
                 Value::Array(self.asks.iter().map(Ask::json).collect()),
