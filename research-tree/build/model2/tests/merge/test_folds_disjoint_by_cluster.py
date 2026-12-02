@@ -100,17 +100,26 @@ def test_cross_fit_checks_before_it_fits(monkeypatch):
     tables, rows = _toy(qids)
     honest = CF.split_fold
 
-    def leaky(k, qf):              # one question of the scored part also handed to the fit
+    leaked = []
+
+    def leaky(k, qf):              # one question of a scored cluster moved to the fit; its cluster-mates still scored
         fitting, scored = honest(k, qf)
-        return fitting + scored[:1], scored
+        multi = [q for q in scored if sum(cluster[p] == cluster[q] for p in scored) > 1]
+        if not multi:
+            return fitting, scored
+        leaked.append(k)
+        return fitting + multi[:1], [p for p in scored if p != multi[0]]
 
     monkeypatch.setattr(CF, "split_fold", leaky)
+    fits = []
 
     def fit(train_rows):
-        raise AssertionError("the fit ran before the disjointness check")
+        fits.append(len(leaked))
+        return None
 
     with pytest.raises(FoldLeak):
-        CF.cross_fit("toy", fit, lambda m, t: None, rows, tables, fold, cluster)
+        CF.cross_fit("toy", fit, lambda m, t: np.zeros(len(t.candidates)), rows, tables, fold, cluster)
+    assert leaked and all(n == 0 for n in fits)   # it raised in the first leaky fold, before any fit of it
 
 
 @settings(max_examples=60, deadline=None)
