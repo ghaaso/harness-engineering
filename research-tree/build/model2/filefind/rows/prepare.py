@@ -24,8 +24,8 @@ from filefind.stores import words as W
 from filefind.stores.build import build_store, open_store
 
 from .content import cut_content, item_draws
-from .draw import (POOL_BM25, POOL_ENCODER, POOL_PARTNERS, best_spans, linear_rows, reader_items, retriever_examples,
-                   retriever_pool)
+from .draw import (POOL_BM25, POOL_ENCODER, POOL_PARTNERS, best_spans, graph_reader_items, linear_rows, reader_items,
+                   retriever_examples, retriever_pool)
 from .guard import RowsError, guard, later_history
 from .store import QuestionRows
 from .timecut import commit_tokens, cut_replay
@@ -107,7 +107,9 @@ class RowInputs:
     span_vectors: object          # stores.vectors.VectorStore of every span of the question's store
     h_starts: dict                # channel H's start files and weights (mb-CHAN point 1)
     reader_list: tuple            # the span ids the reader reads, in the list's order (mb-MERGE; M4 for the graph family)
-    facts_line: object            # callable(span id) -> the facts line text (mb-READ)
+    reader_files: object          # None for the pipeline's list (M5 point 3: its right spans are the positives); for the
+                                  # graph family the 16 files of its frozen list (M4: all their right spans, read or not)
+    facts_line: object           # callable(span id) -> the facts line text (mb-READ)
     offsets: object               # the 150 M tokenizer's token spans of a text (M5 point 2)
     table: object                 # mb-GCOL's QuestionTable, or None for a question with no first-stage rows
     weight: float                 # the question's weight over its kind's total (mb-LABEL; stage.question_weight)
@@ -137,7 +139,13 @@ def question_rows(prep: Prepared, inp: RowInputs, rng) -> QuestionRows:
                               banned)
         pair = prep.counts.has_pair        # M8 point 1: a question with no rankable right file gives no training pair
         retr = retriever_examples(q.question_id, prep.right_spans, pool, rng) if pair else ()
-        items = reader_items(q.question_id, inp.reader_list, prep.span_file, prep.right_spans, banned, rng) if pair else ()
+        if not pair:
+            items = ()
+        elif inp.reader_files is None:
+            items = reader_items(q.question_id, inp.reader_list, prep.span_file, prep.right_spans, banned, rng)
+        else:
+            items = graph_reader_items(q.question_id, inp.reader_files, inp.reader_list, prep.span_file,
+                                       prep.right_spans, banned, rng)
         contents = tuple(cut_content(q.kind, q.text, it.file, inp.facts_line(it.span_id), prep.span_text[it.span_id],
                                      inp.offsets) for it in items)
         anchors, dropped = item_draws(len(items), rng)
