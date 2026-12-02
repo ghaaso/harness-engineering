@@ -26,7 +26,7 @@ class Run:
         self.dir = str(tmp)
         self.journal = os.path.join(self.dir, "journal.jsonl")
         self.sup = Supervisor(name, argv, env={}, log_dir=os.path.join(self.dir, "logs"),
-                              ckpt_dir=os.path.join(self.dir, "ckpt", name), heartbeat_path=os.path.join(self.dir, f"hb-{name}"),
+                              ckpt_dir=os.path.join(self.dir, "ckpt", name),
                               hard_end_wall=time.time() + hard_end_in_s, journal_path=self.journal,
                               heartbeat_timeout_s=timeout_s, max_restarts=max_restarts, poll_s=0.05,
                               tries_before=tries_before)

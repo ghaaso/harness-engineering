@@ -17,7 +17,10 @@ the batch (G 5.4), within the job's memory share (CP M4). Then the card's small 
 again; one-fifth rule (CP 171-172): a fall of more than a fifth halves their thread share; if it still falls, they move
 to the queue.
 
-decide: examples per job = (slot - its scoring time) x measured rate / tokens per example (CP 322-323, spec M5 point 4);
+bench reads every counted main job of the card (plan field "count"; card 1: the retriever and the 150 M reader), the
+small jobs beside the first of them.
+
+decide: examples per counted job = (slot - its scoring time) x measured rate / tokens per example (CP 322-323, spec M5 point 4);
 a slot that cannot hold one pass is flagged for a draw per repository with probabilities kept (CP 323-324). If the
 measured speed is under half the planning one (4 times the PC, CP 46), arms drop in the fixed order (constants.py) until
 the small lanes fit; arms whose segment holds too few validation questions drop first (spec M7). Never dropped: every job
@@ -310,18 +313,32 @@ def bench_card(state, plan, commands, card, *, hidden, memory_share_bytes, steps
     gpu = plan["cards"][card]["gpu"]
     base_env = {"CUDA_VISIBLE_DEVICES": str(gpu)}
     lanes = P.lane_jobs(plan, card)
-    main = [ns for k, ns in lanes if k == "main"][0][0]
+    counted = P.counted_jobs(plan, card)  # every counted main job of the card (card 1: the retriever and the 150 M reader)
+    if not counted:
+        raise ValueError(f"card {card} has no counted main job to bench")
+    if not isinstance(hidden, dict):
+        hidden = {n: hidden for n in counted}  # one number given: every benched job of the card has that hidden size
     smalls = [ns[0] for k, ns in lanes if k == "small"]
-    floor = fill_floor_tokens(hidden)
     main_env = dict(base_env, **mps_rec["main_env"])
-    readings = []
-    for m in K.MICRO_MULTIPLES:
-        r = run_bench(commands[main]["bench"], m * floor, steps, main_env, timeout_s)
-        readings.append(dict(r, multiple=m, micro_tokens=m * floor))
-        if r.get("oom"):
-            break
-    chosen = choose_micro_batch(readings, memory_share_bytes)
-    out = {"card": card, "main": main, "fill_floor_tokens": floor, "readings": readings, "chosen": chosen,
+    jobs = {}
+    for job in counted:
+        if not (commands.get(job) or {}).get("bench"):
+            raise ValueError(f"counted job {job!r} has no bench command: its rate cannot be read")
+        if not hidden.get(job):
+            raise ValueError(f"no hidden size for counted job {job!r}")
+        floor = fill_floor_tokens(hidden[job])
+        readings = []
+        for m in K.MICRO_MULTIPLES:
+            r = run_bench(commands[job]["bench"], m * floor, steps, main_env, timeout_s)
+            readings.append(dict(r, multiple=m, micro_tokens=m * floor))
+            if r.get("oom"):
+                break
+        jobs[job] = {"fill_floor_tokens": floor, "readings": readings,
+                     "chosen": choose_micro_batch(readings, memory_share_bytes)}
+    main = counted[0]  # the small jobs start beside it at 0:20: the reading beside them is its
+    chosen = jobs[main]["chosen"]
+    out = {"card": card, "main": main, "fill_floor_tokens": jobs[main]["fill_floor_tokens"],
+           "readings": jobs[main]["readings"], "chosen": chosen, "jobs": jobs,
            "thread_pct": mps_rec["thread_pct"], "small": smalls, "beside": []}
     pct, halved = mps_rec["thread_pct"], False
     while smalls:
@@ -369,9 +386,10 @@ def decide(state, plan, job_facts, too_few=()):
         p = os.path.join(state, "speed", f"card-{card}.json")
         if os.path.exists(p):
             s = _read_json(p)
-            speeds[s["main"]] = s["chosen"]["tokens_per_s"]
-    if not speeds:
-        raise RuntimeError("no speed/card-*.json: bench did not run")
+            speeds.update({n: r["chosen"]["tokens_per_s"] for n, r in s["jobs"].items()})
+    missing = [n for n in P.counted_jobs(plan) if n not in speeds]
+    if missing:
+        raise RuntimeError(f"no rate read at 0:05-0:20 for counted job(s) {missing}: bench did not read them")
     minute_s = 60
     counts, ratios = {}, {}
     for job, tps in speeds.items():
@@ -410,7 +428,7 @@ def main(argv=None):
     ap.add_argument("--plan")
     ap.add_argument("--commands")
     ap.add_argument("--card")
-    ap.add_argument("--hidden", type=int)
+    ap.add_argument("--hidden", nargs="+", help="one hidden size for the card's benched jobs, or JOB=H for each")
     ap.add_argument("--memory-share-gb", type=float)
     ap.add_argument("--steps", type=int)
     ap.add_argument("--mem-limit-gb", type=float)
@@ -423,7 +441,9 @@ def main(argv=None):
         r = facts(a.state, mem_limit_gb=a.mem_limit_gb, card_mem_gb=a.card_mem_gb)
     elif a.step == "bench":
         plan = P.load(a.plan)
-        r = bench_card(a.state, plan, _read_json(a.commands), a.card, hidden=a.hidden,
+        h = a.hidden or []
+        hidden = int(h[0]) if len(h) == 1 and "=" not in h[0] else {k: int(v) for k, v in (x.split("=", 1) for x in h)}
+        r = bench_card(a.state, plan, _read_json(a.commands), a.card, hidden=hidden,
                        memory_share_bytes=a.memory_share_gb * 1e9 if a.memory_share_gb else None, steps=a.steps)
     else:
         r = decide(a.state, P.load(a.plan), _read_json(a.job_facts), a.too_few)

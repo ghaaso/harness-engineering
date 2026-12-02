@@ -96,3 +96,55 @@ No gate refused a call. Nothing outside `research-tree/build/model2/pod/` and `r
 was written in the copy.
 
 DONE
+
+## Repair of 2 Dec (the review's breaking entries B1, B2 and B4; B3 is the training unit's)
+
+Copy `C:/model-build/units/mb-POD`, branch `mb/u/mb-POD`. The landing line was taken in first; it came as a fast-forward
+to d86640c2 (this branch was already its ancestor, having landed), so no new commit was made by it and nothing was reset,
+rebased or amended. The training code was not changed. Nothing ran on the card; network off in every container.
+
+- **B1, the heartbeat seam.** `watchdog.py` now watches the training code's own file: `heartbeat.json` in the job's
+  output folder, which is `POD_CKPT_DIR` (`<state>/ckpt/<job>`), and a beat is a new value of its field `time`
+  (filefind/train/status.py, the runtime and the trainer callback alike). The value found at a launch is not a beat.
+  `POD_HEARTBEAT`, the `hb/` folder and the Supervisor's `heartbeat_path` are gone. **Interface for the job owners:
+  the job's output folder is `$POD_CKPT_DIR`.** The pod's toy job writes the same file in the same form. New
+  `tests/pod/realjob.py`: the landed runtime's `train()` with a tiny model of its own, output folder `$POD_CKPT_DIR`.
+- **B2, the copy-back.** `copyback.py` makes a frozen copy `copyback/<stamp>/` each period and the manifest covers only
+  that copy: each job's checkpoint named by the runtime's `checkpoints/LATEST` (copied with a LATEST naming it; read again
+  after the copy and copied again if it moved; never a folder being written, whatever its name, nor the older
+  checkpoint the runtime deletes), the job's `status.json` and `history.jsonl` as they stand, an ended job's other
+  top-level files, and the pod's records as they stand (a growing log is copied up to that moment). The last two copies
+  stay. `pull-back.sh` pulls from that copy into `<local>/<stamp>.part`, checks every size and sha256, then renames it and
+  removes older pulls; a failed period is said ("CHECK FAILED ... tried again at the next period") and the loop goes on.
+- **B4, the 150 M reader's count.** Plan field `"count": true` on the four main jobs counted by CP 322-323's rule
+  (c1_retriever, c1_reader150, c2_reader150_graph, c3_reader06); `plan.counted_jobs`. `bench` reads every counted job
+  of its card (card 1: the retriever and the 150 M reader; `--hidden` one number or `job=h` each), writes each job's
+  readings and chosen rate under `jobs` in `speed/card-N.json`; `decide` counts every counted job and raises if one has
+  no rate read at 0:05-0:20.
+
+New tests (in the row's own files, so the landing runs them): `test_restart_from_checkpoint.py` two (the real loop under
+the card command beats and is never killed as hung; a real job that stops beating is killed and resumed from its
+checkpoint), `test_hash_check.py` two (a job that moves on by a step between manifest and pull passes `pull-back.sh` as
+written, through a stand-in for ssh and the sleep; a cut period is said and the next one passes),
+`test_first20_script.py` one (the real plan's cards benched, the 150 M reader counted in 4:20-7:30, worked by hand).
+
+Each entry's new tests on the unrepaired pod code (`git archive d86640c2`, the new tests copied in), then passing:
+```
+B1 beats:     FAILED  {'ends': [hang, hang, hang], 'state': 'passed_on', 'tries': 3}   (the review's probe, reproduced)
+B1 hang:      FAILED  the same: the real job's beats never seen, killed as hung three times
+B2 moved on:  FAILED  tar: ckpt/real/checkpoints/.tmp-step-000000005/model.pt: Cannot stat (the old PC half then exits)
+B2 retry:     FAILED  one period only: the old PC half stopped at the cut transfer
+B4 count:     FAILED  KeyError: 'c1_reader150'
+(5 failed in 59.79s; all five pass on the repaired code, below)
+```
+
+Handed back:
+1. **Jobs on the transformers trainer** (retriever, readers) write no `checkpoints/LATEST`; while they run, the copy-back
+   takes their status files only and its period line says "no checkpoint copied (no checkpoints/LATEST)"; once ended,
+   the top-level files of their folder. Which record names their last whole checkpoint, and where it lies, belongs with
+   their units (mb-RETR, mb-READ); the trainer callback's `checkpointed` record names it but not its folder.
+2. A job's outputs in subfolders of its folder are not copied back (only top-level files, after its end).
+3. Space: the volume holds up to two frozen copies of every job's latest checkpoint besides the jobs' own two; the PC
+   keeps one good pull plus the one in progress. The link's volume per period is still not counted (review section 5).
+4. The reading beside the small jobs (one-fifth rule) is taken with each card's first counted job only; the 150 M
+   reader beside card 1's small jobs is not read (joins end item 7). Card 1's bench now reads two jobs in 0:05-0:20.

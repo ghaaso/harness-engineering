@@ -20,6 +20,7 @@ if mode == "beside":
         time.sleep(1)
 
 tokens = int(sys.argv[sys.argv.index("--micro-tokens") + 1])
+cap = float(sys.argv[sys.argv.index("--capacity") + 1]) if "--capacity" in sys.argv else float(os.environ["CAPACITY"])
 time.sleep(0.5)  # lets the small jobs started just before register
 share = 0.0
 for name in os.listdir(d) if os.path.isdir(d) else []:
@@ -34,5 +35,5 @@ peak = tokens * float(os.environ["BYTES_PER_TOKEN"])
 if peak > float(os.environ["OOM_AT_BYTES"]):
     print('BENCH {"oom": true}')
     sys.exit(0)
-step = max(float(os.environ["BASE_STEP_S"]), tokens / float(os.environ["CAPACITY"])) / (1 - share / 100)
+step = max(float(os.environ["BASE_STEP_S"]), tokens / cap) / (1 - share / 100)
 print("BENCH " + json.dumps({"step_s": step, "tokens_per_s": tokens / step, "peak_allocated_bytes": peak}))
