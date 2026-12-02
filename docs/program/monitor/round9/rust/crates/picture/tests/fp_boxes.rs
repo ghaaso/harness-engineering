@@ -1076,9 +1076,10 @@ mod planted {
     }
 
     #[test]
-    fn at_a_minute_a_session_whose_starter_is_not_on_show_is_a_root_and_one_not_started_is_in_no_box()
+    fn at_a_minute_a_session_is_under_its_starter_that_ended_long_before_and_one_not_started_is_in_no_box()
      {
         // "y" ended the day before; "a" started today, recorded as started by "y"; "b" starts after the minute.
+        // "y" is on the page because "a" is (the owner, 2026-12-03): "a" is in his box, not a top box of its own.
         let mut sessions = vec![
             session("y", -600.0, 0),
             session("a", 10.0, 0),
@@ -1109,7 +1110,11 @@ mod planted {
             .collect();
         assert_eq!(
             shown,
-            vec![("a".to_string(), vec!["a".to_string()], by("a", "y"))]
+            vec![(
+                "y".to_string(),
+                vec!["y".to_string(), "a".to_string()],
+                you("y")
+            )]
         );
     }
 }

@@ -230,12 +230,13 @@ pub fn select_sessions(ctx: &Ctx<'_>) -> Result<Tree, LayoutError> {
 fn select_opened(ctx: &Ctx<'_>, opened: &[BoxId]) -> Tree {
     let cfg = ctx.cfg;
     let day0 = boxes::day_start(cfg.now);
+    let on = boxes::on_show_set(&ctx.day.sessions, &ctx.state.sessions, cfg.now);
     let mut list: Vec<(usize, &super::input::Session)> = ctx
         .day
         .sessions
         .iter()
         .enumerate()
-        .filter(|(_, s)| boxes::on_show_at(s, cfg.now))
+        .filter(|(i, _)| on.get(*i).copied().unwrap_or(false))
         .collect();
     list.sort_by(|a, b| a.1.times.cmp_start(&b.1.times));
     // the node of each of the day's sessions on show (`all` is in start order)

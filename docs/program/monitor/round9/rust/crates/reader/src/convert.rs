@@ -290,19 +290,57 @@ pub fn to_tool_data(
         .iter()
         .map(|s| info_of(s, asks, now, snap.base))
         .collect();
+    let page = first_page(&snap.first_page, now);
+    let fact_of = |id: &str| page.of_file.get(id).and_then(|k| page.facts.get(*k));
+    // on the page: active in the 24 hours before `now` (`js::page_start`); a session whose last activity is not known
+    // is kept, nothing says it was not active then (R-090)
+    let page_from = js::page_start(now);
+    let mut on: Vec<bool> = infos
+        .iter()
+        .map(|i| i.last_act.is_none_or(|t| t >= page_from))
+        .collect();
+    // and every session a record says started one on the page, up to his own, however long ago it ended: a session is
+    // shown under its starter, never as a top box of its own (the owner, 2026-12-03)
+    loop {
+        let wanted: HashSet<usize> = snap
+            .sessions
+            .iter()
+            .zip(&on)
+            .filter(|(_, o)| **o)
+            .filter_map(|(s, _)| fact_of(&s.id))
+            .filter_map(|f| match &f.starter {
+                Known::Recorded {
+                    value: Starter::Session { id },
+                    ..
+                } => page.facts.iter().position(|x| x.id == *id),
+                _ => None,
+            })
+            .collect();
+        let mut grew = false;
+        for (s, o) in snap.sessions.iter().zip(on.iter_mut()) {
+            if !*o
+                && page
+                    .of_file
+                    .get(s.id.as_str())
+                    .is_some_and(|k| wanted.contains(k))
+            {
+                *o = true;
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
     let shown: Vec<(&SnapSession, &Info)> = snap
         .sessions
         .iter()
         .zip(infos.iter())
-        // a session whose last activity is not known is kept: nothing says it was not active today (R-090)
-        .filter(|(_, i)| {
-            i.last_act
-                .is_none_or(|t| t >= today_start || (i.open_wait && now - t < 24.0 * 3_600_000.0))
-        })
+        .zip(&on)
+        .filter(|(_, o)| **o)
+        .map(|(pair, _)| pair)
         .collect();
     let shown_ids: HashSet<&str> = shown.iter().map(|(s, _)| s.id.as_str()).collect();
-    let page = first_page(&snap.first_page, now);
-    let fact_of = |id: &str| page.of_file.get(id).and_then(|k| page.facts.get(*k));
     let tags = make_tags(
         &shown.iter().map(|(s, _)| *s).collect::<Vec<_>>(),
         &replay.tags,

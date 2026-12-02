@@ -730,7 +730,7 @@ fn read_all_files(
             first_page_input(&sessions, &paths, r, now_ms)
         } else {
             FirstPageInput {
-                day0: js::local_midnight(now_ms),
+                day0: js::page_start(now_ms),
                 apps: r.to_vec(),
                 ..FirstPageInput::default()
             }
@@ -1122,7 +1122,7 @@ fn first_page_input(
     records: &[AppRecord],
     now_ms: f64,
 ) -> FirstPageInput {
-    let day0 = js::local_midnight(now_ms);
+    let day0 = js::page_start(now_ms);
     let index = AppIndex::new(records);
     let mut named: HashSet<&str> = sessions
         .iter()

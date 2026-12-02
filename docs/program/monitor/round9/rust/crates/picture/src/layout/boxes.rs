@@ -123,7 +123,53 @@ pub fn box_level_at(
 /// rule, `draw.js`: `s.start <= now && (s.end == null || s.end >= day0)`). A session whose times are not known is on it.
 #[must_use]
 pub fn on_show_at(s: &Session, now: f64) -> bool {
-    s.times.on_show(now, day_start(now))
+    s.times.on_show(now, page_start(now))
+}
+
+/// The first minute of what the page shows at minute `now`: the 24 hours before it, whatever the time of day (the
+/// owner, 2026-12-03: read just after midnight, the page was almost empty).
+#[must_use]
+pub fn page_start(now: f64) -> f64 {
+    now - 1440.0
+}
+
+/// Which of the day's sessions are on the page at minute `now` (indexed like `sessions`): those whose own times put
+/// them there ([`on_show_at`]), and every session a record says started one of them, up to his own, however long ago it
+/// ended. So a session on the page is always under its starter where the data holds that starter (the owner,
+/// 2026-12-03: three sessions stood as top boxes, each "started by X, not on show").
+#[must_use]
+pub fn on_show_set(sessions: &[Session], states: &[SessionState], now: f64) -> Vec<bool> {
+    let mut on: Vec<bool> = sessions.iter().map(|s| on_show_at(s, now)).collect();
+    let index: HashMap<&str, usize> = sessions
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.id.as_str(), i))
+        .collect();
+    let mut state_of: HashMap<&str, &SessionState> = HashMap::new();
+    for st in states {
+        state_of.entry(st.id.as_str()).or_insert(st);
+    }
+    let mut todo: Vec<usize> = (0..sessions.len())
+        .filter(|&i| on.get(i).copied().unwrap_or(false))
+        .collect();
+    while let Some(i) = todo.pop() {
+        let starter = sessions
+            .get(i)
+            .and_then(|s| state_of.get(s.id.as_str()))
+            .map(|st| &st.starter);
+        if let Some(Known::Recorded {
+            value: Starter::Session { id },
+            ..
+        }) = starter
+            && let Some(&p) = index.get(id.as_str())
+            && let Some(slot) = on.get_mut(p)
+            && !*slot
+        {
+            *slot = true;
+            todo.push(p);
+        }
+    }
+    on
 }
 
 /// The first minute of the day that holds minute `now`.
@@ -155,7 +201,7 @@ pub fn layers(
     path: &[BoxId],
     now: f64,
 ) -> Layers {
-    let on: Vec<bool> = sessions.iter().map(|s| on_show_at(s, now)).collect();
+    let on = on_show_set(sessions, states, now);
     let day = Tree::new(sessions, states, takes, &on);
     Layers {
         levels: day.walk(path),

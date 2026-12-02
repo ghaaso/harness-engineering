@@ -299,18 +299,30 @@ fn the_pages_sessions_carry_starter_and_status_as_known_and_no_parent() -> Res<(
             }
         }
     }
-    // a starter not on show stays recorded (today's `shown_ids` dropped it, and the session landed under him)
+    // a recorded starter the first page holds is itself among the page's sessions, however long ago it ended (the owner,
+    // 2026-12-03: a session is shown under its starter, never as a top box "started by X, not on show")
     let shown: HashSet<&str> = data.sessions.iter().map(|s| s.id.as_str()).collect();
-    let kept = data.sessions.iter().any(|s| {
-        matches!(&s.starter, Known::Recorded { value: Starter::Session { id }, .. } if !shown.contains(id.as_str()))
-    });
+    let mut brought = 0usize;
+    for s in &data.sessions {
+        if let Known::Recorded {
+            value: Starter::Session { id },
+            ..
+        } = &s.starter
+            && by_id.contains_key(id.as_str())
+        {
+            brought = brought.saturating_add(1);
+            if !shown.contains(id.as_str()) {
+                wrong.push(format!("{}: its starter {id} is not among the page's sessions", s.id));
+            }
+        }
+    }
     let hidden = o
         .facts
         .pointer("/counts/starter/byASessionNotOfToday")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    if hidden > 0 && !kept {
-        wrong.push("no page session keeps a starter that is not on show".to_string());
+    if hidden > 0 && brought == 0 {
+        wrong.push("no page session has a recorded starter the first page holds".to_string());
     }
     if matched == 0 {
         wrong.push("no page session is on the first page".to_string());

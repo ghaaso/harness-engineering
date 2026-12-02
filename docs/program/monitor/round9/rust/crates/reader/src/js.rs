@@ -287,6 +287,13 @@ pub fn ms_of(v: Option<&Value>) -> f64 {
     }
 }
 
+/// The start (epoch ms) of what the first page shows at `now`: the 24 hours before it. A session last active since then
+/// is on the page whatever the time of day (the owner, 2026-12-03: read just after midnight, the page was almost empty).
+#[must_use]
+pub fn page_start(now: f64) -> f64 {
+    now - 86_400_000.0
+}
+
 /// Local midnight (epoch ms) of the day `now` falls in: `setHours(0, 0, 0, 0)`.
 #[must_use]
 pub fn local_midnight(now: f64) -> f64 {

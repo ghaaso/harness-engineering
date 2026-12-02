@@ -374,13 +374,14 @@ pub struct Selection {
 /// The sessions of the day as draw.js lists them: started by `now` and not ended before the day began, in start order,
 /// each with its state at `now`. A session `st.sessions` has no entry for has none: it is not turned into "ended".
 fn sessions_of_day<'a>(ctx: &Ctx<'a>) -> Vec<(&'a input::Session, Option<&'a SessionState>)> {
-    let day0 = (ctx.cfg.now / 1440.0).floor() * 1440.0;
+    let on = boxes::on_show_set(&ctx.day.sessions, &ctx.state.sessions, ctx.cfg.now);
     let mut all: Vec<(&input::Session, Option<&SessionState>)> = ctx
         .day
         .sessions
         .iter()
-        .filter(|s| s.times.on_show(ctx.cfg.now, day0))
-        .map(|s| (s, ctx.state.sessions.iter().find(|x| x.id == s.id)))
+        .zip(on)
+        .filter(|(_, o)| *o)
+        .map(|(s, _)| (s, ctx.state.sessions.iter().find(|x| x.id == s.id)))
         .collect();
     all.sort_by(|a, b| a.0.times.cmp_start(&b.0.times));
     all

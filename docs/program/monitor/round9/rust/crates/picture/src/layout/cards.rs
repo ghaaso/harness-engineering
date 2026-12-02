@@ -487,7 +487,12 @@ fn starter_tab(ctx: &Ctx<'_>, bx: &WorkBox) -> Option<StarterTab> {
             .day
             .sessions
             .iter()
-            .any(|s| s.id == *id && boxes::on_show_at(s, ctx.cfg.now)) =>
+            .zip(boxes::on_show_set(
+                &ctx.day.sessions,
+                &ctx.state.sessions,
+                ctx.cfg.now,
+            ))
+            .any(|(s, on)| on && s.id == *id) =>
         {
             Some(StarterTab::NotOnShow(starter_name(ctx, id)))
         }
