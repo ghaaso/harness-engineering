@@ -7,7 +7,8 @@ to its group x `p_depth` for tiers that need host records). The average is the r
 
 Training. Within a kind of question, a question weighs 1/`n_in_unit` scaled so that every repository's total is the
 same, capped at the weight one question has in the repository with the median number of units; each kind's loss is
-divided by its total weight (MH 655-657). The common total is 1: it cancels in that division.
+divided by its total weight (MH 655-657). The common total is 1: it cancels in that division. Only the questions that
+give a training pair (M8 point 1), all of one group, are weighted: `training_weights` refuses any other.
 
 Readings of what the specification leaves open are in NOTES.md, "Handed back"; each is one place in this file.
 """
@@ -17,7 +18,7 @@ import dataclasses
 import statistics
 from collections import defaultdict
 
-from ..contract.schema import TIERS
+from ..contract.schema import GROUPS, TIERS
 from .carry import LabelError
 
 
@@ -102,8 +103,29 @@ class TrainingWeights:
     cap: dict             # kind -> the cap: the weight of one question (n_in_unit 1) in the median repository
 
 
-def training_weights(questions) -> TrainingWeights:
-    """Training weights of the questions handed in (the questions that give a training pair, of one group)."""
+def training_weights(questions, counts, repos, group: str) -> TrainingWeights:
+    """Training weights of one group's questions that give a training pair (M8 point 1, M9 point 3).
+
+    `counts`: the questions' QuestionCounts (from `carry_all`, or read back from the stored label counts); every
+    question handed in has one, and it says the question gives a training pair. `repos`: the contract's repository
+    rows; a question's group is its repository's (DC section 5), and every question handed in is of `group`. Anything
+    else raises LabelError: a question with no pair would take a share of its repository's total that no example
+    trains on, and two groups would be scaled and capped together (review entry 3.1). Select first, with
+    `training_questions` and by the repositories' group."""
+    if group not in GROUPS:
+        raise LabelError(f"group {group!r} is not one of the contract's groups {GROUPS}")
+    pair = {c.question_id: c.has_pair for c in counts}
+    group_of = {r.repo_id: r.group for r in repos}
+    for q in questions:
+        qid, r = q.question_id, repo_of(q.question_id)
+        if qid not in pair:
+            raise LabelError(f"{qid}: no counts handed in, so whether it gives a training pair is not known")
+        if not pair[qid]:
+            raise LabelError(f"{qid}: no rankable right file, so it gives no training pair (M8 point 1)")
+        if r not in group_of:
+            raise LabelError(f"{qid}: no repository row for {r}, so its group is not known")
+        if group_of[r] != group:
+            raise LabelError(f"{qid}: its repository {r} is in group {group_of[r]!r}; these weights are for {group!r}")
     by_kind = defaultdict(lambda: defaultdict(list))
     for q in questions:
         by_kind[q.kind][repo_of(q.question_id)].append(q)
