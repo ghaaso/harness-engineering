@@ -1,0 +1,63 @@
+{
+  "_source": "CP M3 table (lines 190-201), CP M4 (229-237), CP M8 queue (394-398); spec M2 point 2 (the 3:40 encoding and the 4:20 refit cover the merge-fit group), M3 (model B beside the hybrid, never in the drop order), M7 (the reference drops last), M10 (the hybrid and model B score the validation lists before the reader's last reading). Minutes from the pod's start. The placement of the arms on cards and the hard end of the hybrid and model B at 4:00 are this unit's reading: NOTES.md, handed back.",
+  "pod_end_min": 480,
+  "jobs_from_min": 20,
+  "cards": {"1": {"gpu": 0}, "2": {"gpu": 1}, "3": {"gpu": 2}, "cpu": {"gpu": null}},
+  "lanes": [
+    {"card": "1", "kind": "main", "jobs": [
+      {"name": "c1_retriever", "start_min": 20, "end_min": 220, "role": "pipeline retriever, tuned"},
+      {"name": "c1_reencode", "start_min": 220, "end_min": 260, "role": "spans encoded again with the tuned retriever",
+       "groups": ["validation", "merge_fit", "calibration"]},
+      {"name": "c1_reader150", "start_min": 260, "end_min": 450, "role": "pipeline 150 M reader on the frozen shortlists"},
+      {"name": "c1_final_read", "start_min": 450, "end_min": 480, "role": "validation read in full, tuned and untuned shortlists",
+       "after": ["cpu_merge_refit"], "groups": ["validation"]}
+    ]},
+    {"card": "1", "kind": "small", "jobs": [
+      {"name": "arm_bridge", "start_min": 20, "end_min": 450, "role": "arm: the hybrid on the pipeline's frozen shortlist"},
+      {"name": "arm_kinds_merged", "start_min": 20, "end_min": 450, "role": "arm: one relation for all link kinds"}
+    ]},
+    {"card": "2", "kind": "main", "jobs": [
+      {"name": "c2_reader150_graph", "start_min": 20, "end_min": 450, "role": "graph family 150 M reader on the linear stage's top 16"},
+      {"name": "c2_final_read", "start_min": 450, "end_min": 480, "role": "validation read in full, as trained and as used",
+       "after": ["hybrid_score_val", "model_b_score_val"], "groups": ["validation"]}
+    ]},
+    {"card": "2", "kind": "small", "jobs": [
+      {"name": "hybrid", "start_min": 20, "end_min": 240, "role": "the hybrid on all the data"},
+      {"name": "hybrid_score_val", "start_min": 240, "end_min": 450, "role": "the hybrid re-scores the validation top 200",
+       "groups": ["validation"]},
+      {"name": "reference", "start_min": 240, "end_min": 450, "role": "the hybrid on the quarter, the arms' reference"},
+      {"name": "arm_no_gate", "start_min": 240, "end_min": 450, "role": "arm: every gate fixed at 1"}
+    ]},
+    {"card": "2", "kind": "small", "jobs": [
+      {"name": "model_b", "start_min": 20, "end_min": 240, "role": "model B on all the data, beside the hybrid"},
+      {"name": "model_b_score_val", "start_min": 240, "end_min": 450, "role": "model B re-scores the validation top 200",
+       "groups": ["validation"]},
+      {"name": "arm_no_marks", "start_min": 240, "end_min": 450, "role": "arm: start marks and weights at zero"}
+    ]},
+    {"card": "3", "kind": "main", "jobs": [
+      {"name": "c3_reader06", "start_min": 20, "end_min": 450, "role": "Qwen3-Reranker-0.6B, fully fine-tuned"},
+      {"name": "c3_final_read", "start_min": 450, "end_min": 480, "role": "validation read in full, with card 1's tuned shortlists",
+       "after": ["cpu_merge_refit"], "groups": ["validation"]}
+    ]},
+    {"card": "3", "kind": "small", "jobs": [
+      {"name": "big_hybrid", "start_min": 20, "end_min": 450, "role": "the big hybrid, 6 layers, width 512"}
+    ]},
+    {"card": "3", "kind": "small", "jobs": [
+      {"name": "arm_no_exact_columns", "start_min": 20, "end_min": 450, "role": "arm: no exact columns in the starting state"},
+      {"name": "arm_bias_removed", "start_min": 20, "end_min": 450, "role": "arm: attention by content only"}
+    ]},
+    {"card": "cpu", "kind": "cpu", "jobs": [
+      {"name": "cpu_merge_refit", "start_min": 260, "end_min": 300, "role": "merge v1 refitted with the tuned S and P",
+       "after": ["c1_reencode"], "groups": ["merge_fit"]},
+      {"name": "cpu_calibration", "start_min": 450, "end_min": 480, "role": "the calibration fits",
+       "after": ["c1_reader150", "c2_reader150_graph", "c3_reader06"], "groups": ["calibration"]}
+    ]}
+  ],
+  "queue": [
+    {"name": "q1_graph_reader_06", "role": "the graph family's reader at 0.6 B, if card 3's reader led card 1's at equal examples"},
+    {"name": "q2a_runner_up_retriever", "role": "gte-modernbert-base, if the tuned shortlist holds under 85 % of right files"},
+    {"name": "q2b_retriever_next_pass", "role": "else the retriever's next pass, if it is still rising"},
+    {"name": "q3_reader_no_anchors", "role": "the pipeline's reader without anchor facts, on all the data"},
+    {"name": "q4_teacher", "role": "Qwen3-Reranker-8B scoring the training shortlists, only if errors are mostly missing labels"}
+  ]
+}
