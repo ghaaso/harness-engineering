@@ -123,7 +123,14 @@ mod tests {
         let good = format!("{{\"{BOX_PLACES_KEY}\":\"s1,12.5,-40;s%2F2,0,8\"}}");
         assert!(save(&file, good.as_bytes()).is_ok());
         assert_eq!(load(&file), good, "his places come back after a restart");
-        for bad in ["s1,12", "s1,x,3", ",1,2", "s1,1,2,3", "s1,1e999,2", "s1,NaN,2"] {
+        for bad in [
+            "s1,12",
+            "s1,x,3",
+            ",1,2",
+            "s1,1,2,3",
+            "s1,1e999,2",
+            "s1,NaN,2",
+        ] {
             let body = format!("{{\"{BOX_PLACES_KEY}\":\"{bad}\"}}");
             let refused = save(&file, body.as_bytes()).map_err(|e| e.kind());
             assert_eq!(refused, Err(ErrorKind::InvalidData), "{bad}");
@@ -131,7 +138,11 @@ mod tests {
         let many = vec!["a,1,1"; super::MAX_PLACES + 1].join(";");
         let body = format!("{{\"{BOX_PLACES_KEY}\":\"{many}\"}}");
         assert!(save(&file, body.as_bytes()).is_err(), "over the count");
-        assert_eq!(load(&file), good, "a refused write leaves the places as they were");
+        assert_eq!(
+            load(&file),
+            good,
+            "a refused write leaves the places as they were"
+        );
         let huge = vec![b'x'; super::MAX_BODY + 1];
         assert!(save(&file, &huge).is_err(), "over the size");
         std::fs::remove_dir_all(&d).ok();
