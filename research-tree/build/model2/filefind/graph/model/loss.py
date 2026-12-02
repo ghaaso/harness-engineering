@@ -6,11 +6,22 @@ loss is the mean over its right files, as A7.c.1 writes it, L(q) = -(1/|P|) sum_
 share does not grow with its number of right files; it is weighted by its loss weight (M9 point 3: the training weight
 over its kind's total). A question with no right file among the list gives no loss and is counted.
 
-For the shared runtime (mb-TRAIN): `loss_sum(model, batch)` is the weighted sum of the questions' losses and
-`batch_weight(cpu_batch)` the number that sum is divided by: the sum of the loss weights of every question of the
-micro-batch, those with no right file among the list included (they are counted; NOTES.md, "Handed back").
+For the shared runtime (mb-TRAIN): `loss_sum(model, batch)` is the weighted sum of the questions' losses, and
+`BatchWeight(per_micro_batch=...)` the runtime's `weight_fn`: every micro-batch adds the same fixed number to its
+step's divisor, whatever questions it holds and whatever they weigh (review B1; NOTES.md, "Repair of 2 Dec"). The
+runtime adds a step's loss sums and divides the summed gradient once by the sum of `weight_fn` over the step's
+micro-batches, of which it holds a fixed number. Were that divisor the sum of the step's loss weights, a step of one
+repository's questions (M11 point 5) would be the plain mean of their gradients, M9's repository factor would divide
+out, and a repository's share of training would follow its number of questions. With a fixed number per micro-batch
+every step of a run is divided by the same number, so a question's share of the run's summed gradient is its loss
+weight over the sum of them all (M9 point 3: every repository's total the same, each kind's loss divided by its total
+weight), however the questions fall into steps; a question with no right file adds nothing to the loss sum and nothing
+to the divisor.
 """
 from __future__ import annotations
+
+import dataclasses
+import math
 
 import torch
 
@@ -42,8 +53,20 @@ def loss_sum(model, batch: dict) -> torch.Tensor:
     return (batch["loss_weight"].to(loss.dtype) * loss).sum()
 
 
-def batch_weight(cpu_batch: dict) -> float:
-    return float(cpu_batch["loss_weight"].sum())
+@dataclasses.dataclass(frozen=True)
+class BatchWeight:
+    """The runtime's `weight_fn` for the graph family: `per_micro_batch` for every micro-batch, never read from its
+    questions. The value sets the gradient's scale only, not any repository's or question's share; it is the job's,
+    required, and must stay the same through a run (handed back: NOTES.md, "Repair of 2 Dec")."""
+    per_micro_batch: float
+
+    def __post_init__(self):
+        v = self.per_micro_batch
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
+            raise ModelError(f"per_micro_batch {v!r} is not a positive finite number")
+
+    def __call__(self, cpu_batch: dict) -> float:
+        return float(self.per_micro_batch)
 
 
 def no_right_count(batch: dict) -> int:

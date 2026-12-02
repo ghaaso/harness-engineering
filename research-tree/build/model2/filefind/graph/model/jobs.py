@@ -9,6 +9,8 @@ table names: one switch, the list it reads (the bridge), or the size (the big fo
 from __future__ import annotations
 
 import dataclasses
+import json
+import os
 
 import numpy as np
 
@@ -72,31 +74,95 @@ def build(j: Job, dims: Dims) -> Hybrid:
 
 @dataclasses.dataclass(frozen=True)
 class Quarter:
-    clusters: tuple      # the drawn training clusters, in the pool's order
+    clusters: tuple      # the drawn training clusters, sorted by id
+    pool: tuple          # every training cluster it was drawn from, sorted by id
     probability: float   # each cluster's inclusion probability, k / n
     k: int
     n: int
     seed: int
 
 
+QUARTER_DRAW = ("numpy.random.default_rng(seed).choice(n, size=k, replace=False) over the training clusters sorted by "
+                "id (filefind.rows.draw.draw_uniform)")
+
+
+def _pool(training_clusters) -> tuple:
+    """The training clusters in their one canonical order, sorted by id (review B2: a draw that follows the order they
+    come in gives another quarter for a reversed list, or for a set in another process, whose order follows the hash
+    seed). Cluster ids are the contract's non-empty strings."""
+    items = list(training_clusters)
+    bad = [c for c in items if not isinstance(c, str) or not c]
+    if bad:
+        raise ModelError(f"cluster ids are non-empty strings (the contract's cluster_id), not {bad[:3]!r}")
+    if len(set(items)) != len(items):
+        raise ModelError("a training cluster is listed twice")
+    return tuple(sorted(items))
+
+
+def _check_quarter(q: Quarter) -> None:
+    if isinstance(q.seed, bool) or not isinstance(q.seed, int):
+        raise ModelError(f"the quarter's seed must be an int, not {q.seed!r}")
+    pool = _pool(q.pool)
+    n = len(pool)
+    if tuple(q.pool) != pool or q.n != n:
+        raise ModelError("the quarter's pool is not its n training clusters sorted by id")
+    if n < 4 or q.k not in {n // 4, -(-n // 4)}:
+        raise ModelError(f"k = {q.k} is not a quarter of {n} clusters (n // 4 or its ceiling)")
+    drawn = tuple(q.clusters)
+    if drawn != tuple(sorted(set(drawn))) or len(drawn) != q.k or not set(drawn) <= set(pool):
+        raise ModelError("the quarter's clusters are not k distinct clusters of its pool, sorted by id")
+    if q.probability != q.k / q.n:
+        raise ModelError(f"the quarter's probability {q.probability!r} is not k / n = {q.k / q.n!r}")
+
+
 def draw_quarter(training_clusters, k: int, seed: int) -> Quarter:
     """One uniform draw of k of the n training clusters without replacement, each with probability k / n (mb-ROWS
-    `draw_uniform`). k is the caller's: a quarter of n, rounded down or up when 4 does not divide n (handed back)."""
-    pool = tuple(training_clusters)
+    `draw_uniform`), from the clusters sorted by id, so the same clusters and seed give the same quarter whatever order
+    they come in. k is the caller's: a quarter of n, rounded down or up when 4 does not divide n (handed back). Drawn
+    once and written with `write_quarter`; the quarter jobs read the file (`clusters_of`), they do not draw again."""
+    pool = _pool(training_clusters)
     n = len(pool)
     if n < 4:
         raise ModelError(f"{n} training clusters hold no quarter")
     if k not in {n // 4, -(-n // 4)}:
         raise ModelError(f"k = {k} is not a quarter of {n} clusters (n // 4 or its ceiling)")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ModelError(f"the seed must be an int (the draw is reproduced from it), not {seed!r}")
     drawn = draw_uniform(pool, k, np.random.default_rng(seed))
-    return Quarter(tuple(c for c, _ in drawn), k / n, k, n, int(seed))
+    return Quarter(tuple(c for c, _ in drawn), pool, k / n, k, n, seed)
 
 
-def clusters_of(j: Job, training_clusters, quarter: Quarter) -> tuple:
-    """The clusters a job trains on: all of them, or the one shared quarter."""
-    pool = tuple(training_clusters)
+def write_quarter(path, q: Quarter) -> None:
+    """The quarter file, written once before the reference and the arms start (M7: one draw, shared by all; as M2
+    point 3's fold file): an existing file raises."""
+    _check_quarter(q)
+    if os.path.exists(path):
+        raise ModelError(f"{path} exists: the quarter is drawn and written once")
+    doc = {"what": "the training clusters every quarter job trains on (spec M7)", "draw": QUARTER_DRAW,
+           "numpy": np.__version__, "seed": q.seed, "k": q.k, "n": q.n, "probability": q.probability,
+           "pool": list(q.pool), "clusters": list(q.clusters)}
+    with open(path, "x", encoding="utf-8") as fh:
+        json.dump(doc, fh, indent=1, sort_keys=True)
+
+
+def read_quarter(path) -> Quarter:
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    q = Quarter(tuple(doc["clusters"]), tuple(doc["pool"]), doc["probability"], doc["k"], doc["n"], doc["seed"])
+    _check_quarter(q)
+    return q
+
+
+def clusters_of(j: Job, training_clusters, quarter_file=None) -> tuple:
+    """The clusters a job trains on, sorted by id: all of them, or the one shared quarter, read from the file
+    `write_quarter` wrote; a quarter job never draws in its own process. The clusters handed in must be the quarter's
+    pool, in any order."""
+    pool = _pool(training_clusters)
     if j.data == ALL:
         return pool
-    if quarter.n != len(pool) or not set(quarter.clusters) <= set(pool):
+    if quarter_file is None:
+        raise ModelError(f"{j.name} trains on the quarter: it reads the quarter file, written once")
+    q = read_quarter(quarter_file)
+    if q.pool != pool:
         raise ModelError("the quarter was not drawn from these training clusters")
-    return quarter.clusters
+    return q.clusters

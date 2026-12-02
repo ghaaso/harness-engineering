@@ -139,8 +139,116 @@ $ (extra) test_loss_right_files_and_weights.py
 5 passed, 1 warning in 4.57s
 ```
 
-The warnings are PyTorch Geometric's import-time notice that `torch.jit.script` is deprecated. Hypothesis keeps its
+One warning in each is PyTorch's notice, at PyTorch Geometric's import, that `torch.jit.script` is deprecated; the second
+of test_sum_not_mean is PyTorch's notice on reading a number from a tensor that needs a gradient (its line 67). Hypothesis keeps its
 example database in `.hypothesis/` at the copy's root (ignored by git; nothing else is written outside the unit's paths).
 No gate refused a call. No install, no download; every container `--rm`, network off, one at a time, nothing on the card.
+
+DONE
+
+## Repair of 2 Dec (review `mb-GCOL-REVIEW.md`, entries B1 and B2 only)
+
+The landing line `mb/land` (5a7d4f9d) was brought into the copy with git's merge: e6f416f1 (no reset, rebase or
+amend). Read: OVERRIDES.md, the five skills, the brief, the row, the review's header and B1, B2; these notes; mb-TRAIN's
+notes (points 5 and 8) and `train/runtime.py` (`micro_step`, `finish_gradients`, the step loop); spec M2 point 3, M6,
+M7, M9, M11; mb-MERGE's `merge/folds.py` (the form of a file written once); mb-ROWS' `rows/order.py` (a loss weight is
+the weight over its kind's total) and `rows/draw.py`. Scratch: `C:/model-build/target-mb-GMODEL-repair/` (the logs).
+
+### B1: the repository weights no longer cancel
+
+- Cause: the runtime divides a step's summed gradient by the sum of `weight_fn` over its micro-batches, and
+  `batch_weight` gave the micro-batch's loss-weight sum, so a step was the weighted mean of its questions; with one
+  repository a step their weights are equal and divide out.
+- Built: `loss.BatchWeight(per_micro_batch=v)` in place of `batch_weight`: the runtime's `weight_fn`, `v` for every
+  micro-batch, never read from its questions (required: missing gives TypeError; not positive and finite gives
+  ModelError). The runtime holds a fixed number m of micro-batches a step, so every step is divided by m v and a
+  question's share of the run's summed gradient is its loss weight over all of them (M9 point 3), whatever a step's
+  weight sum. `batch_weight` is gone (nothing outside this folder imported it, review E4), so a stale call raises.
+- Point 9 above changes: the divisor no longer reads the questions, so a question with no right file adds 0 to the loss
+  sum and nothing to the divisor; `no_right_count` still counts it. The loss test's line asserting the old divisor
+  (`batch_weight(b) == 1.0`) is removed; nothing else of that test changed.
+
+### B2: one quarter, whatever the order and the process
+
+- M7 says "one draw with known probability, shared by all" and is silent on order and on a file; built as the brief
+  reads there: a draw from a canonical order written once to a file the arms read (M2 point 3's fold file as the form).
+- `draw_quarter` draws from the training clusters sorted by id (the contract's non-empty strings; a cluster listed
+  twice raises); `Quarter` also carries its `pool`, sorted. `write_quarter(path, q)` writes once (an existing file
+  raises): JSON with seed, k, n, probability, pool, clusters, the draw's description and numpy's version.
+  `read_quarter(path)` checks every field. `clusters_of(job, training_clusters, quarter_file)`: an all-data job gets
+  the clusters sorted; a quarter job reads the file (none given: raises), the clusters handed in must be its pool in any
+  order (else raises), and it returns the file's clusters: it never draws. k and the weights stay as handed back
+  (point 11).
+
+### Tests added
+
+- B1: `tests/graph_model/test_repository_shares_follow_m9.py` (new): five copies of the toy question, repository A four
+  at loss weight 1/4, B one at 1, through the runtime's own `micro_step` and `finish_gradients`; four arrangements (one
+  question a step, two a step, one repository a step, two micro-batches a step), A's share 1/2 and each step's
+  coefficient worked by hand in its docstring; and the setting's check. Not one of the row's seven commands.
+- B2: five tests added to the row file `test_quarter_reference_job.py` (so a landing runs them): the list reversed,
+  shuffled, sorted another way; a set drawn in three processes (hash seeds 1, 2, 3); written once and read back whole;
+  every quarter job in a process of its own (hash seeds 1, 2), handed the clusters as a set, returns the file's quarter
+  (one that is not its seed's draw, so a job that draws again fails); other clusters, no file, a cluster twice raise.
+  Its two tests that handed a `Quarter` object to `clusters_of` now go through the file.
+
+### Failing on the landed code, then passing
+
+Red: the copy at e6f416f1 with the tests added and the code unchanged. For B1 the test's one line naming the divisor
+read `return loss.batch_weight` (the landed API) in place of `return loss.BatchWeight(per_micro_batch=D)`; nothing else
+differed.
+```
+test_repository_shares_follow_m9.py (red-b1.log): 4 failed, 1 warning in 7.97s
+  [one question a step]       AssertionError: A's share 0.8
+  [two questions a step]      AssertionError: A's share 0.6666666666666665
+  [two micro-batches a step]  AssertionError: A's share 0.6
+  [one repository a step]     share 0.5; assert [1.0, 1.0] == approx([2.0, 2.0]) (no fixed divisor)
+both files (red.log): 11 failed, 12 passed, 1 warning in 29.37s
+  test_the_draw_does_not_follow_the_order_the_clusters_come_in: assert {'cluster11',...} == {'cluster01',...}
+  test_a_pool_built_as_a_set_gives_one_quarter_in_every_process: assert [['cluster00'...]] == [['cluster01'...]]
+  the other three new B2 tests and the two moved ones: AttributeError, no `write_quarter` (no file route existed)
+```
+The one property whose red was a missing function, shown on a broken scratch copy (diff against the unit's copy, the
+quarter file run through the lane, copy removed after):
+```
+168c168
+<     return q.clusters
+---
+>     return draw_quarter(pool, q.k, q.seed).clusters
+test_quarter_reference_job.py: 1 failed, 18 passed, 1 warning in 46.82s
+FAILED ...::test_every_quarter_job_in_a_process_of_its_own_trains_on_the_written_quarter
+```
+Green: the row's seven commands as written and the other two changed files, through the lane, network off, on commit
+f628ae0d with nothing uncommitted (MB_COPY=C:/model-build/units/mb-GMODEL):
+```
+test_correction_zero_baseline.py         23 passed, 1 warning in 15.20s    exit 0
+test_gate_rest_exact_count.py             5 passed, 1 warning in 9.42s     exit 0
+test_permutation_padding_invariance.py   10 passed, 1 warning in 13.83s    exit 0
+test_arms_switch_off.py                  15 passed, 1 warning in 12.22s    exit 0
+test_masked_hybrid_equals_model_b.py      3 passed, 1 warning in 7.94s     exit 0
+test_sum_not_mean.py                      4 passed, 2 warnings in 8.77s    exit 0
+test_quarter_reference_job.py            19 passed, 1 warning in 55.03s    exit 0
+(extra) test_repository_shares_follow_m9.py  5 passed, 1 warning in 8.47s  exit 0
+(extra) test_loss_right_files_and_weights.py 5 passed, 1 warning in 4.25s  exit 0
+```
+
+### Handed back
+
+1. **The divisor's value, `per_micro_batch` (v).** It sets the gradient's size, not any share; neither the designs nor
+   the specification give it. Facts: a step's gradient is (the sum over its questions of loss weight times gradient)
+   / (m v); M9's loss weights sum to 1 a kind over the job's training questions, so at v = 1 a step's gradient is about
+   (its questions / the kind's questions) times a mean gradient. Under plain gradient descent v sets the effective rate
+   (between the quarter jobs and the all-data jobs too, if the quarter's weights are computed over its own questions,
+   point 11); under Adam it cancels except against epsilon. A v in proportion to a micro-batch's question capacity (for
+   example that capacity times the mean loss weight of the job's training questions) keeps the gradient at a weighted
+   mean's size and keeps "k small batches give the large one's gradient" (M6 point 2) when the micro-batch is re-split;
+   v = 1 is the other plain reading. The runtime does not record v: a resumed run must get the same v, and M6 point 4's
+   three short runs must be made at the v the jobs then use.
+2. **Who writes the quarter file, and where**: once, before the reference and the arms start, its path handed to every
+   quarter job (the pod's plan; not this unit's).
+3. Not repaired now, as the brief says: B3; E1 to E7.
+
+No gate refused a call. No install, no download; every container `--rm`, network off, one at a time, nothing on the
+card. Unit marked ready after the commit of these notes: `C:/model-build/units/_ready/mb-GMODEL`.
 
 DONE
