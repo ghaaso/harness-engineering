@@ -977,8 +977,10 @@ pub fn first_page(input: &FirstPageInput, now: f64) -> FirstPage {
             f.taken_by = Some(k);
         }
     }
+    // `now` is the time this read was made: the status now is the latest state of everything read, and only a time
+    // before it is past (records written while the read ran never make it past)
     let times = status::times(&facts);
-    let now_status = status_at(&facts, &times, now);
+    let now_status = status_at(&facts, &times, now, now);
     let mut changes = status::changes(&facts, &times, now).into_iter();
     let out: Vec<FirstPageFacts> = members
         .iter()
