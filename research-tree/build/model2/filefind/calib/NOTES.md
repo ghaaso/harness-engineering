@@ -111,3 +111,16 @@ next builder writes the remaining files from it.
 8. The grid of lambda (range, resolution). Built: required; the exact breakpoint grid offered.
 9. Ties in the table (built: toward the action that sends more, following the spec's ">=").
 10. Which cut and which C fix the pass-1 anchors; the final logits then depend on that C. Not this unit's; noted.
+
+### Checkpoint evidence (first builder, 2 Dec 2026)
+
+`costs.py` imported and run once in d2-embed-gpu:4 with the network off (a plain `python -c`, not a test), as printed:
+```
+['pointer', 'none', 'pointer']      # C 1900, 3 actions, r = t, t 3000, s 30, p 0.7 / 0.005 / 0.02 (CAL 8.2)
+['none', 'body']                    # 2 actions, t 3000, C 1900, p 0.61 / 0.62 (cut 0.6122)
+['none'] ['body']                   # u 0.4, ln(3000/1900) = 0.4568: lambda 0.05 / 0.06
+['body', 'pointer', 'none']         # t 60, s 30, r 60, p 0.9 / 0.4 / 0.01
+```
+Committed: 36a8d7ab (costs.py and these notes) on `mb/u/mb-CALIB`. Not marked ready. Next: `data.py`, `tempmap.py`,
+`split.py`, `shift.py`, `units.py`, `run.py`, `simulate.py`, the tests, the broken copies, the row's seven commands
+through the lane, the notes' end, the ready marker. No gate refused a call.
