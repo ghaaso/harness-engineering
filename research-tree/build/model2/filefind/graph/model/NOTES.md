@@ -24,3 +24,5 @@ pytest 9.2.0, numpy 2.4.6.
 - `test_masked_hybrid_equals_model_b.py` passes (3 passed: both masks against literal matrices; forced hybrid equals
   model B; model B's weights zero exactly on candidate pairs). Left: arms, sum not mean, quarter jobs, loss, broken copies.
 - `test_sum_not_mean.py` passes (4 passed). Left: arms, quarter jobs, the loss test, broken copies, final notes.
+- `test_arms_switch_off.py` passes (15 passed: four removal arms three ways each, kinds merged three ways, the big
+  form). Left: the quarter jobs test, the loss test, broken copies, final notes.
