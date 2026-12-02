@@ -28,3 +28,5 @@ pytest 9.2.0, numpy 2.4.6.
   form). Left: the quarter jobs test, the loss test, broken copies, final notes.
 - `test_quarter_reference_job.py` passes (14 passed). All seven row tests now exist. Left: the loss test (RK 7 points
   1 and 3), broken copies, the final run of the row's seven commands, notes.
+- `test_loss_right_files_and_weights.py` (not a row test; RK 7 points 1 and 3) passes (5 passed). Left: broken copies,
+  the final run of the row's seven commands, notes.
