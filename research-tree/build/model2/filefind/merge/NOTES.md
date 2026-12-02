@@ -17,3 +17,5 @@ scikit-learn 1.9.1, numpy 2.4.6, hypothesis 6.170.27), one container at a time.
   ltr.py's settings, 100 trees: largest score difference 1.82 (printed, handed back). Left: rank-40, frozen lists.
 - test_rank40_case.py: 3 passed in 5.50s (the training target at T = the cut's median files, the stop measure, the
   library given T). Left: frozen lists (`freeze.py`), the package exports, broken copies, notes, final run.
+- test_frozen_lists.py: 2 passed in 3.65s (`freeze.py`; the folder: 21 passed in 17.11s). All six landing tests
+  exist and pass. Left: one broken copy per check, the notes, the row's six commands as written, the ready marker.
