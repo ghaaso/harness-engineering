@@ -10,3 +10,5 @@ scikit-learn 1.9.1, numpy 2.4.6, hypothesis 6.170.27), one container at a time.
   rank-40 case, frozen lists, broken copies, notes.
 - test_folds_disjoint_by_cluster.py: 7 passed in 5.13s (`folds.py`, `crossfit.py`). Left: planted feature, merge
   fit, weight check, rank-40 case, frozen lists, broken copies, notes.
+- test_planted_feature_oof.py: 2 passed in 4.12s (in sample 0.959, out of fold 0.293; the control with folds over
+  questions 0.959). Left: merge fit, weight check, rank-40 case, frozen lists, broken copies, notes.
