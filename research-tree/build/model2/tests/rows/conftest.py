@@ -131,9 +131,11 @@ def run_pass(s, work, questions=None, group=None, seed=SEED, edges=None):
     rows = [question_rows(p, inputs[p.question.question_id], rng) for p in preps]
     if edges is None:   # fitted on the training group only; a pass of another group is handed the training edges
         edges = fit_edges(np.concatenate([r.linear.rows.X for r in rows if r.linear is not None and r.group == "train"]))
+    # the question unprompted here, as before the review of mb-RETR (B2), so every pass of these tests and of
+    # tests/retriever keeps its rows; a prompted question is test_shard_roundtrip's case
     out = write_rows(work / "rows", rows, span_text={p.question.question_id: p.span_text for p in preps},
-                     encode_tokens=tok.encode, pad_id=0, len_question=2048, len_span=1024, edges=edges,
-                     p_anchors=P_ANCHORS, p_facts_dropped=P_FACTS_DROPPED)
+                     encode_question=tok.encode, encode_tokens=tok.encode, pad_id=0, len_question=2048,
+                     len_span=1024, edges=edges, p_anchors=P_ANCHORS, p_facts_dropped=P_FACTS_DROPPED)
     return types.SimpleNamespace(standin=s, repo=repo, preps={p.question.question_id: p for p in preps},
                                  rows={r.question_id: r for r in rows}, inputs=inputs, tw=tw, counts=counts,
                                  tok=tok, edges=edges, out=out, read=read_rows(out))
