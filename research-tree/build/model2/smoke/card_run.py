@@ -72,10 +72,13 @@ def loss_by_step(out_dir) -> dict:
 
 
 def falling(losses: list) -> bool:
-    """M6 points 3 and 4, as read here: every loss finite, and the mean of the last WINDOW below the WINDOW before."""
+    """M6 points 3 and 4, as read here: every loss finite, the mean of the last WINDOW below the WINDOW before it (still
+    falling at the end), and below the mean of the first WINDOW (it has fallen over the run: a loss that rose to many
+    times its start and is easing is not falling; seen at rate 1e-2, 5.2 to 34)."""
     if len(losses) < 2 * WINDOW or not all(math.isfinite(x) for x in losses):
         return False
-    return float(np.mean(losses[-WINDOW:])) < float(np.mean(losses[-2 * WINDOW:-WINDOW]))
+    last = float(np.mean(losses[-WINDOW:]))
+    return last < float(np.mean(losses[-2 * WINDOW:-WINDOW])) and last < float(np.mean(losses[:WINDOW]))
 
 
 def diverged(losses: list) -> bool:
