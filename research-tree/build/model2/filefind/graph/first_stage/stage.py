@@ -191,4 +191,7 @@ def fit_linear(train_rows, valid_tables, *, lr, max_steps, patience, eval_every,
                 since += 1
                 if since >= patience:
                     break
-    return LinearFit(name, best_w, best_step, report(name, valid_tables, linear_score(best_w, cols)))
+    rep = report(name, valid_tables, linear_score(best_w, cols))
+    rep["corrected"] = bool(corrected)
+    rep["train_loss"] = float(loss_grad(train_rows, best_w, corrected, cols)[0])
+    return LinearFit(name, best_w, best_step, rep)

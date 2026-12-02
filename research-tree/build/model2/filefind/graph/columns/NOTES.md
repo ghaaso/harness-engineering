@@ -111,3 +111,5 @@ No gate refused a call. No install, no download, no container started.
   first stage (stage, trees, arms) is written, untested. Left: arms, recall report, weights-used tests; broken copies.
 - `test_weights_used.py` (4 passed): linear exact; trees question weight 2 = written twice only with min_data_in_leaf 0
   (LightGBM estimates leaf counts from hessians; handed back). Left: arms and recall tests; broken copies; notes.
+- `test_first_stage_arms.py` (4 passed) and `test_recall_report.py` (3 passed): all six landing tests exist and pass.
+  Left: one broken-copy run per check, the full notes, the ready marker.
