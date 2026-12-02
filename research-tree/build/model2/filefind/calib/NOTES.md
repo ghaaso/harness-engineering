@@ -128,8 +128,8 @@ through the lane, the notes' end, the ready marker. No gate refused a call.
 ## Second builder (2 Dec 2026): progress, written as it went
 
 - Written to the first builder's design: `data.py`, `tempmap.py`, `split.py`, `shift.py`, `units.py`, `run.py`,
-  `simulate.py`, `__init__.py`; tests `tests/calib/calibkit.py` (test utilities), `test_cost_rule.py` (5 passed),
-  `test_cheapest_action.py` (3 passed), through the lane, network off: "8 passed in 1.85s". Left: recover, window,
+  `simulate.py`, `__init__.py`; tests `tests/calib/calibkit.py` (test utilities), `test_cost_rule.py` (6 tests),
+  `test_cheapest_action.py` (2 tests), through the lane, network off: "8 passed in 1.85s". Left: recover, window,
   repository effects, nested, lambda moves, halves; the broken copies; the row's seven commands; the end of these notes.
 - `test_recover_temperature_bias.py`: "9 passed in 1.47s" (lane, network off). Left: window, repository effects,
   nested, lambda moves, halves; broken copies; the row's commands; the notes' end.
@@ -140,3 +140,71 @@ through the lane, the notes' end, the ready marker. No gate refused a call.
 - `test_halves.py`: "4 passed in 1.79s" (lane), after two faults of the test's own data, not of the code: question ids
   must begin with the repository id (mb-LABEL's `repo_of`; `units.py` now checks it), and pass-1 logits drawn without
   relation to the labels were rightly refused (slope <= 0). Left: broken copies; the row's commands; the notes' end.
+
+## The unit's end (second builder, 2 Dec 2026)
+
+### Built
+
+- `filefind/calib/`: `costs.py` (the first builder's), `data.py`, `tempmap.py`, `split.py`, `shift.py`, `units.py`,
+  `run.py`, `simulate.py`, `__init__.py`, all to the design above. Added beside it: `shift.report` (the reports at 0
+  and at lambda), `shift.loss_curve` (the curve the tests set against a brute-force count), a self-check in `shift`
+  that the decision and the curve agree at lambda (raises), and the M9 helpers' check that a question id begins with
+  its repository id (mb-LABEL's `repo_of`).
+- `tests/calib/`: the row's seven files, `test_halves.py` (split, both halves, M9 helpers) and `calibkit.py` (test
+  utilities: builders and the brute-force miss share written with plain loops).
+
+### The row's tests, as printed
+
+Through the lane (kit-queue, `C:/model-build/repo/.harness/lane`, 4 slots), network off, d2-embed-gpu:4, each row
+command as written with `MB_COPY=C:/model-build/units/mb-CALIB`, after the last code change:
+```
+test_recover_temperature_bias.py   9 passed in 1.57s   exit 0
+test_simulation_mean_window.py     2 passed in 8.36s   exit 0
+test_repository_effects.py         2 passed in 6.44s   exit 0
+test_cheapest_action.py            2 passed in 1.36s   exit 0
+test_sets_nested.py                2 passed in 2.47s   exit 0
+test_lambda_moves_with_alpha.py    4 passed in 1.83s   exit 0
+test_cost_rule.py                  6 passed in 1.17s   exit 0
+test_halves.py (not a row test)    4 passed in 1.79s
+```
+Printed by the simulations: window [0.0355, 0.1] at n 30, alpha 0.1, 2,000 splits: mean miss share 0.0724 (se 0.0004)
+with two actions and 0.0734 (se 0.0005) with three; per question of 7 spans, spans sent 2.04 at lambda 0 and 3.57 at
+lambda (two actions), 4.09 and 6.32 (three); tokens sent 2,099 and 4,246, 123 and 190. Repository effects (sd 3,
+12 repositories, 1,000 splits): question units 0.1164 (se 0.0021) above alpha 0.1, repository units 0.0480 (se
+0.0014). Two strata (30 repositories, 1,000 splits): weights 1/pi with w' 4 give 0.0312 (se 0.0006) for the
+population, equal weights 0.1351 (se 0.0012).
+
+### Broken copies (one per invariant; `C:/model-build/target-mb-CALIB/<id>`, one file changed each)
+
+Each made by an exact one-place replacement (refused unless the old text occurs once), run once through the lane:
+- b1, no B/(n + 1) term (bound S/W): the hand case and both window runs fail (means 0.1035, 0.1046): 3 failed, 3 passed.
+- b2, PD's direction (a larger lambda sends less): the cost rule's shift case fails: 1 failed, 5 passed.
+- b3, one T for all kinds (the pooled pair always): recovery fails: 2 failed, 7 passed.
+- b4, a sequential rule (the body whenever it beats nothing): CAL 8.2's case and the property fail: 2 failed.
+- b5, a lambda-dependent cut (C x exp(-2 lambda) in `decide`): the nested property fails: 1 failed, 1 passed.
+- b6, w' dropped (bound S/(W + w')): the hand case and both window runs fail (means 0.1068, 0.1078): 3 failed, 3 passed.
+- b7, repository units counted as questions: repository units reach 0.1164 > 0.1: 2 failed.
+The real copy passes every one of these tests (above).
+
+### Handed back (the first builder's ten above stay as written; added here, none decided)
+
+11. The never-held share (M12 point 4: reported apart): built as plain counts (never held, needed read, and
+    never held / (never held + needed read)), not weighted by unit; how it is weighted is not stated.
+12. A unit none of whose questions has a needed span read: out of the loss and of sum w, counted (`n_units_out`), as
+    the first builder's 0/0 rule for questions; not stated.
+13. A kind with enough questions whose own fit is not identifiable (one label, separated, slope <= 0) raises; whether
+    it should take the pooled pair is not stated (the spec names the pooled pair for "too few questions" only).
+14. A fact for point 6: with w' the largest weight the weighted bound is conservative; in the two-stratum simulation
+    the population's miss share was 0.031 at alpha 0.1 (weights 4 to 1, 30 repositories).
+15. CAL 4.1 (every unit's loss at the grid's top <= alpha) is reported (`top_max_loss`, `top_all_le_alpha`), not
+    enforced; what follows when it fails is not stated. A finite grid top can leave nothing qualified
+    (`none_qualified`, lambda at the top).
+
+### Process
+
+One smoke run at the start went to Docker directly, outside the lane (a plain `python` script, network off); every
+other run went through the lane, one container at a time. Scratch scripts lived in the session's scratch folder; the
+broken copies in the build folder. No gate refused a call. The ready marker `C:/model-build/units/_ready/mb-CALIB`
+is written right after this commit.
+
+DONE
