@@ -135,3 +135,5 @@ through the lane, the notes' end, the ready marker. No gate refused a call.
   nested, lambda moves, halves; broken copies; the row's commands; the notes' end.
 - `test_sets_nested.py` and `test_lambda_moves_with_alpha.py`: "6 passed in 2.56s" together (lane). Left: window,
   repository effects, halves; broken copies; the row's commands; the notes' end.
+- `test_simulation_mean_window.py` and `test_repository_effects.py`: "4 passed in 13.66s" together (lane). Left:
+  halves; broken copies; the row's commands; the notes' end.
