@@ -8,3 +8,5 @@ scikit-learn 1.9.1, numpy 2.4.6, hypothesis 6.170.27), one container at a time.
 ## Progress (as the work went)
 - test_cut_budget_exact.py: 3 passed in 2.79s (`cut.py`). Left: folds, cross-fitting, merge fit, weight check,
   rank-40 case, frozen lists, broken copies, notes.
+- test_folds_disjoint_by_cluster.py: 7 passed in 5.13s (`folds.py`, `crossfit.py`). Left: planted feature, merge
+  fit, weight check, rank-40 case, frozen lists, broken copies, notes.
