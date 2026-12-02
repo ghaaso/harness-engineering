@@ -5,6 +5,12 @@ score over the question's best, its z-score among the question's candidates, a f
 it; plus the kind of question (categorical, as in ltr.py). The label is 1 for a right file (M8: the rankable right
 files; those no channel returned are kept in `right`, they are misses of every list).
 
+Never a negative (M13 point 1, M8 point 1; the review's B1): a table is made with the question's never-negative set, a
+required argument, as mb-ROWS's guard gives it (`Guard.files` of the question's group: its right files, its own files
+from the patch, its incidental rows' files, and on the training group the files changed soon after with a right file).
+A file of that set that is not right is neither a positive nor a negative in training: the fit leaves its row out
+(`fit.training_rows`). At use nothing is guarded (M13 point 6): every candidate is ranked and cut.
+
 A channel reaches the merge as {file: score} of the files it returned for the question (E: `e_file_scores`; L and S:
 a file's best span, `file_scores`; H and P: their file weights; G: given by the caller, mb-CHAN gives G no score:
 handed back). Over the files a channel returned:
@@ -41,6 +47,7 @@ class MergeTable:
     candidates: tuple      # path order
     X: np.ndarray          # columns of `column_names(channels)`
     right: frozenset       # every rankable right file of the question
+    never_negative: frozenset  # files never a negative in training (M13 point 1): mb-ROWS `Guard.files`
 
 
 def column_names(channels) -> list:
@@ -75,11 +82,16 @@ def channel_columns(scores: Mapping[str, float], candidates) -> np.ndarray:
 
 
 def merge_table(question_id: str, kind: str, channel_scores: Mapping[str, Mapping[str, float]], channels,
-                right) -> MergeTable:
-    """`channel_scores`: {channel: {file: score}} with every channel of `channels` (others are not read)."""
+                right, never_negative) -> MergeTable:
+    """`channel_scores`: {channel: {file: score}} with every channel of `channels` (others are not read);
+    `never_negative`: the question's files that are never a negative (mb-ROWS `Guard.files`), required."""
     channels = check_channels(channels)
     if kind not in KINDS:
         raise MergeError(f"{question_id}: kind {kind!r} is not one of {KINDS}")
+    nn = None if never_negative is None or isinstance(never_negative, (str, bytes)) else frozenset(never_negative)
+    if nn is None or not all(isinstance(f, str) for f in nn):
+        raise MergeError(f"{question_id}: never_negative must be the question's set of file paths that are never a "
+                         f"negative (M13 point 1; mb-ROWS Guard.files), got {never_negative!r}")
     missing = [c for c in channels if c not in channel_scores]
     if missing:
         raise MergeError(f"{question_id}: no output handed in for channel(s) {missing} (an empty map says none)")
@@ -87,4 +99,4 @@ def merge_table(question_id: str, kind: str, channel_scores: Mapping[str, Mappin
     cols = [channel_columns(channel_scores[c], candidates) for c in channels]
     kind_col = np.full((len(candidates), 1), float(KINDS.index(kind)))
     X = np.hstack(cols + [kind_col]) if candidates else np.zeros((0, 4 * len(channels) + 1))
-    return MergeTable(question_id, kind, channels, candidates, X, frozenset(right))
+    return MergeTable(question_id, kind, channels, candidates, X, frozenset(right), nn)

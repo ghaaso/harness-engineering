@@ -1,6 +1,7 @@
 """The merge, the cut, the folds and the frozen lists (unit mb-MERGE; plan rows C17, C18, C20; spec M2, M5, M10).
 
-    t = merge_table(qid, kind, {channel: {file: score}}, CHANNELS, right)          # the merge's rows (C17)
+    t = merge_table(qid, kind, {channel: {file: score}}, CHANNELS, right, g.files)  # the merge's rows (C17); g is
+                                                                    # mb-ROWS's guard of the question (M13 point 1)
     merge = fit_merge("merge v0", train, weights, cluster_of, valid, valid_lists, valid_weights, channels=...,
                       truncation_level=..., num_leaves=..., learning_rate=...)       # on the merge-fit group
     freeze_pipeline(root, "merge v0", merge, tables, lists, cluster_of)              # the frozen shortlists (C18)
@@ -14,7 +15,7 @@ from .crossfit import TOP_LIST, TOP_READ, CrossFit, cross_fit, first_stage, reca
 from .cut import FROZEN_BUDGET, SPANS_PER_FILE, CutError, Shortlist, cut_list, full_list, share_inside
 from .features import CHANNELS, KINDS, MergeError, MergeTable, column_names, merge_table
 from .fit import (ListInputs, MergeFit, cut_with, fit_merge, merge_order, merge_params, merge_scores, ndcg_at,
-                  row_weight_check, stop_measure, target_loss, truncation_from_shortlists)
+                  row_weight_check, stop_measure, target_loss, training_rows, truncation_from_shortlists)
 from .folds import (N_FOLDS, FoldError, FoldFile, FoldLeak, check_disjoint, make_folds, question_folds, read_folds,
                     write_folds)
 from .freeze import (FreezeError, freeze_graph, freeze_pipeline, read_shortlists, read_top_lists, write_shortlists,
