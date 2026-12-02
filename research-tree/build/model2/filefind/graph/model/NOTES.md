@@ -21,3 +21,5 @@ pytest 9.2.0, numpy 2.4.6.
   of identical real inputs that differ in the last bit. Left: five row tests, the loss test, broken copies.
 - `test_permutation_padding_invariance.py` passes (10 passed; Hypothesis permutations and paddings, three forms).
   Left: arms, masked hybrid = model B, sum not mean, quarter jobs, the loss test, broken copies.
+- `test_masked_hybrid_equals_model_b.py` passes (3 passed: both masks against literal matrices; forced hybrid equals
+  model B; model B's weights zero exactly on candidate pairs). Left: arms, sum not mean, quarter jobs, loss, broken copies.
