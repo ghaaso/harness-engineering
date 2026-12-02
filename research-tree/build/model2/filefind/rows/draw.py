@@ -4,8 +4,10 @@
   replacement from a pool (the top 50 spans of BM25, the top 50 of the base encoder, the best span of each of the top
   20 change partners, after point 1), each with probability 7 over the pool's size. In-batch spans are the trainer's;
   what their correction needs from here is how often each span is a positive among the examples (`positive_counts`).
-- Readers (M13 point 3, M5 point 3, M4): all right spans of the list, and 12 wrong spans (all, if 12 or fewer) drawn
-  uniformly from the list's spans after point 1, each weighted by one over its probability.
+- Readers (M13 point 3): 12 wrong spans (all, if 12 or fewer) drawn uniformly from the spans read after point 1, each
+  weighted by one over its probability. The positives: for the pipeline all right spans of the list (M5 point 3,
+  `reader_items`); for the graph family all right spans of the 16 files of its frozen list, read or not (M4,
+  `graph_reader_items`).
 - Linear stage and trees arm (M13 point 4): mb-GCOL's `select_rows` (taken whole, the rest kept with
   pi = min(1, 200 / their number)); here only the guard's files are handed to it and each row keeps its file.
 
@@ -106,21 +108,46 @@ class ReaderItem:
     p: float             # inclusion probability (1 for right spans and for a list of 12 or fewer wrong ones)
 
 
-def reader_items(question_id: str, list_spans, span_file: dict, right_spans, banned_files, rng) -> tuple:
-    """The items of one question: every right span of the list, then 12 wrong spans drawn from the list's spans after
-    point 1. `list_spans`: the spans the reader reads (the frozen list's, or the 16 files' two best spans for the graph
-    family, M4), in the list's order."""
-    lst = list(list_spans)
-    right = set(right_spans)
-    for s in lst:
+def _with_files(spans, span_file: dict) -> list:
+    out = list(spans)
+    for s in out:
         if s not in span_file:
             raise RowsError(f"span {s} has no file")
-    items = [ReaderItem(question_id, s, span_file[s], 1, 1.0) for s in lst if s in right]
-    wrong_pool = [s for s in lst if s not in right and span_file[s] not in banned_files]
+    return out
+
+
+def _reader_draw(question_id: str, positives, read, span_file: dict, right: set, banned_files, rng) -> tuple:
+    """The positives, each with p 1; then 12 wrong spans (all, if 12 or fewer) drawn uniformly from the spans read
+    that are not right and not of a guarded file (M13 points 1 and 3), each with its probability."""
+    items = [ReaderItem(question_id, s, span_file[s], 1, 1.0) for s in positives]
+    wrong_pool = [s for s in read if s not in right and span_file[s] not in banned_files]
     if wrong_pool:
         for s, p in draw_uniform(wrong_pool, READER_WRONG, rng):
             items.append(ReaderItem(question_id, s, span_file[s], 0, p))
     return tuple(items)
+
+
+def reader_items(question_id: str, list_spans, span_file: dict, right_spans, banned_files, rng) -> tuple:
+    """The pipeline reader's items of one question (M5 point 3): every right span of the list, then 12 wrong spans
+    drawn from the list's spans after point 1. `list_spans`: the spans of mb-MERGE's frozen list, in its order. The
+    graph family's items are `graph_reader_items` (M4): its positives are not taken from the spans read."""
+    lst = _with_files(list_spans, span_file)
+    right = set(right_spans)
+    return _reader_draw(question_id, [s for s in lst if s in right], lst, span_file, right, banned_files, rng)
+
+
+def graph_reader_items(question_id: str, files, spans_read, span_file: dict, right_spans, banned_files, rng) -> tuple:
+    """The graph family reader's items of one question (M4): every right span of `files`, the 16 files of its frozen
+    list, each with p 1 whether read or not; then 12 wrong spans drawn from `spans_read` (each file's two best spans,
+    M5's cut) after point 1. A right span of another file is not an item; a span read of another file raises."""
+    fs = set(files)
+    read = _with_files(spans_read, span_file)
+    outside = sorted({span_file[s] for s in read} - fs)
+    if outside:
+        raise RowsError(f"{question_id}: spans read of files that are not the reader's files: {outside[:3]}")
+    right = _with_files(right_spans, span_file)
+    positives = [s for s in right if span_file[s] in fs]
+    return _reader_draw(question_id, positives, read, span_file, set(right), banned_files, rng)
 
 
 @dataclasses.dataclass(frozen=True)

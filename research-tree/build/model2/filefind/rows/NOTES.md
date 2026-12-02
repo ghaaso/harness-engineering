@@ -135,3 +135,78 @@ Left on disk for the end: `C:/model-build/target-mb-ROWS/` (the lane script and 
 Marked ready after this commit: `C:/model-build/units/_ready/mb-ROWS` (empty).
 
 DONE
+
+## Repair of 2 Dec (review entry B2: the graph family's reader items took their positives only among the spans read)
+
+The one repair round for B2 of `research-tree/build/model-build/reviews/mb-ROWS-REVIEW.md`. Copy
+`C:/model-build/units/mb-ROWS`, branch `mb/u/mb-ROWS`: `mb/land` (f2b043ff) merged in first (a fast-forward: this
+unit's commits were already on it), then the repair and its tests (2f97afa6). Nothing else of the review is repaired.
+
+What B2 found: `reader_items` took both the positives and the wrong spans from one list. For the graph family that
+list is the 16 files' two best spans, so a right span that is not among its file's two best was never a positive (the
+review's run: a#3, a.py's third span, gave `[('b#1', 0), ('b#2', 0)]`).
+
+What M4 settles, and what is built from it: the training items are "all right spans of the 16 files and 12 wrong
+spans drawn from the spans read, each with its probability kept and weighted back (M13)". The right spans are
+mb-LABEL's (the question's `right_spans`, of its rankable right files); "of the 16 files" is a right span whose file is
+one of them, read or not, each with p 1; the spans read are each file's two best (M5's cut, the caller's); the wrong
+pool is the spans read that are not right and not of a guarded file (M13 point 1), 12 drawn with p 12 / its size (all,
+p 1, if 12 or fewer). Nothing in it was left open, so nothing about it is handed back.
+- `draw.py`: `graph_reader_items(question_id, files, spans_read, span_file, right_spans, banned_files, rng)` is the
+  graph family's draw; a span read of a file outside `files` raises (the two inputs are not one list's). `reader_items`
+  is the pipeline's (M5 point 3) and keeps its rule, its order and its use of the rng; both share `_reader_draw`.
+- `prepare.py`: `RowInputs.reader_files`, required like every field: None for the pipeline's list; for the graph
+  family the 16 files of its frozen list, with `reader_list` the spans read. `question_rows` calls the one or the other.
+- Point 5 changed: it took "the 16 files' two best spans" as the graph family's one list, for its positives and its
+  wrong spans alike. Now the graph family hands two inputs: the 16 files (`reader_files`, whose right spans are the
+  positives) and the spans read (`reader_list`, the wrong spans' pool). The rest of point 5 stands.
+
+The tests added, in `tests/rows/test_sampled_rows_probability.py` (a file of the row's commands, so the landing runs
+them; the row file is not one of this unit's paths); the conftest's pipeline inputs say `reader_files=None`:
+- `test_graph_reader_items_take_every_right_span_of_the_16_files`: the review's case and a 16-file case, worked by hand
+  in its docstring (a#3 the right file's third span: items a#3 p 1, b#1 and b#2 p 1; with 16 files, 32 spans read and a
+  right file z.py outside them: a#3 alone positive, 12 of 30 wrong ones each p 0.4, never an unread span).
+- `test_graph_reader_rows_through_the_pass`: a stand-in question through `question_rows` with its right files and the
+  next files of the linear order, up to 16, none of its right spans among the spans read: every right span of the files is
+  a positive with p 1; the wrong ones come from the spans read.
+
+Failing on the landed code, then passing (`d2-embed-gpu:4`, network off, through the lane, one container at a time):
+```
+(the landed draw.py and prepare.py, the new tests in)
+E   ImportError: cannot import name 'graph_reader_items' from 'filefind.rows.draw'
+1 error in 1.07s                                       (the graph family had no draw of its own)
+
+(scratch copy of the repair, the landed rule put back in graph_reader_items, one line, shown by diff:
+ positives = [s for s in read if s in set(right)])
+E         At index 0 diff: ('b#1', 'b.py', 0, 1.0) != ('a#3', 'a.py', 1, 1.0)
+E         Right contains one more item: ('b#2', 'b.py', 0, 1.0)
+E       AssertionError: assert [] == [('calc/cli.p...1-8', 1, 1.0)]
+FAILED ...::test_graph_reader_items_take_every_right_span_of_the_16_files
+FAILED ...::test_graph_reader_rows_through_the_pass
+2 failed, 6 passed in 4.09s
+
+(scratch copy of the repair, question_rows ignoring reader_files: `elif True:`, shown by diff)
+FAILED ...::test_graph_reader_rows_through_the_pass
+1 failed, 7 passed in 4.45s
+
+(the repair) the rows folder: 30 passed in 12.92s
+
+(the row's five commands as written, MB_COPY=C:/model-build/units/mb-ROWS, on 2f97afa6, nothing uncommitted)
+== test_time_cut_stored_rows          4 passed in 5.81s   exit 0
+== test_no_negative_from_named_files  8 passed in 7.98s   exit 0
+== test_sampled_rows_probability      8 passed in 5.64s   exit 0
+== test_shard_roundtrip               6 passed in 4.25s   exit 0
+== test_example_orders_weights        4 passed in 2.26s   exit 0
+docker ps -a --filter ancestor=d2-embed-gpu:4: 0 left
+```
+The commit after 2f97afa6 adds only this section.
+
+Seen, not changed, handed back (not in B2): the pipeline's call keeps the landed reading of M5 point 3, "all right
+spans of the list" as the right spans among the list's spans. M5 point 1 makes that list files, each with its two best
+spans, the same shape as M4's, where M4 says "all right spans of the 16 files"; read the same way, a pipeline question
+whose right span is not among its file's two best would gain that positive. Which reading M5 means is not chosen here.
+
+No gate refused a call. No install, no download. Scratch `C:/model-build/target-mb-ROWS/` (the lane script, the five
+commands, the broken copy, about 2 MB): remove at the end. Window and tokens of this round were not counted by it.
+
+DONE

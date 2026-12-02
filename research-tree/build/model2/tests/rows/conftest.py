@@ -104,7 +104,7 @@ def inputs_of(prep, tw, tok):
     order = sorted(files, key=lambda f: (-sum(1 for x in prep.span_file.values() if x == f), f))
     kind = prep.question.kind
     return RowInputs(question_vector=embed(prep.question.text), span_vectors=vs, h_starts=h,
-                     reader_list=tuple(ids), facts_line=lambda s: "facts: joint 2 named 0",
+                     reader_list=tuple(ids), reader_files=None, facts_line=lambda s: "facts: joint 2 named 0",
                      offsets=tok.offsets, table=table_of(prep, files, right_files),
                      weight=tw.weight[prep.question.question_id] / tw.kind_total[kind], file_order=tuple(order),
                      starts_by_kind=sk)
