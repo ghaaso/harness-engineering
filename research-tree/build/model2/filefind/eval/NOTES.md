@@ -104,6 +104,21 @@ Figures the simulations printed (fixed seeds; stated cases, not our data):
     (M1). Coordination with mb-FLOOR and mb-GCOL.
 13. **The shuffle test on the PC fixture** (one repository) can give no interval. The jackknife needs at least two
     clusters in a stratum.
+14. **"The proposal names that cluster" (M9, "Refuted if") can never name a cluster for a rising job.** Worked by hand
+    and held by a property test (`test_leave_one_out_report.py`, last test): if leaving out cluster j gives a gain of
+    the other sign (or zero), the jackknife variance holds (n_h - 1)/n_h (r_j - est)^2 >= est^2/2, so se >= |est|/sqrt(2);
+    any t quantile above sqrt(2) (two-sided level above about 0.84; the joint level's is above 2.6) puts zero inside the
+    interval, and the job is not rising. Built as the literal reading: the rule's statement names, at every look, the
+    deciding clusters of every job read (`LookResult.deciding`), so a proposal shows them for the jobs beside the rising
+    one. Whether the clause meant that, or meant something else, is not decided here.
+15. **A segment's G does not say whether it gets an interval.** A segment is read per (kind, tier) cell (DC 139); its
+    interval needs every cell to keep weight on every leave-one-out replicate, i.e. two clusters of a stratum after
+    joining. `segments.counts` gives questions, right files and clusters per segment, not per cell, so a segment of
+    many clusters can still read "no interval". Whether M7's "too few validation questions" (the arm that drops first)
+    is counted per segment or per cell is open.
+16. **Point 5 of the intervals file for mb-EVAL, not run:** "rerun the simulation with one dominant cluster" and "modes
+    of the bootstrap distribution". The report is tested on a hand case with one dominant cluster (pull 0.625); no
+    coverage simulation with a dominant cluster was run, and no bootstrap is built (M9 chose the jackknife).
 
 ## Second builder (2 Dec 2026; continues in the same copy and branch from 82acf1a4)
 
@@ -126,3 +141,50 @@ Figures the simulations printed (fixed seeds; stated cases, not our data):
   Left: `test_package_hash.py`, the broken-copy runs, the marker.
 - `test_package_hash.py` written: `7 passed in 3.37s` (package unchanged). All ten files exist. Left: the broken-copy
   runs, the full run of the ten row commands, the notes' last part, the marker.
+
+### What the second builder added, and the evidence (2 Dec 2026)
+
+Built: the seven test files (`test_leave_one_out_report.py`, `test_chance_level_shuffle_scorer.py`, `test_segments.py`,
+`test_two_readings.py`, `test_table_730.py`, `test_test_scored_once.py`, `test_package_hash.py`), each with hand-worked
+cases in its comments, property tests where the code has a property (Hypothesis, `database=None`). Three changes to the
+package, each locked again: intervals carry the cluster of each leave-one-out value and the rule's statement names the
+clusters a gain's sign rests on (M9); readings carry their question ids and the shuffle verdict refuses a shuffled
+model read on other questions with the same counts (it compared counts only); the rule raises when an interval has no
+leave-one-out values with their clusters (no silent fallback; the rule test's hand-built intervals now carry them).
+Package hash at the end: `864d9cec72662cabe5ec87ee34cb114d45918a472790b721aab1cd1dc47d9041`.
+
+The row's ten landing tests, run as the row writes them (`MB_COPY=C:/model-build/units/mb-EVAL`, image
+d2-embed-gpu:4, network off, through the lane, one container at a time) on commit e65c3f34, as printed:
+```
+test_hand_computed_cases.py: exit 0: 13 passed in 1.87s
+test_interval_coverage_sim.py: exit 0: 4 passed in 69.09s (0:01:09)
+test_whole_rule_simulation.py: exit 0: 13 passed in 7.11s
+test_leave_one_out_report.py: exit 0: 7 passed in 2.04s
+test_chance_level_shuffle_scorer.py: exit 0: 8 passed in 1.96s
+test_segments.py: exit 0: 7 passed in 1.53s
+test_two_readings.py: exit 0: 6 passed in 1.39s
+test_table_730.py: exit 0: 5 passed in 1.56s
+test_test_scored_once.py: exit 0: 5 passed in 2.07s
+test_package_hash.py: exit 0: 7 passed in 3.21s
+```
+
+One broken copy per invariant of the row (a copy of the package and its tests in this builder's scratch folder, one
+mutation, the package locked again so the failure shown is the invariant's own test; `-x` except where said). Each
+failed once, as printed; the same files pass on the real copy above:
+```
+hand cases      design.py   repository weight without the group share          -> 1 failed, 2 passed (stopped at the first)
+coverage        interval.py one-sided t quantile (a 90 % interval read as 95 %)  -> 3 failed, 1 passed (all run)
+whole rule      rule.py     JOINT_LEVEL = 1 - 0.05 (no division by six)          -> 4 failed, 9 passed (all run; the
+                            flat-curve proposal rate and the rising-curve test among them)
+leave-one-out   interval.py a deciding cluster read as "below zero"              -> 1 failed, 5 passed (the swap property)
+chance/shuffle  chance.py   the verdict read from the estimate, not the lower end -> 1 failed, 4 passed
+segments        segments.py two_links_joint without joint history              -> 1 failed
+two readings    readings.py M10's difference the wrong way round (trained - used) -> 1 failed, 4 passed
+7:30 table      table730.py never-held spans folded into the miss share        -> 1 failed, 1 passed
+scored once     testonce.py no existence check and a truncating, non-exclusive ledger -> 1 failed
+package hash    lock.py     the check no longer compares the files             -> 1 failed, 1 passed
+```
+
+Not touched: the copy's root `NOTES.md` and `BUILD-LOG.txt`. No gate refused a call. The ready marker
+`C:/model-build/units/_ready/mb-EVAL` is written after this file's last commit.
+DONE
