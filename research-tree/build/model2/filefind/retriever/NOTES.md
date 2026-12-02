@@ -18,3 +18,6 @@ stores/vectors.py; sentence-transformers 6.3.0's cached loss, GradCache mixin, t
 ## Progress (as the work went)
 - test_no_false_negative_in_batch.py: 4 passed in 8.05s. Left: the loss-falls test, the corrected-loss test, broken
   copies, the row's three commands, notes.
+- test_corrected_loss_vs_softmax.py: 4 passed in 44.53s (the first universe, random vectors at scale 20, put the
+  softmax's mass on one or two spans and the correction barely mattered: a fault of the test's set-up, replaced by a
+  universe whose mass is spread over dozens of spans). Left: the loss-falls test, broken copies, the three commands.

@@ -124,6 +124,14 @@ def order_counts(data: RetrieverData, order) -> dict:
     return out
 
 
+def log_expected_count(count: int, batch_size: int, n_order: int) -> float:
+    """M13 point 2: the log of a right span's expected count in a batch, log(count x batch size / N), with count the times
+    its key is a positive in the example order and N the order's length. A span the order never names raises."""
+    if count < 1 or batch_size < 1 or n_order < 1:
+        raise RetrieverError(f"no expected count for count {count}, batch {batch_size}, order {n_order}")
+    return math.log(count * batch_size / n_order)
+
+
 def batch_corrections(b: int, drawn_logp, excluded, logcount) -> np.ndarray:
     """The (b, b + sum of drawn) corrections of one batch. `drawn_logp[i]`: row i's drawn spans' log probabilities;
     `excluded(i, j)`: j's right span is out of row i's softmax; `logcount[j]`: the log of j's expected count."""
@@ -170,7 +178,7 @@ class RetrieverCollator:
             c = self.counts.get(self.data.key(i), 0)
             if c == 0:
                 raise RetrieverError(f"example {i} is not in the example order: its expected count is unknown")
-            logcount.append(math.log(c * b / self.n_order))
+            logcount.append(log_expected_count(c, b, self.n_order))
         corr = batch_corrections(b, [t[3] for t in toks],
                                  lambda r, c: self.data.excluded_for(idx[r], idx[c]), logcount)
         q_ids, q_mask = _pad([t[0] for t in toks], self.pad_id)
