@@ -131,6 +131,28 @@
     d.stage.scrollTop = Math.min(Math.max(top, 0), Math.max((c.h || 0) - H, 0));
   }
 
+  // The first view (C-094, R-009): the rule of logic/camera.rs first_scroll, run here on the numbers of the first picture (no
+  // boundary call per frame, FM-15; the one counts read is made once). The stage opens at the top, lower only when the first
+  // waiting box would lie below it; "You" stays on it when both fit; never sideways.
+  var FIRST_MARGIN = 8;
+  function firstView(r, cam) {
+    var d = dom, H = d.stage.clientHeight;
+    if (!(cam.h > H)) return;
+    var c = G.input('counts', 0, 0, 0, ''), tags = (c && c.waits && c.waits.sessions) || [], you = null, wait = null;
+    function box(n) { var e = els[n.k], b = e && e.g.getBBox ? e.g.getBBox() : null; return b ? { y0: n.y, y1: n.y + b.height } : null; }
+    r.nodes.forEach(function (n) {
+      if (n.back || !n.act) return;
+      var b = box(n); if (!b) return;
+      if (n.act === 'you') you = b;
+      else if (tags.some(function (t) { return n.act === 's:' + t; }) && (!wait || b.y0 < wait.y0)) wait = b;
+    });
+    if (!wait) return;
+    function top(b) { return b.y0 * cam.s + cam.ty - FIRST_MARGIN; }
+    function bottom(b) { return b.y1 * cam.s + cam.ty + FIRST_MARGIN; }
+    var y = Math.min(Math.max(bottom(wait) - H, 0), Math.max(top(wait), 0));
+    if (you && bottom(wait) - top(you) <= H) y = Math.max(top(you), 0);
+    d.stage.scrollTop = Math.min(Math.max(y, 0), Math.max(cam.h - H, 0));
+  }
   function applyPicture(r, f, instant) {
     var d = dom, fresh = [], seen = {}, moved = (f[9] & 1) !== 0, jump = (f[9] & 8) !== 0, anc = anchorOf(r);
     if (instant) d.svg.classList.add('instant');
@@ -166,7 +188,7 @@
     }
     // no jump to the top (his point 6): a first picture starts at the top, any later one keeps his place
     if (camApplied && firstDone && (anc || moved || jump)) placeKept(anc, r);
-    if (!firstDone) { firstDone = true; restorePlace(); }
+    if (!firstDone) { firstDone = true; if (!(Number(addr.y) > 0)) firstView(r, cam); restorePlace(); }
     if (r.lines !== linesHtml) {
       linesHtml = r.lines;
       Array.prototype.forEach.call(d.lines.children, function (o) { o.style.transitionDelay = '0s'; o.style.opacity = 0; setTimeout(function () { o.remove(); }, instant ? 0 : 260); });

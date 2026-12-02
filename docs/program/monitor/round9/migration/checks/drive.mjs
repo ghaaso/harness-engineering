@@ -5,10 +5,12 @@
 // Port 9341 for Edge (shoot.mjs keeps 9339), the target on targets.json today.port (7419) or the build's own address.
 // Lanes (step 2.0, RUST-RUN.md section 1, first row): the ports are a setting of the process, LANE, taken from its slot of the
 // `lane-page` queue (kit-queue --dir <main checkout>/.harness/lane-page, capacity 4). Slot 1 keeps 7419 and 9341 (and the build's
-// own window, attached on build.debugPort 9342): everything as before. Slots 2 to 4 take free ports, never 7419, 7449 (the
-// program's one-copy port), 9339, 9341, 9342, 9343 or 9349, and run today's tool only. The build runs on slot 1 alone: one
-// copy of the program can run, and its server in headless Edge is not its window (30 Nov: C-025 held there with 4 arrows in
-// the air and failed in the window with 6), so a build target on another slot does not run (the runner refuses it first).
+// own window, attached on build.debugPort 9342): everything as before. Slots 2 to 4 take free ports, never 7419, 7449 to 7452
+// (the program's one-copy ports), 9339, 9341, 9342, 9343 or 9349. par-windows (2 Dec): the build runs on every slot, each slot
+// its own copy of the program as a real window, never headless Edge (30 Nov: C-025 held on the build's server in headless Edge
+// with 4 arrows in the air and failed in the window with 6). A copy on slot k > 1 is started with SESSION_TOOL_LANE=k (main.rs:
+// its own one-copy port and data folder, so its WebView2 is its own browser with its own debugging port), --port on the
+// slot's server port and its WebView2 debugging port on the slot's free LANE.debug. Lane 1 starts the program as before.
 //   CHECKS_LANE_LABEL=<label>: the slot is the one whose owner.json in the lane-page folder (CHECKS_LANE_DIR) names that label
 //   CHECKS_LANE_SLOT=<0..3>:   the slot given directly (no queue: the caller answers for the ports)
 // The page tests in four shards, each on its own slot: kit-queue --dir <lane-page> --label pages-<k> -- node --test
@@ -25,8 +27,8 @@ import { HERE, ROOT, TOOL, sleep, cannot, targets } from './lib.mjs';
 export const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 
 // ---- the lane of this process: slot 0 is lane 1
-export const LANE = { slot: 0, server: 7419, edge: 9341, error: null };
-export const RESERVED_PORTS = new Set([7419, 7449, 9339, 9341, 9342, 9343, 9349]);
+export const LANE = { slot: 0, server: 7419, edge: 9341, debug: 0, error: null };   // debug: the build's WebView2 port on slots 2 to 4
+export const RESERVED_PORTS = new Set([7419, 7449, 7450, 7451, 7452, 9339, 9341, 9342, 9343, 9349]);
 export const laneDir = () => process.env.CHECKS_LANE_DIR || path.join(ROOT, '.harness', 'lane-page');
 // the index of the lane-page slot whose owner.json names label, or null
 export function slotOf(label, dir = laneDir()) {
@@ -44,7 +46,7 @@ function freePort(not) {
 export async function useLane(slot) {
   if (!Number.isInteger(slot) || slot < 0 || slot > 3) { LANE.error = 'lane slot ' + slot + ' is not 0 to 3'; return LANE; }
   LANE.slot = slot; LANE.error = null;
-  if (slot === 0) { LANE.server = 7419; LANE.edge = 9341; } else { LANE.server = await freePort(new Set()); LANE.edge = await freePort(new Set([LANE.server])); }
+  if (slot === 0) { LANE.server = 7419; LANE.edge = 9341; LANE.debug = 0; } else { LANE.server = await freePort(new Set()); LANE.edge = await freePort(new Set([LANE.server])); LANE.debug = await freePort(new Set([LANE.server, LANE.edge])); }
   return LANE;
 }
 const laneNeeded = () => { if (LANE.error) cannot('lane: ' + LANE.error); };
@@ -152,15 +154,18 @@ export async function startServer(ctx, kind, extraEnv = {}) {
     if (!fs.existsSync(b.exe)) cannot('not built: ' + b.exe + ' does not exist');
     if (!b.pageUrl) cannot('not built: targets.json build.pageUrl (how the checks reach the program page) is empty');
     if (fx && !b.liveArgs) cannot('not built: targets.json build.liveArgs (the arguments that point the program at a fixture and fix "now") is empty');
-    if (LANE.slot > 0) cannot('lane ' + (LANE.slot + 1) + ': the build runs on lane 1 only (one copy of the program; its server in headless Edge is not its window)');
+    // par-windows: on slots 2 to 4 the build is its own copy (SESSION_TOOL_LANE) in its own window, on the slot's ports
+    if (LANE.slot > 0 && !b.debugPort) cannot('lane ' + (LANE.slot + 1) + ': the build is checked in its own window only (targets.json build.debugPort is empty)');
     {
-    origin = new URL(b.pageUrl).origin;
+    origin = LANE.slot > 0 ? 'http://127.0.0.1:' + LANE.server : new URL(b.pageUrl).origin;
     // step 0.4 (F7): with build.debugPort the program's WebView2 opens that debugging port and the checks attach to its page
     const dbg = attachPort(ctx), wv = dbg ? { WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + dbg } : {};
-    if (dbg && (await busy(dbg))) cannot('port ' + dbg + ' (build.debugPort) is in use: stop the running program first');
+    if (dbg && (await busy(dbg))) cannot('port ' + dbg + ' (' + (LANE.slot > 0 ? 'lane ' + (LANE.slot + 1) + "'s debugging port" : 'build.debugPort') + ') is in use: stop the running program first');
     useView();
     const argv = (fx ? b.liveArgs : b.args || []).map((a) => fill(a, v));
-    t0 = Date.now(); p = track(spawn(b.exe, argv, { env: { ...process.env, ...(b.env || {}), ...wv, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
+    if (LANE.slot > 0 && !argv.includes('--port')) argv.push('--port', String(LANE.server));
+    const laneEnv = LANE.slot > 0 ? { SESSION_TOOL_WINDOW: 'background', SESSION_TOOL_LANE: String(LANE.slot + 1) } : {};
+    t0 = Date.now(); p = track(spawn(b.exe, argv, { env: { ...process.env, ...(b.env || {}), ...wv, ...laneEnv, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
     logTo = buildLogFile();
     if (logTo) { try { fs.mkdirSync(path.dirname(logTo), { recursive: true }); fs.appendFileSync(logTo, '--- start pid ' + p.pid + ' at ' + new Date().toISOString() + ': ' + [b.exe, ...argv].join(' ') + '\n'); } catch { logTo = null; } }
     }
@@ -179,7 +184,12 @@ let edge = null;
 // step 0.4 (F7): the build is driven through its own window: targets.json build.debugPort set, the target not today. The
 // program is started by target() with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>; the checks attach
 // to its page over CDP. No fallback to headless Edge: a program that opens no port fails (that would check today's page).
-export const attachPort = (ctx) => (LANE.slot === 0 && ctx && ctx.target && ctx.target !== 'today' ? Number(((ctx.targets || targets()).build || {}).debugPort) || 0 : 0);
+// par-windows: on slots 2 to 4 the lane's own debugging port (LANE.debug), for a build whose window opens one (build.debugPort set)
+export const attachPort = (ctx) => {
+  if (!ctx || !ctx.target || ctx.target === 'today') return 0;
+  const dp = Number(((ctx.targets || targets()).build || {}).debugPort) || 0;
+  return LANE.slot === 0 ? dp : dp ? LANE.debug : 0;
+};
 export async function openEdge(ctx) {
   laneNeeded();
   const DEBUG = LANE.edge;   // step 2.0: the Edge port is the lane's (9341 on lane 1)

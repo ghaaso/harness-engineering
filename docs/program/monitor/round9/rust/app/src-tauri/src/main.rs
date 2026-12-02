@@ -13,6 +13,11 @@
 //! Started with `SESSION_TOOL_WINDOW=background` (the checks and builders do; owner: r58-0050), the window opens out of
 //! sight: placed wholly left of every monitor, shown without taking the focus, left out of the taskbar, and never brought
 //! forward by a second start. It stays a normal shown window, so WebView2 keeps drawing and its debugging port answers.
+//!
+//! One copy runs at a time (its one-copy port 7449), except for the checks: a background start with
+//! `SESSION_TOOL_LANE=2`, `3` or `4` is the copy of that lane, with its own one-copy port (7450 to 7452) and its own data
+//! folder (`lane-<n>` in the program's), beside the copy on lane 1. Its server and debugging ports come from the checks
+//! as for lane 1 (`--port`, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::Write;
@@ -74,8 +79,48 @@ const KEEP_SETTINGS: &str = r"(function () {
 /// connects, asks the first to come forward and exits.
 const SINGLE_PORT: u16 = 7449;
 
-fn single_addr() -> SocketAddr {
-    SocketAddr::from((Ipv4Addr::LOCALHOST, SINGLE_PORT))
+/// The variable that puts a check's copy on a lane of its own (2, 3 or 4), beside the copy on lane 1. Only a background
+/// start reads it (the checks start every copy in the background; owner: r58-0050), so a normal start keeps one copy.
+const LANE_VAR: &str = "SESSION_TOOL_LANE";
+
+/// The one-copy port of each lane. Lane 1's is the normal start's; the checks keep all four free for the program.
+const LANE_PORTS: [(u8, u16); 4] = [(1, SINGLE_PORT), (2, 7450), (3, 7451), (4, 7452)];
+
+/// The lane of this start: 1, unless a background start names lane 2, 3 or 4. A value that names no lane is an error,
+/// so the caller can say so (the copy then runs as lane 1).
+fn lane_of(value: Option<&str>, quiet: bool) -> Result<u8, String> {
+    let Some(value) = value.filter(|_| quiet) else {
+        return Ok(1);
+    };
+    value
+        .trim()
+        .parse::<u8>()
+        .ok()
+        .filter(|n| LANE_PORTS.iter().any(|&(lane, _)| lane == *n))
+        .ok_or_else(|| format!("{LANE_VAR}={value} names no lane of 1 to 4; this copy runs as lane 1"))
+}
+
+/// The one-copy port of a lane (lane 1's for a lane not listed).
+fn single_port(lane: u8) -> u16 {
+    LANE_PORTS
+        .iter()
+        .find(|&&(l, _)| l == lane)
+        .map_or(SINGLE_PORT, |&(_, port)| port)
+}
+
+fn single_addr(lane: u8) -> SocketAddr {
+    SocketAddr::from((Ipv4Addr::LOCALHOST, single_port(lane)))
+}
+
+/// The data folder of a lane: the program's own for lane 1; `lane-<n>` inside it for the others, which then holds that
+/// copy's settings file, its outbox (without `--front`) and its WebView2 data. Two copies on one WebView2 data folder
+/// share one browser process, so the second would open no debugging port of its own and its page would be the first's.
+fn lane_data(base: &Path, lane: u8) -> PathBuf {
+    if lane == 1 {
+        base.to_path_buf()
+    } else {
+        base.join(format!("lane-{lane}"))
+    }
 }
 
 /// The variable that starts the window out of sight, and its value (owner: r58-0050).
@@ -249,9 +294,13 @@ fn start_server(opts: &Options, settings: &Path) -> u16 {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let quiet = background();
-    let Ok(single) = TcpListener::bind(single_addr()) else {
+    let lane = lane_of(std::env::var(LANE_VAR).ok().as_deref(), quiet).unwrap_or_else(|why| {
+        live::log(&why);
+        1
+    });
+    let Ok(single) = TcpListener::bind(single_addr(lane)) else {
         if !quiet {
-            TcpStream::connect(single_addr())
+            TcpStream::connect(single_addr(lane))
                 .and_then(|mut stream| stream.write_all(b"show"))
                 .ok();
         }
@@ -259,7 +308,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     tauri::Builder::default()
         .setup(move |app| {
-            let data = app.path().app_local_data_dir()?;
+            let data = lane_data(&app.path().app_local_data_dir()?, lane);
             let opts = options(data.clone())?;
             let port = start_server(&opts, &data.join(SETTINGS_FILE));
             let handle = app.handle().clone();
@@ -270,7 +319,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
             let url = page_url(port).parse()?;
             let given = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+            let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url));
+            if lane != 1 {
+                window = window.data_directory(data);
+            }
+            let window = window
                 .title("Session tool")
                 .inner_size(
                     if quiet { BACKGROUND_WIDTH } else { WIDTH },
@@ -309,8 +362,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCOUNT_FEATURES, BACKGROUND_WIDTH, MARGIN, Options, PAGE, Page, app, bind_or_free,
-        browser_args, out_of_sight, repository_root,
+        ACCOUNT_FEATURES, BACKGROUND_WIDTH, MARGIN, Options, PAGE, Page, SINGLE_PORT, app,
+        bind_or_free, browser_args, lane_data, lane_of, out_of_sight, repository_root, single_port,
     };
     use std::io::{Read, Write};
     use std::net::TcpStream;
@@ -482,5 +535,40 @@ mod tests {
                 assert!(start.contains(feature), "{feature} in {start}");
             }
         }
+    }
+
+    #[test]
+    fn a_normal_start_is_lane_one_whatever_the_lane_setting_says() {
+        assert_eq!(lane_of(None, false), Ok(1));
+        assert_eq!(lane_of(Some("3"), false), Ok(1));
+        assert_eq!(lane_of(Some("x"), false), Ok(1));
+        assert_eq!(single_port(1), SINGLE_PORT);
+    }
+
+    #[test]
+    fn a_background_start_takes_the_lane_it_names() {
+        assert_eq!(lane_of(None, true), Ok(1));
+        for (lane, port) in [(1, 7449), (2, 7450), (3, 7451), (4, 7452)] {
+            assert_eq!(lane_of(Some(&lane.to_string()), true), Ok(lane));
+            assert_eq!(single_port(lane), port);
+        }
+        assert_eq!(lane_of(Some(" 2 "), true), Ok(2));
+    }
+
+    #[test]
+    fn a_lane_setting_that_names_no_lane_is_an_error() {
+        for bad in ["0", "5", "x", "", "-1"] {
+            assert!(lane_of(Some(bad), true).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn each_lane_past_the_first_has_its_own_data_folder() {
+        let base = Path::new("C:/data/session-tool");
+        assert_eq!(lane_data(base, 1), base);
+        let folders: std::collections::BTreeSet<_> = (2..=4).map(|lane| lane_data(base, lane)).collect();
+        assert_eq!(folders.len(), 3, "three different folders");
+        assert!(folders.contains(&base.join("lane-2")));
+        assert!(folders.iter().all(|f| f.starts_with(base) && f != base));
     }
 }
