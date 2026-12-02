@@ -187,6 +187,37 @@ pub fn kept_scroll(scroll: [f64; 2], cam: &Cam, stage: Stage) -> [f64; 2] {
     ]
 }
 
+/// The room kept round a box the first view brings in, in screen px.
+pub const FIRST_MARGIN: f64 = 8.0;
+
+/// The first view's scroll (his 600 px pane; C-094, R-009): where the stage starts when the picture is taller than it.
+/// The picture opens at its top, but when the first waiting box (`wait`, in the picture's units) would lie below the
+/// stage there, the stage starts lower so that box is wholly on it, and still shows "You" (`you`) when both fit in
+/// one stage height. Never sideways: the first view never starts to the side, so no box is reached by a sideways
+/// scroll. A box taller than the stage is brought in by its top. `None` for `wait`, or a picture that does not scroll,
+/// leaves the top.
+#[must_use]
+pub fn first_scroll(
+    cam: &Cam,
+    stage: Stage,
+    you: Option<&Bounds>,
+    wait: Option<&Bounds>,
+) -> [f64; 2] {
+    let Some(w) = wait else {
+        return [0.0, 0.0];
+    };
+    let top_of = |b: &Bounds| b.y0 * cam.s + cam.ty - FIRST_MARGIN;
+    let bottom_of = |b: &Bounds| b.y1 * cam.s + cam.ty + FIRST_MARGIN;
+    let (w_top, w_bottom) = (top_of(w), bottom_of(w));
+    let mut y = (w_bottom - stage.h).max(0.0).min(w_top.max(0.0));
+    if let Some(u) = you
+        && w_bottom - top_of(u) <= stage.h
+    {
+        y = top_of(u).max(0.0);
+    }
+    [0.0, y.clamp(0.0, (cam.h - stage.h).max(0.0))]
+}
+
 /// N15: a picture laid out for `max_width` and fitted by `fit_cam` scrolls only downward (no sideways scroll).
 #[must_use]
 pub fn scrolls_sideways(cam: &Cam) -> bool {
