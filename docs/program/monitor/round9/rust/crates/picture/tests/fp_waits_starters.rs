@@ -203,7 +203,7 @@ fn the_header_counts_the_waits_two_levels_down_and_in_the_box_whose_starter_is_n
 fn each_box_holding_a_wait_says_waits_inside() -> Res {
     for w in WIDTHS {
         let p = first_page(w)?;
-        let n = texts(&p).iter().filter(|t| **t == "waits inside").count();
+        let n = texts(&p).iter().filter(|t| **t == "1 waits inside").count();
         assert_eq!(n, 2, "at {w} px: MMSA and RMTA hold a wait");
     }
     Ok(())

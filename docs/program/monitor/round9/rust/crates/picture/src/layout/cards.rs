@@ -367,14 +367,44 @@ fn chevron_path(list: &mut DrawList, x: f64, y: f64, open: bool) {
     list.end();
 }
 
-/// The notes of what is inside a box: "waits inside" and "work inside", both when both hold (I6). Each is counted
+/// The words of the note a box carries for the waits inside it, with their number: "1 waits inside", "3 wait inside".
+/// The one place the note is worded, so the header and the boxes are counted from the same number (fp-N6).
+#[must_use]
+pub fn waits_inside_text(n: usize) -> String {
+    if n == 1 {
+        "1 waits inside".to_string()
+    } else {
+        format!("{n} wait inside")
+    }
+}
+
+/// How many sessions a box accounts for to the header: its holder when the holder waits (the word on the box says so),
+/// and the waits inside it (the note says how many). The header's count of what is on show is the sum of these over
+/// the boxes on a level, so it can be traced to the boxes (fp-N6; Impeccable I2).
+#[must_use]
+pub fn waiting_on_box(bx: &WorkBox) -> usize {
+    let own = matches!(
+        &bx.status,
+        Known::Recorded {
+            value: Status::WaitsForYou,
+            ..
+        } | Known::WorkedOut {
+            value: Status::WaitsForYou,
+            ..
+        }
+    );
+    usize::from(own).saturating_add(bx.waits_inside.len())
+}
+
+/// The notes of what is inside a box: "1 waits inside" and "work inside", both when both hold (I6). Each is counted
 /// from the facts under it, so each is marked as worked out.
 fn inside_notes(ctx: &Ctx<'_>, list: &mut DrawList, n: &SessionNode, bx: &WorkBox) {
     let counted = [Known::worked_out((), Rule::CountedFromFacts)];
     let mut x = 12.0;
     let y = n.h - 9.0;
+    let waits = waits_inside_text(bx.waits_inside.len());
     let m_notes = [
-        (!bx.waits_inside.is_empty(), "waits inside", colors::WAIT),
+        (!bx.waits_inside.is_empty(), waits.as_str(), colors::WAIT),
         (bx.works_inside, "work inside", colors::WORK),
     ];
     for (on, text, color) in m_notes {
@@ -432,7 +462,7 @@ fn word_colors(st: Option<Status>) -> (&'static str, &'static str) {
 /// or a helper: the width of a box never follows them. A question not known is not a note at all (B6). A box's starter
 /// is never a note: it has its own place, [`StarterTab`], so what is inside a box never hides who started it (fp-N1).
 enum Note {
-    WaitsInside,
+    WaitsInside(usize),
     WorkInside,
     Began(String),
 }
@@ -467,7 +497,7 @@ fn starter_tab(ctx: &Ctx<'_>, bx: &WorkBox) -> Option<StarterTab> {
 
 fn note_of(ctx: &Ctx<'_>, bx: &WorkBox) -> Option<Note> {
     if !bx.waits_inside.is_empty() {
-        return Some(Note::WaitsInside);
+        return Some(Note::WaitsInside(bx.waits_inside.len()));
     }
     if bx.works_inside {
         return Some(Note::WorkInside);
@@ -712,8 +742,12 @@ fn box_note(ctx: &Ctx<'_>, at: (&Note, f64, f64), room: f64, list: &mut DrawList
     use boxes_palette as p;
     let m = ctx.measure;
     let (note, x, y) = at;
+    let waits;
     let (text, ink, inside) = match note {
-        Note::WaitsInside => ("waits inside", p::AMBER_INK, true),
+        Note::WaitsInside(n) => {
+            waits = waits_inside_text(*n);
+            (waits.as_str(), p::AMBER_INK, true)
+        }
         Note::WorkInside => ("work inside", p::BLUE_INK, true),
         Note::Began(t) => (t.as_str(), p::MUTE_INK, false),
     };
@@ -1481,7 +1515,7 @@ mod tests {
             let mut bx = work_box(Known::worked_out(Status::Quiet, Rule::WorkUnderIt));
             bx.starter = Known::not_known(Why::NoStarterRecord);
             let (attrs, texts) = drawn_strings(ctx, &n, &bx)?;
-            assert!(texts.iter().any(|t| t == "waits inside"), "{texts:?}");
+            assert!(texts.iter().any(|t| t == "1 waits inside"), "{texts:?}");
             assert!(texts.iter().any(|t| t == "starter not known"), "{texts:?}");
             assert!(
                 attrs.iter().any(|a| a.split(' ').any(|c| c == "nk")),
@@ -1509,7 +1543,7 @@ mod tests {
     -> Result<(), String> {
         with_ctx(&State::default(), |ctx| {
             let mut n = node("r");
-            // a wait inside: the note after the word is "waits inside", and the starter is still said (fp-N1)
+            // a wait inside: the note after the word is "1 waits inside", and the starter is still said (fp-N1)
             let mut bx = work_box(Known::worked_out(Status::Quiet, Rule::WorkUnderIt));
             let by = |id: &str| {
                 Known::recorded(
@@ -1543,7 +1577,7 @@ mod tests {
                 assert_eq!(said(&n, &bx)?.len(), 1, "at {w} px");
             }
             let (_, texts) = drawn_strings(ctx, &n, &bx)?;
-            assert!(texts.iter().any(|t| t == "waits inside"), "{texts:?}");
+            assert!(texts.iter().any(|t| t == "1 waits inside"), "{texts:?}");
             // a starter on show (its own box, with the line to this one): no such note
             n.w = 400.0;
             bx.starter = by("h");
