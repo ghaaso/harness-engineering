@@ -40,7 +40,7 @@ use error::LayoutError;
 use hits::{Anchors, Bounds, HitBox};
 use input::{Config, Day, FileFacts, Memory, SessionState, State};
 use text::MeasureText;
-use truth::{Basis, Known, Status, Why};
+use truth::{Basis, Known, Rule, Statement, Status, Why};
 
 /// The source of the hooks block's read time: the reader's own read of the hooks' logs.
 pub const HOOKS_SOURCE: &str = "hooks";
@@ -55,9 +55,17 @@ pub struct SourceReading {
     pub clock: String,
     /// The minute of the read, on the scale of `cfg.now`: recorded with `Place::Read`, or not known.
     pub read_at: Known<f64>,
-    /// The reader's interval in minutes: a reading older than this is stale.
-    pub interval: f64,
+    /// How old a reading may grow before it is stale, in minutes (B12): worked out from the data's own read times (the
+    /// longest gap between two reads that followed each other, `Rule::CountedFromFacts`), or not known while fewer
+    /// than two reads have been seen. The data comes when the reader reads, not on a fixed tick, so no fixed interval
+    /// stands for it.
+    pub limit: Known<f64>,
+    /// The reads the limit rests on (the two ends of that gap), each recorded with `Place::Read`.
+    pub limit_reads: Vec<Known<()>>,
 }
+
+/// Seconds in a minute: the stale rule compares whole seconds, the smallest unit its line shows (`wall::span`).
+pub const SECONDS: f64 = 60.0;
 
 impl SourceReading {
     /// How old the reading is at `now`, in minutes, known the way the read time is known.
@@ -66,15 +74,126 @@ impl SourceReading {
         self.read_at.as_ref().map(|at| js::max(now - *at, 0.0))
     }
 
-    /// Whether it is stale at `now`; `None` when the read time is not known (then nothing says it is fresh).
+    /// The limit in minutes, when it is known.
     #[must_use]
-    pub fn stale(&self, now: f64) -> Option<bool> {
-        match self.age(now) {
-            Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => {
-                Some(value > self.interval)
-            }
+    pub const fn limit_value(&self) -> Option<f64> {
+        match &self.limit {
+            Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => Some(*value),
             Known::NotKnown { .. } => None,
         }
+    }
+
+    /// Whether it is stale at `now`: older than the limit, compared in whole seconds (the unit the block's line
+    /// shows, so the words never contradict the word "stale"). `None` when the read time or the limit is not known:
+    /// then nothing says it is stale, and nothing says it is fresh.
+    #[must_use]
+    pub fn stale(&self, now: f64) -> Option<bool> {
+        let age = match self.age(now) {
+            Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => value,
+            Known::NotKnown { .. } => return None,
+        };
+        let limit = self.limit_value()?;
+        Some(js::round(age * SECONDS) > js::round(limit * SECONDS))
+    }
+
+    /// The facts a word about staleness rests on: the read, the limit and the reads under the limit.
+    #[must_use]
+    pub fn stale_under(&self) -> Vec<Known<()>> {
+        let mut under = vec![self.read_at.ground(), self.limit.ground()];
+        under.extend(self.limit_reads.iter().cloned());
+        under
+    }
+}
+
+/// The sessions one status word covers at the minute, counted from each session's own status as its box carries it
+/// (R-090, R-092; B4): a session whose status is not known counts in no word. The count is worked out
+/// (`Rule::CountedFromFacts`) and the statuses it counts lie under its statement, so its mark is the weakest of them.
+/// The page shows these numbers and counts nothing itself.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Count {
+    /// The sessions counted, in the state's order: `(id, tag)`.
+    pub sessions: Vec<(String, String)>,
+    /// What the page says ("3 working", "1 session waits for you"), with its mark and the facts under it.
+    pub statement: Statement,
+}
+
+impl Default for Count {
+    /// Before any layout: nothing counted and nothing under it, so the statement is not known.
+    fn default() -> Self {
+        Self {
+            sessions: Vec::new(),
+            statement: Statement::new(String::new(), Vec::new()),
+        }
+    }
+}
+
+impl Count {
+    /// The sessions of `st` that `counts` takes, with the statement `words(n)` resting on the count's rule and on the
+    /// status of each session counted.
+    fn of(
+        st: &State,
+        counts: impl Fn(&SessionState) -> bool,
+        words: impl Fn(usize) -> String,
+    ) -> Self {
+        let mut under = vec![Known::worked_out((), Rule::CountedFromFacts)];
+        let mut sessions = Vec::new();
+        for x in st.sessions.iter().filter(|x| counts(x)) {
+            sessions.push((x.id.clone(), x.tag.clone()));
+            under.push(x.status.ground());
+        }
+        Self {
+            statement: Statement::new(words(sessions.len()), under),
+            sessions,
+        }
+    }
+
+    /// How many sessions it counts.
+    #[must_use]
+    pub const fn n(&self) -> usize {
+        self.sessions.len()
+    }
+
+    /// The tags counted, in order.
+    #[must_use]
+    pub fn tags(&self) -> Vec<String> {
+        self.sessions.iter().map(|(_, t)| t.clone()).collect()
+    }
+}
+
+/// The header's counts: working, waiting for him, and the sessions whose status is not known (counted in neither).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StatusCounts {
+    pub working: Count,
+    pub waits: Count,
+    pub not_known: Count,
+}
+
+impl StatusCounts {
+    /// The counts of the state at the minute, from the statuses the boxes carry.
+    #[must_use]
+    pub fn of(st: &State) -> Self {
+        Self {
+            working: Count::of(
+                st,
+                |x| status_is(x, Status::Working),
+                |n| format!("{n} working"),
+            ),
+            waits: Count::of(st, waits_for_you, |n| match n {
+                1 => "1 session waits for you".to_string(),
+                n => format!("{n} sessions wait for you"),
+            }),
+            not_known: Count::of(st, |x| !x.status.is_known(), |n| format!("{n} not known")),
+        }
+    }
+
+    /// The three statements, in the order above.
+    #[must_use]
+    pub const fn statements(&self) -> [&Statement; 3] {
+        [
+            &self.working.statement,
+            &self.waits.statement,
+            &self.not_known.statement,
+        ]
     }
 }
 
@@ -162,9 +281,16 @@ pub struct SelInfo {
 pub struct Header {
     pub clock: String,
     pub day: String,
+    /// draw.js's `working`, today's page's rule (a stretch or a helper running), kept as the frozen layouts hold it
+    /// (FM-01.picture). Not a status count: the page shows `counts`, never this (B4).
     pub working: f64,
     pub helpers: f64,
+    /// draw.js's `waitingTags` (the page's word where no status was sent), kept as the frozen layouts hold it. The page
+    /// shows `counts.waits`, never this (B4).
     pub waiting_tags: Vec<String>,
+    /// The counts the header shows, from the statuses the boxes carry, each with its statement and the statuses under
+    /// it (B4; the glue's `counts()`).
+    pub counts: StatusCounts,
     pub fail_hooks: Vec<String>,
     pub fail_tags: Vec<String>,
     /// The tags opened together, when several are.
@@ -309,15 +435,27 @@ fn state_word(state: Option<&SessionState>) -> String {
     }
 }
 
-/// Whether a session waits for him: the reader's status says so; when the data carried no status at all, the page's
-/// own word, as today. A status that is known and says something else is never overruled by the page's word.
-fn waits_for_you(x: &SessionState) -> bool {
+/// Whether a session's status is known (recorded or worked out) to be `want`. A status not known is never a word, and
+/// the page's own word (today's `state`, the old rule) is never read in its place (B4).
+fn status_is(x: &SessionState, want: Status) -> bool {
     match &x.status {
-        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => {
-            *value == Status::WaitsForYou
-        }
-        Known::NotKnown { why: Why::NotSent } => x.state == "waiting",
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => *value == want,
         Known::NotKnown { .. } => false,
+    }
+}
+
+/// Whether a session waits for him: its status says so. A status not known, sent or not, is no wait: the old waiting
+/// list made RMTA a wait while its box said "not known" (B4; R-027, R-073).
+fn waits_for_you(x: &SessionState) -> bool {
+    status_is(x, Status::WaitsForYou)
+}
+
+/// draw.js's `waitingTags` rule, for the frozen layouts only (`Header::waiting_tags`): the status where one was sent,
+/// else the page's own word. Nothing the page shows is counted by it.
+fn page_waits(x: &SessionState) -> bool {
+    match &x.status {
+        Known::NotKnown { why: Why::NotSent } => x.state == "waiting",
+        _ => waits_for_you(x),
     }
 }
 
@@ -456,6 +594,7 @@ pub fn header(ctx: &Ctx<'_>, tree: &tree::Tree, readings: &Readings) -> Header {
     let (focus, focus_state) = sel.focus.unwrap_or_default();
     let mut fail_tags = uniq(failed.iter().map(|m| m.tag.clone()).collect());
     fail_tags.reverse();
+    let counts = StatusCounts::of(st);
     Header {
         clock: st.clock.clone(),
         day: st.day.clone(),
@@ -464,18 +603,19 @@ pub fn header(ctx: &Ctx<'_>, tree: &tree::Tree, readings: &Readings) -> Header {
         waiting_tags: st
             .sessions
             .iter()
-            .filter(|s| waits_for_you(s))
+            .filter(|s| page_waits(s))
             .map(|s| s.tag.clone())
             .collect(),
-        waits: st
-            .sessions
-            .iter()
-            .filter(|s| waits_for_you(s))
-            .map(|s| WaitStep {
-                tag: s.tag.clone(),
-                act: format!("s:{}", s.tag),
+        waits: counts
+            .waits
+            .tags()
+            .into_iter()
+            .map(|tag| WaitStep {
+                act: format!("s:{tag}"),
+                tag,
             })
             .collect(),
+        counts,
         sources: readings
             .sources
             .iter()
@@ -556,7 +696,8 @@ mod tests {
             clock: "00:30".into(),
             day: "Wed 18 Nov".into(),
             counts: Counts {
-                working: 1.0,
+                // the old rule's count (a stretch or a helper running): draw.js's header keeps it, the counts never read it
+                working: 2.0,
                 helpers: 2.0,
             },
             sessions: vec![
@@ -564,12 +705,14 @@ mod tests {
                     id: "a".into(),
                     tag: "BR1".into(),
                     state: "waiting".into(),
+                    status: Known::worked_out(Status::WaitsForYou, truth::Rule::AskedYou),
                     ..SessionState::default()
                 },
                 SessionState {
                     id: "b".into(),
                     tag: "BR2".into(),
                     state: "working".into(),
+                    status: Known::worked_out(Status::Working, truth::Rule::InATurn),
                     ..SessionState::default()
                 },
             ],
@@ -608,8 +751,12 @@ mod tests {
         let p = run(Level::All, "", None)?;
         let h = &p.header;
         assert_eq!((h.clock.as_str(), h.day.as_str()), ("00:30", "Wed 18 Nov"));
-        assert!(js::feq(h.working, 1.0) && js::feq(h.helpers, 2.0));
+        // draw.js's fields as the frozen layouts hold them: the old rule's count of 2 in `st.counts`
+        assert!(js::feq(h.working, 2.0) && js::feq(h.helpers, 2.0));
         assert_eq!(h.waiting_tags, vec!["BR1"]);
+        // the counts the page shows: from the statuses (BR2 works, BR1 waits), never the old rule
+        assert_eq!(h.counts.working.tags(), vec!["BR2"]);
+        assert_eq!(h.counts.waits.tags(), vec!["BR1"]);
         assert_eq!(h.fail_hooks, vec!["Hook X", "hook:y"]);
         assert_eq!(h.fail_tags, vec!["BR1", "BR2"]);
         assert_eq!(h.fails.len(), 3);
@@ -661,13 +808,18 @@ mod tests {
         layout_picture_with(&ctx, &mut Memory::default(), readings)
     }
 
-    fn hooks_read(at: Known<f64>, interval: f64) -> Readings {
+    /// A hooks reading read at `at` whose limit, `limit` minutes, is worked out from two reads.
+    fn hooks_read(at: Known<f64>, limit: f64) -> Readings {
         Readings {
             sources: vec![SourceReading {
                 source: HOOKS_SOURCE.into(),
                 clock: "00:10".into(),
                 read_at: at,
-                interval,
+                limit: Known::worked_out(limit, truth::Rule::CountedFromFacts),
+                limit_reads: vec![
+                    Known::recorded((), read_place(0.0)),
+                    Known::recorded((), read_place(limit * 60_000.0)),
+                ],
             }],
         }
     }
@@ -702,15 +854,21 @@ mod tests {
     }
 
     #[test]
-    fn a_known_status_is_not_overruled_by_the_pages_word() {
+    fn a_status_not_known_is_never_a_wait_whatever_the_pages_word() {
         let mut x = SessionState {
             state: "waiting".into(),
             ..SessionState::default()
         };
         assert!(
-            waits_for_you(&x),
-            "no status sent: the page's word as today"
+            !waits_for_you(&x),
+            "no status sent: the old waiting list is not a record (B4, RMTA)"
         );
+        assert!(
+            page_waits(&x),
+            "draw.js's frozen field keeps the page's word"
+        );
+        x.status = Known::worked_out(Status::WaitsForYou, truth::Rule::AskedYou);
+        assert!(waits_for_you(&x));
         x.status = Known::recorded(
             Status::Working,
             truth::Place::SessionLine {
@@ -718,9 +876,10 @@ mod tests {
                 line: 1,
             },
         );
-        assert!(!waits_for_you(&x));
+        assert!(!waits_for_you(&x) && !page_waits(&x));
         x.status = Known::not_known(Why::NoRecord);
         assert!(!waits_for_you(&x), "not known is not a wait");
+        assert!(!page_waits(&x));
     }
 
     #[test]
@@ -741,6 +900,104 @@ mod tests {
         assert_eq!(u.first().and_then(|s| s.stale), None);
         assert_eq!(u.first().map(|s| s.basis), Some(Basis::NotKnown));
         Ok(())
+    }
+
+    #[test]
+    fn with_no_limit_known_nothing_says_stale_or_fresh_and_a_limit_is_compared_in_seconds() {
+        let read = SourceReading {
+            source: HOOKS_SOURCE.into(),
+            clock: "00:10".into(),
+            read_at: Known::recorded(10.0, read_place(1.0)),
+            limit: Known::not_known(Why::NoRecord),
+            limit_reads: Vec::new(),
+        };
+        // B12: one read seen, so the gap between reads is not known; an age of 20 minutes is neither stale nor fresh
+        assert_eq!(read.stale(30.0), None);
+        assert!(read.age(30.0).is_known());
+        // a limit of 15 s (0.25 min) is a limit, not 0: 10 s old is fresh, 20 s old is stale, 15.2 s is 15 s
+        let quarter = SourceReading {
+            limit: Known::worked_out(0.25, truth::Rule::CountedFromFacts),
+            ..read
+        };
+        assert_eq!(quarter.stale(10.0 + 10.0 / 60.0), Some(false));
+        assert_eq!(quarter.stale(10.0 + 20.0 / 60.0), Some(true));
+        assert_eq!(quarter.stale(10.0 + 15.2 / 60.0), Some(false));
+        // the stale word rests on the read, the limit and the reads under it
+        let under = quarter.stale_under();
+        assert_eq!(
+            under.first().map(Known::basis),
+            Some(Basis::Recorded),
+            "the read"
+        );
+        assert_eq!(
+            under.get(1).map(Known::basis),
+            Some(Basis::WorkedOut),
+            "the limit"
+        );
+    }
+
+    /// One session of the B4 audit's page with its old word and its status.
+    fn audited(tag: &str, old: &str, status: Known<Status>) -> SessionState {
+        SessionState {
+            id: tag.to_lowercase(),
+            tag: tag.into(),
+            state: old.into(),
+            status,
+            ..SessionState::default()
+        }
+    }
+
+    #[test]
+    fn the_counts_are_the_boxes_status_words_and_not_known_counts_in_none() {
+        // BUILD-AUDIT.md B4: three boxes say working (TST3, TMBP, ISFT) while the old rule counted 2; four say waits
+        // for you (the line by You: FPCA, DCLT, TTSF and 1 more, CPFT); RMTA's box says not known, while the old
+        // waiting list held it.
+        let working = || Known::worked_out(Status::Working, truth::Rule::InATurn);
+        let waits = || Known::worked_out(Status::WaitsForYou, truth::Rule::AskedYou);
+        let st = State {
+            counts: input::Counts {
+                working: 2.0,
+                helpers: 0.0,
+            },
+            sessions: vec![
+                audited("TST3", "working", working()),
+                audited("TMBP", "working", working()),
+                audited("ISFT", "quiet", working()),
+                audited("RMTA", "waiting", truth::not_sent()),
+                audited("DCLT", "waiting", waits()),
+                audited("CPFT", "quiet", waits()),
+                audited("FPCA", "waiting", waits()),
+                audited("TTSF", "waiting", waits()),
+            ],
+            ..State::default()
+        };
+        let c = StatusCounts::of(&st);
+        assert_eq!(c.working.tags(), vec!["TST3", "TMBP", "ISFT"]);
+        assert_eq!(c.waits.tags(), vec!["DCLT", "CPFT", "FPCA", "TTSF"]);
+        assert_eq!(c.not_known.tags(), vec!["RMTA"]);
+        let words: Vec<(&str, Basis)> = c
+            .statements()
+            .iter()
+            .map(|s| (s.text.as_str(), s.mark))
+            .collect();
+        assert_eq!(
+            words,
+            vec![
+                ("3 working", Basis::WorkedOut),
+                ("4 sessions wait for you", Basis::WorkedOut),
+                ("1 not known", Basis::NotKnown),
+            ]
+        );
+        // the count's rule and each counted status lie under it, so it has a record
+        assert_eq!(c.waits.statement.under.len(), 1 + 4);
+        assert!(c.statements().iter().all(|s| s.has_record()));
+        let one = StatusCounts::of(&State {
+            sessions: vec![audited("UX", "waiting", waits())],
+            ..State::default()
+        });
+        assert_eq!(one.waits.statement.text, "1 session waits for you");
+        assert_eq!(one.working.statement.text, "0 working");
+        assert_eq!(one.working.statement.mark, Basis::WorkedOut);
     }
 
     #[test]

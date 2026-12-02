@@ -20,6 +20,27 @@
 //!
 //! Points given to [`input`] are px from the picture's top left. The text strings of the draw lists are in `state()`'s
 //! `strings`; the strings of the `top` list are written into it as UTF-16 code units, so a frame needs no second call.
+//!
+//! ## The page's counts and statements (the contract with `front/index.html`, fp-K4 for fp-K5)
+//!
+//! The page counts nothing itself (his point 10; B4). Each time a frame says it laid out again (flag 16), and not on
+//! other frames (FM-15), it reads:
+//!
+//! - [`counts`] (or `input("counts", 0, 0, 0, "")`, the same JSON through `G.input`): the numbers the header shows,
+//!   worked out from the same statuses the boxes carry (a status not known counts in no word):
+//!   `{"working": C, "waits": C, "notKnown": C}`, each `C` being
+//!   `{"n": <number>, "sessions": [<tag>, ...], "ids": [<id>, ...], "text": <the words to show>, "how": "recorded" |
+//!   "worked out" | "not known", "record": <the records under it, in words>}`. `text` is what the page shows: "3
+//!   working", "1 session waits for you", "2 sessions wait for you", "0 sessions wait for you", "1 not known". `waits`
+//!   also carries `"asks": [{"tag", "id", "text"?, "how", "record"}]`, one per waiting session, in its order: the ask
+//!   the answer sheet quotes, worked out with the record of its wait (R-027); with no ask in the data, no `text` and
+//!   `how` "not known" (the sheet then says the ask is not known, and never makes one up).
+//! - [`statements::statements`] (or `input("statements", ...)`, giving `{"statements": [...]}`): every statement of
+//!   the last layout, the counts' and the asks' included, each with its mark and records (C-090's page half).
+//!
+//! An answer (`input("answer", ...)`) or a stop (`input("stop", ...)`) in place is a record the page keeps: the session
+//! no longer waits (answered: its status is not known until the next read) or is stopped (worked out quiet, "just
+//! stopped"), so the counts drop by one on the next layout; `input("unstop", ...)` (Undo) takes the record back.
 
 pub mod planview;
 pub mod statements;
@@ -31,12 +52,14 @@ use std::collections::BTreeMap;
 use picture::layout::boxes::{BoxId, box_level_with};
 use picture::layout::hits::{Bounds, BoxKind, HitBox};
 use picture::layout::input::Part;
-use picture::layout::input::{Config, Day, FileFacts, FileUse, Level, Memory, State, Times};
+use picture::layout::input::{
+    Config, Day, FileFacts, FileUse, Level, Memory, SessionState, State, Times,
+};
 use picture::layout::js;
 use picture::layout::parts::{part_has_file, part_is_file};
-use picture::layout::text::{ApproxMeasure, MeasureText, tw};
+use picture::layout::text::{ApproxMeasure, MeasureText, record_words, tw};
 use picture::layout::{
-    Ctx, HOOKS_SOURCE, Picture, Readings, SelInfo, SourceReading, layout_picture_with,
+    Count, Ctx, HOOKS_SOURCE, Picture, Readings, SelInfo, SourceReading, layout_picture_with,
 };
 use picture::logic::aim;
 use picture::logic::arrows::{ArrowInput, Arrows};
@@ -48,7 +71,7 @@ use picture::logic::page::{Key, KeyOutcome, Overlays, Page};
 use picture::logic::query::{self, Answer, StatusChange};
 use picture::logic::views::{Effect, PageName, Pick};
 use serde_json::{Map, Value, json};
-use truth::{Known, Place, Starter, Status, Why};
+use truth::{Basis, Known, Place, Rule, Starter, Statement, Status, Why};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -74,6 +97,9 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/// A hundred years of days from minute 0: a minute past this is no date of the tool's data, and the day-name table
+/// does not grow for it (a wrong number is not a reason to fill memory).
+const MAX_DAYS: usize = 36_525;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Reading the data (`TOOL_DATA` of data.js, with `measured: { links, rw }` added)
@@ -227,6 +253,8 @@ struct Data {
     base_ms: Option<f64>,
     /// When the reader made this data (`madeMs`, epoch milliseconds), if it says.
     made_ms: Option<f64>,
+    /// The asks of the data's `waiting` list, by session id, in its order (R-027).
+    asks: BTreeMap<String, Vec<WaitAsk>>,
 }
 
 /// One session's starter and status now, each with how it is known.
@@ -235,9 +263,99 @@ struct SessionFacts {
     status: Known<Status>,
 }
 
-/// How often the data is made again while live: the server's tick (`TICK_MS` of its `live.rs`), in minutes. A hooks
-/// reading older than this is stale (I3).
-const READ_INTERVAL_MIN: f64 = 0.25;
+/// One wait of the data's `waiting` list: from when to when, and the question it asked him, where the reader found one
+/// (a `dummy` question, made up from the session's last step, is no ask and is never quoted).
+struct WaitAsk {
+    from: f64,
+    to: f64,
+    question: Option<String>,
+}
+
+/// The asks of the data's `waiting` list (`session`, `from`, `to`, `question`, `dummy`), by session id.
+fn wait_asks(d: &Value) -> BTreeMap<String, Vec<WaitAsk>> {
+    let mut out: BTreeMap<String, Vec<WaitAsk>> = BTreeMap::new();
+    for w in list_of(d, "waiting") {
+        let dummy = w.get("dummy").and_then(Value::as_bool).unwrap_or(true);
+        let question = w
+            .get("question")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|q| !dummy && !q.is_empty())
+            .map(str::to_owned);
+        let (from, to) = (
+            w.get("from").and_then(Value::as_f64),
+            w.get("to").and_then(Value::as_f64),
+        );
+        if let (Some(from), Some(to)) = (from, to) {
+            out.entry(str_of(w, "session"))
+                .or_default()
+                .push(WaitAsk { from, to, question });
+        }
+    }
+    out
+}
+
+/// The read times of the data the page has had (`madeMs` of each update): the last one, and the longest gap between two
+/// that followed each other. The stale rule's limit is worked out from them (B12): the data comes when the reader reads
+/// (after a change of the session files, at most once in its gap), not on the server's 15 s tick, so a reading is
+/// stale only when it is older than every gap between reads seen so far.
+#[derive(Debug, Clone, Copy, Default)]
+struct ReadTimes {
+    last: Option<f64>,
+    longest: Option<(f64, f64)>,
+}
+
+impl ReadTimes {
+    /// A read at `made_ms`; one not later than the last is the same read again, or an older one, and adds no gap.
+    fn add(&mut self, made_ms: f64) {
+        if !made_ms.is_finite() {
+            return;
+        }
+        if let Some(last) = self.last {
+            if made_ms <= last {
+                return;
+            }
+            let gap = made_ms - last;
+            if self.longest.is_none_or(|(a, b)| gap > b - a) {
+                self.longest = Some((last, made_ms));
+            }
+        }
+        self.last = Some(made_ms);
+    }
+
+    /// The limit in minutes, worked out from the two reads of the longest gap (listed under it); not known while
+    /// fewer than two reads have been seen.
+    fn limit(&self) -> (Known<f64>, Vec<Known<()>>) {
+        let read = |at_ms: f64| {
+            Known::recorded(
+                (),
+                Place::Read {
+                    source: HOOKS_SOURCE.to_owned(),
+                    at_ms,
+                },
+            )
+        };
+        match self.longest {
+            Some((a, b)) => (
+                Known::worked_out((b - a) / 60_000.0, Rule::CountedFromFacts),
+                vec![read(a), read(b)],
+            ),
+            None => (Known::not_known(Why::NoRecord), Vec::new()),
+        }
+    }
+}
+
+/// The day names `text::day_name` looks up by day index: one for every day from minute 0 through the day of `last`,
+/// and the day after, so a minute of the data or of the clock never falls past the table ("und", B10; R-029). The
+/// names come from the calendar ([`day_name`]), not from a week's list.
+fn day_names_through(names: &mut Vec<String>, last: f64) {
+    let want = js::index((last / WK_DAY).floor() + 2.0)
+        .unwrap_or(0)
+        .clamp(7, MAX_DAYS);
+    while names.len() < want {
+        names.push(day_name(js::num(names.len()) * WK_DAY));
+    }
+}
 
 type PageFacts = (
     BTreeMap<String, SessionFacts>,
@@ -357,7 +475,25 @@ fn parse_data(text: &str) -> Result<Data, String> {
         .cloned()
         .unwrap_or_else(|| json!([]));
     let (facts, history, take_overs) = first_page_facts(&d)?;
-    let day_names: Vec<String> = (0..7).map(|i| day_name(f64::from(i) * WK_DAY)).collect();
+    let base_ms = d.get("baseMs").and_then(Value::as_f64);
+    let made_ms = d.get("madeMs").and_then(Value::as_f64);
+    // the last minute the data names: its end, its read, and every session's and event's time
+    let mut last = num_of(&d, "replayEnd");
+    if let (Some(made), Some(base)) = (made_ms, base_ms) {
+        last = js::max(last, (made - base) / 60_000.0);
+    }
+    for s in list_of(&d, "sessions") {
+        for k in ["start", "end"] {
+            if let Some(t) = s.get(k).and_then(Value::as_f64) {
+                last = js::max(last, t);
+            }
+        }
+    }
+    for e in list_of(&d, "events") {
+        last = js::max(last, num_of(e, "t"));
+    }
+    let mut day_names: Vec<String> = Vec::new();
+    day_names_through(&mut day_names, last);
     let day: Day = serde_json::from_value(json!({
         "wkDay": WK_DAY,
         "dayNames": day_names,
@@ -401,8 +537,9 @@ fn parse_data(text: &str) -> Result<Data, String> {
             .collect(),
         facts,
         history,
-        base_ms: d.get("baseMs").and_then(Value::as_f64),
-        made_ms: d.get("madeMs").and_then(Value::as_f64),
+        base_ms,
+        made_ms,
+        asks: wait_asks(&d),
         day,
         events,
         by_session,
@@ -520,19 +657,35 @@ impl Data {
             .map_err(|e| format!("the state is not readable: {e}"))
     }
 
-    /// The state at `m` with each session's starter and status: on Now the reader's status now, on History the status
-    /// in force at that time from its changes (R-028). A session the reader did not list is not known.
-    fn state_with_facts(&self, m: f64, history: bool) -> Result<State, String> {
+    /// The minute of the read that made this data, on the clock's scale, when the data says both times.
+    fn read_minute(&self) -> Option<f64> {
+        match (self.made_ms, self.base_ms) {
+            (Some(made), Some(base)) => Some((made - base) / 60_000.0),
+            _ => None,
+        }
+    }
+
+    /// The state at `m` with each session's starter and the status in force at `m` (R-028, R-092), one rule for Now
+    /// and History: from the read on, and while the clock follows the live time, the reader's status now; at a minute
+    /// before the read (a replay minute, a past time), the change in force then, from records dated by then, and not
+    /// known where none is. The status the read found later is never shown at an earlier minute. With no time for the
+    /// read or for minute 0, a minute cannot be placed against the records, and the status is not known. A session the
+    /// reader did not list is not known.
+    fn state_in_force(&self, m: f64, following: bool) -> Result<State, String> {
         let mut st = self.state_at(m)?;
-        if history {
-            let at_ms = self.base_ms.map_or(0.0, |b| b + m * 60_000.0);
-            query::statuses_at(&mut st, &self.history, at_ms);
-        } else {
+        let at_read = following || self.read_minute().is_some_and(|r| m >= r);
+        if at_read {
             for x in &mut st.sessions {
                 x.status = self
                     .facts
                     .get(&x.id)
                     .map_or_else(truth::not_sent, |f| f.status.clone());
+            }
+        } else if let Some(base) = self.base_ms {
+            query::statuses_at(&mut st, &self.history, base + m * 60_000.0);
+        } else {
+            for x in &mut st.sessions {
+                x.status = truth::not_sent();
             }
         }
         for x in &mut st.sessions {
@@ -544,9 +697,10 @@ impl Data {
         Ok(st)
     }
 
-    /// What the reader read and when (I3): the hooks, at the time the data was made. Not known where the data does
-    /// not say.
-    fn readings(&self) -> Readings {
+    /// What the reader read and when (I3): the hooks, at the time the data was made, with the stale limit worked out
+    /// from the read times seen (`reads`). Not known where the data does not say.
+    fn readings(&self, reads: &ReadTimes) -> Readings {
+        let (limit, limit_reads) = reads.limit();
         let (clock, read_at) = match (self.made_ms, self.base_ms) {
             (Some(made), Some(base)) => {
                 let at = (made - base) / 60_000.0;
@@ -568,11 +722,135 @@ impl Data {
                 source: HOOKS_SOURCE.to_owned(),
                 clock,
                 read_at,
-                interval: READ_INTERVAL_MIN,
+                limit,
+                limit_reads,
             }],
         }
     }
 
+    /// The ask a waiting session's answer sheet quotes (R-027): the question of its wait in force at `m`, resting on
+    /// the session's status (worked out by "asked you"); not known where the data holds no question for that wait.
+    fn ask(&self, id: &str, tag: &str, status: &Known<Status>, m: f64) -> Ask {
+        let wait = self
+            .asks
+            .get(id)
+            .and_then(|list| list.iter().rfind(|w| w.from <= m && m <= w.to));
+        let question = wait.and_then(|w| w.question.clone());
+        let statement = match &question {
+            Some(q) => Statement::new(q.clone(), vec![status.ground()]),
+            None => Statement::new(
+                Basis::NotKnown.word(),
+                vec![Known::not_known(Why::NoRecord)],
+            ),
+        };
+        Ask {
+            id: id.to_owned(),
+            tag: tag.to_owned(),
+            from: wait.map(|w| w.from),
+            question,
+            statement,
+        }
+    }
+}
+
+/// What a waiting session asked him, as the answer sheet quotes it (R-027), with the statement it makes.
+struct Ask {
+    id: String,
+    tag: String,
+    /// The start of the wait it belongs to (the answer names it), when the data has the wait.
+    from: Option<f64>,
+    question: Option<String>,
+    statement: Statement,
+}
+
+impl Ask {
+    fn json(&self) -> Value {
+        let mut o = Map::new();
+        o.insert("tag".into(), json!(self.tag));
+        o.insert("id".into(), json!(self.id));
+        if let Some(from) = self.from {
+            o.insert("from".into(), json!(from));
+        }
+        if let Some(q) = &self.question {
+            o.insert("text".into(), json!(q));
+        }
+        o.insert("how".into(), json!(self.statement.mark.word()));
+        if let Some(r) = record_words(&self.statement.under) {
+            o.insert("record".into(), json!(r));
+        }
+        Value::Object(o)
+    }
+}
+
+/// One count as the page reads it (the module header's `C`).
+fn count_json(c: &Count) -> Value {
+    let mut o = Map::new();
+    o.insert("n".into(), json!(c.n()));
+    o.insert("sessions".into(), json!(c.tags()));
+    o.insert(
+        "ids".into(),
+        json!(c.sessions.iter().map(|(id, _)| id).collect::<Vec<_>>()),
+    );
+    o.insert("text".into(), json!(c.statement.text));
+    o.insert("how".into(), json!(c.statement.mark.word()));
+    if let Some(r) = record_words(&c.statement.under) {
+        o.insert("record".into(), json!(r));
+    }
+    Value::Object(o)
+}
+
+/// The page's records of what he did in place (R-024, C-007), applied to the statuses of the state at `m`, with
+/// today's overlay (the step "You answered: ...", the wait and the helpers taken away):
+/// - an answer to a session known to wait for him, for the wait in force (or with no wait of the old list to name),
+///   ends the wait: its status is not known until the next read says what the session does, since his answer is the
+///   last record and nothing read since tells;
+/// - a stop he made at or before `m`, on a session not known to be finished or abandoned, makes it quiet, worked out
+///   by "just stopped" from that record.
+///
+/// The counts are made from these statuses, so each drops by one; Undo (`unstop`) removes the record and the next
+/// layout gives the status back.
+fn apply_page_records(
+    st: &mut State,
+    answered: &BTreeMap<String, Answer>,
+    stopped: &BTreeMap<String, f64>,
+    m: f64,
+) {
+    let is = |x: &SessionState, want: &[Status]| match &x.status {
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => want.contains(value),
+        Known::NotKnown { .. } => false,
+    };
+    let answered_now: Vec<String> = st
+        .sessions
+        .iter()
+        .filter(|x| {
+            is(x, &[Status::WaitsForYou])
+                && answered
+                    .get(&x.id)
+                    .is_some_and(|a| x.wait.as_ref().is_none_or(|w| js::feq(a.from, w.from)))
+        })
+        .map(|x| x.id.clone())
+        .collect();
+    let stopped_now: Vec<String> = st
+        .sessions
+        .iter()
+        .filter(|x| {
+            stopped.get(&x.id).is_some_and(|&at| m >= at)
+                && !x.stopped
+                && !is(x, &[Status::Finished, Status::Abandoned])
+        })
+        .map(|x| x.id.clone())
+        .collect();
+    query::overlay(st, answered, stopped, m);
+    for x in &mut st.sessions {
+        if stopped_now.contains(&x.id) {
+            x.status = Known::worked_out(Status::Quiet, Rule::JustStopped);
+        } else if answered_now.contains(&x.id) {
+            x.status = Known::not_known(Why::NoRecord);
+        }
+    }
+}
+
+impl Data {
     /// Each session's changes of status as the clock keeps them, oldest first (History plays them).
     fn tracks(&self) -> Vec<StatusTrack> {
         self.history
@@ -616,6 +894,10 @@ struct Glue {
     live_offset: Option<f64>,
     /// The page's text measure (`widths`), given once when the page loads; until then the approximate one.
     widths: Option<widths::Widths>,
+    /// The read times of every data the page has had: the stale limit rests on them (B12).
+    reads: ReadTimes,
+    /// The asks of the sessions waiting at the last layout, in the order of the waits count (R-027).
+    asks: Vec<Ask>,
 }
 
 impl Default for Glue {
@@ -635,6 +917,8 @@ impl Default for Glue {
             flags: 0.0,
             live_offset: None,
             widths: None,
+            reads: ReadTimes::default(),
+            asks: Vec::new(),
         }
     }
 }
@@ -783,6 +1067,9 @@ impl Glue {
         self.page.clock.origin_ms = data.base_ms.unwrap_or(0.0);
         self.page.clock.tracks = data.tracks();
         self.page.sessions.clone_from(&data.day.sessions);
+        if let Some(made) = data.made_ms {
+            self.reads.add(made);
+        }
         self.mems.clear();
         self.data = Some(data);
         Ok(())
@@ -921,9 +1208,12 @@ impl Glue {
     /// The layout of the minute and view on show, then the page's own follow-up (a missing session, a group not drawn).
     fn render(&mut self, stage_w: f64) -> Result<(), String> {
         let m = self.page.clock.m;
-        let history = self.page.view.page == PageName::History;
-        let mut state = self.data()?.state_with_facts(m, history)?;
-        query::overlay(&mut state, &self.page.answered, &self.page.stopped, m);
+        if let Some(d) = self.data.as_mut() {
+            // the live clock runs on past the data's last day between reads
+            day_names_through(&mut d.day.day_names, m);
+        }
+        let mut state = self.data()?.state_in_force(m, self.page.clock.follow)?;
+        apply_page_records(&mut state, &self.page.answered, &self.page.stopped, m);
         self.page.set_waiting(&state.sessions);
         let mut retry = false;
         loop {
@@ -959,7 +1249,7 @@ impl Glue {
                 files: &data.files,
                 measure: measure_of(self.widths.as_ref()),
             };
-            let readings = data.readings();
+            let readings = data.readings(&self.reads);
             let pic = layout_picture_with(&ctx, &mut mem, &readings).map_err(|e| e.to_string())?;
             if !retry {
                 self.mems.insert(key, mem);
@@ -995,6 +1285,23 @@ impl Glue {
             self.page.instant_next = false;
             self.page.dirty = false;
             self.layout_version += 1.0;
+            let data = self.data()?;
+            let asks = pic
+                .header
+                .counts
+                .waits
+                .sessions
+                .iter()
+                .map(|(id, tag)| {
+                    let status = state
+                        .sessions
+                        .iter()
+                        .find(|x| x.id == *id)
+                        .map_or_else(truth::not_sent, |x| x.status.clone());
+                    data.ask(id, tag, &status, m)
+                })
+                .collect();
+            self.asks = asks;
             self.pic = pic;
             self.strs.clear();
             for s in &self.pic.list.strings {
@@ -1340,6 +1647,12 @@ impl Glue {
                 self.page.calls.reschedule(rate);
                 return Ok(json!({}));
             }
+            "counts" => return Ok(self.counts()),
+            "statements" => {
+                return Ok(
+                    json!({ "statements": statements::statements_value(self.statements()) }),
+                );
+            }
             "focus" => {
                 // the page's element for a box took (or lost) the keyboard focus
                 self.page.focus = (!text.is_empty()).then(|| text.to_owned());
@@ -1414,8 +1727,9 @@ impl Glue {
     /// take-overs decide the boxes). A box not at this level has none.
     fn box_has_children(&self, id: &str) -> Result<bool, String> {
         let data = self.data()?;
-        let history = self.page.view.page == PageName::History;
-        let state = data.state_with_facts(self.page.clock.m, history)?;
+        let m = self.page.clock.m;
+        let mut state = data.state_in_force(m, self.page.clock.follow)?;
+        apply_page_records(&mut state, &self.page.answered, &self.page.stopped, m);
         let level = box_level_with(
             &data.day.sessions,
             &state.sessions,
@@ -1468,6 +1782,30 @@ impl Glue {
         effects
     }
 
+    /// `__tool.counts()`: the header's counts of the last layout (the module header's form), with the asks of the
+    /// sessions that wait.
+    fn counts(&self) -> Value {
+        let c = &self.pic.header.counts;
+        let mut waits = count_json(&c.waits);
+        if let Some(o) = waits.as_object_mut() {
+            o.insert(
+                "asks".into(),
+                Value::Array(self.asks.iter().map(Ask::json).collect()),
+            );
+        }
+        json!({ "working": count_json(&c.working), "waits": waits, "notKnown": count_json(&c.not_known) })
+    }
+
+    /// Every statement of the last layout: the picture's, then the header's counts and the asks (C-090's page half).
+    fn statements(&self) -> impl Iterator<Item = &Statement> {
+        self.pic
+            .list
+            .statements()
+            .iter()
+            .chain(self.pic.header.counts.statements())
+            .chain(self.asks.iter().map(|a| &a.statement))
+    }
+
     /// `__tool.state()` (R-030) with what was drawn: the string table, the extent, the header and the boxes.
     fn state(&self) -> Value {
         let h = &self.pic.header;
@@ -1481,7 +1819,7 @@ impl Glue {
                 "waitingTags": h.waiting_tags, "failHooks": h.fail_hooks, "failTags": h.fail_tags,
                 "group": h.group, "rel": h.rel, "fails": h.fails, "focus": h.focus,
                 "focusState": h.focus_state, "rails": h.rails, "sel": h.sel.as_ref().map(sel_json),
-                "tags": h.tags },
+                "tags": h.tags, "counts": self.counts() },
             "view": { "page": v.page, "level": level_no(v.level), "open": v.open, "group": v.group, "sel": v.sel,
                 "unfold": v.unfold },
             "clock": { "m": c.m, "t0": c.t0, "t1": c.t1, "playing": c.playing, "speed": c.speed, "follow": c.follow },
@@ -1569,6 +1907,16 @@ pub fn input(kind: &str, x: f64, y: f64, value: f64, text: &str) -> Result<Strin
 #[wasm_bindgen]
 pub fn state() -> Result<String, JsError> {
     with_glue(|g| Ok(g.state().to_string()))
+}
+
+/// `__tool.counts()`: the header's numbers of the last layout, worked out from the boxes' own statuses, as JSON text
+/// (the module header gives the form). Read once per layout, never per frame (FM-15).
+///
+/// # Errors
+/// A JavaScript error value when the page is busy.
+#[wasm_bindgen]
+pub fn counts() -> Result<String, JsError> {
+    with_glue(|g| Ok(g.counts().to_string()))
 }
 
 #[cfg(test)]
@@ -1862,12 +2210,12 @@ mod tests {
                 .collect()
         };
         // Now: the one the reader listed has its status; every other session is not known
-        let now = data.state_with_facts(200.0, false)?;
+        let now = data.state_in_force(200.0, false)?;
         assert!(known(&now).iter().all(|(i, k)| *k == (*i == id)));
         assert!(now.sessions.iter().all(|x| !x.starter.is_known()));
         // History: no change by minute 10 is no record, never a word; after 50 it is quiet; after 80 it waits
         let at = |m: f64| -> Result<Vec<Known<Status>>, String> {
-            let st = data.state_with_facts(m, true)?;
+            let st = data.state_in_force(m, false)?;
             Ok(st
                 .sessions
                 .iter()
@@ -1893,7 +2241,7 @@ mod tests {
         // the clock got the origin and the track; the hooks reading is recorded at the time the data was made
         assert!(js::feq(g.page.clock.origin_ms, 1_000_000.0));
         assert_eq!(g.page.clock.tracks.len(), 1);
-        let r = g.data()?.readings();
+        let r = g.data()?.readings(&g.reads);
         assert!(r.sources.iter().all(|s| s.read_at.is_known()));
         Ok(())
     }
@@ -1959,6 +2307,301 @@ mod tests {
                 return Err(format!("at {m} the other sessions' state changed"));
             }
         }
+        Ok(())
+    }
+
+    // ---- fp-K4 (PLAN.md step 9.1): the header's words with their basis, the stale limit, day names, the replay's Now --
+
+    /// Minute 0 of the planted read, in epoch ms.
+    const BASE: f64 = 1_000_000.0;
+    /// The replay's minute 03:29 (`replayStart` 8640 is 00:00).
+    const AT_0329: f64 = 8849.0;
+    const UX: &str = "0a5d672e";
+    const BR1: &str = "589e137c";
+    const BR2: &str = "c599f391";
+
+    fn ms(minute: f64) -> f64 {
+        BASE + minute * 60_000.0
+    }
+
+    /// The replay's data with a reader's facts planted for three of the sessions on show at 03:29 (HAP and the rest
+    /// get none, so they are not known), read at the replay's end: before the read, UX waits for him (asked at 03:28),
+    /// BR1 and BR2 work; at the read UX and BR1 are finished. `question` is UX's ask in the `waiting` list (none: the
+    /// list's own made-up question stays, marked dummy).
+    fn replay_with_facts(question: Option<&str>) -> Result<Value, String> {
+        let mut d: Value = serde_json::from_str(&data_text()?).map_err(|e| e.to_string())?;
+        let waits = json!({ "how": "worked out", "value": "waits for you", "rule": "asked you" });
+        let working = json!({ "how": "worked out", "value": "working", "rule": "in a turn" });
+        let finished = json!({ "how": "worked out", "value": "finished", "rule": "said done" });
+        let first_page = json!([
+            { "id": UX, "status": finished, "changes": [
+                { "fromMs": ms(8848.4), "status": waits }, { "fromMs": ms(8855.9), "status": working },
+                { "fromMs": ms(9300.6), "status": finished } ] },
+            { "id": BR1, "status": finished, "changes": [
+                { "fromMs": ms(8817.1), "status": working }, { "fromMs": ms(8962.9), "status": finished } ] },
+            { "id": BR2, "status": working, "changes": [ { "fromMs": ms(8845.6), "status": working } ] },
+        ]);
+        let o = d.as_object_mut().ok_or("not an object")?;
+        o.insert("baseMs".into(), json!(BASE));
+        o.insert("madeMs".into(), json!(ms(9525.0)));
+        o.insert("firstPage".into(), first_page);
+        if let Some(q) = question
+            && let Some(list) = o.get_mut("waiting").and_then(Value::as_array_mut)
+        {
+            for w in list
+                .iter_mut()
+                .filter(|w| w.get("session") == Some(&json!(UX)))
+            {
+                if let Some(w) = w.as_object_mut() {
+                    w.insert("question".into(), json!(q));
+                    w.insert("dummy".into(), json!(false));
+                }
+            }
+        }
+        Ok(d)
+    }
+
+    /// A glue on that data, paused at 03:29 on Now, one frame drawn.
+    fn at_0329(question: Option<&str>) -> Result<Glue, String> {
+        let mut g = Glue::default();
+        g.update(&replay_with_facts(question)?.to_string())?;
+        let set =
+            json!({ "page": "now", "t": "03:29", "level": 0, "paused": true, "instant": true });
+        g.input("set", 0.0, 0.0, 0.0, &set.to_string())?;
+        g.frame(1.0, 1870.0, 1000.0, 1000.0)?;
+        Ok(g)
+    }
+
+    /// The tags a count of `counts()` names.
+    fn counted(c: &Value, which: &str) -> Vec<String> {
+        at(c, &[which, "sessions"])
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn frame_again(g: &mut Glue, ts: f64) -> Result<Value, String> {
+        g.frame(ts, 1870.0, 1000.0, ts * 1000.0)?;
+        Ok(g.counts())
+    }
+
+    #[test]
+    fn a_replay_minute_before_the_read_shows_the_status_in_force_then() -> Result<(), String> {
+        let g = at_0329(None)?;
+        assert!(js::feq(g.page.clock.m, AT_0329));
+        let data = g.data()?;
+        let word = |st: &State, id: &str| {
+            st.sessions
+                .iter()
+                .find(|x| x.id == id)
+                .map(|x| x.status.clone())
+        };
+        // 03:29 is before the read (the replay's end): UX waits as it did then, never "finished" as the read found later
+        let then = data.state_in_force(AT_0329, false)?;
+        assert_eq!(
+            word(&then, UX),
+            Some(Known::worked_out(Status::WaitsForYou, Rule::AskedYou))
+        );
+        assert_eq!(
+            word(&then, BR1),
+            Some(Known::worked_out(Status::Working, Rule::InATurn))
+        );
+        // HAP has no reader's facts: not known
+        assert!(
+            then.sessions
+                .iter()
+                .find(|x| x.tag == "HAP")
+                .is_some_and(|x| !x.status.is_known())
+        );
+        // from the read on, and while following the live clock, the status the read found
+        let read = data.state_in_force(9525.0, false)?;
+        assert_eq!(
+            word(&read, UX),
+            Some(Known::worked_out(Status::Finished, Rule::SaidDone))
+        );
+        let live = data.state_in_force(AT_0329, true)?;
+        assert_eq!(
+            word(&live, UX),
+            Some(Known::worked_out(Status::Finished, Rule::SaidDone))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_counts_are_the_boxes_statuses_and_an_answer_or_a_stop_drops_them_by_one()
+    -> Result<(), String> {
+        let mut g = at_0329(None)?;
+        let c0 = g.counts();
+        // from the planted facts: BR1 and BR2 work, UX waits; HAP and the rest are not known and count in no word
+        assert_eq!(counted(&c0, "working"), vec!["BR1", "BR2"]);
+        assert_eq!(counted(&c0, "waits"), vec!["UX"]);
+        assert!(counted(&c0, "notKnown").contains(&"HAP".to_owned()));
+        assert_eq!(at(&c0, &["working", "text"]).as_str(), Some("2 working"));
+        assert_eq!(
+            at(&c0, &["waits", "text"]).as_str(),
+            Some("1 session waits for you")
+        );
+        assert_eq!(at(&c0, &["waits", "how"]).as_str(), Some("worked out"));
+        assert!(
+            at(&c0, &["waits", "record"])
+                .as_str()
+                .is_some_and(|r| r.contains("asked you"))
+        );
+        // B4 on the replay: the old rule (a stretch running) counts HAP too, whose status is not known; the count the
+        // page shows does not, and the path to the waits goes to UX alone
+        assert!(js::feq(g.pic.header.working, 3.0));
+        let to: Vec<&str> = g.pic.header.waits.iter().map(|w| w.tag.as_str()).collect();
+        assert_eq!(to, vec!["UX"]);
+        // C-007 a: an answer lowers the waiting count by one
+        let answer = json!({ "id": UX, "from": 8848.4, "text": "Go on" });
+        g.input("answer", 0.0, 0.0, 0.0, &answer.to_string())?;
+        let c1 = frame_again(&mut g, 2.0)?;
+        assert!(counted(&c1, "waits").is_empty());
+        assert_eq!(
+            at(&c1, &["waits", "text"]).as_str(),
+            Some("0 sessions wait for you")
+        );
+        assert!(counted(&c1, "notKnown").contains(&"UX".to_owned()));
+        // b: a stop lowers the working count by one; c: Undo puts it back
+        g.input("stop", 0.0, 0.0, AT_0329, BR1)?;
+        let k1 = frame_again(&mut g, 3.0)?;
+        assert_eq!(counted(&k1, "working"), vec!["BR2"]);
+        g.input("unstop", 0.0, 0.0, 0.0, BR1)?;
+        let k2 = frame_again(&mut g, 4.0)?;
+        assert_eq!(counted(&k2, "working"), vec!["BR1", "BR2"]);
+        // the same counts reach the page through input, for a page that calls only `input`
+        assert_eq!(g.input("counts", 0.0, 0.0, 0.0, "")?, k2);
+        Ok(())
+    }
+
+    #[test]
+    fn the_answer_sheet_quotes_the_ask_with_its_record_and_never_a_made_up_one()
+    -> Result<(), String> {
+        let g = at_0329(Some("Shall I build the page now?"))?;
+        let asks = items(&g.counts(), &["waits", "asks"])?.to_vec();
+        let ask = asks.first().ok_or("no ask")?;
+        assert_eq!(at(ask, &["tag"]).as_str(), Some("UX"));
+        assert_eq!(
+            at(ask, &["text"]).as_str(),
+            Some("Shall I build the page now?")
+        );
+        assert_eq!(at(ask, &["how"]).as_str(), Some("worked out"));
+        assert!(js::feq(at(ask, &["from"]).as_f64().unwrap_or(0.0), 8848.4));
+        assert!(
+            at(ask, &["record"])
+                .as_str()
+                .is_some_and(|r| r.contains("asked you"))
+        );
+        // the data's own question is made up from the last step (dummy): no text, not known
+        let plain = at_0329(None)?;
+        let asks = items(&plain.counts(), &["waits", "asks"])?.to_vec();
+        let ask = asks.first().ok_or("no ask")?;
+        assert!(at(ask, &["text"]).is_null());
+        assert_eq!(at(ask, &["how"]).as_str(), Some("not known"));
+        Ok(())
+    }
+
+    #[test]
+    fn every_statement_of_the_page_has_its_mark_and_record_counts_and_asks_included()
+    -> Result<(), String> {
+        let mut g = at_0329(Some("Shall I build the page now?"))?;
+        let listed = g.input("statements", 0.0, 0.0, 0.0, "")?;
+        let list = items(&listed, &["statements"])?;
+        let texts: Vec<&str> = list
+            .iter()
+            .filter_map(|s| s.get("text").and_then(Value::as_str))
+            .collect();
+        for want in [
+            "2 working",
+            "1 session waits for you",
+            "Shall I build the page now?",
+        ] {
+            assert!(texts.contains(&want), "{want} is not listed");
+        }
+        for s in list {
+            let how = at(s, &["how"]).as_str().unwrap_or_default();
+            assert!(
+                ["recorded", "worked out", "not known"].contains(&how),
+                "{s}"
+            );
+            assert!(
+                at(s, &["record"]).is_string() || how == "not known",
+                "no record under {s}"
+            );
+        }
+        // the export gives the same list as the input
+        assert_eq!(
+            statements::statements_json(g.statements()),
+            at(&listed, &["statements"]).to_string()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_stale_limit_is_worked_out_from_the_reads_seen() -> Result<(), String> {
+        let mut r = ReadTimes::default();
+        assert!(!r.limit().0.is_known(), "no read yet: not known");
+        r.add(ms(100.0));
+        assert!(!r.limit().0.is_known(), "one read: no gap known");
+        r.add(ms(100.5));
+        r.add(ms(100.5));
+        r.add(ms(100.25));
+        r.add(ms(101.5));
+        let (limit, under) = r.limit();
+        // the gaps were 30 s and 60 s; a repeated or older read adds none
+        assert_eq!(limit, Known::worked_out(1.0, Rule::CountedFromFacts));
+        assert_eq!(under.len(), 2);
+        assert!(under.iter().all(|k| k.basis() == Basis::Recorded));
+        // through the glue: two data read a minute apart give the hooks reading a limit of one minute
+        let mut g = Glue::default();
+        let mut d = replay_with_facts(None)?;
+        for made in [9524.0, 9525.0] {
+            if let Some(o) = d.as_object_mut() {
+                o.insert("madeMs".into(), json!(ms(made)));
+            }
+            g.update(&d.to_string())?;
+        }
+        let readings = g.data()?.readings(&g.reads);
+        let hooks = readings.of(HOOKS_SOURCE).ok_or("no hooks reading")?;
+        assert_eq!(hooks.limit_value(), Some(1.0));
+        assert_eq!(hooks.stale(9525.0 + 0.5), Some(false));
+        assert_eq!(hooks.stale(9525.0 + 1.5), Some(true));
+        Ok(())
+    }
+
+    #[test]
+    fn day_names_cover_every_day_of_the_data_and_of_the_clock() -> Result<(), String> {
+        // B10: History of 1 Dec drew "und"; the table held the 7 days from 18 Nov only
+        let mut d = replay_with_facts(None)?;
+        if let Some(o) = d.as_object_mut() {
+            o.insert("replayEnd".into(), json!(13.0 * WK_DAY + 1200.0));
+            o.insert("madeMs".into(), json!(ms(13.0 * WK_DAY + 1200.0)));
+        }
+        let mut g = Glue::default();
+        g.update(&d.to_string())?;
+        let name = |g: &Glue, m: f64| -> Result<String, String> {
+            Ok(picture::layout::text::day_name(&g.data()?.day, m))
+        };
+        assert_eq!(name(&g, 13.0 * WK_DAY + 100.0)?, "Tue 1 Dec");
+        assert_eq!(
+            name(&g, 14.0 * WK_DAY + 10.0)?,
+            "Wed 2 Dec",
+            "the day after"
+        );
+        // the clock runs on past the data: the table grows with it
+        let set = json!({ "now": 40.0 * WK_DAY + 5.0, "paused": true, "instant": true });
+        g.input("set", 0.0, 0.0, 0.0, &set.to_string())?;
+        g.frame(1.0, 1870.0, 1000.0, 1000.0)?;
+        assert_eq!(name(&g, 40.0 * WK_DAY + 5.0)?, "Mon 28 Dec");
+        let set = json!({ "now": 44.0 * WK_DAY + 5.0, "paused": true, "instant": true });
+        g.input("set", 0.0, 0.0, 0.0, &set.to_string())?;
+        g.frame(2.0, 1870.0, 1000.0, 2000.0)?;
+        assert_eq!(name(&g, 44.0 * WK_DAY)?, "Fri 1 Jan", "across the year");
         Ok(())
     }
 }

@@ -429,17 +429,30 @@ const MEASURE = '(function(){' + OP + 'var set=[],folds={},ev=[],min=1e9,minW=""
 // opened alone at the same size and panel, and each box that an opening shows is opened in turn (one level at a time) until no
 // new box appears; the sets go to the state's `opened` ({ <id>: {set, folds, ev, err} }), which C-021 unions for a baseline
 // state that carries "union". No box is skipped; one that shows nothing new costs its wait. `open` is put back afterwards.
+// fp-K9 (PLAN.md 9.6; owner: fp1-0011, R-008 as changed and R-001: "the hooks are one block on the first page and have their
+// own view"): the hooks block (data-k "hooks") is a box of the first level too. It is opened as he opens it, by a click on the
+// block, at the same size and panel; what that opening draws is the entry `opened.hooks`, with `block: true` and the block's
+// own words (`says`), from which judge021 reads its count.
+const BLOCK = 'hooks';
+const BLOCK_SAYS = '(function(){var e=document.querySelector(\'.n[data-k="' + BLOCK + '"]\');return e?Array.prototype.map.call(e.querySelectorAll("text"),function(t){return t.textContent.trim()}).filter(Boolean).join(" "):""})()';
 const VIEW0 = (st) => st !== 'arrow' && st.level === 0 && !st.open && !(st.group && st.group.length);
 async function openEach(d, st, panel, first) {
   const was = (await d.state()).open, opened = {}, todo = first.filter((k) => k.startsWith('s:')), seen = new Set(todo);
+  const paneBack = async () => { if (panel && !(await d.js('document.querySelectorAll("#side .pane").length>0'))) { await d.set({ pane: 'doc:briefs' }, 0); await until(() => d.js('document.querySelectorAll("#side .pane").length>0'), 900, 100); await sleep(800); } };
   while (todo.length) {
     const id = todo.shift().slice(2);
     await d.set({ ...st, open: id, paused: true, instant: true }, 0); await sleep(350);
-    if (panel && !(await d.js('document.querySelectorAll("#side .pane").length>0'))) { await d.set({ pane: 'doc:briefs' }, 0); await until(() => d.js('document.querySelectorAll("#side .pane").length>0'), 900, 100); await sleep(800); }
+    await paneBack();
     const v = await d.js(MEASURE); opened[id] = { set: v.set, folds: v.folds, ev: v.ev, err: v.err };
     for (const k of v.set) if (k.startsWith('s:') && !seen.has(k)) { seen.add(k); todo.push(k); }
   }
   await d.set({ ...st, open: was || '', paused: true, instant: true }, 0);
+  if (first.includes(BLOCK)) {
+    await sleep(350); const says = await d.js(BLOCK_SAYS), clicked = await d.clickAt('.n[data-k="' + BLOCK + '"]'); await sleep(900);
+    await paneBack();
+    const v = await d.js(MEASURE); opened[BLOCK] = { set: clicked ? v.set : [], folds: v.folds, ev: v.ev, err: v.err, block: true, says };
+    await d.set({ ...st, open: was || '', paused: true, instant: true }, 0);
+  }
   return opened;
 }
 const walked = new Map();   // step 0.4: one walk per target and injected script; ctx.walkStates (a test) walks only those states
@@ -470,14 +483,18 @@ export function statesWalk(ctx) {
 // fp-B6: C-021's judgement. A baseline state that carries "union" (fp-B2: view 0, "boxes opened one level at a time") is judged
 // against the union of the walked state and its `opened` states: an element drawn in any of them, a mark shown in any, a fold
 // count reached in any. Every other state against itself alone, as before. A union state the walk did not open is a miss.
+// fp-K9 (owner: fp1-0011, R-008 as changed: "folded into a count"): an opened entry with `block` (the hooks block) joins the
+// union only when the block's own words on the first level carry its count (a number: today "N refused", "N failed"); a block
+// with no count holds what it opens to without saying so, and those things are then neither drawn nor folded.
+const COUNTED = (o) => !o.block || /\d/.test(String(o.says || ''));
 export function judge021(b, m) {
   const miss = [];
   for (const [k, bv] of Object.entries(b)) {
     const v = m[k]; if (!v) { miss.push(k + ': not walked'); continue; }
     if (bv.union && !v.opened) { miss.push(k + ': its boxes were not opened (union: ' + bv.union + ')'); continue; }
-    const all = bv.union ? [v, ...Object.values(v.opened)] : [v];
+    const all = bv.union ? [v, ...Object.values(v.opened).filter(COUNTED)] : [v], silent = bv.union ? Object.entries(v.opened).filter(([, o]) => !COUNTED(o)) : [];
     const set = new Set(all.flatMap((s) => s.set)), ev = new Set(all.flatMap((s) => s.ev)), fold = (h) => Math.max(...all.map((s) => (s.folds || {})[h] || 0));
-    for (const x of bv.set) if (!set.has(x)) miss.push(k + ': ' + x);
+    for (const x of bv.set) if (!set.has(x)) { const q = silent.find(([, o]) => (o.set || []).includes(x)); miss.push(k + ': ' + x + (q ? ' (held by the block ' + q[0] + ', which shows no count: ' + JSON.stringify(q[1].says || '') + ')' : '')); }
     for (const [h, n] of Object.entries(bv.folds || {})) if (fold(h) < n && !set.has(h)) miss.push(k + ': fold ' + h + ' ' + fold(h) + ' < ' + n);
     for (const x of bv.ev) if (!ev.has(x)) miss.push(k + ': mark ' + x);
   }

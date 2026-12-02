@@ -55,7 +55,66 @@ async function pictureSets() {
   const w = run(b.wasmLayoutCmd, [], { shell: true, input: JSON.stringify({ configs: rec.configs }) + '\n', timeout: 600e3 }); let c;
   try { c = JSON.parse(w.out.split('\n').find((l) => l.startsWith('['))); } catch { cannot('the Wasm layout printed no JSON (exit ' + w.code + ': ' + String(w.err || '').trim().split('\n').slice(-1)[0] + ')'); }
   if (!Array.isArray(c) || c.length !== rec.sets.length) cannot('the Wasm layout gave ' + (Array.isArray(c) ? c.length : 'no') + ' sets for ' + rec.sets.length + ' configurations');
-  setsMemo = { js: rec.sets, wasm: c, missingElements }; return setsMemo;
+  const L = await import('./l2-sets.mjs'), I = L.layoutInputs(), names = new Map((I.D.sessions || []).map((s) => ['s:' + s.id, s.name]));
+  const opsOf = (i) => (rec.configs[i].data ? null : L.opsOfJsLayout(I.layoutPicture(I.D, I.cfgOf(rec.configs[i]), I.approx)));
+  setsMemo = { js: rec.sets, wasm: c, missingElements, judge: { opsOf, nameOf: (k) => names.get(k), elementsOfOps: L.elementsOfOps, missingElements } };
+  return setsMemo;
+}
+
+// fp-K9 (PLAN.md 9.6; owner: fp1-0011, "Yes, all 16": the baselines that freeze today's layout are remade after the approved
+// SRS lines): the layout half of FM-01.picture. The approved design redraws some classes of the replay's layouts (views 1 to
+// 3, Now and History). Each such class is retired from parity with the frozen JavaScript sets, with the SRS line that changes
+// it, as fp-B7 retired the same classes in the picture crate's tests (rust/crates/picture/tests/RETIRED.md), and is judged by
+// the property checks of judgeLayouts, whose expected values come from the replay's data or today's set, never from the Wasm
+// output; what a set cannot hold (places) is judged where the table says. An element is retired only when every op of today's
+// draw.js that draws it is in a retired class; every other element is judged against the frozen file as before. Which op
+// draws an element is read from today's draw.js run again on the frozen configuration; a layout where that run does not give
+// the frozen set exactly is judged on its whole frozen set. View 0's 16 layouts are already remade from the first-page oracle
+// (fp-B2, first-page-data.mjs) and are judged against them whole, as before.
+export const RETIRED = [
+  { cls: 'texts of session boxes', of: (o) => o.op === 'text' && /^s:/.test(o.key || ''),
+    srs: 'R-001 (box cards), N10 and N21 (a box grows with its name), R-092 (one status word)', judged: 'NameWhole and OneWord here; the words by C-090' },
+  { cls: 'tree furniture', of: (o) => /^(tm|aw|op|band|bandt):/.test(o.key || '') || o.key === 'you',
+    srs: 'R-001 (a normal tree at every level), R-009 (no rails), R-028 (History is the same layered tree)', judged: 'places by the picture tests ParentAbove, NoRails, NoOverlap (fp-B7); op: Answer and Stop by C-007 (R-024); tm: the margin by C-003, C-005, C-006 (R-028)' },
+  { cls: 'the lines layer', of: (o) => o.op === 'line',
+    srs: 'R-007 as changed (lines only for started, took over, a failure and the picked file\'s links), R-001', judged: 'FewerLines here (R-007 (a)); each line\'s kind by fp-B2\'s view-0 sets and the picture test StarterLines' },
+];
+const OLD_WORD = /^(working|quiet( \d+ min)?|ended( \d\d:\d\d)?|waits for you( · \d+ min)?|finished|abandoned|not known)$/;
+const WORDS = ['working', 'waits for you', 'quiet', 'finished', 'abandoned', 'not known'];
+const normText = (t) => String(t).replace(/\s+/g, ' ').trim();
+// js, wasm: the frozen and the Wasm sets; j: pictureSets().judge. Pure, so a planted case can be judged.
+// The property checks, per replay layout (each from an SRS line of RETIRED):
+//   NameWhole  a session box whose texts today show its name, whole or a first piece of it (cut or wrapped), shows the whole
+//              name from the replay's data in its texts (N10, N21: never cut)
+//   OneWord    a session box whose texts today hold a status word holds one of R-092's six words
+//   FewerLines the layout's lines are no more than today's (R-007 (a)), counted by stroke as setOf counts them
+export function judgeLayouts(js, wasm, j) {
+  const kept = [], props = [], drift = [], retired = Object.fromEntries(RETIRED.map((r) => [r.cls, 0]));
+  js.forEach((set, i) => {
+    const ops = j.opsOf(i);
+    if (!ops) { kept.push(set); return; }
+    const made = new Set(j.elementsOfOps(ops));
+    if (made.size !== new Set(set).size || set.some((e) => !made.has(e))) { drift.push(i); kept.push(set); return; }
+    const keep = new Set(j.elementsOfOps(ops.filter((o) => !RETIRED.some((r) => r.of(o))))), byCls = RETIRED.map((r) => new Set(j.elementsOfOps(ops.filter(r.of))));
+    kept.push(set.filter((e) => keep.has(e)));
+    for (const e of set) if (!keep.has(e)) { const n = byCls.findIndex((s) => s.has(e)); if (n >= 0) retired[RETIRED[n].cls]++; }
+    const got = wasm[i] || [], said = new Map(got.filter((x) => x.startsWith('text ')).map((x) => { const p = x.indexOf(' ', 5); return [x.slice(5, p), ' ' + x.slice(p + 1) + ' ']; }));
+    const texts = new Map(); for (const o of ops) if (o.op === 'text' && /^s:/.test(o.key)) { if (!texts.has(o.key)) texts.set(o.key, []); texts.get(o.key).push(o.text); }
+    for (const [k, ts] of texts) {
+      const name = normText(j.nameOf(k) || ''), has = (w) => (said.get(k) || '').includes(' ' + w + ' ');
+      const shown = name && ts.some((t) => { const p = normText(t.replace(/…$/, '')); return p.length >= Math.min(name.length, 4) && name.startsWith(p); });
+      if (shown && !has(name)) props.push(i + ': NameWhole ' + k + ' "' + name + '" not whole in ' + JSON.stringify((said.get(k) || 'no text').trim().slice(0, 60)));
+      if (ts.some((t) => OLD_WORD.test(normText(t))) && !WORDS.some(has)) props.push(i + ': OneWord ' + k + ' holds none of the six words');
+    }
+    const lines = (s) => s.filter((e) => /^line /.test(e) && !/^line any\|/.test(e)).length;
+    if (lines(got) > lines(set)) props.push(i + ': FewerLines ' + lines(got) + ' lines, today ' + lines(set));
+  });
+  const miss = j.missingElements(kept, wasm), n = Object.values(retired).reduce((a, b) => a + b, 0);
+  const text = miss.length + ' elements of the ' + js.length + ' frozen layouts missing in the Wasm ones' + (miss.length ? ' (' + miss.slice(0, 3).join('; ') + ')' : '') +
+    '; ' + props.length + ' property checks fail' + (props.length ? ' (' + props.slice(0, 3).join('; ') + ')' : '') +
+    '; retired from parity under fp1-0011: ' + n + ' (' + Object.entries(retired).map(([k, v]) => k + ' ' + v).join(', ') + ')' +
+    (drift.length ? '; ' + drift.length + ' layouts judged whole (today\'s draw.js no longer gives their frozen set: ' + drift.slice(0, 5).join(', ') + ')' : '');
+  return { miss, props, drift, retired, text, pass: !miss.length && !props.length };
 }
 
 // fp-B5 (PLAN 7.6, found by fp-B4): the 36 behaviour checks of FM-01.picture and FM-09.nonode are C-001, C-003 and C-004 of
@@ -81,9 +140,9 @@ async function behaviourRun(ctx, env) {
 
 export const FM_BODIES = {
   'FM-01.picture': async (ctx) => {
-    const { js: a, wasm: c, missingElements } = await pictureSets(), miss = missingElements(a, c);
+    const { js: a, wasm: c, judge } = await pictureSets(), lay = judgeLayouts(a, c, judge);
     const b = await behaviourRun(ctx);
-    return { value: miss.length + ' elements of the ' + a.length + ' frozen JavaScript layouts missing in the Wasm ones' + (miss.length ? ' (' + miss.slice(0, 3).join('; ') + ')' : '') + '; the 36 behaviour checks ' + b.text, pass: !miss.length && b.pass };
+    return { value: lay.text + '; the 36 behaviour checks ' + b.text, pass: lay.pass && b.pass };
   },
   'FM-01.hooks': (ctx) => c051(ctx, { reasons: false }),
   'FM-01.breakit': async (ctx) => {
@@ -92,7 +151,8 @@ export const FM_BODIES = {
       ['a session value changed', (x) => { const s = (x.sessions || [])[0]; if (!s) return false; s.tag = String(s.tag) + '-changed'; return true; }], ['a wait removed', (x) => { if (!(today.waiting || []).length) return false; x.waiting = (x.waiting || []).slice(1); return true; }]];
     for (const [label, brk] of tries) { const x = clone(); if (!brk(x)) continue; const c = compareData(today, x); ((c.missing.length || waitDiff(today, x).length) ? caught : missed).push(label); }
     // l2-checks-3: at level 2 the picture's parity judgement, run once on the Wasm sets with one element removed (dropOne)
-    if (ctx.level === 2) { const { js, wasm, missingElements } = await pictureSets(), { dropOne } = await import('./l2-page.mjs'), d = dropOne(wasm); ((d.dropped && missingElements(js, d.sets).length > missingElements(js, wasm).length) ? caught : missed).push('a picture element removed' + (d.dropped ? ' (' + d.dropped + ')' : ' (the Wasm sets are empty)')); }
+    // fp-K9: judged by FM-01.picture's own judgement (judgeLayouts: the parity half and the property checks together)
+    if (ctx.level === 2) { const { js, wasm, judge } = await pictureSets(), { dropOne } = await import('./l2-page.mjs'), d = dropOne(wasm), fails = (s) => { const r = judgeLayouts(js, s, judge); return r.miss.length + r.props.length; }; ((d.dropped && fails(d.sets) > fails(wasm)) ? caught : missed).push('a picture element removed' + (d.dropped ? ' (' + d.dropped + ')' : ' (the Wasm sets are empty)')); }
     return { value: caught.length + ' breaks caught' + (missed.length ? ', missed: ' + missed.join(', ') : ''), pass: caught.length >= 2 && !missed.length };
   },
   'FM-04.cases': (ctx) => {

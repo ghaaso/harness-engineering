@@ -323,7 +323,7 @@ fn serve_with(
         opts.logs.display()
     ));
     live::spawn_hub(hub_rx, Arc::clone(&feed), clock)?;
-    live::spawn_tail(tail, hub_tx.clone())?;
+    live::spawn_tail(tail, opts.logs.clone(), hub_tx.clone())?;
     let plan = ReadPlan {
         home: PathBuf::from(&opts.home),
         repo: PathBuf::from(&opts.repo),
