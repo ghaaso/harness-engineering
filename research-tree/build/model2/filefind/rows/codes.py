@@ -2,7 +2,7 @@
 
 Code 0 is a value that does not exist (NaN in the table's forms: M1 says such a value is never a zero); codes 1 to 255
 are bins. The edges of a column are the distinct quantiles of its finite training values at k / 255, k = 1 .. 254
-(equal-frequency bins; numpy's default interpolation): the rule is not given in M1 or F1.r1 and is handed back. A value
+(equal-frequency bins; the empirical quantile, numpy's "inverted_cdf", so every edge is a value seen in training): the rule is not given in M1 or F1.r1 and is handed back. A value
 maps to 1 + the number of edges at or below it, so the code keeps the order of the values; a value beyond the training
 range takes the end bin (the edges are fitted once and carried unchanged, D 6.4).
 """
@@ -28,7 +28,7 @@ def fit_edges(train_X, n_bins: int = N_BINS) -> tuple:
     for j in range(X.shape[1]):
         x = X[:, j]
         x = x[np.isfinite(x)]
-        out.append(np.unique(np.quantile(x, qs)) if x.size else np.empty(0))
+        out.append(np.unique(np.quantile(x, qs, method="inverted_cdf")) if x.size else np.empty(0))
     return tuple(out)
 
 

@@ -15,3 +15,8 @@ Copy `C:/model-build/units/mb-ROWS`, branch `mb/u/mb-ROWS`, cut from `mb/land` a
 - test_sampled_rows_probability.py: 6 passed in 2.95s (stored retriever p = 7 / pool or 1, reader p = 12 / wrong
   spans of the list by the definitions, linear pi; shard log p equals the table's; hand-worked 0.7, 0.6, 200/420;
   inclusion rates at p over 4,000 draws for every item). Left: shards, orders, broken copies.
+- test_shard_roundtrip.py: 6 passed in 3.23s (tables read back equal the rows written; retriever shard ids equal the
+  tokens of the texts, padded; linear shard codes equal a plain count of edges at or below each value; codes by hand;
+  a validation pass coded with the training edges; two writes equal; a second write refused). The edge rule was
+  changed once on the way to the empirical quantile (interpolated edges gave 87 codes to a flag column).
+  Left: orders, broken copies, notes.
