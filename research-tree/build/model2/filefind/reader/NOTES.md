@@ -82,6 +82,43 @@ causal-LM path with LogitScore = logit(yes) - logit(no) for the 0.6 B), checked 
 11. The toy tokenizers and models are stand-ins; the real tokenizers' token counts (the 76-token frame) are not
     checked here (not in the image).
 
+Added by the second builder (C26, `passes.py`; points 1 to 11 above stay as they were, none decided):
+
+12. **The anchors' cut** (point 9; M12 points 1 and 4): a required argument, `above_cut(span, pass-1 logit) -> bool`.
+    M12 fixes the anchors "at the cost cut on pass 1" with the map fitted on pass 1's logits; not stated: with three
+    actions, whether an anchor is a span whose body is sent or one sent as body or pointer (mb-CALIB's `SENT` has
+    both), and at which C (1,900 or 10,200, M12 point 3).
+13. **The order in which pass 2's inputs fill its tokens** (point 9; PD 529 "in order of tie strength", no rule): a
+    required key over each input, which carries its ties (joint changes, age, link kinds) with every anchor file.
+    Count 1 measured joint changes by class (five or more, two to four), nothing that ranks a link against a joint
+    change, several anchors, or the age. Equal keys keep the base order: changed candidates in the list's order, then
+    the joined files by path, each file's spans as `spans_of` gives them.
+14. **How the changed candidates and the joined spans share pass 2's tokens**: not stated. Built: one order over both,
+    the caller's key (13).
+15. **What "changed" is, with the facts line as built**: the line writes each anchor even at no tie ("0 joint changes,
+    links none", point 3's wording), so once one anchor other than itself exists every candidate's content changes.
+    In a list of about 300 spans pass 2's inputs are then about all of them plus the joined spans, and its tokens
+    (about 68 inputs of 700) decide what is read. PD 118 (pass 2 a quarter of pass 1's tokens) reads as if "changed"
+    meant "tied to an anchor"; whether a zero tie is written, and so whether it is a change, is open.
+16. **Which spans of a joined file are read**: a required argument, `spans_of(file)`. The frozen list takes a file's
+    two best spans (M5 point 1); the closure's text does not say.
+17. **Pass 2's tokens**: as the text reads, 48,000 for the 150 M (PD 565) and 16,000 for the 0.6 B (PD 118, written
+    when the 0.6 B was the reader; PD 555-577 does not restate it); counted as the frozen list's budget is (each
+    content's tokens on the 150 M measure, template tokens not counted) and filled as the longest prefix (merge/cut.py).
+18. **How pass 2 is trained** (point 9; CP silent): nothing is trained for it here. It is the same reader (PD 118) with
+    the anchor form, which half the training examples carry (M5 point 3). Two gaps stay: at training the anchors are
+    the truth with noise, at use they are pass-1 predictions (PD 447 says so); and the joined files lie outside the
+    frozen list, so no training item is a span the closure pulls in.
+19. **The anchors' order in the line**: built as the list's order (point 3 left it to the caller). With several
+    anchors the line is cut to what the path leaves of 70 tokens (rows.content), and one anchor's part is 7 to 11
+    words, so the anchors after the first few are cut away, and with them the votes and ranks that follow them in PD
+    288-289's order. Which anchors survive depends on this order.
+20. **Nothing calls `two_pass` yet**. mb-EVAL's readings take span scores as given; who runs the two passes at
+    checkpoints (CP 355) and at 7:30 is not in the units. The row's `tests` list does not name `test_two_pass.py`,
+    so the landing check does not run it unless the row (not this unit's path) adds it.
+21. At use an anchor's `right` is None (unknown); facts.py's comment on the field speaks of training only.
+    facts.py is not changed.
+
 ## Broken copies (scratch `C:/model-build/target-mb-READ/broken`, one mutation at a time from a fresh copy, shown by diff, through the lane; the passing runs are the final run below)
 
 ```
@@ -137,5 +174,96 @@ exit 0
 ```
 
 No gate refused a call. No install, no download; every container `--rm`, network off. Not run: anything on the card.
+
+DONE
+
+## C26, second builder (2 Dec 2026)
+
+Plan row C26 only, in the same copy and branch: `mb/land` brought in first (`git merge mb/land`: a fast-forward,
+1d1a0ba9 to e7f65bbf, the repair of mb-GMODEL). Scratch: `C:/model-build/target-mb-READ/c26/`. Read for it: OVERRIDES.md,
+the five skills (reference text), MODEL-BUILD-UNIT.md, the row, the owner's words (MODEL-BUILD-STATE.md head and his
+words of 2 Dec to 16:48 UTC), LANDING-NOTES.md, these notes; INVENTORY C26; PD 20-30, 112-122, 268-310, 425-452,
+522-533, 555-577; spec "Names used here", M4, M5, M12 in full; N 9.5 to 9.10, 12.7; CP 103-112, 203-209, 393-399;
+notes/swerank-plus.md points 1-3; the landed facts.py, read.py, templates.py, rows/content.py, rows/prepare.py,
+merge/cut.py, stores (links, changes), channels/g.py, calib/costs.py (head).
+
+### Progress (as the work went)
+- test_two_pass.py: 9 passed in 3.51s (the hand-worked case: anchors, closure, lines, what pass 2 reads, the caller's
+  order; the budget for both readers; a Hypothesis oracle over 300 stores; missing inputs). First run: 2 failed, the
+  stand-in reader keyed on the uncut code (pass 2 reads the code as cut): the test's table fixed. Left: broken copies,
+  the row's tests on the committed state, the rest of this section.
+- Broken copies done (five, below); all failed on their invariant's test. Left: the row's six commands and
+  test_two_pass.py on the committed state, the rest of this section.
+
+### Broken copies (scratch `C:/model-build/target-mb-READ/c26/broken`, a fresh copy of model2 from HEAD 79fd18a8 for each, one mutation in passes.py shown by diff, test_two_pass.py through the lane; the passing run is the final run below)
+
+```
+== broken passes.py (1 anchors without the caller's cut):
+<         up = above_cut(s, pass1[s])
+>         up = bool(pass1[s] > 0)
+FAILED ...::test_anchors_are_pass_ones_above_the_cut_and_pass_two_never_moves_them (and 5 more)
+6 failed, 3 passed in 4.58s
+== broken passes.py (2 the closure reads a link in one direction only):
+<         for k in DIRECTED:
+>         for k in DIRECTED[::2]:
+FAILED ...::test_the_closure_joins_exactly_the_files_tied_to_an_anchor
+FAILED ...::test_the_closure_is_the_files_whose_line_would_show_a_tie (and 4 more)
+6 failed, 3 passed in 4.90s
+== broken passes.py (3 the line written against the anchors' files, the judged span not taken out):
+<     line = facts_line_for(con, {s: facts[s] for s in reading}, "anchor", anchors, asked_at)
+>     line = facts_line_for(con, {s: facts[s] for s in reading}, "anchor", [Anchor("", a.file, None) for a in anchors], asked_at)
+FAILED ...::test_pass_two_reads_lines_relative_to_the_anchors_never_its_own (and 6 more)
+7 failed, 2 passed in 4.56s
+== broken passes.py (4 pass 2 reads every candidate again):
+<     base = [s for s in cands if c2[s] != c1[s]] + new
+>     base = list(cands) + new
+FAILED ...::test_pass_two_reads_what_is_new_or_changed_and_the_rest_keep_pass_one (and 4 more)
+5 failed, 4 passed in 4.54s
+== broken passes.py (5 a greedy fill past the first input that does not fit):
+<             break
+>             continue
+FAILED ...::test_pass_two_fills_the_readers_tokens_as_the_longest_prefix[150m]
+FAILED ...::test_pass_two_fills_the_readers_tokens_as_the_longest_prefix[0.6b]
+2 failed, 7 passed in 4.12s
+```
+- The row's six commands and test_two_pass.py passed through the lane on 72092a20 (below). Left: this section's end.
+
+### What was built (C26)
+
+| file | what |
+|---|---|
+| `passes.py` | `two_pass`: pass 1 reads every candidate with the line without references; the anchors are the candidates above the caller's cut on their pass-1 logits, in the list's order, fixed (no third pass); `closure`: the store's files tied to an anchor's file by an event (merges excluded) or a directed link, either direction (facts.ties' own ties), less the candidates' files and paths not in the tree; every line, old and joined, rewritten in the anchor form (a span never its own anchor) and cut as mb-ROWS cuts it; pass 2 reads the new and the changed (cut content differs from pass 1's) as the longest prefix in the caller's order within `PASS2_TOKENS` (48,000 for "150m", PD 565; 16,000 for "0.6b", PD 118); a final logit is pass 2's where it read, else pass 1's; joined spans left out are listed. `TwoPass` returns pass 1's logits (mb-CALIB's map for the anchors), the anchors, the joined files, the inputs with their ties and tokens, what was read and left out, the unchanged, the tokens and the final logits. Required: the cut, `spans_of`, the order (points 12, 13, 16); a missing input raises `PassError`. |
+| `tests/reader/test_two_pass.py` | one test per invariant on a hand-worked store (worked in its docstring): the anchors at the cut on pass 1 and unmoved by pass 2 (two reader calls); the closure exactly c.py and f.py (not the merge's e.py, not g.py tied to a non-anchor, not the candidate b.py); the lines read in pass 2, word for word; what pass 2 reads and the final logits; the caller's order; the budget for both readers on 110 partners and a small last file (104 inputs, 47,632 tokens; 34, 15,572; the small file never read past the first that does not fit); a Hypothesis oracle over 300 random stores (the closure equals the files with a non-zero `facts.ties` tie to an anchor file); missing inputs raise. |
+
+Changes to the landed unit: none (no landed file changed; `__init__.py` already named `passes`).
+
+### Final run: the row's six commands as written (MB_COPY=C:/model-build/units/mb-READ) and the C26 test, through the lane, one container at a time, on commit 72092a20 (after it only this file changed)
+
+```
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_facts_line_both_forms.py
+4 passed in 2.47s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_anchors_exclude_judged_span.py
+4 passed in 3.77s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_loss_item_independence.py
+3 passed in 8.96s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_loss_falls.py
+1 passed in 42.29s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_inputs_decode_same_content.py
+1 passed in 3.07s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_weights_used.py
+3 passed in 6.01s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_two_pass.py
+9 passed in 3.32s
+exit 0
+```
+
+No gate refused a call. No install, no download; every container `--rm`, network off. Not run: anything on the card;
+the two passes with a trained reader or real tokenizers (toy stand-ins only, point 11).
 
 DONE
