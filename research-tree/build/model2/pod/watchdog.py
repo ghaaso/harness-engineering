@@ -1,8 +1,10 @@
 """One job to its end: the watchdog, the restarts and the hard end (CP 279-281).
 
-A job is one process group. Its heartbeat is a file the job rewrites while it works (the path is in POD_HEARTBEAT; the
-training runtime, mb-TRAIN, writes it). The watchdog takes any change of that file (its modification time, size or first
-4 KB) as a beat; before the first beat it counts from the launch. No beat for `heartbeat_timeout_s` (CP: ten minutes):
+A job is one process group. Its heartbeat is the file the training code writes: `heartbeat.json` in the job's output
+folder, rewritten after every optimizer step with the wall time in its field `time` (filefind/train/status.py, for the
+runtime and the trainer callback alike; mb-TRAIN NOTES point 2). The job's output folder is POD_CKPT_DIR, so the watchdog
+reads POD_CKPT_DIR/heartbeat.json. A beat is a new value of `time`; the value found at a launch (left by an earlier try)
+is not one, and before the first beat the watchdog counts from the launch. No beat for `heartbeat_timeout_s` (CP: ten minutes):
 the job is killed and started again with the same command, which resumes from its last checkpoint (the job's own
 POD_CKPT_DIR). Any end other than exit 0 (a crash, a kill from outside, a hang) is a failure and is restarted the same
 way. After `max_restarts` restarts (CP: two) a further failure passes the slot on: the job ends `passed_on`. At the hard
@@ -16,6 +18,7 @@ import signal
 import subprocess
 import time
 
+from .constants import HEARTBEAT_FILE
 
 def now_wall():
     return time.time()
@@ -44,13 +47,12 @@ def read_journal(path):
     return out
 
 
-def heartbeat_sig(path):
+def heartbeat_time(path):
+    """The field `time` of the training code's heartbeat record, or None while the file is missing or unreadable."""
     try:
-        st = os.stat(path)
-        with open(path, "rb") as f:
-            head = f.read(4096)
-        return (st.st_mtime_ns, st.st_size, head)
-    except OSError:
+        with open(path, encoding="utf-8") as f:
+            return float(json.load(f)["time"])
+    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
@@ -62,14 +64,15 @@ def kill_group(pgid):
 
 
 class Supervisor:
-    def __init__(self, name, argv, *, env, log_dir, ckpt_dir, heartbeat_path, hard_end_wall, journal_path,
+    def __init__(self, name, argv, *, env, log_dir, ckpt_dir, hard_end_wall, journal_path,
                  heartbeat_timeout_s, max_restarts, poll_s, tries_before=0, cwd=None, nice=0, stop_event=None):
         if heartbeat_timeout_s is None or heartbeat_timeout_s <= 0:
             raise ValueError("heartbeat_timeout_s must be set and positive")
         if max_restarts is None or max_restarts < 0:
             raise ValueError("max_restarts must be set")
         self.name, self.argv, self.env = name, list(argv), dict(env)
-        self.log_dir, self.ckpt_dir, self.hb = log_dir, ckpt_dir, heartbeat_path
+        self.log_dir, self.ckpt_dir = log_dir, ckpt_dir
+        self.hb = os.path.join(ckpt_dir, HEARTBEAT_FILE)  # the training code's file in the job's output folder
         self.hard_end, self.journal = hard_end_wall, journal_path
         self.timeout, self.max_restarts, self.poll_s = heartbeat_timeout_s, max_restarts, poll_s
         self.tries = tries_before
@@ -81,11 +84,7 @@ class Supervisor:
 
     def _launch(self):
         self.tries += 1
-        try:
-            os.remove(self.hb)  # a beat left by an earlier try must not count for this one
-        except FileNotFoundError:
-            pass
-        env = dict(os.environ, **self.env, POD_JOB=self.name, POD_HEARTBEAT=self.hb, POD_CKPT_DIR=self.ckpt_dir,
+        env = dict(os.environ, **self.env, POD_JOB=self.name, POD_CKPT_DIR=self.ckpt_dir,
                    POD_TRY=str(self.tries), POD_HARD_END=f"{self.hard_end:.3f}")
         log = open(os.path.join(self.log_dir, f"{self.name}.log"), "ab")
         log.write(f"== {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} try {self.tries}: "
@@ -104,7 +103,7 @@ class Supervisor:
 
     def _watch(self):
         """-> ('exit', rc) | ('hang', None) | ('hard_end', None) | ('stopped', None)"""
-        last_sig = heartbeat_sig(self.hb)
+        last_t = heartbeat_time(self.hb)  # left by an earlier try (or None): not a beat of this one
         last_beat = time.monotonic()
         while True:
             rc = self.proc.poll()
@@ -118,9 +117,9 @@ class Supervisor:
                 kill_group(self.proc.pid)
                 self.proc.wait()
                 return "stopped", None
-            sig = heartbeat_sig(self.hb)
-            if sig != last_sig:
-                last_sig, last_beat = sig, time.monotonic()
+            t = heartbeat_time(self.hb)
+            if t is not None and t != last_t:
+                last_t, last_beat = t, time.monotonic()
             elif time.monotonic() - last_beat >= self.timeout:
                 kill_group(self.proc.pid)
                 self.proc.wait()

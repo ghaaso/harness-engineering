@@ -2,6 +2,7 @@
 A number not fixed by either is not here: it is a required field of the plan and is handed back (NOTES.md)."""
 
 HEARTBEAT_TIMEOUT_S = 600          # CP 279: "no heartbeat for ten minutes: restart from the last checkpoint"
+HEARTBEAT_FILE = "heartbeat.json"  # filefind/train/status.py HEARTBEAT: the training code rewrites it each step, field `time`
 MAX_RESTARTS = 2                   # CP 279-280: "after two restarts the slot passes to the next job"
 CHECKPOINT_EVERY_S = 1800          # CP 280: checkpoints every 30 minutes (written by the training runtime, mb-TRAIN)
 COPYBACK_EVERY_S = 1800            # CP 281: the copy-back to the PC every 30 minutes

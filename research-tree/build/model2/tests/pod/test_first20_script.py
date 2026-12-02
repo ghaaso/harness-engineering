@@ -10,6 +10,7 @@ from conftest import toy_plan
 from pod import constants as K
 from pod import first20 as F
 from pod import mps as MPS
+from pod import plan as P
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BENCH = os.path.join(HERE, "toybench.py")
@@ -72,7 +73,7 @@ def card_setup(tmp_path, n_small):
     os.makedirs(state)
     MPS.write(state, {"mode": "mps", "how": "test: a written mode, no daemon", "pipe_dir": state + "/p",
                       "log_dir": state + "/l"}, thread_pct=25, mem_limit_gb=8, card_mem_gb=96)
-    lanes = [{"card": "1", "kind": "main", "jobs": [{"name": "main1", "start_min": 20, "end_min": 450}]}]
+    lanes = [{"card": "1", "kind": "main", "jobs": [{"name": "main1", "count": True, "start_min": 20, "end_min": 450}]}]
     for i in range(n_small):
         lanes.append({"card": "1", "kind": "small", "jobs": [{"name": f"s{i}", "start_min": 20, "end_min": 450}]})
     plan = toy_plan(lanes, pod_end_min=480, jobs_from_min=20, cards=("1", "cpu"))
@@ -166,3 +167,40 @@ def test_allreduce_bus_bandwidth_on_processors():
     # three processes, gloo: the pod runs the same code with nccl, one process per card
     bw = F.allreduce_busbw(3, 1 << 20, 5, "gloo")
     assert bw > 0
+
+
+def test_every_reader_of_m5_is_counted_the_150m_reader_in_4_20_to_7_30_included(tmp_path):
+    """Review entry B4: the plan's own cards, each card's counted main jobs benched (card 1: the retriever and the 150 M
+    reader), then the counts at 0:20. The toy card fills at --capacity tokens a second (toybench.py)."""
+    state = str(tmp_path / "run")
+    os.makedirs(state)
+    MPS.write(state, {"mode": "plain", "how": "test: plain processes"}, thread_pct=25, mem_limit_gb=8, card_mem_gb=96)
+    plan = P.load(os.path.join(os.path.dirname(os.path.dirname(HERE)), "pod", "plan-card-run.json"))
+    cap = {"c1_retriever": 50000, "c1_reader150": 80000, "c2_reader150_graph": 80000, "c3_reader06": 30000}
+    cmds = {n: {"argv": ["true"], "bench": [sys.executable, BENCH, "main", "--micro-tokens", "{micro_tokens}",
+                                            "--steps", "{steps}", "--capacity", str(c)]} for n, c in cap.items()}
+    for n, j in plan["jobs"].items():
+        if j["lane_kind"] == "small":
+            cmds[n] = {"argv": ["true"], "bench_beside": [sys.executable, BENCH, "beside"]}
+    os.environ.update(BESIDE_DIR=str(tmp_path / "beside"), CAPACITY="1", BASE_STEP_S="0.5",
+                      BYTES_PER_TOKEN="1000", OOM_AT_BYTES="150000000")
+    for card in ("1", "2", "3"):
+        F.bench_card(state, plan, cmds, card, hidden=1024, memory_share_bytes=120e6, steps=30)
+    # floor 24,064 tokens at h = 1,024. At 80,000 tok/s: m=1 0.5 s, 48,128/s; m=2 0.6016 s, 80,000/s; m=4 80,000/s, flat:
+    # chosen 2, 80,000 tok/s. At 50,000: m=1 48,128/s; m=2 0.96256 s, 50,000/s (rising); m=4 flat: 50,000. At 30,000:
+    # m=1 0.80213 s, 30,000/s; m=2 flat: chosen 1, 30,000.
+    facts = {n: {"pc_tokens_per_s": 15000, "tokens_per_example": 400, "scoring_s": 1800, "pass_examples": 10 ** 9}
+             for n in cap}
+    d = F.decide(state, plan, facts)
+    # c1_reader150, 4:20-7:30 = 190 min = 11,400 s: (11,400 - 1,800) x 80,000 / 400 = 9,600 x 200 = 1,920,000
+    assert d["counts"]["c1_reader150"] == {"count": 1920000, "one_pass": False, "draw_per_repository": True}
+    # c1_retriever, 0:20-3:40 = 200 min = 12,000 s: 10,200 x 50,000 / 400 = 1,275,000
+    assert d["counts"]["c1_retriever"]["count"] == 1275000
+    # c2_reader150_graph, 0:20-7:30 = 25,800 s: 24,000 x 200 = 4,800,000; c3_reader06: 24,000 x 75 = 1,800,000
+    assert d["counts"]["c2_reader150_graph"]["count"] == 4800000 and d["counts"]["c3_reader06"]["count"] == 1800000
+    # its rate is the one measured at 0:05-0:20 and written with the card's readings
+    saved = json.load(open(os.path.join(state, "speed", "card-1.json")))
+    assert saved["jobs"]["c1_reader150"]["chosen"]["tokens_per_s"] == pytest.approx(80000)
+    # 80,000 / (4 x 15,000) = 1.333...; the lowest, card 3: 30,000 / 60,000 = 0.5, not under half: nothing drops
+    assert d["speed_ratio_by_job"]["c1_reader150"] == pytest.approx(4 / 3) and d["dropped"] == []
+    assert P.counted_jobs(plan) == ["c1_retriever", "c1_reader150", "c2_reader150_graph", "c3_reader06"]

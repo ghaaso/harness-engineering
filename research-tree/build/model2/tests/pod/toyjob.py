@@ -1,5 +1,5 @@
 """A toy training job for the pod tests, on processors. It runs `--steps` steps; step s adds s to `acc`; it beats its
-heartbeat (POD_HEARTBEAT) every step and writes a checkpoint (POD_CKPT_DIR/ckpt.json, through a .tmp name) every
+heartbeat (POD_CKPT_DIR/heartbeat.json, field `time`: the training code's form) every step and writes a checkpoint (POD_CKPT_DIR/ckpt.json, through a .tmp name) every
 `--ckpt-every` steps with the steps done and the examples seen. Started again, it resumes from its checkpoint. A resumed
 run therefore ends with the same acc as an unbroken one: sum(range(steps)).
 Faults on purpose: --hang-at S (try 1 only: stops beating before step S and sleeps), --crash-at S (try 1 only: exit 3
@@ -22,14 +22,14 @@ ap.add_argument("--forever", action="store_true")
 a = ap.parse_args()
 
 ck = os.environ["POD_CKPT_DIR"]
-hb = os.environ["POD_HEARTBEAT"]
+hb = os.path.join(ck, "heartbeat.json")
 try_ = int(os.environ["POD_TRY"])
 cp = os.path.join(ck, "ckpt.json")
 
 
 def beat(s):
     with open(hb + ".tmp", "w") as f:
-        f.write(f"{s} {time.time()}\n")
+        json.dump({"step": s, "time": time.time()}, f)
     os.replace(hb + ".tmp", hb)
 
 
