@@ -100,3 +100,51 @@ the card; compared at 1e-4 relative). It skips without a card.
 No gate refused a call. Window and tokens of this unit were not counted by it.
 
 DONE
+
+## Repair of 2 Dec (review entry B3: the 30-minute checkpoint rule had no test)
+
+The one repair round for B3 of `research-tree/build/model-build/reviews/mb-TRAIN-REVIEW.md`. Copy
+`C:/model-build/units/mb-TRAIN`, branch `mb/u/mb-TRAIN`: `mb/land` (d86640c2) merged in first as a new merge commit
+(8421a7bc), then the test (9203d0aa). No behaviour of the training code changed: `runtime.py`, `shards.py`,
+`status.py` and `toy_job.py` are as landed (`git diff --stat 2f5563c2 HEAD` over both directories of the row: only the
+test file, 61 lines added, before this section).
+
+What B3 found: with `runtime.py:300` `clock() - last_ckpt_t >= cfg.checkpoint_every_s` replaced by `False` (the
+review's T20), all of `tests/train` still passed (`22 passed, 1 skipped`). Every test checkpointed by
+`checkpoint_every_steps`; the pod's jobs have no step rule.
+
+The test added: `tests/train/test_resume_equals_unbroken.py::test_checkpoints_by_the_30_minute_clock_alone_bound_what_a_kill_loses`.
+- In the file of the row's C53 command, so the landing runs it: the landing runs only the row's four commands, and the
+  row file is not one of this unit's paths.
+- The toy job with no step rule and `checkpoint_every_s = CHECKPOINT_EVERY_S`, as the pod's jobs. A clock of the
+  test's own stands still except while a micro-batch is computed, then moves by the minutes the test gives that step;
+  nothing waits in real time. After every step the test reads the checkpoint a restart would load
+  (`latest_checkpoint`, as the runtime does on resume) and the minutes a kill right then would lose.
+- Worked by hand in its docstring: step times 8 8 8 8, 1 1 1 1, 9 9 9, 2 minutes; checkpoints at steps 4 (minute 32)
+  and 11 (minute 63), and the end's at 12; a restart after each step loads none none none 4 4 4 4 4 4 4 11 12; a kill
+  right after a step loses at most 24 minutes. A rule by step count cannot give 4 then 11. The test also checks that
+  its clock moved as worked, so the bound cannot hold by a clock that never moved.
+
+Failing with the rule off, then passing (`d2-embed-gpu:4`, network off, one container at a time, through the lane):
+```
+(a scratch copy of 9203d0aa; runtime.py:300 changed as T20 and nothing else, shown by diff; all of tests/train)
+FAILED research-tree/build/model2/tests/train/test_resume_equals_unbroken.py::test_checkpoints_by_the_30_minute_clock_alone_bound_what_a_kill_loses
+E       AssertionError: (step, minutes a kill right after it loses): [(1, 8.0), (2, 16.0), (3, 24.0), (4, 32.0), (5, 33.0), (6, 34.0), (7, 35.0), (8, 36.0), (9, 45.0), (10, 54.0), (11, 63.0), (12, 0.0)]
+1 failed, 22 passed, 1 skipped in 60.56s (0:01:00)
+
+(the row's four commands; the copy at 9203d0aa, nothing uncommitted)
+## test_resume_equals_unbroken
+4 passed in 55.70s
+## test_accumulation_gradient
+8 passed in 5.51s
+## test_shards_loaders
+6 passed in 2.34s
+## test_heartbeat_status
+5 passed in 4.84s
+(docker ps -a --filter ancestor=d2-embed-gpu:4: 0 left)
+```
+
+The rule itself: the hand-worked case held on the first run, so nothing about the rule is handed back. Nothing else of
+the review is repaired here. No gate refused a call. Window and tokens of this round were not counted by it.
+
+DONE
