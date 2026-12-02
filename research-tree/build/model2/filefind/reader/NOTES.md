@@ -139,3 +139,19 @@ exit 0
 No gate refused a call. No install, no download; every container `--rm`, network off. Not run: anything on the card.
 
 DONE
+
+## C26, second builder (2 Dec 2026)
+
+Plan row C26 only, in the same copy and branch: `mb/land` brought in first (`git merge mb/land`: a fast-forward,
+1d1a0ba9 to e7f65bbf, the repair of mb-GMODEL). Scratch: `C:/model-build/target-mb-READ/c26/`. Read for it: OVERRIDES.md,
+the five skills (reference text), MODEL-BUILD-UNIT.md, the row, the owner's words (MODEL-BUILD-STATE.md head and his
+words of 2 Dec to 16:48 UTC), LANDING-NOTES.md, these notes; INVENTORY C26; PD 20-30, 112-122, 268-310, 425-452,
+522-533, 555-577; spec "Names used here", M4, M5, M12 in full; N 9.5 to 9.10, 12.7; CP 103-112, 203-209, 393-399;
+notes/swerank-plus.md points 1-3; the landed facts.py, read.py, templates.py, rows/content.py, rows/prepare.py,
+merge/cut.py, stores (links, changes), channels/g.py, calib/costs.py (head).
+
+### Progress (as the work went)
+- test_two_pass.py: 9 passed in 3.51s (the hand-worked case: anchors, closure, lines, what pass 2 reads, the caller's
+  order; the budget for both readers; a Hypothesis oracle over 300 stores; missing inputs). First run: 2 failed, the
+  stand-in reader keyed on the uncut code (pass 2 reads the code as cut): the test's table fixed. Left: broken copies,
+  the row's tests on the committed state, the rest of this section.
