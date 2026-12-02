@@ -21,7 +21,7 @@
   var TAGS = ['rect', 'text', 'path', 'circle', 'ellipse', 'g', 'title'];
   var ATTRS = ['class', 'x', 'y', 'width', 'height', 'rx', 'ry', 'cx', 'cy', 'r', 'd', 'fill', 'fill-opacity', 'stroke', 'stroke-width',
     'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'paint-order', 'opacity', 'marker-end', 'font-size', 'font-weight',
-    'text-anchor', 'data-ev'];
+    'text-anchor', 'data-ev', 'data-from', 'data-to'];
   var COL = { passed: '#178f60', refused: '#c97a00', failed: '#d42a1c', used: '#3d4a5c' };
   var RESULT = [null, 'passed', 'refused', 'failed', 'used'];
   var last = null;          // the numbers the last frame() returned
@@ -145,11 +145,14 @@
         if (e.html !== html) { e.g.innerHTML = html; e.html = html; }
       }
       e.g.setAttribute('data-a', n.act); e.g.classList.toggle('act', !!n.act);
-      // N14: every box can be reached with Tab and says what it is
-      if (!n.back) {
-        e.g.setAttribute('tabindex', '0'); e.g.setAttribute('role', 'button');
-        e.g.setAttribute('aria-label', n.tip || n.k);
-      }
+      // N14, R-013: every box can be reached with Tab and says what it is; so can each action inside one (the draw list
+      // is rewritten when a box's html changes, which drops the marks on what was inside it)
+      e.g.setAttribute('tabindex', '0'); e.g.setAttribute('role', n.act ? 'button' : 'group');
+      e.g.setAttribute('aria-label', n.tip || n.k);
+      Array.prototype.forEach.call(e.g.querySelectorAll('[data-a]'), function (a) {
+        if (a.hasAttribute('tabindex')) return;
+        a.setAttribute('tabindex', '0'); a.setAttribute('role', 'button'); a.setAttribute('aria-label', a.getAttribute('data-a'));
+      });
     });
     Object.keys(els).forEach(function (k) {
       if (seen[k]) return; var g = els[k].g; delete els[k]; g.style.opacity = 0; g.style.pointerEvents = 'none';
@@ -169,40 +172,12 @@
       Array.prototype.forEach.call(d.lines.children, function (o) { o.style.transitionDelay = '0s'; o.style.opacity = 0; setTimeout(function () { o.remove(); }, instant ? 0 : 260); });
       var lg = document.createElementNS(NS, 'g'); lg.setAttribute('class', 'll'); lg.innerHTML = r.lines; lg.style.opacity = 0;
       if (jump && moved && !instant) lg.style.transitionDelay = '.3s';
-      d.lines.appendChild(lg); fresh.push(lg); tagEnds(lg);
+      d.lines.appendChild(lg); fresh.push(lg);   // each line names the two boxes it joins (data-from, data-to) in the draw list
     }
     if (r.over !== overHtml) { overHtml = r.over; d.over.innerHTML = r.over; }
     if (fresh.length) { void getComputedStyle(fresh[0]).opacity; fresh.forEach(function (g) { g.style.opacity = 1; }); }
     if (instant) { void getComputedStyle(d.svg).opacity; d.svg.classList.remove('instant'); }
     document.body.setAttribute('data-scale', cam.s.toFixed(3));
-  }
-
-  // the boxes a line joins (the page's own reading of the drawn line: the layout's lines carry no names): an end that lies on
-  // or within 14 px of one box names it; an end that lies on no box, or on two equally near, names nothing (never a guess)
-  function tagEnds(lg) {
-    var rects = [];
-    Object.keys(els).forEach(function (k) {
-      var e = els[k], g = e.g, key = g.getAttribute('data-a') || g.getAttribute('data-k'), b;
-      try { b = g.getBBox(); } catch (x) { return; }
-      if (!key || !(b.width > 2) || !(b.height > 2)) return;
-      rects.push({ key: key, l: e.x + b.x, t: e.y + b.y, r: e.x + b.x + b.width, b: e.y + b.y + b.height });
-    });
-    function near(p) {
-      var best = null, tie = false;
-      rects.forEach(function (q) {
-        var dx = Math.max(q.l - p.x, 0, p.x - q.r), dy = Math.max(q.t - p.y, 0, p.y - q.b), dd = Math.sqrt(dx * dx + dy * dy);
-        if (dd > 14) return;
-        if (!best || dd < best.d - 0.5) { best = { key: q.key, d: dd }; tie = false; } else if (Math.abs(dd - best.d) <= 0.5 && q.key !== best.key) tie = true;
-      });
-      return best && !tie ? best.key : null;
-    }
-    Array.prototype.forEach.call(lg.querySelectorAll('path'), function (p) {
-      if (typeof p.getTotalLength !== 'function') return;
-      var len; try { len = p.getTotalLength(); } catch (x) { return; }
-      if (!(len > 1)) return;
-      var a = near(p.getPointAtLength(0)), z = near(p.getPointAtLength(len));
-      if (a && z && a !== z) { p.setAttribute('data-from', a); p.setAttribute('data-to', z); }
-    });
   }
 
   // ---------- the address (N13): the view, the opened box and his place are in the page's address ----------
@@ -329,11 +304,16 @@
     var out = cross(function () { return mod.update(text); });
     if (!startApplied) {
       startApplied = true;
-      var st = {};
+      var st = {}, own = [];
       if (addr.v !== undefined && addr.v !== '' && !isNaN(Number(addr.v))) st.level = Number(addr.v);
       if (addr.o) st.open = addr.o;
       if (addr.p === 'history') st.history = true;
       if (Object.keys(st).length) G.set(st);
+      // the page's own address (what writeAddress leaves in the hash): the view, the opened session and the opened boxes
+      ['page', 'level', 'open', 'group', 'sel', 'unfold', 'opened'].forEach(function (k) {
+        if (addr[k] !== undefined) own.push(k + '=' + encodeURIComponent(addr[k]));
+      });
+      if (own.length) G.input('address', 0, 0, 0, own.join('&'));
     }
     return out;
   };
@@ -346,7 +326,16 @@
     catch (e) { if (NEWER[kind] && /unknown kind/.test(String(e && e.message || e))) return {}; throw e; }
     return out ? JSON.parse(out) : {};
   };
-  G.set = function (o) { lastSet = JSON.stringify(o); return G.input('set', 0, 0, 0, lastSet); };
+  // A state put on the page from outside (the page's own address, the tests' __tool.set) replaces what he was doing, as a load
+  // does: the keyboard starts again at the top of the page, so the next Tab is the first stop and not the one after the last
+  // (which wraps out of the page and takes the keys with it)
+  function restartTabs() {
+    var b = typeof document !== 'undefined' ? document.body : null, a = b && document.activeElement;
+    if (!b || !b.focus) return;
+    if (a && a !== b && a.blur) a.blur();
+    b.setAttribute('tabindex', '-1'); b.focus(); b.removeAttribute('tabindex');
+  }
+  G.set = function (o) { lastSet = JSON.stringify(o); var out = G.input('set', 0, 0, 0, lastSet); restartTabs(); return out; };
   G.state = function () { return JSON.parse(cross(function () { return mod.state(); })); };
   G.perf = function (reset) { var p = { frames: perf.frames, slowest: perf.slowest, over34: perf.over34 }; if (reset) perf = { frames: 0, slowest: 0, over34: 0 }; return p; };
 
@@ -358,13 +347,18 @@
   }
   G.drawList = function () { return copyLists(memory, last); };
 
-  // the same data and state given to a second instance of the module, and its first frame
+  // the same data and the whole state of the page given to a second instance, and its first frame: the view, the clock, the
+  // opened session and boxes (the address) and his places for the boxes (FM-29.grow compares it with the instance that grew)
   G.freshDrawList = async function () {
     freshN++;
     var m2 = await import(modUrl + '?fresh=' + freshN + '-' + Date.now()), ex = await m2.default({ module_or_path: wasmUrl });
     var st = JSON.parse(mod.state()), W = dom ? dom.stage.clientWidth : 1200, H = dom ? dom.stage.clientHeight : 700;
+    var address = JSON.parse(mod.input('address', 0, 0, 0, '') || '{}').address || '';
+    var places = JSON.parse(mod.input('places', 0, 0, 0, '') || '{}').places || '';
     if (fontText) m2.input('widths', 0, 0, 0, fontText);
     m2.update(lastData);
+    if (address) m2.input('address', 0, 0, 0, address);
+    if (places) m2.input('places', 0, 0, 0, places);
     m2.input('set', 0, 0, 0, JSON.stringify({ now: st.clock.m, level: st.view.level, open: st.view.open, group: st.view.group.length > 1 ? st.view.group : null, history: st.view.page === 'history', sel: st.view.sel, unfold: st.view.unfold, paused: true, instant: true }));
     var f = Array.from(m2.frame(0, W, H, 0));
     return copyLists(ex.memory, f);
@@ -415,7 +409,7 @@
   G.handle = handle;
   // the sessions outlined for a moment (a click that asks him to pick one) or by a dragged box
   // the box the module names takes the keyboard (not a click: no pane opens for it)
-  var quiet = false;
+  var quiet = false, lastScroll = -1e9;
   G.focusBox = function (id) {
     var g = els[id] && els[id].g;
     if (!g) Object.keys(els).forEach(function (k) { if (!g && els[k].g.getAttribute('data-a') === id) g = els[k].g; });
@@ -429,8 +423,17 @@
   G.wire = function () {
     var d = dom;
     function rel(e) { var r = d.svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+    // A picture larger than the window is moved by the wheel (R-009); the wheel steps only where the picture cannot move that
+    // way (at the top for a turn in, at the bottom for a turn out) and has not been moving for half a second: a flick that
+    // ends at an edge does not step, and a turn at the edge does (the same as a scroll that passes on at its end)
+    function scrolls(e) {
+      var s = d.stage, over = s.scrollHeight > s.clientHeight + 2 || s.scrollWidth > s.clientWidth + 2;
+      if (!over) return false;
+      var room = e.deltaY < 0 ? s.scrollTop > 0 : s.scrollTop + s.clientHeight < s.scrollHeight - 1;
+      return room || performance.now() - lastScroll < 500;
+    }
     d.stage.addEventListener('wheel', function (e) {
-      var scroll = d.stage.scrollHeight > d.stage.clientHeight + 2 || d.stage.scrollWidth > d.stage.clientWidth + 2, q = rel(e);
+      var scroll = scrolls(e), q = rel(e);
       if (e.ctrlKey || !scroll) e.preventDefault();
       handle(G.input('wheel', q[0], q[1], e.deltaY, (e.ctrlKey ? 'ctrl ' : '') + (scroll ? 'scroll' : '')));
     }, { passive: false });
@@ -467,20 +470,23 @@
     }
     // the module knows which box has the keyboard (arrows move it; n and p go to the next box that waits)
     function boxKey(el) { return el.getAttribute('data-a') || el.getAttribute('data-k') || ''; }
+    // R-013: Tab reaches a box and the arrow keys then move it; reaching it opens nothing (Enter and Space act)
+    function boxOf(t) { return t && t.closest ? t.closest('.n') : null; }
     d.stage.addEventListener('focusin', function (e) {
-      var el = e.target && e.target.closest ? e.target.closest('.n') : null;
-      if (!el || el !== e.target) return;
-      G.input('focus', 0, 0, 0, boxKey(el));
-      if (!quiet && el.matches && el.matches(':focus-visible')) openBox(el);
+      var el = boxOf(e.target);
+      if (el) G.input('focus', 0, 0, 0, boxKey(el));
     });
     d.stage.addEventListener('focusout', function (e) {
-      if (e.target && e.target.classList && e.target.classList.contains('n') && !(e.relatedTarget && e.relatedTarget.classList && e.relatedTarget.classList.contains('n'))) G.input('focus', 0, 0, 0, '');
+      if (boxOf(e.target) && !boxOf(e.relatedTarget)) G.input('focus', 0, 0, 0, '');
     });
-    d.stage.addEventListener('scroll', addressSoon, { passive: true });
+    d.stage.addEventListener('scroll', function () { lastScroll = performance.now(); addressSoon(); }, { passive: true });
     document.addEventListener('keydown', function (e) {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
-      var onBox = e.target && e.target.classList && e.target.classList.contains('n') && e.target.getAttribute && e.target.getAttribute('role') === 'button';
-      if (onBox && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openBox(e.target); return; }
+      var onBox = !!boxOf(e.target);
+      if (onBox && (e.key === 'Enter' || e.key === ' ')) {
+        var own = e.target.closest('[data-a]');
+        if (own && own.getAttribute('data-a')) { e.preventDefault(); openBox(own); return; }
+      }
       var typing = /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
       var bits = G.overlays() | (typing ? 4 : 0), out = G.input('key', 0, 0, bits, e.key);
       if (Object.keys(out).length || (!typing && ['/', '+', '=', '-', ' ', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0) || (onBox && e.key.indexOf('Arrow') === 0)) e.preventDefault();

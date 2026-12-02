@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use crate::layout::boxes::BoxId;
-use crate::layout::hits::{BoxKind, HitBox};
+use crate::layout::hits::{Bounds, BoxKind, HitBox};
 use crate::layout::input::{Config, Level, Session, SessionState};
 use crate::layout::js;
 use crate::logic::aim::{self, BoxPick};
@@ -291,11 +291,16 @@ impl Page {
         if open.typing {
             return KeyOutcome::Nothing;
         }
-        if let (Some(id), Some(d)) = (self.focus.clone(), nudge_of(key)) {
+        if let (Some(focus), Some(d)) = (self.focus.clone(), nudge_of(key)) {
+            // the page keys a box as `s:<tag>`; a place is kept by the layout's own id for it
+            let id = self.place_id(&focus);
             let at = self.places.get(&id).copied().unwrap_or_default();
-            self.put_place(&id, [at[0] + d[0], at[1] + d[1]]);
-            self.places_dirty = true;
-            self.dirty = true;
+            let to = self.held_place(&id, [at[0] + d[0], at[1] + d[1]]);
+            if (to[0] - at[0]).abs() > f64::EPSILON || (to[1] - at[1]).abs() > f64::EPSILON {
+                self.put_place(&id, to);
+                self.places_dirty = true;
+                self.dirty = true;
+            }
             return KeyOutcome::Steps(vec![Effect::Redraw { jump: false }]);
         }
         match key {
@@ -383,6 +388,79 @@ impl Page {
         }
     }
 
+    /// The id a place is kept under for the box the page keys as `key` (`s:<tag>` or the layout's own id).
+    fn place_id(&self, key: &str) -> String {
+        self.boxes
+            .iter()
+            .find(|b| {
+                b.kind == BoxKind::Session
+                    && (b.id == key || key.strip_prefix("s:").is_some_and(|t| t == b.tag))
+            })
+            .map_or_else(|| key.to_owned(), |b| b.id.clone())
+    }
+
+    /// Where a box may be put (R-013, his point 5): `want` is the offset he asked for; the box is held on the page (not
+    /// above or left of what the layout drew) and off every other box it did not already lie on. When the whole move
+    /// does not fit it slides along one axis, else stays where it is. A box the page does not know is not held.
+    fn held_place(&self, id: &str, want: [f64; 2]) -> [f64; 2] {
+        let cur = self.places.get(id).copied().unwrap_or_default();
+        let Some(me) = self
+            .boxes
+            .iter()
+            .find(|b| b.kind == BoxKind::Session && b.id == id)
+        else {
+            return want;
+        };
+        // where the layout drew it, before any place
+        let base = Bounds {
+            x0: me.at.x0 - cur[0],
+            y0: me.at.y0 - cur[1],
+            x1: me.at.x1 - cur[0],
+            y1: me.at.y1 - cur[1],
+        };
+        let others: Vec<&Bounds> = self
+            .boxes
+            .iter()
+            .filter(|b| !std::ptr::eq(*b, me) && b.id != me.id)
+            .map(|b| &b.at)
+            .collect();
+        let edge = others
+            .iter()
+            .fold([base.x0, base.y0], |e, o| [e[0].min(o.x0), e[1].min(o.y0)]);
+        let free = |p: [f64; 2]| {
+            let r = Bounds {
+                x0: base.x0 + p[0],
+                y0: base.y0 + p[1],
+                x1: base.x1 + p[0],
+                y1: base.y1 + p[1],
+            };
+            r.x0 >= edge[0]
+                && r.y0 >= edge[1]
+                && others
+                    .iter()
+                    .all(|o| covered(&r, o) <= MOST_COVERED || covered(&base, o) > MOST_COVERED)
+        };
+        // how far he can go towards `to` before the first thing in the way (a box is not jumped over): walked in 64ths
+        let toward = |to: [f64; 2]| {
+            (1..=64_u8)
+                .map(|i| f64::from(i) / 64.0)
+                .map(|t| [cur[0] + (to[0] - cur[0]) * t, cur[1] + (to[1] - cur[1]) * t])
+                .take_while(|p| free(*p))
+                .last()
+                .unwrap_or(cur)
+        };
+        // whole, or slid along an axis; the one that gets furthest the way he asked
+        let ask = [want[0] - cur[0], want[1] - cur[1]];
+        [want, [want[0], cur[1]], [cur[0], want[1]]]
+            .into_iter()
+            .map(toward)
+            .max_by(|p, q| {
+                let gain = |r: &[f64; 2]| (r[0] - cur[0]) * ask[0] + (r[1] - cur[1]) * ask[1];
+                gain(p).total_cmp(&gain(q))
+            })
+            .unwrap_or(cur)
+    }
+
     /// Keeps a box's place; one back at the layout's own spot is forgotten.
     fn put_place(&mut self, id: &str, at: [f64; 2]) {
         let at = [
@@ -465,6 +543,10 @@ impl Page {
         if v.unfold {
             parts.push("unfold=1".to_owned());
         }
+        if !self.opened.path.is_empty() {
+            let o: Vec<String> = self.opened.path.iter().map(|b| encode(&b.0)).collect();
+            parts.push(format!("opened={}", o.join(",")));
+        }
         parts.join("&")
     }
 
@@ -476,6 +558,7 @@ impl Page {
     /// The level is not a number from 0 to 3.
     pub fn apply_address(&mut self, text: &str) -> Result<(), String> {
         let mut view = self.view.clone();
+        let mut opened = None;
         for kv in text.trim_start_matches(['#', '?']).split('&') {
             let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
             match k {
@@ -498,6 +581,14 @@ impl Page {
                 }
                 "sel" => view.sel = decode(v),
                 "unfold" => view.unfold = v == "1",
+                "opened" => {
+                    opened = Some(
+                        v.split(',')
+                            .filter(|t| !t.is_empty())
+                            .map(|t| BoxId(decode(t)))
+                            .collect::<Vec<_>>(),
+                    );
+                }
                 _ => {}
             }
         }
@@ -509,6 +600,9 @@ impl Page {
             view.sel.clear();
         }
         self.view = view;
+        if let Some(path) = opened {
+            self.opened.path = path;
+        }
         self.dirty = true;
         self.instant_next = true;
         Ok(())
@@ -581,6 +675,7 @@ impl Page {
                 g.from[1] + (p[1] - g.press_pic[1]),
             ];
             let id = g.id.clone();
+            let to = self.held_place(&id, to);
             self.put_place(&id, to);
             self.dirty = true;
             return None;
@@ -691,6 +786,17 @@ impl Page {
         self.version = self.version.saturating_add(1);
     }
 }
+
+/// The part of the smaller box that the other lies over: a box may be pushed against a neighbour, not laid over it.
+fn covered(a: &Bounds, b: &Bounds) -> f64 {
+    let w = (a.x1.min(b.x1) - a.x0.max(b.x0)).max(0.0);
+    let h = (a.y1.min(b.y1) - a.y0.max(b.y0)).max(0.0);
+    let smaller = ((a.x1 - a.x0) * (a.y1 - a.y0)).min((b.x1 - b.x0) * (b.y1 - b.y0));
+    if smaller > 0.0 { w * h / smaller } else { 0.0 }
+}
+
+/// How much of a box another may lie over before it is "on top of" it (his point 5: not laid under another box).
+const MOST_COVERED: f64 = 1.0 / 3.0;
 
 fn inside(p: [f64; 2], b: &HitBox) -> bool {
     p[0] >= b.at.x0 && p[0] <= b.at.x1 && p[1] >= b.at.y0 && p[1] <= b.at.y1
@@ -1040,6 +1146,75 @@ pub(crate) mod tests {
         assert!(p.places.is_empty());
         p.put_place("a", [1.0e9, -1.0e9]);
         assert_eq!(p.places.get("a"), Some(&[MAX_PLACE_PX, -MAX_PLACE_PX]));
+    }
+
+    #[test]
+    fn a_dragged_box_is_held_on_the_page_and_off_other_boxes() {
+        let mut p = page_with_boxes();
+        // box b lies right of a; a is dragged left and up (off the page) then right (onto b)
+        p.on_down([30.0, 40.0]);
+        assert!(p.on_move([-200.0, -200.0]).is_none());
+        assert!(
+            p.places.is_empty(),
+            "above and left of the layout: held at its start"
+        );
+        // a drag right and down: across b's column it stops where it would lie on b
+        p.on_down([30.0, 40.0]);
+        assert!(p.on_move([400.0, 40.0]).is_none());
+        let at = p.places.get("a").copied().unwrap_or_default();
+        assert!(
+            at[0] > 0.0 && 50.0 + at[0] <= 100.0 + 50.0 / 3.0 + 0.5,
+            "stopped against b: {at:?}"
+        );
+        // the next layout draws a where he put it; the same press goes on: it slides down along b's edge, not stopping dead
+        if let Some(b) = p.boxes.first_mut() {
+            b.at = Bounds {
+                x0: at[0],
+                y0: at[1],
+                x1: 50.0 + at[0],
+                y1: 30.0 + at[1],
+            };
+        }
+        assert!(p.on_move([400.0, 200.0]).is_none());
+        let slid = p.places.get("a").copied().unwrap_or_default();
+        assert!(
+            slid[1] > 0.0 && 50.0 + slid[0] <= 100.0 + 50.0 / 3.0 + 0.5,
+            "slides on: {slid:?}"
+        );
+    }
+
+    #[test]
+    fn arrows_move_the_box_the_page_keys_by_tag_under_its_own_id() {
+        let mut p = page_with_boxes();
+        p.boxes = vec![HitBox {
+            tag: "T7".to_owned(),
+            ..box_at("sess/7", 0.0, 0.0, 50.0, 30.0)
+        }];
+        p.focus = Some("s:T7".to_owned());
+        let o = Overlays::default();
+        assert!(matches!(p.on_key(Key::Right, o, 0.0), KeyOutcome::Steps(e) if !e.is_empty()));
+        assert_eq!(p.places.get("sess/7"), Some(&[NUDGE_PX, 0.0]));
+        assert!(!p.places.contains_key("s:T7"), "never under the page's key");
+        // a focused box does not step the clock
+        assert!(p.clock.m.abs() < f64::EPSILON);
+        // up and left of the layout's own spot is off the page: held
+        assert!(matches!(p.on_key(Key::Left, o, 0.0), KeyOutcome::Steps(_)));
+        assert!(matches!(p.on_key(Key::Left, o, 0.0), KeyOutcome::Steps(_)));
+        assert!(p.places.is_empty());
+    }
+
+    #[test]
+    fn the_opened_boxes_live_in_the_address() -> Result<(), String> {
+        let mut p = Page::default();
+        p.opened.path = vec![BoxId("a b".to_owned()), BoxId("c,d".to_owned())];
+        let text = p.address();
+        let mut q = Page::default();
+        q.apply_address(&text)?;
+        assert_eq!(q.opened, p.opened);
+        // an address that does not name them leaves them
+        q.apply_address("level=0")?;
+        assert_eq!(q.opened, p.opened);
+        Ok(())
     }
 
     #[test]
