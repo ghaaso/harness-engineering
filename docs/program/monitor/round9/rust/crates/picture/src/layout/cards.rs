@@ -9,10 +9,10 @@ use super::hits::{Bounds, BoxKind, HitBox};
 use super::input::SessionState;
 use super::js;
 use super::shapes::{TextSpec, colors, text as put_text, tri};
-use super::text::{day_name, dur, hm, tw};
+use super::text::{MeasureText, day_name, dur, fit, hm, tw};
 use super::tree::{SessionNode, Tree};
 use super::{Ctx, Out, Put};
-use truth::{Basis, Known, Rule, Statement, Status};
+use truth::{Basis, Known, Rule, Starter, Statement, Status};
 
 /// The session's state at the minute on show, if the day's state has one for it.
 fn state_of<'a>(ctx: &Ctx<'a>, n: &SessionNode) -> Option<&'a SessionState> {
@@ -428,13 +428,16 @@ fn word_colors(st: Option<Status>) -> (&'static str, &'static str) {
     }
 }
 
-/// The small second note after a box's word: what is inside it, else that its starter is not known, else that it began
-/// before today. Never a count, a step or a helper: the width of a box never follows them. A question not known is not
-/// a note at all (B6).
+/// The small second note after a box's word: what is inside it, else that its starter is not known or is a session not
+/// on show, else that it began before today. Never a count, a step or a helper: the width of a box never follows them.
+/// A question not known is not a note at all (B6).
 enum Note {
     WaitsInside,
     WorkInside,
     StarterNotKnown,
+    /// Its recorded starter is a session not on the page at the minute, by that session's name (R-090: the box has no
+    /// line, from him or from anyone).
+    StarterNotOnShow(String),
     Began(String),
 }
 
@@ -445,8 +448,20 @@ fn note_of(ctx: &Ctx<'_>, bx: &WorkBox) -> Option<Note> {
     if bx.works_inside {
         return Some(Note::WorkInside);
     }
-    if matches!(bx.starter, Known::NotKnown { .. }) {
-        return Some(Note::StarterNotKnown);
+    match &bx.starter {
+        Known::NotKnown { .. } => return Some(Note::StarterNotKnown),
+        Known::Recorded {
+            value: Starter::Session { id },
+            ..
+        } if !ctx
+            .day
+            .sessions
+            .iter()
+            .any(|s| s.id == *id && boxes::on_show_at(s, ctx.cfg.now)) =>
+        {
+            return Some(Note::StarterNotOnShow(starter_name(ctx, id)));
+        }
+        Known::Recorded { .. } | Known::WorkedOut { .. } => {}
     }
     let start = ctx.day.sessions.get(bx.root)?.times.start()?;
     let today = boxes::day_start(ctx.cfg.now);
@@ -459,6 +474,30 @@ fn note_of(ctx: &Ctx<'_>, bx: &WorkBox) -> Option<Note> {
         day_name(ctx.day, start)
     };
     Some(Note::Began(format!("began {name}")))
+}
+
+/// The name a starter not on show is said by: its tag where the day holds the session, else its id.
+fn starter_name(ctx: &Ctx<'_>, id: &str) -> String {
+    ctx.day
+        .sessions
+        .iter()
+        .find(|s| s.id == id)
+        .map(|s| s.tag.as_str())
+        .filter(|t| !t.is_empty())
+        .unwrap_or(id)
+        .to_string()
+}
+
+/// What a box says of a starter not on show, in `room`: "started by <name>, not on show", the name cut to the room the
+/// words leave; where they leave it none, "starter not on show" (the statement's record still names the session); none
+/// where that does not fit either, so the note is dropped as every note that does not fit (R-008).
+fn not_on_show_text(m: &dyn MeasureText, name: &str, room: f64) -> Option<String> {
+    let (head, tail) = ("started by ", ", not on show");
+    let left = room - tw(m, head, 13.0, 400.0) - tw(m, tail, 13.0, 400.0);
+    let named = format!("{head}{}{tail}", fit(m, name, 13.0, 400.0, left));
+    [named, "starter not on show".to_string()]
+        .into_iter()
+        .find(|t| tw(m, t, 13.0, 400.0) <= room)
 }
 
 /// A box of the first page or History, as the approved picture draws it: its name whole, then one line with a dot, the
@@ -607,10 +646,18 @@ fn box_note(ctx: &Ctx<'_>, bx: &WorkBox, at: (&Note, f64, f64), room: f64, list:
     use boxes_palette as p;
     let m = ctx.measure;
     let (note, x, y) = at;
+    let not_on_show: String;
     let (text, ink, inside) = match note {
         Note::WaitsInside => ("waits inside", p::AMBER_INK, true),
         Note::WorkInside => ("work inside", p::BLUE_INK, true),
         Note::StarterNotKnown => ("starter", p::MUTE_INK, false),
+        Note::StarterNotOnShow(name) => {
+            let Some(t) = not_on_show_text(m, name, room) else {
+                return;
+            };
+            not_on_show = t;
+            (not_on_show.as_str(), p::MUTE_INK, false)
+        }
         Note::Began(t) => (t.as_str(), p::MUTE_INK, false),
     };
     let w = tw(m, text, 13.0, 400.0);
@@ -629,9 +676,16 @@ fn box_note(ctx: &Ctx<'_>, bx: &WorkBox, at: (&Note, f64, f64), room: f64, list:
         said(list, (x, y), text, (13.0, 600.0, ink), None, &counted);
         return;
     }
+    let whose = ctx.day.sessions.get(bx.root).map_or("", |h| h.id.as_str());
+    if matches!(note, Note::StarterNotOnShow(_)) {
+        // the whole note is the statement about the starter, resting on its record
+        open_said(list, (x, y), (13.0, 400.0, ink), None);
+        list.say_about(text, &[], whose, &bx.starter);
+        list.end();
+        return;
+    }
     label(list, (x, y), text, (13.0, 400.0, ink), None);
     if not_known {
-        let whose = ctx.day.sessions.get(bx.root).map_or("", |h| h.id.as_str());
         open_said(list, (x + w + 4.0, y), (13.0, 400.0, ink), None);
         list.say_about("not known", &[], whose, &bx.starter);
         list.end();
@@ -1405,6 +1459,48 @@ mod tests {
             );
             let (_, texts) = drawn_strings(ctx, &n, &bx)?;
             assert!(!texts.iter().any(|t| t == "not known"), "{texts:?}");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_starter_not_on_show_is_said_by_name_cut_to_the_room_and_one_on_show_is_not()
+    -> Result<(), String> {
+        with_ctx(&State::default(), |ctx| {
+            let mut n = node("r");
+            let mut bx = work_box(Known::worked_out(Status::Quiet, Rule::WorkUnderIt));
+            bx.waits_inside.clear();
+            bx.works_inside = false;
+            let by = |id: &str| {
+                Known::recorded(
+                    Starter::Session { id: id.to_string() },
+                    Place::SessionLine {
+                        file: "a.jsonl".to_string(),
+                        line: 1,
+                    },
+                )
+            };
+            let said = |n: &SessionNode, bx: &WorkBox| -> Result<Vec<String>, String> {
+                let (_, texts) = drawn_strings(ctx, n, bx)?;
+                Ok(texts
+                    .into_iter()
+                    .filter(|t| t.contains("not on show"))
+                    .collect())
+            };
+            // a starter the day does not hold: said by its id, cut to the room the words leave, the words whole
+            bx.starter = by("0f3e9a2b-5c1d-4e7f-9a0b-1c2d3e4f5a6b");
+            n.w = 400.0;
+            let wide = said(&n, &bx)?;
+            assert_eq!(wide, ["started by 0f3e9a2b-5c1d-4e7…, not on show"]);
+            // where the words leave the name no room, the short form; where that does not fit either, no note
+            n.w = 260.0;
+            assert_eq!(said(&n, &bx)?, ["starter not on show"]);
+            n.w = 232.0;
+            assert!(said(&n, &bx)?.is_empty());
+            // a starter on show (its own box, with the line to this one): no such note
+            n.w = 400.0;
+            bx.starter = by("h");
+            assert!(said(&n, &bx)?.is_empty());
             Ok(())
         })
     }
