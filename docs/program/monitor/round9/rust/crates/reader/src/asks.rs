@@ -4,9 +4,9 @@
 use crate::js::{self, display, get, truthy};
 use crate::model::{LastAsk, Question, SnapSession};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Bytes read from the end of a transcript.
 const TAIL: u64 = 2_000_000;
@@ -115,6 +115,20 @@ pub fn ask_of_text(text: &str, partial: bool) -> LastAsk {
     res
 }
 
+/// The `.jsonl` files of a folder, by name in order; none when it cannot be listed.
+fn jsonl_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| n.ends_with(".jsonl"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
 /// The sessions' last asks: `store` is `~/.claude/projects`; a session's file is `<folder>/<id...>.jsonl`.
 #[must_use]
 pub fn read_asks(
@@ -122,26 +136,30 @@ pub fn read_asks(
     store: &Path,
     since_ms: f64,
 ) -> BTreeMap<String, LastAsk> {
+    // each folder is listed once, then the files' ends are read in parallel; the asks are kept in the sessions' order
+    let recent: Vec<&SnapSession> = sessions
+        .iter()
+        .filter(|s| js::num_or(s.t1, 0.0) >= since_ms && !s.folder.is_empty())
+        .collect();
+    let mut listings: HashMap<&str, Vec<String>> = HashMap::new();
+    for s in &recent {
+        listings
+            .entry(s.folder.as_str())
+            .or_insert_with(|| jsonl_names(&store.join(&s.folder)));
+    }
+    let files: Vec<(&str, PathBuf)> = recent
+        .iter()
+        .filter_map(|s| {
+            let names = listings.get(s.folder.as_str())?;
+            let f = names.iter().find(|n| n.starts_with(&s.id))?;
+            Some((s.id.as_str(), store.join(&s.folder).join(f)))
+        })
+        .collect();
+    let asks = crate::snapshot::par_map(&files, |(_, file)| last_ask(file));
     let mut out = BTreeMap::new();
-    for s in sessions {
-        if js::num_or(s.t1, 0.0) < since_ms || s.folder.is_empty() {
-            continue;
-        }
-        let dir = store.join(&s.folder);
-        let mut names: Vec<String> = std::fs::read_dir(&dir)
-            .map(|rd| {
-                rd.filter_map(Result::ok)
-                    .filter_map(|e| e.file_name().into_string().ok())
-                    .filter(|n| n.ends_with(".jsonl"))
-                    .collect()
-            })
-            .unwrap_or_default();
-        names.sort();
-        let Some(f) = names.iter().find(|n| n.starts_with(&s.id)) else {
-            continue;
-        };
-        if let Some(r) = last_ask(&dir.join(f)) {
-            out.insert(s.id.clone(), r);
+    for ((id, _), ask) in files.iter().zip(asks) {
+        if let Some(r) = ask {
+            out.insert((*id).to_string(), r);
         }
     }
     out
