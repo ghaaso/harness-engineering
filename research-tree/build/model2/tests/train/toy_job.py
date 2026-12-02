@@ -1,7 +1,7 @@
 """A toy job on the shared runtime, run as its own process by the tests (so it can be killed for real).
 
 usage: python toy_job.py OUT SHARDS TOTAL_STEPS [--die-after-step S] [--die-in-save-at-step S] [--workers N]
-         [--precision bf16|fp32] [--every-steps N]
+         [--precision bf16|fp32] [--every-steps N] [--device cpu|cuda]
 --die-after-step S: SIGKILL itself right after optimizer step S (after that step's checkpoint, if any).
 --die-in-save-at-step S: SIGKILL itself in the middle of writing the checkpoint of step S (after its first file).
 """
@@ -68,6 +68,7 @@ def main(argv=None):
     ap.add_argument('--workers', type=int, default=2)
     ap.add_argument('--precision', default='bf16')
     ap.add_argument('--every-steps', type=int, default=3)
+    ap.add_argument('--device', default='cpu')
     a = ap.parse_args(argv)
     torch.set_num_threads(1)  # the same thread count in every process: the same sums in the same order
     model, opt, cfg = build(a.out, a.shards, a.total_steps, a.workers, a.precision, a.every_steps)
@@ -89,7 +90,7 @@ def main(argv=None):
             os.kill(os.getpid(), signal.SIGKILL)
 
     ds = ShardDataset(a.shards)
-    train(model, opt, loss_fn, weight_fn, ds, permutation_order(N, MICRO, cfg.seed), cfg, 'cpu',
+    train(model, opt, loss_fn, weight_fn, ds, permutation_order(N, MICRO, cfg.seed), cfg, a.device,
           on_step_end=on_step_end)
     torch.save(model.state_dict(), os.path.join(a.out, 'final.pt'))
     return 0
