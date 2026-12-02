@@ -32,3 +32,7 @@ causal-LM branch and LogitScore) and Transformer.forward.
 - test_weights_used.py: 3 passed in 8.07s (a stand-in question's drawn rows at p 1/2 equal to them written twice, in
   loss and every gradient, both readers, all three divisors, and not the rows once; a question of weight 2 equal to it
   written twice under the two weight divisors). Left: loss falls with one recipe and two list sources, broken copies.
+- test_loss_falls.py: 1 passed in 76.17s (one recipe and code; pipeline and graph lists x 150 M and 0.6 B toys; 160
+  steps each: loss 34.8/38.0/12.9/13.1 -> 0.024/0.012/0.008/0.015; right-wrong score gap 0 -> 15.2/16.8/15.4/14.5).
+  First run at 24 steps: the loss fell 34.8 -> 8.5 by a constant shift only (gap 0.02): too few steps for a random
+  toy, so the passes went from 6 to 40 and the gap check kept. Left: broken copies, two-pass reading, notes.
