@@ -5,8 +5,10 @@
 //! (`Rule::JustStopped`); abandoned (`Rule::LeftUnfinished`); not known when there is no record after the start.
 //! The two times are computed from the data of each read (`times`). The status at the time the read was made is the
 //! latest state of everything read, records written while the read ran included. A status at a past time (before the
-//! read was made) uses only records dated by then; the app's summary and archive flag hold only the latest state, so a
-//! rule resting on them gives `Why::NoRecordByThen` for earlier times (R-028 as approved). Whether a time is past is
+//! read was made) uses only records dated by then (R-028). A recorded state holds from its date until a later record
+//! ends it (the inertia rule of the event calculus): the app's summary and archive flag are the latest state, so no
+//! record has ended them by the read, and each holds from its own date (`archiveSetAtMs`; the last turn's edge) on. A
+//! state with no date cannot be placed before the read and gives `Why::NoRecordByThen` there. Whether a time is past is
 //! decided by the read's own time alone, never by the records of the sessions read: sessions write during the 4 to 8 s
 //! of a read, and their records must not turn the read's own time into a past one.
 
@@ -110,14 +112,15 @@ pub fn times(facts: &[StatusFacts]) -> StatusTimes {
 
 /// The status of each session at `at_ms` in the read made at `read_ms`, in the order of `facts`.
 ///
-/// The rules of `build.mjs` section 4, in its order; the first that applies wins. Every fact the rules read is dated
-/// except the app's summary and archive flag, which hold only the latest state. At or after `read_ms` the status is
+/// The rules of `build.mjs` section 4, in its order; the first that applies wins. At or after `read_ms` the status is
 /// the latest state: every record read counts, those dated after `read_ms` (written while the read ran) included, and
 /// nothing is not known but a session with no record at all (`Why::NoRecord`). Before `read_ms` (a past time) a
-/// session with records after `at_ms` or not yet started is not known then, a take-over counts from the taker's start,
-/// and a rule that rests on the summary or the archive flag is not known then; a rule that is not known before the one
-/// that applies makes the status not known (`Why::NoRecordByThen`). Only `read_ms` decides whether `at_ms` is past:
-/// the records of the sessions read never do.
+/// session with records after `at_ms` or not yet started is not known then, and every other fact counts once its date
+/// is by then: a take-over from the taker's start, a question from the time it was asked, the archive flag from
+/// `archiveSetAtMs`, the summary from the last turn's edge. Each holds from its date on, since a recorded state holds
+/// until a later record ends it and the summary and flag are the latest state. A fact with no date is not known then;
+/// a rule that is not known before the one that applies makes the status not known (`Why::NoRecordByThen`). Only
+/// `read_ms` decides whether `at_ms` is past: the records of the sessions read never do.
 #[must_use]
 pub fn status_at(
     facts: &[StatusFacts],
@@ -165,11 +168,6 @@ fn dated(f: &StatusFacts) -> Vec<f64> {
     out
 }
 
-/// Whether a record holds only the latest state: a key of the app's record (the summary of the last turn).
-const fn latest_only(place: &Place) -> bool {
-    matches!(place, Place::AppRecord { .. })
-}
-
 /// Whether a known status is the word `w`.
 fn is_word(k: &Known<Status>, w: Status) -> bool {
     match k {
@@ -209,8 +207,8 @@ impl Applies {
 struct Rules<'a> {
     facts: &'a [StatusFacts],
     at: f64,
-    /// `at` is earlier than the time the read was made: records after it, the summary and the archive flag say nothing
-    /// about it. Otherwise the status is the latest state of everything read.
+    /// `at` is earlier than the time the read was made: records dated after it say nothing about it, and a state
+    /// recorded by then holds (`holds`). Otherwise the status is the latest state of everything read.
     past: bool,
     in_turn_ms: f64,
     picked_up_min: f64,
@@ -227,6 +225,20 @@ impl Rules<'_> {
     /// dated by then.
     fn by_then(&self, t: f64) -> bool {
         !self.past || t <= self.at
+    }
+
+    /// Whether a state recorded at `t` holds at `at`. A recorded state holds from its date until a later record ends
+    /// it (the inertia rule of the event calculus); the facts the rules read are each the latest of their kind, so
+    /// none has been ended by the read. At the read every one holds; at a past time one holds once its date is by
+    /// then, and one with no date (an absent key reads as 0) cannot be placed before the read: not known.
+    fn holds(&self, t: f64) -> Applies {
+        if !self.past {
+            Applies::Yes
+        } else if !js::num_truthy(t) {
+            Applies::NotKnown
+        } else {
+            Applies::from_bool(t <= self.at)
+        }
     }
 
     fn run(&self) -> Vec<Known<Status>> {
@@ -287,13 +299,7 @@ impl Rules<'_> {
             .and_then(|t| self.facts.get(t))
             .is_some_and(|t| self.by_then(t.start_ms));
         let asked = match &f.ask {
-            Some(a) if f.last_human_ms < a.at_ms => {
-                if self.past && latest_only(&a.place) {
-                    Applies::NotKnown
-                } else {
-                    Applies::Yes
-                }
-            }
+            Some(a) if f.last_human_ms < a.at_ms => self.holds(a.at_ms),
             _ => Applies::No,
         };
         let waits = if taken { Applies::No } else { asked };
@@ -307,22 +313,22 @@ impl Rules<'_> {
             Applies::NotKnown => return Some(self.not_by_then()),
             Applies::No => {}
         }
-        if let Some((_, place)) = &f.archived {
-            return Some(if self.past {
-                self.not_by_then()
-            } else {
-                Known::recorded(Status::Finished, place.clone())
-            });
+        if let Some((t, place)) = &f.archived {
+            match self.holds(*t) {
+                Applies::Yes => return Some(Known::recorded(Status::Finished, place.clone())),
+                Applies::NotKnown => return Some(self.not_by_then()),
+                Applies::No => {}
+            }
         }
         if taken {
             return Some(Known::worked_out(Status::Finished, Rule::HandedOver));
         }
-        if f.said_done.is_some() {
-            return Some(if self.past {
-                self.not_by_then()
-            } else {
-                Known::worked_out(Status::Finished, Rule::SaidDone)
-            });
+        if let Some((t, _)) = &f.said_done {
+            match self.holds(*t) {
+                Applies::Yes => return Some(Known::worked_out(Status::Finished, Rule::SaidDone)),
+                Applies::NotKnown => return Some(self.not_by_then()),
+                Applies::No => {}
+            }
         }
         None
     }
