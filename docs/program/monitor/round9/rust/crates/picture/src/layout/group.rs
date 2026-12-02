@@ -6,10 +6,11 @@ use super::draw::{Attr, Tag, Val};
 use super::js;
 use super::shapes::{TextSpec, colors, icon, tag_w, text as put_text};
 use super::text::{tw, wrap};
-use super::tree::Tree;
+use super::tree::{SessionNode, Tree};
 use super::wall::Wall;
 use super::{Ctx, Out, Put, uniq};
 use std::cmp::Ordering;
+use truth::{Known, Starter, Statement};
 
 /// A part touched by the helpers of one or more of the sessions (`gpm[p]`).
 #[derive(Debug, Clone, Default)]
@@ -100,9 +101,69 @@ fn collect(ctx: &Ctx<'_>, tree: &Tree) -> (Vec<SharedPart>, Vec<Row>) {
     (parts, rows)
 }
 
+/// A session's starter as the state gives it, with how it is known; not known when the data gave it no state.
+fn starter_of(ctx: &Ctx<'_>, n: &SessionNode) -> Known<Starter> {
+    n.x.and_then(|i| ctx.state.sessions.get(i))
+        .map_or_else(truth::not_sent, |x| x.starter.clone())
+}
+
+/// How a starter is said (R-090, BUILD-AUDIT.md B1): him only where a record says so; a session by its tag when it is
+/// on show, else by its id and "not on show"; a worked-out starter with its rule; else "starter not known".
+fn starter_words(tree: &Tree, k: &Known<Starter>) -> String {
+    let who = |s: &Starter| match s {
+        Starter::You => "you".to_string(),
+        Starter::Session { id } => tree.all.iter().find(|n| n.id == *id).map_or_else(
+            || format!("{}, not on show", id.chars().take(8).collect::<String>()),
+            |n| n.tag.clone(),
+        ),
+    };
+    match k {
+        Known::Recorded { value, .. } => format!("started by {}", who(value)),
+        Known::WorkedOut { value, rule } => {
+            format!("started by {} (worked out: {})", who(value), rule.name())
+        }
+        Known::NotKnown { .. } => "starter not known".to_string(),
+    }
+}
+
+/// Each session opened together with its starter as known and the words that say it: id, tag, starter, words.
+fn group_starters(ctx: &Ctx<'_>, tree: &Tree) -> Vec<(String, String, Known<Starter>, String)> {
+    tree.group
+        .iter()
+        .flatten()
+        .filter_map(|&i| tree.all.get(i))
+        .map(|n| {
+            let k = starter_of(ctx, n);
+            let words = starter_words(tree, &k);
+            (n.id.clone(), n.tag.clone(), k, words)
+        })
+        .collect()
+}
+
+/// Who started them, when none of them started another: one phrase when every starter is said alike ("both started by
+/// you" only where every record says so; "starters not known" where none is known), else each session's own.
+fn starters_said(ctx: &Ctx<'_>, tree: &Tree, both: bool) -> String {
+    let said = group_starters(ctx, tree);
+    let first = said.first().map(|s| (&s.2, s.3.as_str()));
+    let alike = said
+        .iter()
+        .all(|s| Some(s.3.as_str()) == first.map(|f| f.1));
+    match first {
+        Some((k, words)) if alike && k.is_known() => {
+            format!("{} {words}", if both { "both" } else { "all" })
+        }
+        Some(_) if alike => "starters not known".to_string(),
+        _ => said
+            .iter()
+            .map(|(_, tag, _, words)| format!("{tag} {words}"))
+            .collect::<Vec<_>>()
+            .join("; "),
+    }
+}
+
 /// The sentence `relText`.
 #[must_use]
-pub fn relation(_ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, parts: &[SharedPart]) -> String {
+pub fn relation(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, parts: &[SharedPart]) -> String {
     let grp: Vec<usize> = tree.group.clone().unwrap_or_default();
     let tags: Vec<&str> = grp
         .iter()
@@ -153,24 +214,8 @@ pub fn relation(_ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, parts: &[SharedPart]) 
             }
         }
     }
-    let par0 = grp
-        .first()
-        .and_then(|&i| tree.all.get(i))
-        .and_then(|n| n.parent);
-    let same_p = grp
-        .iter()
-        .all(|&i| tree.all.get(i).is_some_and(|n| n.parent == par0));
     let who = if stt.is_empty() {
-        if same_p {
-            format!(
-                "{} started by {}",
-                if both { "both" } else { "all" },
-                par0.and_then(|p| tree.all.get(p))
-                    .map_or("you", |p| p.tag.as_str())
-            )
-        } else {
-            "none started another".to_string()
-        }
+        starters_said(ctx, tree, both)
     } else {
         let head = stt.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
         if stt.len() > 3 {
@@ -550,6 +595,11 @@ pub fn draw_group(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, out: &mut Out) -> Str
     let mut gy = wall.wall_bottom + 26.0;
     let (parts, mut rows) = collect(ctx, tree);
     let rel = relation(ctx, tree, wall, &parts);
+    // the sentence states each one's starter: each statement carries its record or says it is not known (R-090)
+    for (id, tag, k, words) in group_starters(ctx, tree) {
+        out.list
+            .say_by_mark(Statement::new(format!("{tag} {words}"), Vec::new()).about(id, &k));
+    }
     let lines = wrap(m, &rel, 15.0, 600.0, g_w, 3.0);
     let n_lines = js::num(lines.len());
     begin_lab(out, "lab:rel", (g_x, gy), (g_w, n_lines * 21.0));

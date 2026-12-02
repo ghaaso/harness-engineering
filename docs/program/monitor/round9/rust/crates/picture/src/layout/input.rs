@@ -65,8 +65,6 @@ pub struct Session {
     pub name: String,
     /// When it ran, or not known (R-090).
     pub times: Times,
-    /// The id of the session that started it.
-    pub parent: Option<String>,
     /// `[from, to]` minutes in a turn.
     pub segs: Vec<[f64; 2]>,
     pub helpers: Vec<Helper>,
@@ -75,7 +73,8 @@ pub struct Session {
 }
 
 /// A session as the data writes it: `start` and `end` (`null` while it runs) where its times are known, else a
-/// `times` that says not known (the reader's `model::Times`).
+/// `times` that says not known (the reader's `model::Times`). Who started it is not here: the picture reads it only
+/// from the state's `starter` with how it is known (R-001, R-090); a `parent` key in older data is not read.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SessionWire {
@@ -85,7 +84,6 @@ struct SessionWire {
     start: Option<f64>,
     end: Option<f64>,
     times: Option<Known<serde::de::IgnoredAny>>,
-    parent: Option<String>,
     segs: Vec<[f64; 2]>,
     helpers: Vec<Helper>,
     waits: Vec<Wait>,
@@ -98,7 +96,6 @@ impl From<SessionWire> for Session {
             id: w.id,
             tag: w.tag,
             name: w.name,
-            parent: w.parent,
             segs: w.segs,
             helpers: w.helpers,
             waits: w.waits,
