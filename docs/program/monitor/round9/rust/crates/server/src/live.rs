@@ -303,19 +303,55 @@ fn walk(dir: &Path, depth: u32, seen: &mut Seen) {
     }
 }
 
-/// Starts the tail of the hook logs: every [`RESCAN_MS`] each log is looked at; new lines go to the hub as `hook`.
+/// How often the logs already followed are looked at for new bytes. Today's server is told by the system within a few
+/// milliseconds (C-041); a look at a known log is one `metadata` call, so a short wait costs little.
+pub const TAIL_POLL_MS: u64 = 2;
+
+/// The names of the `.jsonl` logs in `dir` now.
+fn log_names(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".jsonl"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Starts the tail of the hook logs in `dir`. A hook line goes out on this thread alone, never behind a read (FM-14):
+/// every [`TAIL_POLL_MS`] the logs known are looked at; every [`RESCAN_MS`] the folder is listed again for new logs.
+/// New lines go to the hub as `hook`.
 ///
 /// # Errors
 /// `ServeError::Thread` when the thread cannot start.
-pub fn spawn_tail(mut tail: Tail, hub: Sender<HubMsg>) -> Result<JoinHandle<()>, ServeError> {
+pub fn spawn_tail(
+    mut tail: Tail,
+    dir: PathBuf,
+    hub: Sender<HubMsg>,
+) -> Result<JoinHandle<()>, ServeError> {
     spawn("tail", None, move || {
+        let mut names: Vec<String> = Vec::new();
+        let mut listed: Option<Instant> = None;
         loop {
-            for e in tail.check_all() {
+            let mut found =
+                if listed.is_none_or(|at| at.elapsed() >= Duration::from_millis(RESCAN_MS)) {
+                    listed = Some(Instant::now());
+                    let events = tail.check_all();
+                    names = log_names(&dir);
+                    events
+                } else {
+                    Vec::new()
+                };
+            for name in &names {
+                found.extend(tail.check(name));
+            }
+            for e in found {
                 if hub.send(HubMsg::Event("hook", e)).is_err() {
                     return;
                 }
             }
-            std::thread::sleep(Duration::from_millis(RESCAN_MS));
+            std::thread::sleep(Duration::from_millis(TAIL_POLL_MS));
         }
     })
 }
@@ -407,5 +443,40 @@ mod tests {
         let feed: Shared = Arc::default();
         let t = js::stringify(&tick(&feed, &Clock::fixed(5.0)));
         assert!(t.ends_with(",\"madeMs\":0,\"reading\":false}"), "{t}");
+    }
+
+    /// C-041 (a): a hook line reaches the hub's listener within a few milliseconds, not a poll interval.
+    #[test]
+    fn a_hook_line_reaches_the_hub_at_once() {
+        let d = std::env::temp_dir().join(format!("server-tail-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::create_dir_all(&d).ok();
+        let log = d.join("tier.jsonl");
+        std::fs::write(&log, "").ok();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = spawn_tail(Tail::start(&d), d.clone(), tx);
+        assert!(started.is_ok());
+        let mut took = Vec::new();
+        for k in 0..12 {
+            std::thread::sleep(Duration::from_millis(37));
+            let line = format!(
+                "{{\"t\":{},\"session\":\"abcdef0123\",\"decision\":\"allow\"}}
+",
+                1_795_000_000_000_u64 + k
+            );
+            let at = Instant::now();
+            let wrote = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&log)
+                .and_then(|mut f| f.write_all(line.as_bytes()));
+            assert!(wrote.is_ok());
+            let got = rx.recv_timeout(Duration::from_secs(2));
+            assert!(matches!(got, Ok(HubMsg::Event("hook", _))), "{got:?}");
+            took.push(at.elapsed());
+        }
+        took.sort();
+        let median = took.get(took.len() / 2).copied().unwrap_or_default();
+        assert!(median < Duration::from_millis(15), "median {median:?}");
+        std::fs::remove_dir_all(&d).ok();
     }
 }
