@@ -302,14 +302,25 @@ export function describeError(ed) {
 // error state() threw). Before, such a wait ran out its 60 to 120 s and the check said only "no data": C-043 took 628 s,
 // C-041 119 s and four checks 90 s each. stop: on running out of time, the program is stopped too (C-044 left its build
 // running on 7449 after its wait, and C-048 and C-049 then waited 120 s each for that copy to go).
+// Measured on the same build (2 Dec): its page does not throw from state(); it catches the Wasm error, writes it to its
+// error line (#err) and stays at 0 nodes for good. So a page also counts as stopped when its error line holds text and its
+// state (live, sessions, nodes) has not changed for 5 s (a healthy page shows no error line; one still loading changes
+// its counts as its read steps arrive). The reason is then the page's first uncaught error, else its error line.
+const LIVE_PROBE = '(function(){var e=document.getElementById("err");return {s:window.__tool?window.__tool.state():null,err:e?String(e.textContent||""):""}})()';
 export async function untilLive(d, ok, max, { step = 300, stop = false } = {}) {
-  const t0 = Date.now(); let since = null, thrown = '';
+  const t0 = Date.now(); let since = null, thrown = '', key = null, still = null;
+  const stopped = async (why) => { const first = (d.pageErrors && d.pageErrors[0]) || why; await stopTarget(); cannot('the page stopped: ' + first); };
   while (Date.now() - t0 < max) {
-    const r = await d.send('Runtime.evaluate', { expression: 'window.__tool?window.__tool.state():null', returnByValue: true, awaitPromise: true }).catch(() => null);
+    const r = await d.send('Runtime.evaluate', { expression: LIVE_PROBE, returnByValue: true, awaitPromise: true }).catch(() => null);
     if (r && r.exceptionDetails) {
       thrown = thrown || describeError(r.exceptionDetails); if (since === null) since = Date.now();
-      if (Date.now() - since >= 2000) { const first = (d.pageErrors && d.pageErrors[0]) || thrown; await stopTarget(); cannot('the page stopped: ' + first); }
-    } else { since = null; if (r && r.result && ok(r.result.value)) return Date.now() - t0; }
+      if (Date.now() - since >= 2000) await stopped(thrown);
+    } else if (r && r.result && r.result.value) {
+      since = null; const { s, err } = r.result.value; if (ok(s)) return Date.now() - t0;
+      const k = JSON.stringify(s ? [s.live, s.sessions, s.nodes] : null);
+      if (k !== key) { key = k; still = Date.now(); }
+      if (err.trim() && Date.now() - still >= 5000) await stopped(err.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 3).join(' | ').slice(0, 400));
+    }
     await sleep(step);
   }
   if (stop) await stopTarget();
