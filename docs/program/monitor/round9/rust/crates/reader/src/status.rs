@@ -3,9 +3,12 @@
 //! applies wins: working (`Rule::InATurn`); waits for you (`Rule::AskedYou`); quiet (`Rule::WorkUnderIt`); finished
 //! (archived, recorded at the app record; `Rule::HandedOver`; `Rule::SaidDone`; `Rule::ItsStarterIsDone`); quiet
 //! (`Rule::JustStopped`); abandoned (`Rule::LeftUnfinished`); not known when there is no record after the start.
-//! The two times are computed from the data of each read (`times`). A status at a past time uses only records dated by
-//! then; the app's summary and archive flag hold only the latest state, so a rule resting on them gives
-//! `Why::NoRecordByThen` for earlier times (R-028 as approved).
+//! The two times are computed from the data of each read (`times`). The status at the time the read was made is the
+//! latest state of everything read, records written while the read ran included. A status at a past time (before the
+//! read was made) uses only records dated by then; the app's summary and archive flag hold only the latest state, so a
+//! rule resting on them gives `Why::NoRecordByThen` for earlier times (R-028 as approved). Whether a time is past is
+//! decided by the read's own time alone, never by the records of the sessions read: sessions write during the 4 to 8 s
+//! of a read, and their records must not turn the read's own time into a past one.
 
 use crate::js;
 use crate::model::{StatusChange, StatusTimes, Threshold};
@@ -105,17 +108,23 @@ pub fn times(facts: &[StatusFacts]) -> StatusTimes {
     }
 }
 
-/// The status of each session at `at_ms`, from records dated by then, in the order of `facts`.
+/// The status of each session at `at_ms` in the read made at `read_ms`, in the order of `facts`.
 ///
 /// The rules of `build.mjs` section 4, in its order; the first that applies wins. Every fact the rules read is dated
-/// except the app's summary and archive flag, which hold only the latest state. So when `at_ms` is earlier than the
-/// latest record the facts hold (the read), a session with records after `at_ms` or not yet started is not known then,
+/// except the app's summary and archive flag, which hold only the latest state. At or after `read_ms` the status is
+/// the latest state: every record read counts, those dated after `read_ms` (written while the read ran) included, and
+/// nothing is not known but a session with no record at all (`Why::NoRecord`). Before `read_ms` (a past time) a
+/// session with records after `at_ms` or not yet started is not known then, a take-over counts from the taker's start,
 /// and a rule that rests on the summary or the archive flag is not known then; a rule that is not known before the one
-/// that applies makes the status not known (`Why::NoRecordByThen`). At or after the read nothing is not known but a
-/// session with no record at all (`Why::NoRecord`).
+/// that applies makes the status not known (`Why::NoRecordByThen`). Only `read_ms` decides whether `at_ms` is past:
+/// the records of the sessions read never do.
 #[must_use]
-pub fn status_at(facts: &[StatusFacts], times: &StatusTimes, at_ms: f64) -> Vec<Known<Status>> {
-    let read_ms = js::max_of(facts.iter().flat_map(dated).filter(|t| t.is_finite()));
+pub fn status_at(
+    facts: &[StatusFacts],
+    times: &StatusTimes,
+    at_ms: f64,
+    read_ms: f64,
+) -> Vec<Known<Status>> {
     let rules = Rules {
         facts,
         at: at_ms,
@@ -200,7 +209,8 @@ impl Applies {
 struct Rules<'a> {
     facts: &'a [StatusFacts],
     at: f64,
-    /// `at` is earlier than the read: records after it, the summary and the archive flag say nothing about it.
+    /// `at` is earlier than the time the read was made: records after it, the summary and the archive flag say nothing
+    /// about it. Otherwise the status is the latest state of everything read.
     past: bool,
     in_turn_ms: f64,
     picked_up_min: f64,
@@ -211,6 +221,12 @@ struct Rules<'a> {
 impl Rules<'_> {
     fn not_by_then(&self) -> Known<Status> {
         Known::not_known(Why::NoRecordByThen { at_ms: self.at })
+    }
+
+    /// Whether something dated `t` had happened by `at`: at the read everything read had; at a past time what is
+    /// dated by then.
+    fn by_then(&self, t: f64) -> bool {
+        !self.past || t <= self.at
     }
 
     fn run(&self) -> Vec<Known<Status>> {
@@ -269,7 +285,7 @@ impl Rules<'_> {
         let taken = f
             .taken_by
             .and_then(|t| self.facts.get(t))
-            .is_some_and(|t| t.start_ms <= self.at);
+            .is_some_and(|t| self.by_then(t.start_ms));
         let asked = match &f.ask {
             Some(a) if f.last_human_ms < a.at_ms => {
                 if self.past && latest_only(&a.place) {
@@ -382,19 +398,23 @@ impl Rules<'_> {
     }
 }
 
-/// Each session's changes of status from its start to `now_ms`, in the order of `facts`.
+/// Each session's changes of status from its start to `read_ms`, the time the read was made, in the order of `facts`.
 ///
-/// Every condition of the rules compares the time asked with a dated time of the facts, or with a dated time plus the
-/// in-turn or the picked-up time, and holds from that time on or until it (`at < x`, `x <= at`). So the statuses are
-/// constant from one such time to the next, and each change happens at one of them. `status_at` is asked at each such
-/// time from the earliest start to `now_ms`; a session's list starts with its status at its start (at the first such
-/// time when its start is not a finite time) and has an entry wherever its status differs from the one before. Each
-/// entry is `status_at` at its `from_ms`; two "not known by then" are the same status whatever time they name.
+/// Every condition of the rules compares the time asked with a dated time of the facts, with a dated time plus the
+/// in-turn or the picked-up time, or with `read_ms` (before it the time is past), and holds from that time on or until
+/// it (`at < x`, `x <= at`). So the statuses are constant from one such time to the next, and each change happens at
+/// one of them. `status_at` is asked, in the read made at `read_ms`, at each such time from the earliest start to
+/// `read_ms`, `read_ms` included; a session's list starts with its status at its start (at the first such time when
+/// its start is not a finite time) and has an entry wherever its status differs from the one before, so its last entry
+/// is its status at the read. Each entry is `status_at` at its `from_ms`; two "not known by then" are the same status
+/// whatever time they name.
 #[must_use]
-pub fn changes(facts: &[StatusFacts], times: &StatusTimes, now_ms: f64) -> Vec<Vec<StatusChange>> {
-    let points = change_points(facts, times, now_ms);
-    let at_points: Vec<Vec<Known<Status>>> =
-        points.iter().map(|&t| status_at(facts, times, t)).collect();
+pub fn changes(facts: &[StatusFacts], times: &StatusTimes, read_ms: f64) -> Vec<Vec<StatusChange>> {
+    let points = change_points(facts, times, read_ms);
+    let at_points: Vec<Vec<Known<Status>>> = points
+        .iter()
+        .map(|&t| status_at(facts, times, t, read_ms))
+        .collect();
     facts
         .iter()
         .enumerate()
@@ -419,9 +439,9 @@ pub fn changes(facts: &[StatusFacts], times: &StatusTimes, now_ms: f64) -> Vec<V
         .collect()
 }
 
-/// The times a status can change at, up to `now_ms`, ascending and each once: every dated time of the facts, and each
-/// of them plus the in-turn time and plus the picked-up time.
-fn change_points(facts: &[StatusFacts], times: &StatusTimes, now_ms: f64) -> Vec<f64> {
+/// The times a status can change at, up to `read_ms`, ascending and each once: every dated time of the facts, each of
+/// them plus the in-turn time and plus the picked-up time, and `read_ms` itself (where the past ends).
+fn change_points(facts: &[StatusFacts], times: &StatusTimes, read_ms: f64) -> Vec<f64> {
     let in_turn_ms = times.in_turn.minutes * MIN_MS;
     let picked_up_ms = times.picked_up.minutes * MIN_MS;
     let mut points: Vec<f64> = facts
@@ -429,7 +449,8 @@ fn change_points(facts: &[StatusFacts], times: &StatusTimes, now_ms: f64) -> Vec
         .flat_map(dated)
         .filter(|t| t.is_finite())
         .flat_map(|t| [t, t + in_turn_ms, t + picked_up_ms])
-        .filter(|t| t.is_finite() && *t <= now_ms)
+        .chain(std::iter::once(read_ms))
+        .filter(|t| t.is_finite() && *t <= read_ms)
         .collect();
     js::sort_num(&mut points, |t| *t);
     points.dedup_by(|a, b| a.total_cmp(b).is_eq());

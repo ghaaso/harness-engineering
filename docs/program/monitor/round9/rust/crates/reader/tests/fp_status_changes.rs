@@ -428,10 +428,10 @@ fn at_three_past_times_the_status_rests_only_on_records_dated_by_then() -> Resul
     }
     let mut wrong = Vec::new();
     let (mut known, mut not_known, mut latest_held_back) = (0, 0, 0);
-    let now = status_at(&d.facts, &d.times, d.now);
+    let now = status_at(&d.facts, &d.times, d.now, d.now);
     for share in [0.25, 0.5, 0.75] {
         let at = (first + (read - first) * share).floor();
-        let got = status_at(&d.facts, &d.times, at);
+        let got = status_at(&d.facts, &d.times, at, d.now);
         for ((f, k), k_now) in d.facts.iter().zip(&got).zip(&now) {
             wrong.extend(wrong_at_past(f, k, at));
             if k.is_known() {
@@ -474,7 +474,7 @@ fn every_change_agrees_with_status_at_and_is_a_change() -> Result<(), String> {
             d.facts.len()
         ));
     }
-    let now = status_at(&d.facts, &d.times, d.now);
+    let now = status_at(&d.facts, &d.times, d.now, d.now);
     let mut wrong = Vec::new();
     for (i, (f, list)) in d.facts.iter().zip(&all).enumerate() {
         let (Some(head), Some(tail)) = (list.first(), list.last()) else {
@@ -496,7 +496,7 @@ fn every_change_agrees_with_status_at_and_is_a_change() -> Result<(), String> {
             ));
         }
         for (n, c) in list.iter().enumerate() {
-            let then = status_at(&d.facts, &d.times, c.from_ms);
+            let then = status_at(&d.facts, &d.times, c.from_ms, d.now);
             if then.get(i) != Some(&c.status) {
                 wrong.push(format!(
                     "{}: change at {} says {:?}, status_at {:?}",
@@ -507,7 +507,7 @@ fn every_change_agrees_with_status_at_and_is_a_change() -> Result<(), String> {
                 ));
             }
             if let Some(b) = n.checked_sub(1).and_then(|p| list.get(p)) {
-                let just_before = status_at(&d.facts, &d.times, c.from_ms - 1.0);
+                let just_before = status_at(&d.facts, &d.times, c.from_ms - 1.0, d.now);
                 if b.from_ms >= c.from_ms || just_before.get(i).is_none_or(|k| same(k, &c.status)) {
                     wrong.push(format!(
                         "{}: the change at {} is no change",
@@ -534,7 +534,7 @@ fn at_every_minute_the_change_in_force_is_the_status_then() -> Result<(), String
     let mut at = first;
     let mut minutes = 0_u32;
     while at <= d.now {
-        let got = status_at(&d.facts, &d.times, at);
+        let got = status_at(&d.facts, &d.times, at, d.now);
         for ((f, k), list) in d.facts.iter().zip(&got).zip(&all) {
             let in_force = list.iter().rev().find(|c| c.from_ms <= at);
             let ok =
@@ -600,6 +600,8 @@ fn one_turn_and_one_archived_session_change_where_the_rules_say() {
         archived: Some((at(5.0), archived.clone())),
         ..StatusFacts::default()
     };
+    // the read is made at minute 120; before it the archive flag (the latest state only) says nothing, whatever the
+    // other session's records are dated, so b is finished from the read on
     let got = changes(&[a, b], &times, at(120.0));
     let by_then = Known::not_known(Why::NoRecordByThen { at_ms: s });
     let want = vec![
@@ -627,10 +629,87 @@ fn one_turn_and_one_archived_session_change_where_the_rules_say() {
                 status: by_then,
             },
             StatusChange {
-                from_ms: at(10.0),
+                from_ms: at(120.0),
                 status: Known::recorded(Status::Finished, archived),
             },
         ],
     ];
     assert_eq!(got, want);
+}
+
+#[test]
+fn a_record_written_during_the_read_changes_no_other_session_s_history() -> Result<(), String> {
+    let d = fixture_day()?;
+    let before = changes(&d.facts, &d.times, d.now);
+    let at = d.now + 5_000.0;
+    let id = "planted-written-during-the-read".to_string();
+    let mut with = d.facts.clone();
+    with.push(StatusFacts {
+        id: id.clone(),
+        start_ms: at,
+        turn_open: true,
+        last: Some((at, Place::SessionLine { file: id, line: 0 })),
+        ..StatusFacts::default()
+    });
+    let after = changes(&with, &times(&with), d.now);
+    let diffs: Vec<String> = d
+        .facts
+        .iter()
+        .zip(before.iter().zip(&after))
+        .filter(|(_, (b, a))| b != a)
+        .map(|(f, (b, a))| format!("{}: {:?}, with the record {:?}", f.id, b.last(), a.last()))
+        .collect();
+    if diffs.is_empty() && after.len() == before.len() + 1 {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} of {} histories changed:\n{}",
+            diffs.len(),
+            before.len(),
+            diffs.join("\n")
+        ))
+    }
+}
+
+#[test]
+fn a_take_over_that_started_while_the_read_ran_counts_at_the_read() {
+    let read = 1_764_500_000_000.0;
+    let times = StatusTimes {
+        in_turn: Threshold {
+            minutes: 16.0,
+            samples: 0,
+        },
+        picked_up: Threshold {
+            minutes: 50.0,
+            samples: 0,
+        },
+    };
+    let line = |file: &str, t: f64| {
+        Some((
+            t,
+            Place::SessionLine {
+                file: file.to_string(),
+                line: 0,
+            },
+        ))
+    };
+    let from = StatusFacts {
+        id: "from".to_string(),
+        start_ms: read - 90.0 * MIN_MS,
+        last: line("from", read - 80.0 * MIN_MS),
+        taken_by: Some(1),
+        ..StatusFacts::default()
+    };
+    let taker = StatusFacts {
+        id: "taker".to_string(),
+        start_ms: read + 3_000.0,
+        turn_open: true,
+        last: line("taker", read + 3_000.0),
+        ..StatusFacts::default()
+    };
+    let got = status_at(&[from, taker], &times, read, read);
+    assert_eq!(
+        got.first(),
+        Some(&Known::worked_out(Status::Finished, Rule::HandedOver))
+    );
 }
