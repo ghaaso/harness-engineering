@@ -36,7 +36,8 @@ MODEL_DIR = "/models/SweRankEmbed-Small-local"
 # ASSUMPTIONS (the run needs a value; none of these is in the designs or the specification; NOTES.md, "Handed back"):
 STEPS = 300                       # "a few hundred steps" (C56)
 CUT_AT = 150                      # the kill: at the end of this step, halfway
-CKPT_EVERY = 50                   # the processor-independent save period of the smoke jobs (the pod saves every 30 min)
+CKPT_EVERY = 50                   # the save period of the runtime jobs of the smoke run (the pod saves every 30 min)
+RETR_CKPT_EVERY, RETR_KEEP = 100, 3   # the retriever saves at 100, 200, 300 and keeps all three (the noise floor reads 100 and 300)
 LEN_Q = LEN_S = 256               # the rows' fixed lengths (U2 cut at 256 tokens; mb-TRAIN point 1 leaves them open)
 MINI_BATCH = 16                   # the retriever's cache mini-batch (memory only)
 HY_DIMS = dict(enc_dim=768, n_columns=32, commit_dim=6, pair_dim=16, sum_hidden=128, bias_hidden=64, activation="gelu")
@@ -352,8 +353,9 @@ def cmd_retr_worker(a):
     data = retr_data(a.rows, a.spans, a.perm)
     tok = HFTok("")
     trainer, losses = jobs.run_retriever(load_model, data, order, RECIPE, a.out, pad_id=tok.pad, mini_batch_size=MINI_BATCH,
-                                         checkpoint_steps=CKPT_EVERY, use_cpu=False, seed=0,
-                                         die_at=a.die_after_step, die_mode="kill", resume=a.resume, num_workers=0)
+                                         checkpoint_steps=RETR_CKPT_EVERY, use_cpu=False, seed=0,
+                                         die_at=a.die_after_step, die_mode="kill", resume=a.resume, num_workers=0,
+                                         keep_checkpoints=RETR_KEEP)
     (Path(a.out) / "losses.json").write_text(json.dumps(losses))
     print("steps run in this process:", trainer.step_log.steps[:1], "..", trainer.step_log.steps[-1:])
     print("PEAK_MIB", peak_mib())

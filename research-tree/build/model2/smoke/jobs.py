@@ -53,12 +53,12 @@ def last_checkpoint(out_dir):
 
 
 def run_retriever(make_model, data, order, recipe, out_dir, *, pad_id, mini_batch_size, checkpoint_steps, use_cpu, seed,
-                  die_at=None, die_mode="raise", resume=False, logging_steps=1, num_workers=0):
+                  die_at=None, die_mode="raise", resume=False, logging_steps=1, num_workers=0, keep_checkpoints=2):
     """-> (trainer, [(step, loss)]). `resume`: continue from the last checkpoint of `out_dir` (none: raises). The model
     is `make_model()` each time, so a run and its resumed twin start from the same weights."""
     model = make_model()
     trainer = build_trainer(model, data, order, recipe, out_dir=out_dir, pad_id=pad_id, mini_batch_size=mini_batch_size,
-                            checkpoint_steps=checkpoint_steps, keep_checkpoints=2, logging_steps=logging_steps,
+                            checkpoint_steps=checkpoint_steps, keep_checkpoints=keep_checkpoints, logging_steps=logging_steps,
                             status_dir=Path(out_dir) / "status", status_every_s=0.0, seed=seed,
                             num_workers=num_workers, use_cpu=use_cpu)
     trainer.step_log = StepLog()
