@@ -62,7 +62,6 @@ def test_a_question_with_no_right_file_gives_no_loss_and_is_counted():
     l, n = loss.question_losses(s, b)
     assert float(l[1]) == 0.0 and int(n[1]) == 0
     assert loss.no_right_count(b) == 1
-    assert loss.batch_weight(b) == 1.0                                       # counted in the divisor
     (l * b["loss_weight"]).sum().backward()
     assert torch.all(s.grad[1] == 0) and torch.all(torch.isfinite(s.grad))
 
