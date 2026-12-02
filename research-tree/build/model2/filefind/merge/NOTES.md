@@ -15,3 +15,5 @@ scikit-learn 1.9.1, numpy 2.4.6, hypothesis 6.170.27), one container at a time.
 - test_lightgbm_weight_check.py: 4 passed in 4.01s (`features.py`, `fit.py`). One tree, nothing that counts rows:
   weight 2 against written twice, relative leaf difference 0.0; against weight 1, 0.275 (the check passes). With
   ltr.py's settings, 100 trees: largest score difference 1.82 (printed, handed back). Left: rank-40, frozen lists.
+- test_rank40_case.py: 3 passed in 5.50s (the training target at T = the cut's median files, the stop measure, the
+  library given T). Left: frozen lists (`freeze.py`), the package exports, broken copies, notes, final run.
