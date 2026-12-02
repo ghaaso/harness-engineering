@@ -26,3 +26,5 @@ pytest 9.2.0, numpy 2.4.6.
 - `test_sum_not_mean.py` passes (4 passed). Left: arms, quarter jobs, the loss test, broken copies, final notes.
 - `test_arms_switch_off.py` passes (15 passed: four removal arms three ways each, kinds merged three ways, the big
   form). Left: the quarter jobs test, the loss test, broken copies, final notes.
+- `test_quarter_reference_job.py` passes (14 passed). All seven row tests now exist. Left: the loss test (RK 7 points
+  1 and 3), broken copies, the final run of the row's seven commands, notes.
