@@ -1,5 +1,3 @@
-/* @ts-self-types="./picture.d.ts" */
-
 /**
  * `__tool.counts()`: the header's numbers of the last layout, worked out from the boxes' own statuses, as JSON text
  * (the module header gives the form). Read once per layout, never per frame (FM-15).
