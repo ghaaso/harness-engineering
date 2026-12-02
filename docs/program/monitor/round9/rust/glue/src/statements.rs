@@ -45,13 +45,20 @@ fn with_how(mut o: Map<String, Value>, record: Option<String>) -> Value {
     Value::Object(o)
 }
 
-/// The statements as JSON text.
+/// The statements as a JSON list.
 #[must_use]
-pub fn statements_json(list: &[Statement]) -> String {
-    Value::Array(list.iter().map(statement_value).collect()).to_string()
+pub fn statements_value<'a>(list: impl IntoIterator<Item = &'a Statement>) -> Value {
+    Value::Array(list.into_iter().map(statement_value).collect())
 }
 
-/// `__tool.statements()`: the statements of the last frame drawn.
+/// The statements as JSON text.
+#[must_use]
+pub fn statements_json<'a>(list: impl IntoIterator<Item = &'a Statement>) -> String {
+    statements_value(list).to_string()
+}
+
+/// `__tool.statements()`: the statements of the last layout drawn: the picture's, the header's counts and the asks
+/// the answer sheet quotes (`Glue::statements`), each with its mark and records.
 ///
 /// # Errors
 /// A JavaScript error value when the statements cannot be written.
@@ -59,7 +66,7 @@ pub fn statements_json(list: &[Statement]) -> String {
 pub fn statements() -> Result<String, JsError> {
     super::GLUE.with(|g| {
         g.try_borrow()
-            .map(|g| statements_json(g.pic.list.statements()))
+            .map(|g| statements_json(g.statements()))
             .map_err(|e| JsError::new(&format!("statements: the page is busy ({e})")))
     })
 }
