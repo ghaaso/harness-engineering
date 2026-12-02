@@ -20,3 +20,7 @@ Copy `C:/model-build/units/mb-ROWS`, branch `mb/u/mb-ROWS`, cut from `mb/land` a
   a validation pass coded with the training edges; two writes equal; a second write refused). The edge rule was
   changed once on the way to the empirical quantile (interpolated edges gave 87 codes to a flag column).
   Left: orders, broken copies, notes.
+- test_example_orders_weights.py: 4 passed in 1.41s (both orders written and read back, every training question once
+  in each, the hand-worked weights 1/4, 1/4, 1/2, 1/3 x3, 1/2 x2 and kind totals 1; reproduced from the seed;
+  precedence shares 2/3, 0.6, 1/2 and first place 1/6 over 3,000 seeds; zero, missing or repeated weights refused).
+  Left: broken copies, the row's five commands as written, notes, ready marker.

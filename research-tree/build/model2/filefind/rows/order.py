@@ -95,3 +95,15 @@ def read_orders(path) -> tuple:
         by[r["pass_no"]].append((r["position"], r["question_id"]))
     first, second = (tuple(q for _, q in sorted(by[i])) for i in (1, 2))
     return ExampleOrders(first, second, seed), rows
+
+
+def train_orders(questions, counts, repos, group: str, seed: int):
+    """The orders of one group's training questions, as mb-LABEL's notes say they are called: the questions of the
+    group's repositories, those that give a pair (`training_questions`), weighted by `training_weights`. `group` is
+    stated (the trained stages train on `train`), with no default. Returns (TrainingWeights, kinds, ExampleOrders)."""
+    from filefind.labels.weights import repo_of, training_questions, training_weights
+    group_of = {r.repo_id: r.group for r in repos}
+    qs = [q for q in questions if group_of.get(repo_of(q.question_id)) == group]
+    tw = training_weights(training_questions(qs, counts), counts, repos, group)
+    kinds = {q.question_id: q.kind for q in qs}
+    return tw, kinds, example_orders(tw, kinds, seed)
