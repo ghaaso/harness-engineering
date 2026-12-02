@@ -84,7 +84,8 @@ extern "C" {
 const STAGE_MAX: f64 = 100_000.0;
 /// Minutes in a day of the week clock.
 const WK_DAY: f64 = 1440.0;
-/// A session ended this long ago still shows as ended (`ENDED_FOR` of `data.js`).
+/// A session ended this long ago still shows as ended (`ENDED_FOR` of `data.js`), unless the reader sent a status or
+/// changes for it ([`RawSession::on_record`]), which keep it on show (`endedShown` of today's page).
 const ENDED_FOR: f64 = 360.0;
 /// A refusal or failure shows as a mark this long (`MARK_WINDOW`); a pass counts as recent for 10 (`PASS_WINDOW`).
 const MARK_WINDOW: f64 = 180.0;
@@ -189,6 +190,10 @@ struct RawSession {
     helpers: Vec<(f64, f64)>,
     steps: Vec<(f64, String)>,
     owner: Vec<f64>,
+    /// The reader sent a status for it (any of the three kinds, "not known" included) or a list of its changes of
+    /// status: once ended it stays on show, as today's page keeps it (`endedShown`: `isKnown(s.status) ||
+    /// Array.isArray(s.changes)`); without either it shows as ended for [`ENDED_FOR`] minutes only.
+    on_record: bool,
 }
 
 impl RawSession {
@@ -229,6 +234,11 @@ impl RawSession {
                 .iter()
                 .filter_map(Value::as_f64)
                 .collect(),
+            on_record: v
+                .get("status")
+                .and_then(|k| k.get("how"))
+                .is_some_and(|how| serde_json::from_value::<Basis>(how.clone()).is_ok())
+                || v.get("changes").is_some_and(Value::is_array),
         }
     }
 }
@@ -610,7 +620,9 @@ impl Data {
                 Some(_) if wait.is_some() => ("waiting", 0.0),
                 Some(_) if in_seg || running > 0 => ("working", 1.0),
                 Some((_, end)) if end.is_none_or(|e| m <= e) => ("quiet", 2.0),
-                Some((_, end)) if end.is_some_and(|e| m - e < ENDED_FOR) => ("ended", 3.0),
+                Some((_, end)) if end.is_some_and(|e| s.on_record || m - e < ENDED_FOR) => {
+                    ("ended", 3.0)
+                }
                 Some(_) => continue,
             };
             let step = s
