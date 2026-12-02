@@ -13,8 +13,8 @@
 //     frame or timing measure against today in the same run (QUIET), the fix group (shoot.mjs keeps Edge on 9339), every
 //     check that is not a page check (some hold port 7419 or start the program), and any P check no worker took; C-035 last.
 //     The results are merged in the registry's order and judged and recorded as one run. Without --lanes: as before.
-//     With the build as target (step 5.0, lanes.mjs): lane 1 takes C-044 first, and the cargo checks run on one side lane
-//     while it does, unless a file of targets.json's build entry lies in cargo's target folder. par-windows (2 Dec): the
+//     With the build as target (step 5.0, lanes.mjs): C-044 is phase P's first unit, and the cargo checks run on one side lane
+//     while it does (check-fast, 2 Dec: on whichever lanes claim them; before, C-044 was pinned to lane 1), unless a file of targets.json's build entry lies in cargo's target folder. par-windows (2 Dec): the
 //     other page checks of the build run on lanes 2 to 4 meanwhile, each lane its own copy of the program in its own window
 //     (drive.mjs, "Lanes"); the side lane takes page checks too once its cargo checks are done. QUIET and FIX: phase Q as before.
 //   --failed-from <file>  run only the ids that failed in that file: a run record (runs/*.json; ids accepted by the owner
@@ -208,7 +208,8 @@ function hashDir(dir) { const o = {}; const go = (p) => { for (const e of fs.rea
 // with the build as target the page checks outside QUIET and FIX run on every lane, each lane its own copy of the program in
 // its own window (drive.mjs, "Lanes"; before, every check of the build ran on lane 1, as one copy could run and its server in
 // headless Edge on lane 3 gave C-025 another result than its window on 30 Nov); the cargo checks run on one side lane while
-// lane 1 runs C-044 (step 5.0, lanes.mjs).
+// another lane runs C-044 (step 5.0, lanes.mjs; check-fast: any lane). Phase Q reports how long it waited for lane 1 and
+// which run held it (check-fast).
 const FIX = ['C-001', 'C-003', 'C-004', 'C-024'];                              // fp-B4: C-002 left the fix group (fp-page.mjs)
 const QUIET = new Set([...FIX, 'C-006', 'C-011', 'C-013', 'C-041', 'C-043']);
 const LANE_IDS = new Set([...FIX, ...Object.keys(PAGE), ...Object.keys(FP_PAGE), 'C-032', 'C-046', 'C-062']);
@@ -270,12 +271,16 @@ async function lanesRun(list) {
       if (!sideWhy) side = ids;
     }
   }
-  // par-windows: of the build only C-044 is pinned to lane 1 (it starts the side lane, and its ten-minute run is the longest)
-  const inPage = (c) => LANE_IDS.has(c.id) && !QUIET.has(c.id), inP = (c) => inPage(c) || side.includes(c.id), pin = (c) => ctx.target !== 'today' && c.id === COMPANION;
-  const pinned = list.filter((c) => inPage(c) && pin(c)), first = side.length ? pinned.filter((c) => c.id === COMPANION) : [];
-  const P = [...first, ...pinned.filter((c) => !first.includes(c)), ...list.filter((c) => inPage(c) && !pin(c))];
-  P.forEach((c, i) => fs.writeFileSync(path.join(todo, String(i).padStart(3, '0') + (pin(c) ? '-p1' : '') + '.json'), JSON.stringify({ ids: [c.id] })));
-  if (side.length) fs.writeFileSync(path.join(dir, SIDE), JSON.stringify({ ids: side }));
+  // check-fast (2 Dec, the owner's "do it"): C-044 is pinned to no lane. par-windows pinned it to lane 1; when another run
+  // held lane 1 all through phase P, C-044 went to phase Q and ran after everything else (its level 2 run: 701 s there). Its
+  // floor compares working sets of processes: on any lane the program is a copy of its own (drive.mjs, "Lanes") and today's
+  // tool has its own server and Edge profile, so every lane measures the same. It is phase P's first unit (the longest check
+  // first), taken by whichever lane claims it first; the side lane's cargo checks run beside it as before (side.json names
+  // its unit, so the worker that does not hold it can tell).
+  const inPage = (c) => LANE_IDS.has(c.id) && !QUIET.has(c.id), inP = (c) => inPage(c) || side.includes(c.id);
+  const P = [...list.filter((c) => inPage(c) && c.id === COMPANION), ...list.filter((c) => inPage(c) && c.id !== COMPANION)];
+  P.forEach((c, i) => fs.writeFileSync(path.join(todo, String(i).padStart(3, '0') + '.json'), JSON.stringify({ ids: [c.id] })));
+  if (side.length) fs.writeFileSync(path.join(dir, SIDE), JSON.stringify({ ids: side, unit: '000.json' }));
   console.log('lanes: ' + n + ' at once in ' + laneQ + '; phase P ' + P.length + ' page checks' + (side.length ? ' and ' + side.length + ' cargo checks on a side lane beside ' + COMPANION : '') + ', then phase Q on lane 1 alone; logs in ' + dir);
   if (ctx.target !== 'today' && n > 1) console.log('lanes: the build: one copy of the program per lane, each in its own window' + (side.length ? '' : ' (no side lane: ' + sideWhy + ')'));
   const tag = 'checks-' + process.pid;
@@ -301,8 +306,14 @@ async function lanesRun(list) {
   const Q = list.filter((c) => !inP(c) || left.has(c.id)).map((c) => c.id);
   fs.writeFileSync(path.join(dir, 'q.json'), JSON.stringify(Q));
   if (Q.length) {
-    const end = Date.now() + 2400e3; let k = 0, code;
+    const end = Date.now() + 2400e3, q0 = Date.now(); let k = 0, code;
     do { code = await startWorker(dir, laneQ, 'Q', tag + '-q' + (++k), { timeout: 14400, wait: 900 }); if (code === 3) await new Promise((r) => setTimeout(r, 15e3)); } while (code === 3 && Date.now() < end);
+    // check-fast: how long this run waited for lane 1, and which run held it (the Q workers that got another lane wrote
+    // lane 1's holder from the queue's slot-0/owner.json before leaving; the one that got lane 1 wrote when it began)
+    const began = Number(fs.existsSync(path.join(dir, 'q-start')) ? fs.readFileSync(path.join(dir, 'q-start'), 'utf8') : 0);
+    const held = new Map(); if (fs.existsSync(path.join(dir, 'q-held.jsonl'))) for (const l of fs.readFileSync(path.join(dir, 'q-held.jsonl'), 'utf8').split('\n').filter(Boolean)) { try { const o = JSON.parse(l).holder; if (o && o.label && !held.has(o.label)) held.set(o.label, o); } catch { /* a line cut short */ } }
+    laneWait = { seconds: Math.round(((began || Date.now()) - q0) / 1000), heldBy: [...held.values()].map((o) => ({ label: o.label, pid: o.pid, since: o.t })) };
+    console.log('phase Q: waited ' + laneWait.seconds + ' s for lane 1' + (held.size ? ', held by ' + laneWait.heldBy.map((o) => o.label + ' (pid ' + o.pid + ', since ' + o.since + ')').join(', ') : ', held by no other run'));
     console.log('phase Q ended (' + Math.round((Date.now() - t00) / 1000) + ' s; ' + k + ' start' + (k > 1 ? 's' : '') + ', last exit ' + code + (code === 3 ? ': lane 1 was never free' : '') + ')');
   }
   const got = new Map();
@@ -317,33 +328,42 @@ async function laneWorker(dir, phase) {
   console.log('lane worker ' + label + ' phase ' + phase + ' on lane ' + (LANE.slot + 1) + ' (server port ' + LANE.server + ', Edge port ' + LANE.edge + ')' + (LANE.error ? ': ' + LANE.error : ''));
   if (LANE.error) return 4;
   if (phase === 'Q') {
-    if (LANE.slot !== 0) return 3;
+    if (LANE.slot !== 0) {   // check-fast: lane 1's holder, for the run's report of its wait
+      const o = readJson(path.join(process.env.CHECKS_LANE_DIR || laneDir(), 'slot-0', 'owner.json'), null);
+      fs.appendFileSync(path.join(dir, 'q-held.jsonl'), JSON.stringify({ at: new Date().toISOString(), lane: LANE.slot + 1, holder: o }) + '\n');
+      return 3;
+    }
+    fs.writeFileSync(path.join(dir, 'q-start'), String(Date.now()));
     const fb = readJson(path.join(dir, 'fixture-before.json'), null); if (fb) ctx.fixtureBefore = fb;
     for (const id of readJson(path.join(dir, 'q.json'), [])) say(await runOne(checks.find((c) => c.id === id)));
     return 0;
   }
-  const todo = path.join(dir, 'todo');
-  // step 5.0: a side lane takes the side unit (the build's cargo checks) while lane 1 runs C-044; par-windows: then, as every
-  // lane that did not get it, the page checks
-  if (LANE.slot !== 0 && fs.existsSync(path.join(dir, SIDE))) {
-    if (await sideClaim(dir, label)) { for (const id of readJson(path.join(dir, SIDE), { ids: [] }).ids) say(await runOne(checks.find((c) => c.id === id), true)); sideDone(dir); }
-  }
-  let firstUnit = true;
+  const todo = path.join(dir, 'todo'), sideUnit = readJson(path.join(dir, SIDE), null);
+  // step 5.0: a side lane takes the side unit (the build's cargo checks) while another lane runs C-044; par-windows: then, as
+  // every lane that did not get it, the page checks. check-fast: C-044 runs on whichever lane claims its unit first (the
+  // first file of todo, named in side.json), and a lane that finds it claimed by another tries the side unit before
+  // anything else; any lane may be the side lane, lane 1 too
+  let sideTried = !(sideUnit && sideUnit.unit);
+  const companionElsewhere = () => { try { return fs.readFileSync(path.join(dir, 'took', sideUnit.unit + '.claim'), 'utf8') !== label; } catch { return false; } };
   for (;;) {
+    if (!sideTried && companionElsewhere()) {
+      sideTried = true;
+      if (await sideClaim(dir, label)) { for (const id of sideUnit.ids) say(await runOne(checks.find((c) => c.id === id), true)); sideDone(dir); }
+      continue;
+    }
     const names = fs.readdirSync(todo).filter((f) => !fs.existsSync(path.join(dir, 'took', f + '.claim')) && (LANE.slot === 0 ? true : !f.includes('-p1'))).sort((a, b) => (LANE.slot === 0 ? Number(b.includes('-p1')) - Number(a.includes('-p1')) : 0) || a.localeCompare(b));
     if (!names.length) return 0;
     let unit = null;
     // a rename claimed one check twice on 30 Nov (two lanes ran C-018); an exclusive create cannot
     for (const f of names) { try { fs.writeFileSync(path.join(dir, 'took', f + '.claim'), label, { flag: 'wx' }); unit = JSON.parse(fs.readFileSync(path.join(todo, f), 'utf8')); break; } catch { /* another lane took it */ } }
     if (!unit) continue;
-    const companion = LANE.slot === 0 && firstUnit && fs.existsSync(path.join(dir, SIDE)) && unit.ids[0] === COMPANION;
-    if (companion) sideStart(dir);
+    const companion = !!(sideUnit && sideUnit.unit) && unit.ids[0] === COMPANION;
+    if (companion) { sideTried = true; sideStart(dir); }
     for (const id of unit.ids) say(await runOne(checks.find((c) => c.id === id)));
-    if (LANE.slot === 0 && firstUnit && fs.existsSync(path.join(dir, SIDE))) {   // past C-044: no new claim, and no cargo beside what follows
+    if (companion) {   // past C-044: no new claim, and no cargo beside what follows on this lane
       const s = await sideFence(dir, (l) => slotOf(l, process.env.CHECKS_LANE_DIR || laneDir()) !== null);
-      if (fs.existsSync(marks(dir).claim)) console.log('lane 1 past ' + COMPANION + (s ? ', waited ' + s + ' s for the side lane' : ''));
+      if (fs.existsSync(marks(dir).claim)) console.log('lane ' + (LANE.slot + 1) + ' past ' + COMPANION + (s ? ', waited ' + s + ' s for the side lane' : ''));
     }
-    firstUnit = false;
   }
 }
 
@@ -396,7 +416,7 @@ if (only) for (const o of only) if (!checks.some((c) => c.id === o)) { console.l
 const fxDir = opts.fixture || process.env.CHECKS_FIXTURE || readJson(path.join(HERE, 'config.json'), {}).fixture;
 if (fxDir && fs.existsSync(fxDir)) { ctx.fixtureDir = fxDir; ctx.fixtureBefore = hashDir(fxDir); }
 const order = [...chosen.filter((c) => c.id !== 'C-035'), ...chosen.filter((c) => c.id === 'C-035')];   // C-035 judges the whole run, so it goes last
-let results = []; const t00 = Date.now();
+let results = [], laneWait = null; const t00 = Date.now();   // laneWait: check-fast, phase Q's wait for lane 1
 async function runOne(c, side = false) {
   const t0 = Date.now(); let r;
   const refused = laneRefusal(c.id, side);
@@ -435,7 +455,7 @@ try {
   if (only) throw new Error('a partial run (--only) leaves no record: it would overwrite the last whole level');
   const dir = path.join(HERE, 'runs'); fs.mkdirSync(dir, { recursive: true });
   const git = run('git', ['rev-parse', 'HEAD'], { timeout: 20e3 }).out.trim(), dirty = run('git', ['status', '--porcelain'], { timeout: 30e3 }).out.trim().length > 0;
-  const rec = { level, target: ctx.target, at: new Date().toISOString(), commit: git, workTreeClean: !dirty, ...(opts.lanes ? { lanes: Number(opts.lanes) } : {}), results };
+  const rec = { level, target: ctx.target, at: new Date().toISOString(), commit: git, workTreeClean: !dirty, ...(opts.lanes ? { lanes: Number(opts.lanes) } : {}), ...(laneWait ? { laneWait } : {}), results };
   fs.writeFileSync(path.join(dir, new Date().toISOString().replace(/[:.]/g, '-') + '-level' + (level || 'x') + '.json'), JSON.stringify(rec, null, 1));
   if (level) fs.writeFileSync(path.join(dir, 'last-level' + level + '.json'), JSON.stringify(rec, null, 1));
 } catch { /* the record is a help, not a floor */ }

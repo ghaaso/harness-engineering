@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { HERE, sleep, cannot } from './lib.mjs';
-import { replay, live, target, stopTarget, openEdge, until, feed } from './drive.mjs';
+import { replay, live, target, stopTarget, openEdge, until, untilLive, feed } from './drive.mjs';
 import { fixtureOf } from './data.mjs';
 import { ORACLE, verifyFixture } from './make-fixture.mjs';
 import { sides, runsOf, framesFloor, timesFloor, memoryFloor } from './floors.mjs';
@@ -560,7 +560,9 @@ async function c026(ctx) {
 // ---- the live checks: the target on a fixture (a copy when the check changes files)
 export function copyDir(src, dst) { fs.cpSync(src, dst, { recursive: true }); return dst; }
 const fixCopy = (ctx) => { const fx = fixtureOf(ctx); return copyDir(fx.dir, fs.mkdtempSync(path.join(os.tmpdir(), 'checks-fxcopy-'))); };
-async function liveReady(d, max = 90e3) { return until(async () => { const s = await d.state().catch(() => null); return s && s.live && s.sessions > 0 && s.nodes > 0; }, max, 300); }
+// check-fast: through untilLive (drive.mjs), so a page that has stopped fails the check at once with its first error, and a
+// wait that runs out stops the program (the same floor: live data drawn within 90 s)
+async function liveReady(d, max = 90e3) { return untilLive(d, (s) => s && s.live && s.sessions > 0 && s.nodes > 0, max, { step: 300, stop: true }); }
 async function c027(ctx) {
   const fx = fixtureOf(ctx), { d } = await live(ctx, fx.dir); if ((await liveReady(d)) === null) return { value: 'the live page showed no data in 90 s', pass: false };
   await d.set({ page: 'now', level: 0 }, 2000); await d.paint();
@@ -597,7 +599,7 @@ async function c034(ctx) {
   const bad = [], seen = [];
   for (const [name, dir] of [['after', after], ['empty', emp]]) {
     const now = JSON.parse(fs.readFileSync(path.join(dir, 'fixture.json'), 'utf8')).now, day = new Date(now), want = DN[day.getDay()] + ' ' + day.getDate() + ' ' + MN[day.getMonth()];
-    const { d } = await live(ctx, dir); await until(async () => { const s = await d.state().catch(() => null); return s && s.live && s.nodes > 0; }, 60e3, 300); await sleep(2000);
+    const { d } = await live(ctx, dir); await untilLive(d, (s) => s && s.live && s.nodes > 0, 60e3, { step: 300 }); await sleep(2000);
     const x = await d.js('(function(){' + OP + 'var n=0;document.querySelectorAll(\'.n[data-k^="s:"]\').forEach(function(e){if(op(e)>0.05)n++});return {clock:(document.getElementById("clock")||{}).textContent||"",sessions:n,chips:(document.getElementById("chips")||{}).textContent||"",err:(document.getElementById("err")||{}).textContent||""}})()');
     seen.push(name + ': "' + x.clock + '", ' + x.sessions + ' sessions drawn');
     if (x.err) bad.push(name + ': page error ' + x.err); if (x.clock.indexOf(want) < 0) bad.push(name + ': the page names "' + x.clock + '", the fixture is ' + want);
@@ -720,7 +722,8 @@ async function c043(ctx) {
   const once = async (c) => {
     // step 0.4 (F7): the browser is opened after the target starts: attached to the build's own window it is the program's page
     const s = await target(c, fx.dir); d = await openEdge(c); await d.setInject(c.inject || null); await d.shift(s.now); await d.send('Page.navigate', { url: s.url });
-    const ok = await until(async () => { const x = await d.js('window.__tool?window.__tool.state():null').catch(() => null); return x && x.live && x.sessions > 0 && x.nodes > 0; }, 120e3, 100);
+    // check-fast: untilLive polls the same expression every 100 ms as before; a page that has stopped ends the check at once
+    const ok = await untilLive(d, (x) => x && x.live && x.sessions > 0 && x.nodes > 0, 120e3, { step: 100 });
     const t = ok === null ? null : Date.now() - s.t0; await stopTarget();
     // l2-fin-live-driver: headless Edge outlives the target and is blanked; the build's window ends with the program, and a
     // navigate sent to it got no answer (1 Dec: "no answer to Page.navigate")

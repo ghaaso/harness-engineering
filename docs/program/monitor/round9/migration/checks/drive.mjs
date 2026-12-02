@@ -209,11 +209,13 @@ export async function openEdge(ctx) {
   for (const end = Date.now() + waitMs; Date.now() < end;) { try { list = await (await fetch('http://127.0.0.1:' + port0 + '/json/list', { signal: AbortSignal.timeout(2000) })).json(); if (list.some((x) => x.type === 'page')) break; } catch { /* not up */ } await sleep(250); }
   if (!list || !list.some((x) => x.type === 'page')) { if (proc) proc.kill(); cannot(port ? 'not built: the program opened no page on its WebView2 debugging port ' + port + ' within ' + waitMs + ' ms (build.debugPort; it must honour WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS)' : 'headless Edge did not open its debugging port ' + DEBUG); }
   const ws = new WebSocket(list.find((x) => x.type === 'page').webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-  let seq = 0; const waits = new Map(), consoleLines = [];
+  // check-fast: pageErrors, the page's own uncaught errors since its main frame last navigated (untilLive names the first)
+  let seq = 0; const waits = new Map(), consoleLines = [], pageErrors = [];
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data), w = waits.get(m.id);
     if (w) { waits.delete(m.id); if (m.error) w.rej(new Error(m.error.message)); else w.res(m.result); }
-    if (m.method === 'Runtime.exceptionThrown') consoleLines.push(JSON.stringify(m.params.exceptionDetails).slice(0, 300));
+    if (m.method === 'Page.frameNavigated' && m.params.frame && !m.params.frame.parentId) pageErrors.length = 0;
+    if (m.method === 'Runtime.exceptionThrown') { consoleLines.push(JSON.stringify(m.params.exceptionDetails).slice(0, 300)); pageErrors.push(describeError(m.params.exceptionDetails)); }
     if (m.method === 'Runtime.consoleAPICalled') consoleLines.push((m.params.args || []).map((a) => a.value || a.description || '').join(' ').slice(0, 300));
   };
   // l2-fin-live-driver: a send on a closed connection (the program stopped, or the browser switched to the other side of a
@@ -223,7 +225,7 @@ export async function openEdge(ctx) {
   ws.addEventListener('close', () => { closed = closed || 'the page connection closed (' + mode + ')'; for (const [id, w] of waits) { waits.delete(id); w.rej(new Error(closed)); } });
   const send = (method, params = {}) => new Promise((res, rej) => { if (closed || ws.readyState !== 1) { rej(new Error((closed || 'the page connection is not open (' + mode + ')') + ': ' + method)); return; } const id = ++seq; waits.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (waits.has(id)) { waits.delete(id); rej(new Error('no answer to ' + method)); } }, 60e3); });
   await send('Page.enable'); await send('Runtime.enable');
-  const d = { proc, profile, mode, send, consoleLines, shiftId: null, w: 0, h: 0, isClosed: () => !!closed };
+  const d = { proc, profile, mode, send, consoleLines, pageErrors, shiftId: null, w: 0, h: 0, isClosed: () => !!closed };
   d.js = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error('in the page: ' + JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
   // RCHK3: two animation frames, or 150 ms when headless Edge draws none (after a resize it waits for a screenshot); a hang here
   // made C-023 "no answer to Runtime.evaluate"
@@ -287,6 +289,43 @@ export async function closeAll() { await stopTarget(); if (edge) edge.close(); }
 
 // Waits until fn() is truthy; returns the ms it took, or null after max ms.
 export async function until(fn, max, step = 250) { const t0 = Date.now(); while (Date.now() - t0 < max) { if (await fn()) return Date.now() - t0; await sleep(step); } return null; }
+// An error the page raised, as one line: its message and the first two places of its stack.
+export function describeError(ed) {
+  return String((ed && ed.exception && ed.exception.description) || (ed && ed.text) || 'an error with no text').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3).join(' | ').slice(0, 400);
+}
+// check-fast (2 Dec, the owner's "do it"): the wait for the page's live data, which stops when the page has stopped. Polls
+// window.__tool.state() every step ms until ok(state) holds (ms waited) or max ms pass (null). A page with no window.__tool
+// yet is still loading and is waited for, as before. A page whose own state() throws, an error raised in the page's code
+// (par-windows' level 2 run: the build's Wasm answered every call with `unknown kind "counts"`), answers no later poll:
+// once it has thrown on every poll for 2 s (a fault that clears within 2 s is still waited out), the program is stopped and
+// the check cannot run, with the page's first error since it was loaded as the reason (or, if the page reported none, the
+// error state() threw). Before, such a wait ran out its 60 to 120 s and the check said only "no data": C-043 took 628 s,
+// C-041 119 s and four checks 90 s each. stop: on running out of time, the program is stopped too (C-044 left its build
+// running on 7449 after its wait, and C-048 and C-049 then waited 120 s each for that copy to go).
+// Measured on the same build (2 Dec): its page does not throw from state(); it catches the Wasm error, writes it to its
+// error line (#err) and stays at 0 nodes for good. So a page also counts as stopped when its error line holds text and its
+// state (live, sessions, nodes) has not changed for 5 s (a healthy page shows no error line; one still loading changes
+// its counts as its read steps arrive). The reason is then the page's first uncaught error, else its error line.
+const LIVE_PROBE = '(function(){var e=document.getElementById("err");return {s:window.__tool?window.__tool.state():null,err:e?String(e.textContent||""):""}})()';
+export async function untilLive(d, ok, max, { step = 300, stop = false } = {}) {
+  const t0 = Date.now(); let since = null, thrown = '', key = null, still = null;
+  const stopped = async (why) => { const first = (d.pageErrors && d.pageErrors[0]) || why; await stopTarget(); cannot('the page stopped: ' + first); };
+  while (Date.now() - t0 < max) {
+    const r = await d.send('Runtime.evaluate', { expression: LIVE_PROBE, returnByValue: true, awaitPromise: true }).catch(() => null);
+    if (r && r.exceptionDetails) {
+      thrown = thrown || describeError(r.exceptionDetails); if (since === null) since = Date.now();
+      if (Date.now() - since >= 2000) await stopped(thrown);
+    } else if (r && r.result && r.result.value) {
+      since = null; const { s, err } = r.result.value; if (ok(s)) return Date.now() - t0;
+      const k = JSON.stringify(s ? [s.live, s.sessions, s.nodes] : null);
+      if (k !== key) { key = k; still = Date.now(); }
+      if (err.trim() && Date.now() - still >= 5000) await stopped(err.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 3).join(' | ').slice(0, 400));
+    }
+    await sleep(step);
+  }
+  if (stop) await stopTarget();
+  return null;
+}
 // The server-sent events of a target's /live feed: on(event, cb); close().
 // l1-repair (step 0.4): read with node:http, not fetch. With fetch the stream ended by the server (the target stopped, or a
 // socket closed) while undici's parser was paused threw assert(!this.paused) from the socket's 'end' handler (Parser.finish,
