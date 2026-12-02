@@ -14,7 +14,12 @@
 //     check that is not a page check (some hold port 7419 or start the program), and any P check no worker took; C-035 last.
 //     The results are merged in the registry's order and judged and recorded as one run. Without --lanes: as before.
 //     With the build as target (step 5.0, lanes.mjs): lane 1 takes C-044 first, and the cargo checks run on one side lane
-//     while it does, unless a file of targets.json's build entry lies in cargo's target folder; lanes 3 and 4 stay unused.
+//     while it does, unless a file of targets.json's build entry lies in cargo's target folder. par-windows (2 Dec): the
+//     other page checks of the build run on lanes 2 to 4 meanwhile, each lane its own copy of the program in its own window
+//     (drive.mjs, "Lanes"); the side lane takes page checks too once its cargo checks are done. QUIET and FIX: phase Q as before.
+//   --failed-from <file>  run only the ids that failed in that file: a run record (runs/*.json; ids accepted by the owner
+//     are left out) or the saved output of a run (its "FAIL <id> floor" lines). Its level is the record's unless --level is
+//     given. Like --only, a partial run leaves no run record.
 //   --lane <1..4>   run this process on that lane's ports (no queue: the caller answers for them)
 //   --lane-worker <dir> --phase P|Q   (internal) a lane worker; its slot from CHECKS_LANE_LABEL (drive.mjs)
 import fs from 'node:fs';
@@ -39,7 +44,21 @@ const args = process.argv.slice(2), opts = {};
 for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = args[i].slice(2); opts[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }
 // step 0.4 (folded): --targets <file> in place of checks/targets.json; a file that is not there stops the run (never a silent {})
 if (opts.targets) { if (opts.targets === true || !fs.existsSync(opts.targets)) { console.log('FAIL --targets floor a readable targets file found ' + (opts.targets === true ? 'no file named' : 'no file at ' + opts.targets)); process.exit(1); } useTargets(opts.targets); }
-const level = opts.level ? Number(opts.level) : null;
+// par-windows: --failed-from <file>, the ids that failed there (and the record's level), read before anything else
+const failedFrom = (() => {
+  if (!opts['failed-from']) return null;
+  const f = opts['failed-from'], stop = (why) => { console.log('FAIL --failed-from floor a run record or run output with its failed ids found ' + why); process.exit(1); };
+  if (f === true || !fs.existsSync(f)) stop(f === true ? 'no file named' : 'no file at ' + f);
+  if (opts.only) stop('--only given too (give one of the two)');
+  const text = fs.readFileSync(f, 'utf8'); let rec = null; try { rec = JSON.parse(text); } catch { /* the saved output of a run */ }
+  if (rec) {
+    if (!Array.isArray(rec.results)) stop('a JSON file with no results list');
+    return { level: Number(rec.level) || null, ids: [...new Set(rec.results.filter((r) => r && !r.pass && !r.accepted).map((r) => String(r.id)))] };
+  }
+  const ids = [...new Set([...text.matchAll(/^FAIL (\S+) floor /gm)].map((m) => m[1]).filter((id) => !id.startsWith('--')))];
+  return { level: null, ids };
+})();
+const level = opts.level ? Number(opts.level) : failedFrom && failedFrom.level ? failedFrom.level : null;
 const ctx = { opts, target: opts.target || 'build', level };
 // owner r58-0056 ("Yes, drop them"): the checks in checks/accepted.json still run and are shown as ACCEPTED with their owner
 // record and what they found, but they are not counted (not in the totals, not in the exit code). Every other check counts.
@@ -185,10 +204,11 @@ function hashDir(dir) { const o = {}; const go = (p) => { for (const e of fs.rea
 // ---- lanes (step 2.0): which check may run where
 // LANE_IDS: the page checks (they reach the page through drive.mjs, whose ports are the lane's). FIX: the fix group (shoot.mjs,
 // Edge on 9339, the target on targets.json's port; one run shared by the four). QUIET: a frame or timing floor against today in
-// the same run, so measured with no other lane running (a load on one side only would move the floor). With the build as
-// target every check runs on lane 1 (drive.mjs, "Lanes": one copy of the program can run, and its server in headless Edge on
-// lane 3 gave C-025 another result than its window on 30 Nov); lanes 2 to 4 run today's tool only, and beside the build only
-// the cargo checks, on one side lane while lane 1 runs C-044 (step 5.0, lanes.mjs).
+// the same run, so measured with no other lane running (a load on one side only would move the floor). par-windows (2 Dec):
+// with the build as target the page checks outside QUIET and FIX run on every lane, each lane its own copy of the program in
+// its own window (drive.mjs, "Lanes"; before, every check of the build ran on lane 1, as one copy could run and its server in
+// headless Edge on lane 3 gave C-025 another result than its window on 30 Nov); the cargo checks run on one side lane while
+// lane 1 runs C-044 (step 5.0, lanes.mjs).
 const FIX = ['C-001', 'C-003', 'C-004', 'C-024'];                              // fp-B4: C-002 left the fix group (fp-page.mjs)
 const QUIET = new Set([...FIX, 'C-006', 'C-011', 'C-013', 'C-041', 'C-043']);
 const LANE_IDS = new Set([...FIX, ...Object.keys(PAGE), ...Object.keys(FP_PAGE), 'C-032', 'C-046', 'C-062']);
@@ -198,7 +218,7 @@ function laneRefusal(id, side = false) {
   if (side && ctx.target !== 'today' && CARGO_IDS.includes(id)) return null;   // step 5.0: the side unit beside lane 1's C-044
   if (!LANE_IDS.has(id)) return 'lane ' + (LANE.slot + 1) + ': ' + id + ' is not a page check; it runs on lane 1 only';
   if (FIX.includes(id)) return 'lane ' + (LANE.slot + 1) + ': the fix group drives Edge on 9339 and the target on its own port; it runs on lane 1 only';
-  if (ctx.target !== 'today') return 'lane ' + (LANE.slot + 1) + ': ' + id + ' checks the build, which runs on lane 1 only';
+  if (QUIET.has(id)) return 'lane ' + (LANE.slot + 1) + ': ' + id + ' measures frames or time against today, so it runs on lane 1 with no other lane running';
   return null;
 }
 // kit-queue from this checkout, else from the main checkout (step 5.0: a unit's copy has no build folder of the kit, and
@@ -250,19 +270,20 @@ async function lanesRun(list) {
       if (!sideWhy) side = ids;
     }
   }
-  const inPage = (c) => LANE_IDS.has(c.id) && !QUIET.has(c.id), inP = (c) => inPage(c) || side.includes(c.id), pin = () => ctx.target !== 'today';
+  // par-windows: of the build only C-044 is pinned to lane 1 (it starts the side lane, and its ten-minute run is the longest)
+  const inPage = (c) => LANE_IDS.has(c.id) && !QUIET.has(c.id), inP = (c) => inPage(c) || side.includes(c.id), pin = (c) => ctx.target !== 'today' && c.id === COMPANION;
   const pinned = list.filter((c) => inPage(c) && pin(c)), first = side.length ? pinned.filter((c) => c.id === COMPANION) : [];
   const P = [...first, ...pinned.filter((c) => !first.includes(c)), ...list.filter((c) => inPage(c) && !pin(c))];
   P.forEach((c, i) => fs.writeFileSync(path.join(todo, String(i).padStart(3, '0') + (pin(c) ? '-p1' : '') + '.json'), JSON.stringify({ ids: [c.id] })));
   if (side.length) fs.writeFileSync(path.join(dir, SIDE), JSON.stringify({ ids: side }));
   console.log('lanes: ' + n + ' at once in ' + laneQ + '; phase P ' + P.length + ' page checks' + (side.length ? ' and ' + side.length + ' cargo checks on a side lane beside ' + COMPANION : '') + ', then phase Q on lane 1 alone; logs in ' + dir);
-  if (ctx.target !== 'today' && n > 1) console.log(side.length ? 'lanes: the build: page checks on lane 1 (one copy of the program); lanes 3 and 4 have nothing to take' : 'lanes: the build: every check on lane 1 (no side lane: ' + sideWhy + ')');
+  if (ctx.target !== 'today' && n > 1) console.log('lanes: the build: one copy of the program per lane, each in its own window' + (side.length ? '' : ' (no side lane: ' + sideWhy + ')'));
   const tag = 'checks-' + process.pid;
   // one start at a time: the next worker starts once the last one's slot names it (up to 10 s). Four kit-queue starts at
   // once broke one stale slot together on 30 Nov and three of them took slot 1 (kit-queue's stale check and its removal are
   // two steps); the two workers whose label was gone stopped at once, as LANE.error makes them
   const ws = [];
-  const units = ctx.target !== 'today' ? 1 + (side.length ? 1 : 0) : P.length;
+  const units = P.length + (side.length ? 1 : 0);
   for (let k = 0; k < Math.min(n, Math.max(1, units)); k++) {
     const label = tag + '-p' + (k + 1); ws.push(startWorker(dir, laneQ, 'P', label, { timeout: 7200, wait: 120 }));
     for (let i = 0; i < 40 && slotOf(label, laneQ) === null; i++) await new Promise((r) => setTimeout(r, 250));
@@ -302,10 +323,10 @@ async function laneWorker(dir, phase) {
     return 0;
   }
   const todo = path.join(dir, 'todo');
-  // step 5.0: a side lane takes the side unit (the build's cargo checks) while lane 1 runs C-044, and nothing else of the build
+  // step 5.0: a side lane takes the side unit (the build's cargo checks) while lane 1 runs C-044; par-windows: then, as every
+  // lane that did not get it, the page checks
   if (LANE.slot !== 0 && fs.existsSync(path.join(dir, SIDE))) {
     if (await sideClaim(dir, label)) { for (const id of readJson(path.join(dir, SIDE), { ids: [] }).ids) say(await runOne(checks.find((c) => c.id === id), true)); sideDone(dir); }
-    return 0;
   }
   let firstUnit = true;
   for (;;) {
@@ -365,9 +386,11 @@ async function baselineRun() {
   console.log((bad ? 'FAILED ' + bad : 'PASSED') + ': ' + (ids.length - bad) + ' of ' + ids.length + ' baseline measures written to ' + out);
   return bad ? 1 : 0;
 }
-if (!level && !opts.only) { console.error('usage: node run.mjs --level <1|2|3> | --list | --only <id,...>'); process.exit(2); }
+if (!level && !opts.only && !failedFrom) { console.error('usage: node run.mjs --level <1|2|3> | --list | --only <id,...> | --failed-from <file>'); process.exit(2); }
+if (failedFrom && !failedFrom.ids.length) { console.log('PASSED: nothing failed in ' + opts['failed-from'] + ', so nothing to run again'); process.exit(0); }
+if (failedFrom && !opts['lane-worker']) console.log('failed-from: ' + failedFrom.ids.length + ' ids that failed in ' + opts['failed-from'] + (level ? ', level ' + level : '') + ': ' + failedFrom.ids.join(','));
 
-const only = opts.only ? String(opts.only).split(',') : null;
+const only = opts.only ? String(opts.only).split(',') : failedFrom ? failedFrom.ids : null;
 const chosen = checks.filter((c) => (only ? only.includes(c.id) : forLevel(c)));
 if (only) for (const o of only) if (!checks.some((c) => c.id === o)) { console.log('FAIL ' + o + ' floor a check of that id found no such check'); process.exit(1); }
 const fxDir = opts.fixture || process.env.CHECKS_FIXTURE || readJson(path.join(HERE, 'config.json'), {}).fixture;
