@@ -107,3 +107,5 @@ No gate refused a call. No install, no download, no container started.
 
 - Built `columns/` (view, lagcurve, blocks, table) and `tests/graph_columns/` fixture; `test_columns_bruteforce_asof.py`
   passes through the lane (5 passed). Left: manifest, offset order, first stage (rows, linear, trees, arms, report).
+- `test_manifest_count.py` (3 passed) and `test_zero_learned_part_offset_order.py` (2 passed) through the lane; the
+  first stage (stage, trees, arms) is written, untested. Left: arms, recall report, weights-used tests; broken copies.
