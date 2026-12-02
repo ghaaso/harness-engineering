@@ -97,7 +97,9 @@ fn lane_of(value: Option<&str>, quiet: bool) -> Result<u8, String> {
         .parse::<u8>()
         .ok()
         .filter(|n| LANE_PORTS.iter().any(|&(lane, _)| lane == *n))
-        .ok_or_else(|| format!("{LANE_VAR}={value} names no lane of 1 to 4; this copy runs as lane 1"))
+        .ok_or_else(|| {
+            format!("{LANE_VAR}={value} names no lane of 1 to 4; this copy runs as lane 1")
+        })
 }
 
 /// The one-copy port of a lane (lane 1's for a lane not listed).
@@ -566,7 +568,8 @@ mod tests {
     fn each_lane_past_the_first_has_its_own_data_folder() {
         let base = Path::new("C:/data/session-tool");
         assert_eq!(lane_data(base, 1), base);
-        let folders: std::collections::BTreeSet<_> = (2..=4).map(|lane| lane_data(base, lane)).collect();
+        let folders: std::collections::BTreeSet<_> =
+            (2..=4).map(|lane| lane_data(base, lane)).collect();
         assert_eq!(folders.len(), 3, "three different folders");
         assert!(folders.contains(&base.join("lane-2")));
         assert!(folders.iter().all(|f| f.starts_with(base) && f != base));
