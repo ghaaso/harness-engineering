@@ -87,6 +87,8 @@ pub struct Clock {
     pub last_tick: f64,
     /// The hook-call count of the last laid-out frame (`None` before the first).
     pub last_idx: Option<usize>,
+    /// The end as the last frame left it: History whose minute is at or past it rests at its end.
+    pub last_end: f64,
     /// Epoch milliseconds of minute 0 of the replay's day (the reader's minutes count from it).
     pub origin_ms: f64,
     /// Each session's changes of status, from the reader.
@@ -114,6 +116,7 @@ impl Clock {
             last_ts: 0.0,
             last_tick: -1.0,
             last_idx: None,
+            last_end: t1,
             origin_ms: 0.0,
             tracks: Vec::new(),
             shown: Vec::new(),
@@ -161,7 +164,17 @@ impl Clock {
             if self.m >= self.t1 {
                 self.playing = false;
             }
+        } else if self.live && !self.holding {
+            // Live History, resting: the record ends at the newest read (a read sets the end) or the wall clock,
+            // whichever is later. Resting at the end, the minute moves on with it, so the newest read is shown as it
+            // was read and not as "not known" for the seconds between two reads. A minute he moved back stays put.
+            let at_end = self.m >= self.last_end;
+            self.t1 = js::max(self.t1, now_m);
+            if at_end {
+                self.m = self.t1;
+            }
         }
+        self.last_end = self.t1;
         let tick = (self.m * 4.0).floor();
         let idx = upper_bound(hook, self.m);
         let again = dirty || !js::feq(tick, self.last_tick) || self.last_idx != Some(idx);

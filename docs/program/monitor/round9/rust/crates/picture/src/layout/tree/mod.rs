@@ -32,7 +32,7 @@ use super::input::{Level, SessionState};
 use super::js;
 use super::parts::{Gap, quiet_gaps};
 use super::shapes::{TextSpec, colors, text as put_text};
-use super::text::{day_name, dur, fit, hm, tw, wrap};
+use super::text::{MeasureText, day_name, dur, fit, hm, tw, wrap};
 use super::{Ctx, Out, Put, uniq};
 use truth::{Known, Status};
 
@@ -100,6 +100,8 @@ pub struct Band {
     /// Still quiet at `now`.
     pub open: bool,
     pub y: f64,
+    /// Its height: one line of words is `BAND_H`; words that wrap inside the band make it taller.
+    pub h: f64,
 }
 
 /// One helper of the opened session as levels 2 and 3 place it (`q` of draw.js).
@@ -165,6 +167,8 @@ pub const BAND_H: f64 = 28.0;
 /// Text sizes of a folded stretch in History: larger than the 13 px it had (his point 9); the band is 28 px high.
 const BAND_T: f64 = 15.0;
 const BAND_P: f64 = 14.0;
+/// How much taller a band grows for each further line of its words.
+const BAND_LINE: f64 = 24.0;
 
 impl Tree {
     /// A node's number by a reader; `0` for an index that is not there (draw.js would read `undefined`).
@@ -577,21 +581,43 @@ impl Tree {
     }
 }
 
+/// How the roots stand. `Rows`: side by side, wrapping into rows at the width (Now). `Clock` (History): one under
+/// another in order of start, and what an opened box holds one under another below it, so the clock down the side
+/// writes every box's own time on its own row, in order, and a folded stretch always falls between two rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Arrange {
+    Rows,
+    Clock,
+}
+
 /// Puts the shown sessions in a normal tree: roots in a row (wrapping into rows when they do not fit), each with its children below it (see `Tree::block`).
 /// Sets `y`, `cx` (centred on 0), `tree_l`, `tree_r`, `tree_bottom`. No rails and no sideways scroll for any box
-/// that fits. `avail` is the width the picture may have.
-fn lay_normal(tree: &mut Tree, avail: f64) {
-    let roots: Vec<usize> = tree
+/// that fits. `avail` is the width the picture may have; `arrange` says how the roots stand.
+fn lay_normal(tree: &mut Tree, avail: f64, arrange: Arrange) {
+    let mut roots: Vec<usize> = tree
         .shown
         .iter()
         .copied()
         .filter(|&i| tree.all.get(i).is_some_and(|n| n.parent.is_none()))
         .collect();
+    let clock = arrange == Arrange::Clock;
+    if clock {
+        // stable; a start that is not known orders after every known one (R-090: no time is made up for it)
+        let start = |i: usize| tree.all.get(i).and_then(|n| n.start).unwrap_or(f64::NAN);
+        roots.sort_by(|&a, &b| js::cmp_num(start(a), start(b)));
+    }
     let mut placed: Placed = Vec::new();
     let (mut x, mut y, mut row_h, mut tree_w) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     for &r in &roots {
-        let b = tree.block(r, js::min(tree.ideal_w(r, 0), avail), 0);
-        if x > 0.0 && x + b.w > avail {
+        // on the clock a block is given only its root's own width: what it opened wraps one under another
+        let room = if clock {
+            let (a, rr) = tree.reach(r);
+            a + rr
+        } else {
+            js::min(tree.ideal_w(r, 0), avail)
+        };
+        let b = tree.block(r, room, 0);
+        if x > 0.0 && (clock || x + b.w > avail) {
             y += row_h + CARD_GAP;
             x = 0.0;
             row_h = 0.0;
@@ -617,9 +643,11 @@ fn lay_normal(tree: &mut Tree, avail: f64) {
 
 /// Makes room for each folded quiet stretch: the band stands above the first session that started after it, and that
 /// session and everything level with or below it move down. A stretch after the last session stands under the tree.
-/// The sessions stay a tree; only the clock down the side reads their times.
-fn place_bands(tree: &mut Tree, gaps: &[Band]) {
-    const ROOM: f64 = 12.0 + BAND_H + 14.0;
+/// The sessions stay a tree; only the clock down the side reads their times. Each band is as tall as its words need
+/// once they wrap inside it ([`band_words`]).
+fn place_bands(ctx: &Ctx<'_>, tree: &mut Tree, gaps: &[Band]) {
+    let (bx0, right) = band_span(tree);
+    let tall = |g: &Band| -> f64 { band_words(ctx, g, right - bx0 - 16.0).h() };
     let shown = tree.shown.clone();
     let mut bands: Vec<Band> = Vec::new();
     let mut bottom = tree.tree_bottom;
@@ -636,6 +664,8 @@ fn place_bands(tree: &mut Tree, gaps: &[Band]) {
             })
             .map(|&i| tree.val(i, |n| n.y))
             .reduce(js::min);
+        let h = tall(g);
+        let room = 12.0 + h + 14.0;
         match top {
             Some(t) => {
                 if first_start.is_some_and(|s| s < edge) {
@@ -643,19 +673,24 @@ fn place_bands(tree: &mut Tree, gaps: &[Band]) {
                         if let Some(n) = tree.all.get_mut(i)
                             && n.y >= t
                         {
-                            n.y += ROOM;
+                            n.y += room;
                         }
                     }
-                    bands.push(Band { y: t + 12.0, ..*g });
-                    bottom += ROOM;
+                    bands.push(Band {
+                        y: t + 12.0,
+                        h,
+                        ..*g
+                    });
+                    bottom += room;
                 }
             }
             None => {
                 bands.push(Band {
                     y: bottom + 12.0,
+                    h,
                     ..*g
                 });
-                bottom += 12.0 + BAND_H;
+                bottom += 12.0 + h;
             }
         }
     }
@@ -694,9 +729,9 @@ pub fn lay_tree_opened(
 /// Lays the tree out in `avail` width. Where a wrapped row still leaves a card past the width, that card is made
 /// narrower (its name wraps inside it, whole) and the tree is laid out again, until nothing is past the width or
 /// the cards are at their narrowest.
-fn narrow_cards_to_fit(ctx: &Ctx<'_>, tree: &mut Tree, avail: f64) {
+fn narrow_cards_to_fit(ctx: &Ctx<'_>, tree: &mut Tree, avail: f64, arrange: Arrange) {
     for _ in 0..12 {
-        lay_normal(tree, avail);
+        lay_normal(tree, avail, arrange);
         let limit = tree.tree_l + avail;
         let mut over: Vec<(usize, f64)> = Vec::new();
         for &i in &tree.shown {
@@ -721,7 +756,7 @@ fn narrow_cards_to_fit(ctx: &Ctx<'_>, tree: &mut Tree, avail: f64) {
             }
         }
     }
-    lay_normal(tree, avail);
+    lay_normal(tree, avail, arrange);
 }
 
 /// The box roots of the opened levels as nodes, level by level, each with its box (the module's contract).
@@ -814,6 +849,7 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
                         gap: Gap { from: g.from, to },
                         open: g.to > now,
                         y: 0.0,
+                        h: BAND_H,
                     });
                 }
             }
@@ -823,11 +859,17 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
                 gap: Gap { from: e, to: now },
                 open: true,
                 y: 0.0,
+                h: BAND_H,
             });
         }
     }
-    narrow_cards_to_fit(ctx, tree, page_w);
-    place_bands(tree, &gaps);
+    let arrange = if hist && group.is_none() {
+        Arrange::Clock
+    } else {
+        Arrange::Rows
+    };
+    narrow_cards_to_fit(ctx, tree, page_w, arrange);
+    place_bands(ctx, tree, &gaps);
     let roots: Vec<f64> = shown
         .iter()
         .filter_map(|&i| tree.all.get(i))
@@ -940,7 +982,7 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         .collect();
     for b in &tree.bands {
         pts.push((b.gap.from, b.y));
-        pts.push((b.gap.to, b.y + BAND_H));
+        pts.push((b.gap.to, b.y + b.h));
     }
     pts.push((now, tree.tree_bottom + 14.0));
     pts.sort_by(|a, b| js::cmp_num(a.0, b.0));
@@ -1038,22 +1080,126 @@ pub fn draw_clock(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     );
     out.list.end();
     tree.tree_bottom += 28.0;
-    let bx0 = margin_x - 150.0;
     for b in tree.bands.clone() {
-        draw_band(ctx, tree, out, &b, bx0);
+        draw_band(ctx, tree, out, &b);
     }
 }
 
-/// One folded stretch: the hatched hit area (`band:`) and its label over it (`bandt:`).
-fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
+/// Where a folded stretch's band runs: from under the clock's margin to the tree's right side.
+fn band_span(tree: &Tree) -> (f64, f64) {
+    let bx0 = tree.tree_l - 14.0 - 150.0;
+    let right = if tree.rails { tree.bus_x } else { tree.tree_r };
+    (bx0, right)
+}
+
+/// One run of a folded stretch's words on one line: the text, where it starts, its width, its line, and whether it
+/// is the stretch (bold) or what the records hold for it.
+#[derive(Debug, Clone, PartialEq)]
+struct BandPiece {
+    text: String,
+    x: f64,
+    w: f64,
+    line: usize,
+    bold: bool,
+}
+
+/// A folded stretch's words placed in lines inside the band: the stretch, what the records hold for it, and the chip
+/// of who waited for him. Words go on while they fit and wrap to the next line when they do not, so the band never
+/// stands wider than the page gives it (B9: at 600 px it stood 709 px wide and the page scrolled sideways).
+#[derive(Debug, Clone, Default, PartialEq)]
+struct BandWords {
+    pieces: Vec<BandPiece>,
+    /// Who waited for him through the stretch, in lines; empty when nobody did.
+    chip: Vec<String>,
+    chip_x: f64,
+    chip_w: f64,
+    chip_line: usize,
+    lines: usize,
+    /// The widest line, the white ground and the chip included.
+    w: f64,
+}
+
+impl BandWords {
+    /// The band's height for its lines.
+    fn h(&self) -> f64 {
+        BAND_H + BAND_LINE * js::num(self.lines.saturating_sub(1))
+    }
+
+    /// The right end of the white ground behind the words on `line` (12 px past the last word), 0 with none.
+    fn ground_w(&self, line: usize) -> f64 {
+        self.pieces
+            .iter()
+            .filter(|p| p.line == line)
+            .map(|p| p.x + p.w + 12.0)
+            .fold(0.0, js::max)
+    }
+
+    /// Puts `word` after the words placed so far: on the run of the last piece when `join` and it fits, else as a new
+    /// piece 10 px after the line's last word, or at the start of the next line when it does not fit there.
+    fn put(&mut self, m: &dyn MeasureText, word: &str, style: (bool, bool), limit: f64) {
+        let (bold, join) = style;
+        let weight = if bold { 600.0 } else { 400.0 };
+        let line = self.lines.saturating_sub(1);
+        let end = self.ground_w(line) - 12.0;
+        if let Some(last) = self.pieces.last_mut().filter(|p| join && p.line == line) {
+            let text = format!("{} {word}", last.text);
+            let w = tw(m, &text, BAND_T, weight);
+            if last.x + w <= limit {
+                last.text = text;
+                last.w = w;
+                return;
+            }
+        } else if end > 0.0 {
+            let w = tw(m, word, BAND_T, weight);
+            if end + 10.0 + w <= limit {
+                self.pieces.push(BandPiece {
+                    text: word.to_string(),
+                    x: end + 10.0,
+                    w,
+                    line,
+                    bold,
+                });
+                return;
+            }
+        }
+        // the next line, unless this is the band's first word
+        let line = if end > 0.0 {
+            self.lines = self.lines.saturating_add(1);
+            line.saturating_add(1)
+        } else {
+            line
+        };
+        self.pieces.push(BandPiece {
+            text: word.to_string(),
+            x: 12.0,
+            w: tw(m, word, BAND_T, weight),
+            line,
+            bold,
+        });
+    }
+}
+
+/// The words of band `b` in lines no wider than `room`. The stretch reads "no record read for ...": it is a gap in
+/// what was read, not a fact about the sessions (his point 10; a session the tool did not read may have run then).
+fn band_words(ctx: &Ctx<'_>, b: &Band, room: f64) -> BandWords {
     let (m, day) = (ctx.measure, ctx.day);
     let g = b.gap;
-    let t1 = if b.open {
+    let stretch = if b.open {
         format!("since {}", hm(day, g.from))
     } else {
         format!("{} to {}", hm(day, g.from), hm(day, g.to))
     };
-    let t2 = format!("nothing ran for {}", dur(g.to - g.from));
+    let held = format!("no record read for {}", dur(g.to - g.from));
+    let room = js::max(24.0, room);
+    let mut out = BandWords {
+        lines: 1,
+        ..BandWords::default()
+    };
+    for (bold, text) in [(true, stretch), (false, held)] {
+        for (k, word) in js::split_spaces(&text).into_iter().enumerate() {
+            out.put(m, word, (bold, k > 0), room - 12.0);
+        }
+    }
     let waited: Vec<&str> = day
         .sessions
         .iter()
@@ -1064,26 +1210,42 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         })
         .map(|s| s.tag.as_str())
         .collect();
-    let w1 = tw(m, &t1, BAND_T, 600.0);
-    let w2 = tw(m, &t2, BAND_T, 400.0);
-    let wt = if waited.is_empty() {
-        String::new()
-    } else {
-        format!("{} waited for you", waited.join(", "))
-    };
-    let ww = if wt.is_empty() {
-        0.0
-    } else {
-        tw(m, &wt, BAND_P, 600.0) + 36.0
-    };
-    let lw = 12.0 + w1 + 10.0 + w2 + 12.0;
-    let tot = lw + if js::truthy(ww) { ww + 8.0 } else { 0.0 };
-    let tx = if tree.rails {
-        tree.tree_l
-    } else {
-        js::max(tree.tree_l, -tot / 2.0)
-    };
-    let right = if tree.rails { tree.bus_x } else { tree.tree_r };
+    if !waited.is_empty() {
+        let wt = format!("{} waited for you", waited.join(", "));
+        let one = tw(m, &wt, BAND_P, 600.0) + 36.0;
+        let last = out.lines.saturating_sub(1);
+        let after = out.ground_w(last) + 8.0;
+        if after + one <= room {
+            out.chip = vec![wt];
+            (out.chip_x, out.chip_w, out.chip_line) = (after, one, last);
+        } else {
+            out.chip = wrap(m, &wt, BAND_P, 600.0, js::max(0.0, room - 36.0), 1e9);
+            let widest = out
+                .chip
+                .iter()
+                .map(|l| tw(m, l, BAND_P, 600.0))
+                .fold(0.0, js::max);
+            (out.chip_x, out.chip_w, out.chip_line) = (0.0, widest + 36.0, out.lines);
+            out.lines = out.lines.saturating_add(out.chip.len());
+        }
+    }
+    out.w = (0..out.lines).map(|l| out.ground_w(l)).fold(0.0, js::max);
+    if !out.chip.is_empty() {
+        out.w = js::max(out.w, out.chip_x + out.chip_w);
+    }
+    out
+}
+
+/// One folded stretch: the hatched hit area (`band:`) and its words over it (`bandt:`), in the lines [`band_words`]
+/// gives them inside the band, so the band is never wider than the tree and its margin.
+fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band) {
+    let day = ctx.day;
+    let g = b.gap;
+    let (bx0, right) = band_span(tree);
+    let words = band_words(ctx, b, right - bx0 - 16.0);
+    let tot = words.w;
+    let mid = (tree.tree_l + tree.tree_r) / 2.0;
+    let tx = js::max(bx0 + 8.0, js::min(mid - tot / 2.0, right - 8.0 - tot));
     let bw = js::max(right - bx0, tx + tot + 8.0 - bx0);
     let (go, act) = (format!("Go to {}", hm(day, g.to)), format!("t:{}", g.to));
     out.begin_put(&Put {
@@ -1092,7 +1254,7 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         x: bx0,
         y: b.y,
         w: bw,
-        h: BAND_H,
+        h: b.h,
         act: &act,
         back: true,
         tip: &go,
@@ -1104,7 +1266,7 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
             (Attr::X, Val::Num(0.0)),
             (Attr::Y, Val::Num(0.0)),
             (Attr::Width, Val::Num(js::r1(bw))),
-            (Attr::Height, Val::Num(BAND_H)),
+            (Attr::Height, Val::Num(js::r1(b.h))),
             (Attr::Rx, Val::Num(5.0)),
             (Attr::Fill, Val::Str("url(#hatch)")),
             (Attr::Stroke, Val::Str("#e1e4e9")),
@@ -1117,39 +1279,51 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
         x: tx,
         y: b.y,
         w: tot,
-        h: BAND_H,
+        h: b.h,
         act: &act,
         back: false,
         tip: &go,
     });
-    rect(
-        out,
-        &[
-            (Attr::X, Val::Num(0.0)),
-            (Attr::Y, Val::Num(3.0)),
-            (Attr::Width, Val::Num(js::r1(lw))),
-            (Attr::Height, Val::Num(BAND_H - 6.0)),
-            (Attr::Rx, Val::Num(4.0)),
-            (Attr::Fill, Val::Str("#fff")),
-        ],
-    );
-    label(out, (12.0, 19.5), &t1, (BAND_T, 600.0, colors::INK), None);
-    label(
-        out,
-        (12.0 + w1 + 10.0, 19.5),
-        &t2,
-        (BAND_T, 400.0, colors::GREY),
-        None,
-    );
-    if js::truthy(ww) {
-        let px = lw + 8.0;
+    for line in 0..words.lines {
+        let ground = words.ground_w(line);
+        if ground > 0.0 {
+            rect(
+                out,
+                &[
+                    (Attr::X, Val::Num(0.0)),
+                    (Attr::Y, Val::Num(3.0 + BAND_LINE * js::num(line))),
+                    (Attr::Width, Val::Num(js::r1(ground))),
+                    (Attr::Height, Val::Num(BAND_H - 6.0)),
+                    (Attr::Rx, Val::Num(4.0)),
+                    (Attr::Fill, Val::Str("#fff")),
+                ],
+            );
+        }
+    }
+    for p in &words.pieces {
+        let style = if p.bold {
+            (BAND_T, 600.0, colors::INK)
+        } else {
+            (BAND_T, 400.0, colors::GREY)
+        };
+        label(
+            out,
+            (p.x, 19.5 + BAND_LINE * js::num(p.line)),
+            &p.text,
+            style,
+            None,
+        );
+    }
+    if !words.chip.is_empty() {
+        let (px, top) = (words.chip_x, BAND_LINE * js::num(words.chip_line));
+        let more = BAND_LINE * js::num(words.chip.len().saturating_sub(1));
         rect(
             out,
             &[
                 (Attr::X, Val::Num(js::r1(px))),
-                (Attr::Y, Val::Num(4.0)),
-                (Attr::Width, Val::Num(js::r1(ww))),
-                (Attr::Height, Val::Num(20.0)),
+                (Attr::Y, Val::Num(top + 4.0)),
+                (Attr::Width, Val::Num(js::r1(words.chip_w))),
+                (Attr::Height, Val::Num(20.0 + more)),
                 (Attr::Rx, Val::Num(10.0)),
                 (Attr::Fill, Val::Str(colors::WAIT_BG)),
                 (Attr::Stroke, Val::Str(colors::WAIT)),
@@ -1161,20 +1335,22 @@ fn draw_band(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out, b: &Band, bx0: f64) {
                 out,
                 &[
                     (Attr::X, Val::Num(js::r1(px + dx))),
-                    (Attr::Y, Val::Num(9.0)),
+                    (Attr::Y, Val::Num(top + 9.0)),
                     (Attr::Width, Val::Num(3.0)),
                     (Attr::Height, Val::Num(10.0)),
                     (Attr::Fill, Val::Str(colors::WAIT)),
                 ],
             );
         }
-        label(
-            out,
-            (px + 25.0, 19.2),
-            &wt,
-            (BAND_P, 600.0, colors::WAIT),
-            None,
-        );
+        for (j, t) in words.chip.iter().enumerate() {
+            label(
+                out,
+                (px + 25.0, top + 19.2 + BAND_LINE * js::num(j)),
+                t,
+                (BAND_P, 600.0, colors::WAIT),
+                None,
+            );
+        }
     }
     out.list.end();
 }
@@ -1304,7 +1480,7 @@ mod tests {
     #[test]
     fn children_hang_below_their_parent_and_it_stands_over_them() -> Result<(), String> {
         let mut t = pills(&[None, Some(0), Some(0), Some(1)], 100.0);
-        lay_normal(&mut t, 1e9);
+        lay_normal(&mut t, 1e9, Arrange::Rows);
         let (p, a, b, c) = (at(&t, 0)?, at(&t, 1)?, at(&t, 2)?, at(&t, 3)?);
         assert!(
             p.y < a.y && js::feq(a.y, b.y) && a.y < c.y,
@@ -1326,7 +1502,7 @@ mod tests {
             .chain((0..6).map(|_| Some(0)))
             .collect();
         let mut t = pills(&parents, 100.0);
-        lay_normal(&mut t, 330.0);
+        lay_normal(&mut t, 330.0, Arrange::Rows);
         let (l, r) = (t.tree_l, t.tree_r);
         assert!(r - l <= 330.0 + 1e-6, "no sideways scroll: {}", r - l);
         let p = at(&t, 0)?;
@@ -1350,7 +1526,7 @@ mod tests {
     #[test]
     fn several_roots_share_the_width() -> Result<(), String> {
         let mut t = pills(&[None, None, None, Some(0), Some(0), Some(1)], 120.0);
-        lay_normal(&mut t, 420.0);
+        lay_normal(&mut t, 420.0, Arrange::Rows);
         assert!(t.tree_r - t.tree_l <= 420.0 + 1e-6);
         assert!(js::feq(at(&t, 0)?.y, 0.0));
         Ok(())
