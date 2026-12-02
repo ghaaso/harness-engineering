@@ -9,10 +9,10 @@ use super::hits::{Bounds, BoxKind, HitBox, HookAnchor, SessAnchor};
 use super::input::{Level, Memory};
 use super::js;
 use super::shapes::{TextSpec, check, colors, dia, tag_w, text as put_text, tri};
-use super::text::tw;
+use super::text::{dur, tw};
 use super::tree::Tree;
 use super::{Ctx, Out, Put, uniq};
-use super::{HOOKS_SOURCE, Readings};
+use super::{HOOKS_SOURCE, Readings, SECONDS};
 use truth::{Known, Rule, Why};
 
 /// One group of hooks under a caption.
@@ -147,18 +147,43 @@ pub struct Block {
     pub read: Known<()>,
     /// Minutes since the read, when the read time is known.
     pub age: Option<f64>,
-    /// Whether the reading is older than the reader's interval; `None` when the read time is not known.
+    /// Whether the reading is older than its limit; `None` when the read time or the limit is not known.
     pub stale: Option<bool>,
+    /// The facts the age line rests on: the read, and, where the limit is known (the line or the frame then says
+    /// stale or fresh), the limit and the reads under it.
+    pub age_under: Vec<Known<()>>,
     /// The sessions the block stands for: every tag with a result on some hook.
     pub tags: Vec<String>,
 }
 
-/// The block's line under the counts: how old the reading is, or that nobody told its time.
-fn age_line(age: Option<f64>, stale: Option<bool>, interval: f64) -> String {
-    match (age, stale) {
-        (Some(a), Some(true)) => format!("stale: read {a:.0} min ago, limit {interval:.0}"),
-        (Some(a), _) => format!("read {a:.0} min ago"),
-        (None, _) => "age not known".to_string(),
+/// A span of time in words, never rounded to nothing: whole seconds under two minutes ("40 s"), then minutes and hours
+/// as `dur` writes them ("3 min", "1 h 05 min").
+fn span(seconds: f64) -> String {
+    if seconds < 2.0 * SECONDS {
+        format!("{seconds} s")
+    } else {
+        dur(seconds / SECONDS)
+    }
+}
+
+/// The block's line under the counts: how old the reading is, or that nobody told its time; with "stale" and the limit
+/// when the reading is older than its limit. Age and limit are compared in whole seconds (`SourceReading::stale`) and
+/// shown in that unit wherever coarser words would read as equal, so the line never contradicts the word "stale"
+/// (B12: "stale: read 0 min ago, limit 0").
+fn age_line(age: Option<f64>, limit: Option<f64>, stale: Option<bool>) -> String {
+    let secs = |minutes: f64| js::round(minutes * SECONDS);
+    match (age, limit, stale) {
+        (Some(a), Some(l), Some(true)) => {
+            let (a, l) = (secs(a), secs(l));
+            let (aw, lw) = (span(a), span(l));
+            if aw == lw {
+                format!("stale: read {a} s ago, limit {l} s")
+            } else {
+                format!("stale: read {aw} ago, limit {lw}")
+            }
+        }
+        (Some(a), _, _) => format!("read {} ago", span(secs(a))),
+        (None, _, _) => "age not known".to_string(),
     }
 }
 
@@ -348,7 +373,7 @@ fn place_block(ctx: &Ctx<'_>, readings: &Readings, wall: &mut Wall) {
     let m = ctx.measure;
     let now = ctx.cfg.now;
     let reading = readings.of(HOOKS_SOURCE);
-    let (title, read, age, stale, interval) = match reading {
+    let (title, read, age, stale, limit, age_under) = match reading {
         Some(r) => {
             let read = r.read_at.ground();
             let age = match r.age(now) {
@@ -360,15 +385,25 @@ fn place_block(ctx: &Ctx<'_>, readings: &Readings, wall: &mut Wall) {
             } else {
                 "Hooks, read time not known".to_string()
             };
-            (title, read, age, r.stale(now), r.interval)
+            let stale = r.stale(now);
+            let under = if stale.is_some() {
+                r.stale_under()
+            } else {
+                vec![read.clone()]
+            };
+            (title, read, age, stale, r.limit_value(), under)
         }
-        None => (
-            "Hooks, read time not known".to_string(),
-            Known::not_known(Why::NotSent),
-            None,
-            None,
-            0.0,
-        ),
+        None => {
+            let read = Known::not_known(Why::NotSent);
+            (
+                "Hooks, read time not known".to_string(),
+                read.clone(),
+                None,
+                None,
+                None,
+                vec![read],
+            )
+        }
     };
     let count = |word: &str| ctx.state.marks.iter().filter(|k| k.result == word).count();
     let mut tags: Vec<String> = Vec::new();
@@ -385,7 +420,7 @@ fn place_block(ctx: &Ctx<'_>, readings: &Readings, wall: &mut Wall) {
             }
         }
     }
-    let age_text = age_line(age, stale, interval);
+    let age_text = age_line(age, limit, stale);
     let counts_w = BLOCK_PAD * 2.0
         + 2.0 * BLOCK_MARK
         + tw(m, &format!("{} refused", count("refused")), 13.0, 400.0)
@@ -409,6 +444,7 @@ fn place_block(ctx: &Ctx<'_>, readings: &Readings, wall: &mut Wall) {
         read,
         age,
         stale,
+        age_under,
         tags,
     };
     wall.gh = BLOCK_H;
@@ -979,7 +1015,7 @@ fn draw_block(b: &Block, ctx: &Ctx<'_>, out: &mut Out) {
         (BLOCK_PAD, 74.0),
         (13.0, 400.0, read_fill),
         &b.age_text,
-        std::slice::from_ref(&b.read),
+        &b.age_under,
     );
     out.list.end();
     out.keep.push(Bounds {
@@ -1091,9 +1127,21 @@ mod tests {
     use crate::layout::SourceReading;
     use crate::layout::input::{Config, Day, FileFacts, Mark, State};
     use crate::layout::text::ApproxMeasure;
-    use truth::Place;
+    use truth::{Basis, Place};
 
-    fn block_of(read_at: Option<Known<f64>>, marks: &[(&str, &str)]) -> Result<Block, String> {
+    fn read_place(at_ms: f64) -> Place {
+        Place::Read {
+            source: HOOKS_SOURCE.into(),
+            at_ms,
+        }
+    }
+
+    /// The block at minute 100, read at `read_at`, its limit `limit` minutes (worked out from two reads) or not known.
+    fn block_with(
+        read_at: Option<Known<f64>>,
+        limit: Option<f64>,
+        marks: &[(&str, &str)],
+    ) -> Result<Block, String> {
         let day = Day::default();
         let state = State {
             marks: marks
@@ -1124,7 +1172,18 @@ mod tests {
                     source: HOOKS_SOURCE.into(),
                     clock: "20:02".into(),
                     read_at: at,
-                    interval: 15.0,
+                    limit: limit.map_or_else(
+                        || Known::not_known(Why::NoRecord),
+                        |l| Known::worked_out(l, Rule::CountedFromFacts),
+                    ),
+                    limit_reads: limit
+                        .map(|l| {
+                            vec![
+                                Known::recorded((), read_place(0.0)),
+                                Known::recorded((), read_place(l * 60_000.0)),
+                            ]
+                        })
+                        .unwrap_or_default(),
                 })
                 .into_iter()
                 .collect(),
@@ -1137,14 +1196,12 @@ mod tests {
         wall.block.ok_or_else(|| "no block was placed".to_string())
     }
 
+    fn block_of(read_at: Option<Known<f64>>, marks: &[(&str, &str)]) -> Result<Block, String> {
+        block_with(read_at, Some(15.0), marks)
+    }
+
     fn at(minute: f64) -> Known<f64> {
-        Known::recorded(
-            minute,
-            Place::Read {
-                source: HOOKS_SOURCE.into(),
-                at_ms: 0.0,
-            },
-        )
+        Known::recorded(minute, read_place(0.0))
     }
 
     #[test]
@@ -1169,11 +1226,42 @@ mod tests {
     }
 
     #[test]
-    fn a_reading_past_the_interval_is_stale_and_says_so() -> Result<(), String> {
+    fn a_reading_past_its_limit_is_stale_and_says_so_with_the_unit() -> Result<(), String> {
         let b = block_of(Some(at(60.0)), &[])?;
         assert_eq!(b.stale, Some(true));
-        assert_eq!(b.age_text, "stale: read 40 min ago, limit 15");
+        assert_eq!(b.age_text, "stale: read 40 min ago, limit 15 min");
         assert_eq!((b.refused, b.failed), (0, 0));
+        // the line rests on the read, the worked-out limit and the two reads under it
+        assert_eq!(b.age_under.len(), 4);
+        assert_eq!(truth::weakest(&b.age_under), Basis::WorkedOut);
+        Ok(())
+    }
+
+    #[test]
+    fn a_limit_under_a_minute_is_written_in_seconds_never_as_zero() -> Result<(), String> {
+        // B12: the limit was 0.25 min printed "limit 0" and every read was stale
+        let fresh = block_with(Some(at(100.0 - 12.0 / 60.0)), Some(0.25), &[])?;
+        assert_eq!(fresh.stale, Some(false));
+        assert_eq!(fresh.age_text, "read 12 s ago");
+        let late = block_with(Some(at(98.0)), Some(0.25), &[])?;
+        assert_eq!(late.stale, Some(true));
+        assert_eq!(late.age_text, "stale: read 2 min ago, limit 15 s");
+        let later = block_with(Some(at(90.0)), Some(0.25), &[])?;
+        assert_eq!(later.age_text, "stale: read 10 min ago, limit 15 s");
+        // words that would read as equal ("3 min" and "3 min") are given in seconds
+        let close = block_with(Some(at(100.0 - 3.3)), Some(3.1), &[])?;
+        assert_eq!(close.stale, Some(true));
+        assert_eq!(close.age_text, "stale: read 198 s ago, limit 186 s");
+        Ok(())
+    }
+
+    #[test]
+    fn with_its_limit_not_known_the_block_says_the_age_and_neither_stale_nor_fresh()
+    -> Result<(), String> {
+        let b = block_with(Some(at(80.0)), None, &[])?;
+        assert_eq!(b.stale, None);
+        assert_eq!(b.age_text, "read 20 min ago");
+        assert_eq!(b.age_under, vec![b.read.clone()]);
         Ok(())
     }
 
