@@ -3,7 +3,7 @@
 //! fitted title, failure label), the rails' dot, the `s:` boxes, and beside an opened session its actions (`op:`)
 //! and, in history, the start times of it and its ancestors (`tm:`).
 
-use super::boxes::{WorkBox, box_level};
+use super::boxes::{self, WorkBox, box_level};
 use super::draw::{Attr, DrawList, Seg, Tag, Val};
 use super::hits::{Bounds, BoxKind, HitBox};
 use super::input::SessionState;
@@ -309,7 +309,7 @@ fn card_status(
 
 /// The chevron of a box that holds more than one session: its own control, it opens the box in place and shows what
 /// it started (I1). The body of the box opens that session's record.
-fn chevron(list: &mut DrawList, n: &SessionNode, bx: &WorkBox) {
+fn chevron(list: &mut DrawList, n: &SessionNode, bx: &WorkBox, open: bool) {
     let ev = format!("open|{}", bx.id.0);
     let (x, y) = (n.w - 30.0, n.h - 30.0);
     list.open(
@@ -317,7 +317,11 @@ fn chevron(list: &mut DrawList, n: &SessionNode, bx: &WorkBox) {
         &[(Attr::Class, Val::Str("ev")), (Attr::DataEv, Val::Str(&ev))],
     );
     list.open(Tag::Title, &[]);
-    list.content("Open what it started");
+    list.content(if open {
+        "Close what it started"
+    } else {
+        "Open what it started"
+    });
     list.end();
     rect(
         list,
@@ -332,11 +336,25 @@ fn chevron(list: &mut DrawList, n: &SessionNode, bx: &WorkBox) {
             (Attr::Stroke, Val::Str("none")),
         ],
     );
-    let d = [
-        Seg::M(js::r1(x + 8.0), js::r1(y + 5.0)),
-        Seg::L(js::r1(x + 13.0), js::r1(y + 11.0)),
-        Seg::L(js::r1(x + 8.0), js::r1(y + 17.0)),
-    ];
+    chevron_path(list, x, y, open);
+    list.end();
+}
+
+/// The arrow of a box's chevron: pointing right, or down when the box is opened (the approved picture).
+fn chevron_path(list: &mut DrawList, x: f64, y: f64, open: bool) {
+    let d = if open {
+        [
+            Seg::M(js::r1(x + 5.0), js::r1(y + 8.0)),
+            Seg::L(js::r1(x + 11.0), js::r1(y + 13.0)),
+            Seg::L(js::r1(x + 17.0), js::r1(y + 8.0)),
+        ]
+    } else {
+        [
+            Seg::M(js::r1(x + 8.0), js::r1(y + 5.0)),
+            Seg::L(js::r1(x + 13.0), js::r1(y + 11.0)),
+            Seg::L(js::r1(x + 8.0), js::r1(y + 17.0)),
+        ]
+    };
     list.open(
         Tag::Path,
         &[
@@ -346,7 +364,6 @@ fn chevron(list: &mut DrawList, n: &SessionNode, bx: &WorkBox) {
             (Attr::StrokeWidth, Val::Num(1.7)),
         ],
     );
-    list.end();
     list.end();
 }
 
@@ -368,6 +385,256 @@ fn inside_notes(ctx: &Ctx<'_>, list: &mut DrawList, n: &SessionNode, bx: &WorkBo
         let w = js::r1(tw(ctx.measure, text, 13.0, 600.0));
         mark_under(list, x, x + w, y + 3.5, Basis::WorkedOut, color);
         x += w + 12.0;
+    }
+}
+
+/// The colours of a box of the first page (the approved picture's `page.html`): waiting is its one accent, amber; the
+/// other words are marked by a small dot and a darker text of the same hue.
+mod boxes_palette {
+    pub const AMBER: &str = "#e07b00";
+    pub const AMBER_BG: &str = "#fff6e8";
+    pub const AMBER_INK: &str = "#9a3a06";
+    pub const BLUE: &str = "#2f6bea";
+    pub const BLUE_INK: &str = "#1848c4";
+    pub const GREEN: &str = "#58b77b";
+    pub const GREEN_INK: &str = "#17653a";
+    pub const RED: &str = "#c22626";
+    pub const RED_INK: &str = "#8a1c1c";
+    pub const SLATE: &str = "#98a3b5";
+    pub const SLATE_INK: &str = "#465166";
+    pub const MUTE_INK: &str = "#4b5565";
+    pub const RULE: &str = "#c5cbd6";
+    pub const RULE_MUTE: &str = "#dde1e8";
+    pub const OPEN_RULE: &str = "#3a4458";
+}
+
+/// Where a box's text starts, from its left edge, and the room kept at its right for the chevron.
+const BOX_TEXT_X: f64 = 12.0;
+const BOX_CHEVRON_ROOM: f64 = 34.0;
+/// The failure mark of a box sits this far from its right edge, left of the chevron, and takes this much more room.
+const FAIL_MARK_X: f64 = 62.0;
+const FAIL_MARK_ROOM: f64 = 26.0;
+
+/// The dot and the text colour of a box's word.
+fn word_colors(st: Option<Status>) -> (&'static str, &'static str) {
+    use boxes_palette as p;
+    match st {
+        Some(Status::WaitsForYou) => (p::AMBER, p::AMBER_INK),
+        Some(Status::Working) => (p::BLUE, p::BLUE_INK),
+        Some(Status::Quiet) => (p::SLATE, p::SLATE_INK),
+        Some(Status::Finished) => (p::GREEN, p::GREEN_INK),
+        Some(Status::Abandoned) => (p::RED, p::RED_INK),
+        None => ("none", colors::GREY),
+    }
+}
+
+/// The small second note after a box's word: what is inside it, else that its starter is not known, else that it began
+/// before today. Never a count, a step or a helper: the width of a box never follows them. A question not known is not
+/// a note at all (B6).
+enum Note {
+    WaitsInside,
+    WorkInside,
+    StarterNotKnown,
+    Began(String),
+}
+
+fn note_of(ctx: &Ctx<'_>, bx: &WorkBox) -> Option<Note> {
+    if !bx.waits_inside.is_empty() {
+        return Some(Note::WaitsInside);
+    }
+    if bx.works_inside {
+        return Some(Note::WorkInside);
+    }
+    if matches!(bx.starter, Known::NotKnown { .. }) {
+        return Some(Note::StarterNotKnown);
+    }
+    let start = ctx.day.sessions.get(bx.root)?.times.start()?;
+    let today = boxes::day_start(ctx.cfg.now);
+    if start >= today {
+        return None;
+    }
+    let name = if start >= today - 1440.0 {
+        "yesterday".to_string()
+    } else {
+        day_name(ctx.day, start)
+    };
+    Some(Note::Began(format!("began {name}")))
+}
+
+/// A box of the first page or History, as the approved picture draws it: its name whole, then one line with a dot, the
+/// holder's word, and one short note; the box's size is [`super::tree::size_box`]'s, from the name alone. `open` is
+/// whether the box is opened (its chevron points down).
+pub fn box_face(ctx: &Ctx<'_>, n: &SessionNode, bx: &WorkBox, open: bool, list: &mut DrawList) {
+    use boxes_palette as p;
+    let st = status_word(&bx.status);
+    let waiting = st == Some(Status::WaitsForYou);
+    let muted = matches!(st, Some(Status::Finished | Status::Abandoned) | None);
+    let (stroke, fill, sw) = if waiting {
+        (p::AMBER, p::AMBER_BG, 2.0)
+    } else if open {
+        (p::OPEN_RULE, "#fff", 1.5)
+    } else if muted {
+        (p::RULE_MUTE, "#fbfbfc", 1.0)
+    } else {
+        (p::RULE, "#fff", 1.0)
+    };
+    rect(
+        list,
+        &[
+            (Attr::Class, Val::Str("hit")),
+            (Attr::X, Val::Num(0.0)),
+            (Attr::Y, Val::Num(0.0)),
+            (Attr::Width, Val::Num(n.w)),
+            (Attr::Height, Val::Num(n.h)),
+            (Attr::Rx, Val::Num(10.0)),
+            (Attr::Fill, Val::Str(fill)),
+            (Attr::Stroke, Val::Str(stroke)),
+            (Attr::StrokeWidth, Val::Num(sw)),
+        ],
+    );
+    let name_ink = if muted { p::MUTE_INK } else { colors::INK };
+    let mut ty = 19.0;
+    for l in &n.title_lines {
+        label(list, (BOX_TEXT_X, ty), l, (15.5, 600.0, name_ink), None);
+        ty += 19.0;
+    }
+    box_status_line(ctx, n, bx, st, list);
+    if !n.unseen_fail_names.is_empty() {
+        box_failure_mark(list, n);
+    }
+    if bx.members.len() > 1 {
+        chevron(list, n, bx, open);
+    } else {
+        chevron_path(list, n.w - 30.0, n.h - 30.0, open);
+    }
+}
+
+/// The failure mark of a box: one small red triangle on its foot line, left of the chevron, that opens what failed (the name above it is never covered). R-008: a failure of a
+/// session on show keeps its mark; its words are in the pop-up and in what it opens.
+fn box_failure_mark(list: &mut DrawList, n: &SessionNode) {
+    open_failed(list, n);
+    rect(
+        list,
+        &[
+            (Attr::X, Val::Num(js::r1(n.w - FAIL_MARK_X))),
+            (Attr::Y, Val::Num(js::r1(n.h - 34.0))),
+            (Attr::Width, Val::Num(24.0)),
+            (Attr::Height, Val::Num(22.0)),
+            (Attr::Rx, Val::Num(5.0)),
+            (Attr::Fill, Val::Str("#fff")),
+            (Attr::FillOpacity, Val::Num(0.0)),
+            (Attr::Stroke, Val::Str("none")),
+        ],
+    );
+    tri(
+        list,
+        js::r1(n.w - FAIL_MARK_X + 11.0),
+        js::r1(n.h - 22.5),
+        5.5,
+        colors::FAIL,
+        None,
+    );
+    list.end();
+}
+
+/// The line at the foot of a box: the dot, the word and the note. The note is dropped when it does not fit beside the
+/// chevron; what is inside the box is the one note kept at any width (R-008).
+fn box_status_line(
+    ctx: &Ctx<'_>,
+    n: &SessionNode,
+    bx: &WorkBox,
+    st: Option<Status>,
+    list: &mut DrawList,
+) {
+    use boxes_palette as p;
+    let m = ctx.measure;
+    let y = n.h - 17.0;
+    let (dot, ink) = word_colors(st);
+    let weight = if st == Some(Status::WaitsForYou) {
+        700.0
+    } else {
+        650.0
+    };
+    let (dot_x, word_x) = (BOX_TEXT_X + 6.0, BOX_TEXT_X + 17.0);
+    let cy = y - 4.5;
+    if st.is_some() {
+        circle(
+            list,
+            &[
+                (Attr::Cx, Val::Num(dot_x)),
+                (Attr::Cy, Val::Num(cy)),
+                (Attr::R, Val::Num(4.5)),
+                (Attr::Fill, Val::Str(dot)),
+            ],
+        );
+    } else {
+        circle(
+            list,
+            &[
+                (Attr::Cx, Val::Num(dot_x)),
+                (Attr::Cy, Val::Num(cy)),
+                (Attr::R, Val::Num(3.7)),
+                (Attr::Fill, Val::Str("none")),
+                (Attr::Stroke, Val::Str(p::SLATE)),
+                (Attr::StrokeWidth, Val::Num(1.5)),
+            ],
+        );
+    }
+    let word = st.map_or("not known", Status::word);
+    let whose = ctx
+        .day
+        .sessions
+        .get(bx.holder)
+        .map_or(n.id.as_str(), |h| h.id.as_str());
+    open_said(list, (word_x, y), (13.5, weight, ink), None);
+    list.say_about(word, &[], whose, &bx.status);
+    list.end();
+    let word_w = tw(m, word, 13.5, weight);
+    if let Some(note) = note_of(ctx, bx) {
+        let x = word_x + word_w + 14.0;
+        let fail_room = if n.unseen_fail_names.is_empty() {
+            0.0
+        } else {
+            FAIL_MARK_ROOM
+        };
+        let room = n.w - BOX_CHEVRON_ROOM - fail_room - x;
+        box_note(ctx, bx, (&note, x, y), room, list);
+    }
+}
+
+/// The note after the word, with its separator, when it fits in `room` (what is inside a box is always drawn).
+fn box_note(ctx: &Ctx<'_>, bx: &WorkBox, at: (&Note, f64, f64), room: f64, list: &mut DrawList) {
+    use boxes_palette as p;
+    let m = ctx.measure;
+    let (note, x, y) = at;
+    let (text, ink, inside) = match note {
+        Note::WaitsInside => ("waits inside", p::AMBER_INK, true),
+        Note::WorkInside => ("work inside", p::BLUE_INK, true),
+        Note::StarterNotKnown => ("starter", p::MUTE_INK, false),
+        Note::Began(t) => (t.as_str(), p::MUTE_INK, false),
+    };
+    let w = tw(m, text, 13.0, 400.0);
+    let not_known = matches!(note, Note::StarterNotKnown);
+    let tail = if not_known {
+        tw(m, " not known", 13.0, 400.0)
+    } else {
+        0.0
+    };
+    if !inside && w + tail > room {
+        return;
+    }
+    label(list, (x - 9.0, y), "·", (13.0, 400.0, colors::FAINT), None);
+    if inside {
+        let counted = [Known::worked_out((), Rule::CountedFromFacts)];
+        said(list, (x, y), text, (13.0, 600.0, ink), None, &counted);
+        return;
+    }
+    label(list, (x, y), text, (13.0, 400.0, ink), None);
+    if not_known {
+        let whose = ctx.day.sessions.get(bx.root).map_or("", |h| h.id.as_str());
+        open_said(list, (x + w + 4.0, y), (13.0, 400.0, ink), None);
+        list.say_about("not known", &[], whose, &bx.starter);
+        list.end();
     }
 }
 
@@ -490,7 +757,7 @@ pub fn card(ctx: &Ctx<'_>, n: &SessionNode, bx: Option<&WorkBox>, list: &mut Dra
         inside_notes(ctx, list, n, b);
     }
     if let Some(b) = bx.filter(|b| b.members.len() > 1) {
-        chevron(list, n, b);
+        chevron(list, n, b, false);
     }
     if !n.unseen_fail_names.is_empty() {
         let ft = format!("{} failed", n.unseen_fail_names.join(", "));
@@ -720,10 +987,12 @@ pub fn draw_sessions(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         let Some(n) = tree.all.get(i).cloned() else {
             continue;
         };
-        let bx = level
-            .boxes
-            .iter()
-            .find(|b| ctx.day.sessions.get(b.root).is_some_and(|s| s.id == n.id));
+        let bx = n.work.as_ref().or_else(|| {
+            level
+                .boxes
+                .iter()
+                .find(|b| ctx.day.sessions.get(b.root).is_some_and(|s| s.id == n.id))
+        });
         let half = if n.card { n.w } else { n.pill_w };
         let x = n.cx - half / 2.0;
         let unseen = !n.unseen_fail_names.is_empty();
@@ -738,12 +1007,20 @@ pub fn draw_sessions(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
             x,
             y: n.y,
             w: n.w,
-            h: n.h + if n.card && unseen { 14.0 } else { 0.0 },
+            h: n.h
+                + if n.card && unseen && n.work.is_none() {
+                    14.0
+                } else {
+                    0.0
+                },
             act: &format!("s:{}", n.tag),
             back: false,
             tip: &format!("{}{earlier}", quote_tip(ctx, &n, bx)),
         });
-        if n.card {
+        if let Some(w) = &n.work {
+            let open = tree.opened.contains(&w.id);
+            box_face(ctx, &n, w, open, &mut out.list);
+        } else if n.card {
             card(ctx, &n, bx, &mut out.list);
         } else {
             pill(ctx, &n, &mut out.list);
@@ -825,18 +1102,33 @@ fn draw_times(ctx: &Ctx<'_>, tree: &Tree, foc_w: f64, ops_w: f64, out: &mut Out)
     }
 }
 
+/// The box of the first page that holds a session (it is the box's root or a part inside it).
+fn box_of_session(ctx: &Ctx<'_>, session: usize) -> Option<WorkBox> {
+    box_level(&ctx.day.sessions, &ctx.state.sessions, &[])
+        .boxes
+        .into_iter()
+        .find(|b| b.root == session || b.members.contains(&session))
+}
+
+/// Whether work is still going in a box: its holder is going, or a wait or work is inside it. Stop is offered for it
+/// (R-008: what is folded into a box stays one opening away; fp-K9 found 28 misses of `op:stop` in C-021).
+fn box_is_going(b: &WorkBox) -> bool {
+    going(status_word(&b.status)) || b.works_inside || !b.waits_inside.is_empty()
+}
+
 /// Answer, Open in the app and Stop beside the opened session, and its times in history.
 pub fn draw_focus_ops(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
     let Some(foc) = tree.focus.and_then(|i| tree.all.get(i)) else {
         return;
     };
     let foc_status = status_value(ctx, foc);
+    let in_box = box_of_session(ctx, foc.session);
     let mut ops: Vec<(&str, &str, bool)> = Vec::new();
     if foc_status == Some(Status::WaitsForYou) {
         ops.push(("answer", "Answer", true));
     }
     ops.push(("app", "Open in the app", false));
-    if going(foc_status) {
+    if going(foc_status) || in_box.as_ref().is_some_and(box_is_going) {
         ops.push(("stop", "Stop", false));
     }
     let mut oy = foc.y + 2.0;
@@ -1007,6 +1299,173 @@ mod tests {
             assert_eq!(evs, vec!["open|r".to_string()]);
             Ok(())
         })
+    }
+
+    /// Every string attribute value and every text of what a box draws.
+    fn drawn_strings(
+        ctx: &Ctx<'_>,
+        n: &SessionNode,
+        bx: &WorkBox,
+    ) -> Result<(Vec<String>, Vec<String>), String> {
+        let mut list = DrawList::default();
+        box_face(ctx, n, bx, false, &mut list);
+        let els = list.decode(Layer::Nodes).map_err(|e| format!("{e:?}"))?;
+        let all = flatten(&els);
+        let attrs = all
+            .iter()
+            .flat_map(|e| e.attrs.iter())
+            .filter_map(|(_, v)| match v {
+                crate::layout::draw::Decoded::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect();
+        let texts = all.iter().filter_map(|e| e.text.clone()).collect();
+        Ok((attrs, texts))
+    }
+
+    #[test]
+    fn a_waiting_box_is_amber_and_never_blue() -> Result<(), String> {
+        with_ctx(&State::default(), |ctx| {
+            let n = node("r");
+            let bx = work_box(Known::worked_out(Status::WaitsForYou, Rule::AskedYou));
+            let (attrs, _) = drawn_strings(ctx, &n, &bx)?;
+            assert!(attrs.iter().any(|a| a == "#e07b00"), "{attrs:?}");
+            assert!(attrs.iter().any(|a| a == "#fff6e8"), "{attrs:?}");
+            assert!(!attrs.iter().any(|a| a == colors::WAIT), "{attrs:?}");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_box_says_its_name_and_one_word_and_no_count_or_step() -> Result<(), String> {
+        with_ctx(&State::default(), |ctx| {
+            let mut n = node("r");
+            n.hr = 3.0;
+            n.hd = 2.0;
+            n.step_line = "reading the plan".to_string();
+            n.tag = "ZZ".to_string();
+            let bx = work_box(Known::worked_out(Status::Quiet, Rule::WorkUnderIt));
+            let (_, texts) = drawn_strings(ctx, &n, &bx)?;
+            assert!(texts.iter().any(|t| t == "First name"), "{texts:?}");
+            assert!(texts.iter().any(|t| t == "quiet"), "{texts:?}");
+            let joined = texts.join(" | ");
+            for gone in ["helper", "reading the plan", "ZZ", "“"] {
+                assert!(!joined.contains(gone), "{gone} in {joined}");
+            }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_box_does_not_change_size_or_place_when_its_word_changes() -> Result<(), String> {
+        with_ctx(&State::default(), |ctx| {
+            let n = node("r");
+            let a = work_box(Known::worked_out(Status::Quiet, Rule::WorkUnderIt));
+            let b = work_box(Known::worked_out(Status::WaitsForYou, Rule::AskedYou));
+            let rects = |bx: &WorkBox| -> Result<Vec<f64>, String> {
+                let mut list = DrawList::default();
+                box_face(ctx, &n, bx, false, &mut list);
+                let els = list.decode(Layer::Nodes).map_err(|e| format!("{e:?}"))?;
+                Ok(flatten(&els)
+                    .iter()
+                    .filter(|e| e.tag == "rect")
+                    .flat_map(|e| e.attrs.iter())
+                    .filter_map(|(k, v)| match (k.as_str(), v) {
+                        ("width" | "height", crate::layout::draw::Decoded::Num(x)) => Some(*x),
+                        _ => None,
+                    })
+                    .take(2)
+                    .collect())
+            };
+            assert_eq!(rects(&a)?, rects(&b)?);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_starter_not_known_carries_the_not_known_mark_and_a_known_one_none() -> Result<(), String> {
+        with_ctx(&State::default(), |ctx| {
+            let n = node("r");
+            let mut bx = work_box(Known::worked_out(Status::Quiet, Rule::WorkUnderIt));
+            bx.waits_inside.clear();
+            bx.works_inside = false;
+            bx.starter = Known::not_known(Why::NoStarterRecord);
+            let (attrs, texts) = drawn_strings(ctx, &n, &bx)?;
+            assert!(texts.iter().any(|t| t == "not known"), "{texts:?}");
+            assert!(
+                attrs.iter().any(|a| a.split(' ').any(|c| c == "nk")),
+                "{attrs:?}"
+            );
+            bx.starter = Known::recorded(
+                Starter::You,
+                Place::SessionLine {
+                    file: "a.jsonl".to_string(),
+                    line: 1,
+                },
+            );
+            let (_, texts) = drawn_strings(ctx, &n, &bx)?;
+            assert!(!texts.iter().any(|t| t == "not known"), "{texts:?}");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_failure_of_a_box_keeps_its_mark_on_the_foot_line_not_over_the_name() -> Result<(), String>
+    {
+        with_ctx(&State::default(), |ctx| {
+            let mut n = node("r");
+            n.unseen_fail_names = vec!["Owner report".to_string()];
+            n.fail_ids = vec!["h1".to_string()];
+            let bx = work_box(Known::worked_out(Status::Quiet, Rule::WorkUnderIt));
+            let (attrs, _) = drawn_strings(ctx, &n, &bx)?;
+            assert!(attrs.iter().any(|a| a == "failed|AA|h1"), "{attrs:?}");
+            let mut list = DrawList::default();
+            box_face(ctx, &n, &bx, false, &mut list);
+            let els = list.decode(Layer::Nodes).map_err(|e| format!("{e:?}"))?;
+            let want = crate::layout::draw::Decoded::Str("failed|AA|h1".to_string());
+            let marked: Vec<f64> = flatten(&els)
+                .iter()
+                .filter(|e| e.attrs.iter().any(|(_, v)| *v == want))
+                .flat_map(|g| g.children.iter())
+                .filter(|c| c.tag == "rect")
+                .flat_map(|c| c.attrs.iter())
+                .filter_map(|(k, v)| match (k.as_str(), v) {
+                    ("y", crate::layout::draw::Decoded::Num(y)) => Some(*y),
+                    _ => None,
+                })
+                .collect();
+            assert!(!marked.is_empty());
+            assert!(marked.iter().all(|y| *y >= n.h - 34.0), "{marked:?}");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_status_not_known_is_said_as_not_known_never_as_an_empty_quote() -> Result<(), String> {
+        with_ctx(&State::default(), |ctx| {
+            let n = node("r");
+            let bx = work_box(Known::not_known(Why::NoRecord));
+            let (_, texts) = drawn_strings(ctx, &n, &bx)?;
+            assert!(texts.iter().any(|t| t == "not known"), "{texts:?}");
+            assert!(
+                !texts.iter().any(|t| t.contains('“') || t.contains('”')),
+                "{texts:?}"
+            );
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn stop_is_offered_for_a_box_with_work_inside_though_its_holder_is_finished() {
+        let mut b = work_box(Known::worked_out(Status::Finished, Rule::WorkUnderIt));
+        b.waits_inside.clear();
+        b.works_inside = false;
+        assert!(!box_is_going(&b));
+        b.works_inside = true;
+        assert!(box_is_going(&b));
+        b.works_inside = false;
+        b.waits_inside = vec![1];
+        assert!(box_is_going(&b));
     }
 
     fn flatten(els: &[crate::layout::draw::Element]) -> Vec<&crate::layout::draw::Element> {
