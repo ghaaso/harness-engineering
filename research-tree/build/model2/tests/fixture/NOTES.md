@@ -49,13 +49,14 @@ C:/model-build/repo/.harness/lane --capacity 4 -- docker run --rm --network none
 MB_COPY=C:/model-build/units/mb-FIX), output as printed:
 
 ```
-== test_determinism        4 passed in 0.66s   exit 0
-== test_planted_token      5 passed in 0.73s   exit 0
-== test_contract_columns  39 passed in 3.74s   exit 0
-== test_added_cases       20 passed in 0.91s   exit 0
+(on commit 26e7194f)
+test_determinism: 4 passed in 0.82s       exit 0
+test_planted_token: 5 passed in 0.69s     exit 0
+test_contract_columns: 39 passed in 4.20s exit 0
+test_added_cases: 20 passed in 1.05s      exit 0
 ```
-(The whole folder at once: 68 passed in 3.79s.) No container left: `docker ps -a --filter ancestor=d2-embed-gpu:4`
-counted 0.
+(The whole folder at once, earlier: 68 passed in 3.79s.) Every container started with `--rm`, one at a time; none of
+this unit's is left (the two running afterwards were other units' tests).
 
 Each invariant shown failing once on a broken copy (copies in the scratch folder, one mutation each, same image,
 network off), then passing on the real copy above:
