@@ -29,3 +29,6 @@ causal-LM branch and LogitScore) and Transformer.forward.
 - test_inputs_decode_same_content.py: 1 passed in 5.08s (every item of both list sources, both readers, decoded with
   each reader's own tokenizer and parsed back against frames written from the card and count5). Left: weights, loss
   falls, broken copies, notes.
+- test_weights_used.py: 3 passed in 8.07s (a stand-in question's drawn rows at p 1/2 equal to them written twice, in
+  loss and every gradient, both readers, all three divisors, and not the rows once; a question of weight 2 equal to it
+  written twice under the two weight divisors). Left: loss falls with one recipe and two list sources, broken copies.
