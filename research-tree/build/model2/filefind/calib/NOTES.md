@@ -124,3 +124,10 @@ next builder writes the remaining files from it.
 Committed: 36a8d7ab (costs.py and these notes) on `mb/u/mb-CALIB`. Not marked ready. Next: `data.py`, `tempmap.py`,
 `split.py`, `shift.py`, `units.py`, `run.py`, `simulate.py`, the tests, the broken copies, the row's seven commands
 through the lane, the notes' end, the ready marker. No gate refused a call.
+
+## Second builder (2 Dec 2026): progress, written as it went
+
+- Written to the first builder's design: `data.py`, `tempmap.py`, `split.py`, `shift.py`, `units.py`, `run.py`,
+  `simulate.py`, `__init__.py`; tests `tests/calib/calibkit.py` (test utilities), `test_cost_rule.py` (5 passed),
+  `test_cheapest_action.py` (3 passed), through the lane, network off: "8 passed in 1.85s". Left: recover, window,
+  repository effects, nested, lambda moves, halves; the broken copies; the row's seven commands; the end of these notes.
