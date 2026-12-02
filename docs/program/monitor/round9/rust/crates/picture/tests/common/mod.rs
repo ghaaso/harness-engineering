@@ -451,6 +451,23 @@ fn is_tree(n: &Value) -> bool {
         || ["s:", "op:", "tm:", "aw:", "band:", "bandt:"]
             .iter()
             .any(|p| k.starts_with(p))
+        || is_relation(n)
+}
+
+/// Whether a node is the sentence on how sessions opened together relate (`lab:rel`, and `header.rel` beside it). It
+/// says who started whom, which draw.js read from the retired `parent` field (R-031 as changed, fp1-0011) and the page
+/// now reads only from each starter with how it is known (R-090, BUILD-AUDIT.md B1): retired from parity with draw.js,
+/// judged by [`TreeLine::Relation`].
+fn is_relation(n: &Value) -> bool {
+    key_of(n) == "lab:rel"
+}
+
+/// Whether a node is part of the group block under that sentence (its helpers' heading and rows, its parts' heading
+/// and parts). The block moves as a whole when the sentence above it takes another number of lines, as a part below the
+/// tree moves as a whole when the tree changes height ([`Shift`]): one move for the block, one for the rest.
+fn is_group_block(n: &Value) -> bool {
+    let k = key_of(n);
+    k == "lab:helpers" || k == "lab:parts" || k.starts_with("hg:") || k.starts_with("p:")
 }
 
 /// How far a part the approved design does not redraw (the wall, helpers, files, tracks, a group) moved as a whole: the
@@ -598,14 +615,17 @@ fn kept_field(path: &str, v: &Value, level0: bool, remade: bool) -> Option<Value
         other => other.clone(),
     };
     match (path, level0) {
-        ("bb" | "header.rails" | "header.tags" | "boxes|k=s" | "anchors.sess", _)
+        (
+            "bb" | "header.rails" | "header.tags" | "header.rel" | "boxes|k=s" | "anchors.sess",
+            _,
+        )
         | ("keep" | "anchors.hook" | "boxes|k=h", true) => None,
         ("anchors", false) => Some(drop_keys(v, &["sess"])),
         ("anchors", true) => Some(drop_keys(v, &["sess", "hook"])),
         ("boxes", false) => Some(not_kind(v, &["s"])),
         ("boxes", true) => Some(not_kind(v, &["s", "h"])),
-        ("header", _) if remade => Some(drop_keys(v, &["rails", "tags", "waitingTags"])),
-        ("header", _) => Some(drop_keys(v, &["rails", "tags"])),
+        ("header", _) if remade => Some(drop_keys(v, &["rails", "tags", "rel", "waitingTags"])),
+        ("header", _) => Some(drop_keys(v, &["rails", "tags", "rel"])),
         ("header.waitingTags", _) if remade => None,
         _ => Some(v.clone()),
     }
@@ -659,8 +679,29 @@ fn judge_entry(
             .filter(|x| hooks.as_ref().is_none_or(|h| !h.holds(x)))
             .cloned()
             .collect();
-        shift = Shift::of(&want, &mine);
-        let want: Vec<Value> = want.iter().map(|w| shift.node(w)).collect();
+        let grouped = g
+            .get("header")
+            .and_then(|h| h.get("group"))
+            .is_some_and(|x| !x.is_null());
+        let in_block = |n: &Value| grouped && is_group_block(n);
+        let split = |ns: &[Value], block: bool| -> Vec<Value> {
+            ns.iter()
+                .filter(|n| in_block(n) == block)
+                .cloned()
+                .collect()
+        };
+        shift = Shift::of(&split(&want, false), &split(&mine, false));
+        let block = Shift::of(&split(&want, true), &split(&mine, true));
+        let want: Vec<Value> = want
+            .iter()
+            .map(|w| {
+                if in_block(w) {
+                    block.node(w)
+                } else {
+                    shift.node(w)
+                }
+            })
+            .collect();
         same(
             &Value::Array(want),
             &Value::Array(mine),
@@ -746,6 +787,7 @@ fn tree_lines_of(group: &str) -> &'static [TreeLine] {
             TreeLine::Waits,
         ],
         "lines" => &[TreeLine::StarterLines, TreeLine::FewerLines],
+        "group" => &[TreeLine::Relation],
         "whole" => &TREE_LINES,
         _ => &[],
     }
@@ -835,6 +877,9 @@ pub enum TreeLine {
     FewerLines,
     /// R-027 as changed: the sessions that wait for him are those whose status says so (the first-page oracle's set).
     Waits,
+    /// R-090, R-001 (BUILD-AUDIT.md B1): the sentence on sessions opened together says "started by you" of them only
+    /// where every one's starter is recorded as him, and says "not known" where a starter is not known.
+    Relation,
 }
 
 impl TreeLine {
@@ -844,7 +889,7 @@ impl TreeLine {
     fn forms(self) -> &'static [FpState] {
         match self {
             TreeLine::FewerLines => &[FpState::Drawn],
-            TreeLine::OneNodePerBox => &[FpState::Drawn, FpState::Facts],
+            TreeLine::OneNodePerBox | TreeLine::Relation => &[FpState::Drawn, FpState::Facts],
             TreeLine::ParentAbove
             | TreeLine::NoOverlap
             | TreeLine::NoRails
@@ -857,7 +902,7 @@ impl TreeLine {
 }
 
 /// Every line of [`TreeLine`].
-pub const TREE_LINES: [TreeLine; 9] = [
+pub const TREE_LINES: [TreeLine; 10] = [
     TreeLine::ParentAbove,
     TreeLine::NoOverlap,
     TreeLine::NoRails,
@@ -867,6 +912,7 @@ pub const TREE_LINES: [TreeLine; 9] = [
     TreeLine::StarterLines,
     TreeLine::FewerLines,
     TreeLine::Waits,
+    TreeLine::Relation,
 ];
 
 /// One layout as the tree's lines need it.
@@ -917,21 +963,16 @@ fn facts_of<'a>(c: &'a TreeCase<'_>, id: &str) -> Option<(&'a Known<Starter>, &'
     state_of(c.layout, id).map(|x| (&x.starter, &x.status))
 }
 
-/// The session a session came of: its known starter (not him) where the layout carries the oracle's facts; else the
-/// day's `parent`, which the page reads when the data sent no starter at all (as `Why::NotSent` means everywhere).
+/// The session a session came of: its known starter (not him) where the layout carries the oracle's facts. Where the
+/// data sent no starter, none: the page reads who started whom only from a starter with how it is known (R-001, R-090),
+/// never from a `parent` field, so such a session is a box of its own.
 fn parent_of<'a>(c: &'a TreeCase<'_>, id: &str) -> Option<&'a str> {
-    match c.facts {
-        true => facts_of(c, id)
-            .and_then(|(s, _)| known_starter(s))
-            .map(|(p, _)| p)
-            .filter(|p| *p != "you"),
-        false => c
-            .day
-            .sessions
-            .iter()
-            .find(|s| s.id == id)
-            .and_then(|s| s.parent.as_deref()),
-    }
+    c.facts
+        .then(|| facts_of(c, id))
+        .flatten()
+        .and_then(|(s, _)| known_starter(s))
+        .map(|(p, _)| p)
+        .filter(|p| *p != "you")
 }
 
 /// The last point of a path's `d`.
@@ -939,7 +980,13 @@ fn path_end(d: &Value) -> Option<(f64, f64)> {
     let mut at = (0.0, 0.0);
     for seg in d.as_array()? {
         let s = seg.as_array()?;
-        let args: Vec<f64> = s.iter().skip(1).filter_map(num).collect();
+        // the command letter comes first; the numbers after it
+        let args: Vec<f64> = s
+            .get(1..)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(num)
+            .collect();
         let n = args.len();
         match s.first()?.as_str()? {
             "H" => at.0 = *args.last()?,
@@ -1063,7 +1110,8 @@ fn judge_tree(line: TreeLine, c: &TreeCase<'_>, bad: &mut Vec<String>) {
                 .map(|b| b.at)
                 .collect();
             for (i, (a, ab)) in drawn.iter().enumerate() {
-                for (b, bb) in drawn.iter().skip(i.saturating_add(1)) {
+                let later = drawn.get(i.saturating_add(1)..).unwrap_or_default();
+                for (b, bb) in later {
                     if overlap(ab, bb) {
                         bad.push(format!("{at}: the boxes of {a} and {b} overlap"));
                     }
@@ -1209,7 +1257,56 @@ fn judge_tree(line: TreeLine, c: &TreeCase<'_>, bad: &mut Vec<String>) {
                 ));
             }
         }
+        TreeLine::Relation if level == Level::Session => {
+            judge_relation(c, &at, bad);
+        }
         _ => {}
+    }
+}
+
+/// [`TreeLine::Relation`] on one layout of sessions opened together: the expected words come from each one's starter in
+/// the layout's state (not known when the state carries none), never from the Rust output.
+fn judge_relation(c: &TreeCase<'_>, at: &str, bad: &mut Vec<String>) {
+    let Some(group) = c.picture.header.group.as_ref().filter(|g| g.len() > 1) else {
+        return;
+    };
+    let rel = &c.picture.header.rel;
+    let starter = |tag: &str| {
+        c.layout
+            .state
+            .sessions
+            .iter()
+            .find(|x| x.tag == tag)
+            .map(|x| &x.starter)
+    };
+    let him = |tag: &&String| {
+        matches!(
+            starter(tag),
+            Some(Known::Recorded {
+                value: Starter::You,
+                ..
+            })
+        )
+    };
+    let says_all_by_you = rel.contains("both started by you") || rel.contains("all started by you");
+    if says_all_by_you && !group.iter().all(|t| him(&t)) {
+        bad.push(format!(
+            "{at}: {rel:?} says he started {group:?}; their records do not"
+        ));
+    }
+    let says_all_by = rel.contains("both started by") || rel.contains("all started by");
+    for tag in group {
+        if starter(tag).is_some_and(Known::is_known) {
+            continue;
+        }
+        let claimed = says_all_by
+            || rel.contains(&format!("started {tag}"))
+            || rel.contains(&format!("{tag} started by"));
+        if claimed {
+            bad.push(format!(
+                "{at}: {rel:?} names a starter of {tag}, whose starter is not known"
+            ));
+        }
     }
 }
 

@@ -14,6 +14,10 @@
 //! Nothing is dropped (R-008 as approved): every session given is in exactly one top box, and every member of a box is
 //! the root of one box at the level that box opens to, or deeper. Records that loop (A started B, B started A) are
 //! cut at the earliest session of the loop, which becomes a root; no session is lost to a loop.
+//!
+//! On show: [`layers`] and [`box_level_at`] take only the sessions on the page at the minute (`Times::on_show`, the
+//! tree's rule), so a session whose starter ran on an earlier day, or starts later, is a root carrying its starter as
+//! recorded; [`box_level`] and [`box_level_with`] take every session given.
 
 use super::input::{Session, SessionState};
 use super::js;
@@ -90,21 +94,63 @@ pub fn box_level_with(
     takes: &[TookOver],
     path: &[BoxId],
 ) -> BoxLevel {
-    let day = Tree::new(sessions, states, takes);
-    let mut taken = Vec::new();
-    let mut boxes = day.top_boxes();
-    for id in path {
-        let Some(root) = boxes.iter().find(|b| &b.id == id).map(|b| b.root) else {
-            break;
-        };
-        taken.push(id.clone());
-        boxes = day.child_boxes(root);
-    }
-    let folded = fold(&boxes);
-    BoxLevel {
-        path: taken,
-        boxes,
-        folded,
+    let day = Tree::new(sessions, states, takes, &vec![true; sessions.len()]);
+    day.walk(path).pop().unwrap_or_default()
+}
+
+/// [`box_level_with`] among the sessions on the page at minute `now` only ([`on_show_at`]).
+pub fn box_level_at(
+    sessions: &[Session],
+    states: &[SessionState],
+    takes: &[TookOver],
+    path: &[BoxId],
+    now: f64,
+) -> BoxLevel {
+    layers(sessions, states, takes, path, now)
+        .levels
+        .pop()
+        .unwrap_or_default()
+}
+
+/// Whether a session is on the page at minute `now`: started by then and not ended before that day began (the tree's
+/// rule, `draw.js`: `s.start <= now && (s.end == null || s.end >= day0)`). A session whose times are not known is on it.
+#[must_use]
+pub fn on_show_at(s: &Session, now: f64) -> bool {
+    s.times.on_show(now, day_start(now))
+}
+
+/// The first minute of the day that holds minute `now`.
+#[must_use]
+pub fn day_start(now: f64) -> f64 {
+    (now / 1440.0).floor() * 1440.0
+}
+
+/// The first page as the tree lays it out at minute `now`: who started whom among the sessions on show, and the levels
+/// opened along a path.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Layers {
+    /// For each of the day's sessions (by index): the session on show that a record says started it (never itself;
+    /// loops cut at their earliest session). `None` for a session not on show, and for one whose starter is him, a
+    /// session not on show, worked out or not known: such a session is the root of a box at the top.
+    pub starter: Vec<Option<usize>>,
+    /// The levels on show, from the top: the first page, then the level each step of the path taken opens to. A step
+    /// that names no box at its level ends the path there, so the first page is always there.
+    pub levels: Vec<BoxLevel>,
+}
+
+/// [`Layers`] of the sessions on show at minute `now`, with the day's take-overs, opened along `path`.
+pub fn layers(
+    sessions: &[Session],
+    states: &[SessionState],
+    takes: &[TookOver],
+    path: &[BoxId],
+    now: f64,
+) -> Layers {
+    let on: Vec<bool> = sessions.iter().map(|s| on_show_at(s, now)).collect();
+    let day = Tree::new(sessions, states, takes, &on);
+    Layers {
+        levels: day.walk(path),
+        starter: day.parent,
     }
 }
 
@@ -139,7 +185,8 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// The day's sessions as a tree of recorded starters, with the take-overs between them.
+/// The day's sessions on show as a tree of recorded starters, with the take-overs between them. Every index is an index
+/// into the day's sessions; a session not on show is in no box, starts no one and took over from no one.
 struct Tree<'a> {
     sessions: &'a [Session],
     /// Each session's state (the first state with its id), if the data gave one.
@@ -152,14 +199,21 @@ struct Tree<'a> {
     takes: Vec<Option<usize>>,
     /// The first session, in order of start, that took over each one's job.
     taken_by: Vec<Option<usize>>,
-    /// Every session in order of start (stable on the data's order, as `Array.sort`).
+    /// Every session on show in order of start (stable on the data's order, as `Array.sort`).
     by_start: Vec<usize>,
 }
 
 impl<'a> Tree<'a> {
-    fn new(sessions: &'a [Session], states: &'a [SessionState], takes: &[TookOver]) -> Self {
+    /// The tree of the sessions whose `on` is true (`on` is indexed like `sessions`; a missing entry is not on show).
+    fn new(
+        sessions: &'a [Session],
+        states: &'a [SessionState],
+        takes: &[TookOver],
+        on: &[bool],
+    ) -> Self {
+        let shown = |i: usize| on.get(i).copied().unwrap_or(false);
         let mut index: HashMap<&str, usize> = HashMap::new();
-        for (i, s) in sessions.iter().enumerate() {
+        for (i, s) in sessions.iter().enumerate().filter(|(i, _)| shown(*i)) {
             index.entry(s.id.as_str()).or_insert(i);
         }
         let mut state_of: HashMap<&str, &SessionState> = HashMap::new();
@@ -170,14 +224,14 @@ impl<'a> Tree<'a> {
             .iter()
             .map(|s| state_of.get(s.id.as_str()).copied())
             .collect();
-        let mut by_start: Vec<usize> = (0..sessions.len()).collect();
+        let mut by_start: Vec<usize> = (0..sessions.len()).filter(|&i| shown(i)).collect();
         by_start.sort_by(|&a, &b| js::cmp_num(start(sessions, a), start(sessions, b)));
 
         let mut parent: Vec<Option<usize>> = state
             .iter()
             .enumerate()
             .map(|(i, st)| {
-                let p = st.and_then(|st| match &st.starter {
+                let p = st.filter(|_| shown(i)).and_then(|st| match &st.starter {
                     Known::Recorded {
                         value: Starter::Session { id },
                         ..
@@ -269,6 +323,33 @@ impl<'a> Tree<'a> {
             .into_iter()
             .filter_map(|i| boxes.get(i).cloned())
             .collect()
+    }
+
+    /// The levels from the top along `path`: the first page, then the level each step opens to; a step that names no box
+    /// at its level ends the walk. Each level carries the steps taken to reach it.
+    fn walk(&self, path: &[BoxId]) -> Vec<BoxLevel> {
+        let mut levels = Vec::new();
+        let mut taken: Vec<BoxId> = Vec::new();
+        let mut boxes = self.top_boxes();
+        for id in path {
+            let Some(root) = boxes.iter().find(|b| &b.id == id).map(|b| b.root) else {
+                break;
+            };
+            let next = self.child_boxes(root);
+            levels.push(BoxLevel {
+                path: taken.clone(),
+                folded: fold(&boxes),
+                boxes,
+            });
+            taken.push(id.clone());
+            boxes = next;
+        }
+        levels.push(BoxLevel {
+            path: taken,
+            folded: fold(&boxes),
+            boxes,
+        });
+        levels
     }
 
     /// The level a box opens to: one box per session its root started, in order of start.

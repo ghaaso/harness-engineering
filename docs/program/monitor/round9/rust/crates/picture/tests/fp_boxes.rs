@@ -5,7 +5,7 @@
 //! `facts.json` (FM-01: expected values from JavaScript on real files, never from the new code) and pasted here.
 
 use picture::layout::boxes::{
-    BoxId, BoxLevel, LEVEL_LIMIT, TookOver, WorkBox, box_level, box_level_with,
+    BoxId, BoxLevel, LEVEL_LIMIT, TookOver, WorkBox, box_level, box_level_at, box_level_with,
 };
 use picture::layout::input::{Helper, Session, SessionState, Times};
 use std::collections::BTreeSet;
@@ -1072,6 +1072,44 @@ mod planted {
         assert_eq!(
             (got.path.clone(), roots(&sessions, &got)),
             (path(&["a"]), vec!["b".to_string()])
+        );
+    }
+
+    #[test]
+    fn at_a_minute_a_session_whose_starter_is_not_on_show_is_a_root_and_one_not_started_is_in_no_box()
+     {
+        // "y" ended the day before; "a" started today, recorded as started by "y"; "b" starts after the minute.
+        let mut sessions = vec![
+            session("y", -600.0, 0),
+            session("a", 10.0, 0),
+            session("b", 50.0, 0),
+        ];
+        if let Some(y) = sessions.first_mut() {
+            y.times = Times::Dated {
+                start: -600.0,
+                end: Some(-500.0),
+            };
+        }
+        let states = vec![
+            state("y", you("y"), finished()),
+            state("a", by("a", "y"), finished()),
+            state("b", by("b", "a"), finished()),
+        ];
+        let got = box_level_at(&sessions, &states, &[], &[], 30.0);
+        let shown: Vec<(String, Vec<String>, Known<Starter>)> = got
+            .boxes
+            .iter()
+            .map(|b| {
+                (
+                    id_of(&sessions, b.root),
+                    ids(&sessions, &b.members),
+                    b.starter.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            vec![("a".to_string(), vec!["a".to_string()], by("a", "y"))]
         );
     }
 }
