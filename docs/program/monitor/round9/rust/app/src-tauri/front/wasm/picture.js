@@ -1,4 +1,37 @@
 /**
+ * `__tool.counts()`: the header's numbers of the last layout, worked out from the boxes' own statuses, as JSON text
+ * (the module header gives the form). Read once per layout, never per frame (FM-15).
+ *
+ * # Errors
+ * A JavaScript error value when the page is busy.
+ * @returns {string}
+ */
+export function counts() {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+        wasm.counts(retptr);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        var ptr1 = r0;
+        var len1 = r1;
+        if (r3) {
+            ptr1 = 0; len1 = 0;
+            throw takeFromExternrefTable0(r2);
+        }
+        deferred2_0 = ptr1;
+        deferred2_1 = len1;
+        return getStringFromWasm0(ptr1, len1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export2(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * One animation frame at `ts` (the page's `requestAnimationFrame` time) on a stage `w` by `h` px, at wall-clock `now_ms`.
  * Returns the numbers the module header lists: the places and lengths (in `f64` values) of the draw lists in Wasm
  * memory, then the layout's version, flags, camera and the replay minute.
@@ -210,7 +243,8 @@ export function state() {
 }
 
 /**
- * `__tool.statements()`: the statements of the last frame drawn.
+ * `__tool.statements()`: the statements of the last layout drawn: the picture's, the header's counts and the asks
+ * the answer sheet quotes (`Glue::statements`), each with its mark and records.
  *
  * # Errors
  * A JavaScript error value when the statements cannot be written.
