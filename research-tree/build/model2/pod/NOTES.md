@@ -148,3 +148,18 @@ Handed back:
    keeps one good pull plus the one in progress. The link's volume per period is still not counted (review section 5).
 4. The reading beside the small jobs (one-fifth rule) is taken with each card's first counted job only; the 150 M
    reader beside card 1's small jobs is not read (joins end item 7). Card 1's bench now reads two jobs in 0:05-0:20.
+
+The row's six commands through the lane on the committed repair (83cdb0b1), network off, one container at a time:
+```
+## test_restart_from_checkpoint      6 passed in 47.74s
+## test_slot_pass_on                 4 passed in 3.23s
+## test_hard_end                     4 passed in 4.36s
+## test_hash_check                  10 passed in 19.09s
+## test_drop_order_and_schedule     12 passed in 2.65s
+## test_first20_script              12 passed in 24.96s
+(docker ps -a --filter ancestor=d2-embed-gpu:4: 0 left)
+```
+No gate refused a call of this repair's work in the copy. Written only under `research-tree/build/model2/pod/` and
+`research-tree/build/model2/tests/pod/`, and the scratch folder `C:/model-build/target-mb-pod/`.
+
+DONE
