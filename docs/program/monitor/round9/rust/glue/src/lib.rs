@@ -371,15 +371,22 @@ type PageFacts = (
     BTreeMap<String, SessionFacts>,
     BTreeMap<String, Vec<StatusChange>>,
     Vec<Value>,
+    Vec<picture::layout::input::SessionFiles>,
 );
 
-/// The reader's facts of each session (`firstPage`): its starter and status now, its changes of status, and its
-/// take-over. A fact the data does not carry stays absent, so the page says "not known"; one that is there and cannot
-/// be read is an error, never a fact made up.
+/// The reader's facts of each session (`firstPage`): its starter and status now, its changes of status, its take-over
+/// and its files. A session is one or more files (R-091: a fork, a clear, the app's continuation, joined by the reader),
+/// and the data names each file as a session of its own, so every file of a session carries the session's facts, keyed
+/// by the file (one rule with the picture, `SessionFiles::owners`: a file two sessions name carries neither's). A fact
+/// the data does not carry stays absent, so the page says "not known"; one that is there and cannot be read is an
+/// error, never a fact made up.
 fn first_page_facts(d: &Value) -> Result<PageFacts, String> {
     let mut facts = BTreeMap::new();
     let mut history = BTreeMap::new();
     let mut takes = Vec::new();
+    let mut joins = Vec::new();
+    let mut of_session: BTreeMap<String, (SessionFacts, Option<Vec<StatusChange>>)> =
+        BTreeMap::new();
     for f in list_of(d, "firstPage") {
         let id = str_of(f, "id");
         let given = |key: &str| f.get(key).filter(|v| !v.is_null()).cloned();
@@ -393,17 +400,40 @@ fn first_page_facts(d: &Value) -> Result<PageFacts, String> {
                 .map_err(|e| format!("firstPage {id}: status is not readable: {e}"))?,
             None => truth::not_sent(),
         };
-        if let Some(c) = given("changes") {
-            let changes: Vec<StatusChange> = serde_json::from_value(c)
-                .map_err(|e| format!("firstPage {id}: changes are not readable: {e}"))?;
-            history.insert(id.clone(), changes);
-        }
+        let changes: Option<Vec<StatusChange>> = given("changes")
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| format!("firstPage {id}: changes are not readable: {e}"))?;
+        let files: Vec<String> = given("files")
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| format!("firstPage {id}: files are not readable: {e}"))?
+            .unwrap_or_default();
         if let Some(t) = given("takes") {
             takes.push(json!({ "by": id, "from": str_of(&t, "from"), "rule": t.get("rule").cloned().unwrap_or(Value::Null) }));
         }
-        facts.insert(id, SessionFacts { starter, status });
+        joins.push(picture::layout::input::SessionFiles {
+            id: id.clone(),
+            files,
+        });
+        of_session.insert(id, (SessionFacts { starter, status }, changes));
     }
-    Ok((facts, history, takes))
+    for (file, id) in picture::layout::input::SessionFiles::owners(&joins) {
+        let Some((f, changes)) = of_session.get(id) else {
+            continue;
+        };
+        facts.insert(
+            file.to_owned(),
+            SessionFacts {
+                starter: f.starter.clone(),
+                status: f.status.clone(),
+            },
+        );
+        if let Some(c) = changes {
+            history.insert(file.to_owned(), c.clone());
+        }
+    }
+    Ok((facts, history, takes, joins))
 }
 
 /// `cfg.links` and `cfg.rw` from the measured files: the files a file names (once each, with the first place) and the
@@ -484,7 +514,7 @@ fn parse_data(text: &str) -> Result<Data, String> {
         .and_then(|o| o.get("away"))
         .cloned()
         .unwrap_or_else(|| json!([]));
-    let (facts, history, take_overs) = first_page_facts(&d)?;
+    let (facts, history, take_overs, joins) = first_page_facts(&d)?;
     let base_ms = d.get("baseMs").and_then(Value::as_f64);
     let made_ms = d.get("madeMs").and_then(Value::as_f64);
     // the last minute the data names: its end, its read, and every session's and event's time
@@ -511,6 +541,7 @@ fn parse_data(text: &str) -> Result<Data, String> {
         "parts": parts,
         "away": away,
         "takeOvers": take_overs,
+        "sessionFiles": joins.iter().map(|j| json!({ "id": j.id, "files": j.files })).collect::<Vec<_>>(),
     }))
     .map_err(|e| format!("the sessions are not readable: {e}"))?;
     // the times as the page input read them, one reading for both (the same list, in the same order)

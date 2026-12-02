@@ -15,6 +15,13 @@
 //! the root of one box at the level that box opens to, or deeper. Records that loop (A started B, B started A) are
 //! cut at the earliest session of the loop, which becomes a root; no session is lost to a loop.
 //!
+//! One session, one box (R-091): each of the day's sessions is one file, and the files the reader joined into one session
+//! (`Session::joined`: a fork, a clear, the app's continuation) are one session here: it stands at its first file on
+//! show (the box's root and id, so a box keeps its id when the session goes on in a new file), its starter and status
+//! are read from its latest file with a state, a starter that names any of its files names it, and its other files
+//! are in its box, never a box or a member of their own. A file the reader joined to no other is its own session; a
+//! join is never guessed from tags, names or times (R-090).
+//!
 //! On show: [`layers`] and [`box_level_at`] take only the sessions on the page at the minute (`Times::on_show`, the
 //! tree's rule), so a session whose starter ran on an earlier day, or starts later, is a root carrying its starter as
 //! recorded; [`box_level`] and [`box_level_with`] take every session given.
@@ -38,7 +45,7 @@ pub struct WorkBox {
     /// (indices into the day's sessions).
     pub members: Vec<usize>,
     /// The session holding its job now: the root, or the last one the job was handed to inside the box (N18: the box
-    /// carries the root's name and the holder's word).
+    /// carries the root's name and the holder's word), as that session's latest file with a state (its word's record).
     pub holder: usize,
     /// How many hand-overs inside the box (each worked out: a take-over is never recorded).
     pub handed: u32,
@@ -130,8 +137,10 @@ pub fn day_start(now: f64) -> f64 {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Layers {
     /// For each of the day's sessions (by index): the session on show that a record says started it (never itself;
-    /// loops cut at their earliest session). `None` for a session not on show, and for one whose starter is him, a
-    /// session not on show, worked out or not known: such a session is the root of a box at the top.
+    /// loops cut at their earliest session), by that session's first file on show. `None` for a session not on show,
+    /// and for one whose starter is him, a session not on show, worked out or not known: such a session is the root of
+    /// a box at the top, unless it is a later file of a session the reader joined (R-091), which is in that session's
+    /// box and carries its starter.
     pub starter: Vec<Option<usize>>,
     /// The levels on show, from the top: the first page, then the level each step of the path taken opens to. A step
     /// that names no box at its level ends the path there, so the first page is always there.
@@ -150,7 +159,9 @@ pub fn layers(
     let day = Tree::new(sessions, states, takes, &on);
     Layers {
         levels: day.walk(path),
-        starter: day.parent,
+        starter: (0..sessions.len())
+            .map(|i| day.parent.get(day.head(i)).copied().flatten())
+            .collect(),
     }
 }
 
@@ -189,22 +200,29 @@ fn count(n: usize) -> u32 {
 /// into the day's sessions; a session not on show is in no box, starts no one and took over from no one.
 struct Tree<'a> {
     sessions: &'a [Session],
-    /// Each session's state (the first state with its id), if the data gave one.
+    /// Each file's own state (the first state with its id), if the data gave one.
     state: Vec<Option<&'a SessionState>>,
-    /// The session that started each one, where a record names a session on show (never itself).
+    /// Each file's session (R-091): the index of the session's first file on show, in order of start. Itself for a file
+    /// the reader joined to no other, and for a file not on show.
+    heads: Vec<usize>,
+    /// Each session's files on show in order of start, its first file first (indexed by that file; empty for the rest).
+    files: Vec<Vec<usize>>,
+    /// The session that started each one, where a record names a session on show (never itself), by its first file.
+    /// Set on a session's first file only.
     parent: Vec<Option<usize>>,
-    /// Each session's children, in order of start.
+    /// Each session's children, in order of start (on its first file).
     children: Vec<Vec<usize>>,
-    /// The session each one took over from, on show.
+    /// The session each one took over from, on show (on its first file).
     takes: Vec<Option<usize>>,
     /// The first session, in order of start, that took over each one's job.
     taken_by: Vec<Option<usize>>,
-    /// Every session on show in order of start (stable on the data's order, as `Array.sort`).
+    /// Every file on show in order of start (stable on the data's order, as `Array.sort`).
     by_start: Vec<usize>,
 }
 
 impl<'a> Tree<'a> {
     /// The tree of the sessions whose `on` is true (`on` is indexed like `sessions`; a missing entry is not on show).
+    /// The files the reader joined into one session (`Session::joined`) are one node, at its first file on show.
     fn new(
         sessions: &'a [Session],
         states: &'a [SessionState],
@@ -212,10 +230,6 @@ impl<'a> Tree<'a> {
         on: &[bool],
     ) -> Self {
         let shown = |i: usize| on.get(i).copied().unwrap_or(false);
-        let mut index: HashMap<&str, usize> = HashMap::new();
-        for (i, s) in sessions.iter().enumerate().filter(|(i, _)| shown(*i)) {
-            index.entry(s.id.as_str()).or_insert(i);
-        }
         let mut state_of: HashMap<&str, &SessionState> = HashMap::new();
         for st in states {
             state_of.entry(st.id.as_str()).or_insert(st);
@@ -227,11 +241,37 @@ impl<'a> Tree<'a> {
         let mut by_start: Vec<usize> = (0..sessions.len()).filter(|&i| shown(i)).collect();
         by_start.sort_by(|&a, &b| js::cmp_num(start(sessions, a), start(sessions, b)));
 
-        let mut parent: Vec<Option<usize>> = state
-            .iter()
-            .enumerate()
-            .map(|(i, st)| {
-                let p = st.filter(|_| shown(i)).and_then(|st| match &st.starter {
+        // one node per session: a joined file goes to its session's first file on show
+        let mut heads: Vec<usize> = (0..sessions.len()).collect();
+        let mut files: Vec<Vec<usize>> = vec![Vec::new(); sessions.len()];
+        let mut first_of: HashMap<&str, usize> = HashMap::new();
+        for &i in &by_start {
+            let head = sessions
+                .get(i)
+                .and_then(|s| s.joined.as_deref())
+                .map_or(i, |key| *first_of.entry(key).or_insert(i));
+            if let Some(slot) = heads.get_mut(i) {
+                *slot = head;
+            }
+            if let Some(list) = files.get_mut(head) {
+                list.push(i);
+            }
+        }
+        let mut index: HashMap<&str, usize> = HashMap::new();
+        for &i in &by_start {
+            if let (Some(s), Some(&h)) = (sessions.get(i), heads.get(i)) {
+                index.entry(s.id.as_str()).or_insert(h);
+            }
+        }
+        let is_head = |i: usize| shown(i) && heads.get(i) == Some(&i);
+
+        let mut parent: Vec<Option<usize>> = (0..sessions.len())
+            .map(|i| {
+                let st = files
+                    .get(i)
+                    .and_then(|list| latest_state(&state, list))
+                    .filter(|_| is_head(i));
+                let p = st.and_then(|st| match &st.starter {
                     Known::Recorded {
                         value: Starter::Session { id },
                         ..
@@ -271,7 +311,7 @@ impl<'a> Tree<'a> {
             }
         }
         let mut taken_by: Vec<Option<usize>> = vec![None; sessions.len()];
-        for &i in &by_start {
+        for &i in by_start.iter().filter(|&&i| is_head(i)) {
             if let Some(slot) = took
                 .get(i)
                 .copied()
@@ -286,6 +326,8 @@ impl<'a> Tree<'a> {
         Self {
             sessions,
             state,
+            heads,
+            files,
             parent,
             children,
             takes: took,
@@ -294,13 +336,19 @@ impl<'a> Tree<'a> {
         }
     }
 
+    /// The session a file is one of, by its first file on show (the file itself when the reader joined it to none).
+    fn head(&self, i: usize) -> usize {
+        self.heads.get(i).copied().unwrap_or(i)
+    }
+
     /// The first page: one box per session with no recorded starter on show, in order of start, and a box whose
-    /// root took over from a session in another box placed right after that box (`build.mjs` section 5).
+    /// root took over from a session in another box placed right after that box (`build.mjs` section 5). A later file
+    /// of a session the reader joined is in that session's box (R-091).
     fn top_boxes(&self) -> Vec<WorkBox> {
         let boxes: Vec<WorkBox> = self
             .by_start
             .iter()
-            .filter(|&&i| self.parent.get(i).copied().flatten().is_none())
+            .filter(|&&i| self.head(i) == i && self.parent.get(i).copied().flatten().is_none())
             .map(|&i| self.work_box(i))
             .collect();
         let box_of = |s: usize| boxes.iter().position(|b| b.members.contains(&s));
@@ -373,6 +421,7 @@ impl<'a> Tree<'a> {
             }
             holder = next;
         }
+        let holder = self.latest(holder);
 
         let handed = members
             .iter()
@@ -386,11 +435,18 @@ impl<'a> Tree<'a> {
                         .is_some_and(|f| inside.contains(&f))
             })
             .count();
+        // every file of every session inside: a session's helpers are those of all its files
         let helpers = members
             .iter()
-            .filter_map(|&s| self.sessions.get(s))
+            .flat_map(|&s| self.files_of(s))
+            .filter_map(|&f| self.sessions.get(f))
             .fold(0_usize, |n, s| n.saturating_add(s.helpers.len()));
-        let rest = || members.iter().copied().filter(move |&s| s != holder);
+        let rest = || {
+            members
+                .iter()
+                .copied()
+                .filter(move |&s| self.head(s) != self.head(holder))
+        };
         let waits_inside = rest()
             .filter(|&s| is(&self.status(s), Status::WaitsForYou))
             .collect();
@@ -427,8 +483,25 @@ impl<'a> Tree<'a> {
         }
     }
 
+    /// A session's files on show, its first file first (only the file itself when the reader joined it to none).
+    fn files_of(&self, s: usize) -> &[usize] {
+        self.files.get(self.head(s)).map_or(&[][..], Vec::as_slice)
+    }
+
+    /// The file whose record gives a session's word now: its latest file with a state (the one it goes on in), else
+    /// its first file on show.
+    fn latest(&self, s: usize) -> usize {
+        self.files_of(s)
+            .iter()
+            .rev()
+            .copied()
+            .find(|&f| self.state.get(f).copied().flatten().is_some())
+            .unwrap_or_else(|| self.head(s))
+    }
+
+    /// A session's state: its latest file's (all files of a session carry its facts, R-091).
     fn state(&self, s: usize) -> Option<&'a SessionState> {
-        self.state.get(s).copied().flatten()
+        self.state.get(self.latest(s)).copied().flatten()
     }
 
     /// A session's status at the minute on show; not known when the data gave no state for it.
@@ -470,4 +543,16 @@ fn cut_loops(parent: &mut [Option<usize>], by_start: &[usize]) {
             at = p;
         }
     }
+}
+
+/// A session's state from its files on show (first first): its latest file's with a state (R-091: every file of a
+/// session carries its facts; the latest one is where it goes on).
+fn latest_state<'a>(
+    state: &[Option<&'a SessionState>],
+    files: &[usize],
+) -> Option<&'a SessionState> {
+    files
+        .iter()
+        .rev()
+        .find_map(|&f| state.get(f).copied().flatten())
 }
