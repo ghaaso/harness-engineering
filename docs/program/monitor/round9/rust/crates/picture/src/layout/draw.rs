@@ -10,6 +10,9 @@
 //!
 //! Path commands carry their own argument count (`M` 2, `L` 2, `H` 1, `V` 1, `C` 6, `Q` 4, `Z` 0, relative `l` 2,
 //! `h` 1, `v` 1, `a` 7, `z` 0), as the `d` strings of draw.js write them.
+//!
+//! A line carries `data-from` and `data-to`: the page keys of the two boxes it joins (`you`, `s:<tag>`, `h:<id>`), so the
+//! page reads a line's ends from the list and never works them out from where the line lies (C-092, fp-K7).
 
 use super::error::LayoutError;
 use super::js;
@@ -105,6 +108,10 @@ pub enum Attr {
     FontWeight = 23,
     TextAnchor = 24,
     DataEv = 25,
+    /// The page key of the box a line leaves.
+    DataFrom = 26,
+    /// The page key of the box a line goes into.
+    DataTo = 27,
 }
 
 /// One command of a path's `d`.
@@ -404,7 +411,7 @@ impl Tag {
 
 impl Attr {
     /// Every attribute, in code order (code = position + 1).
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 27] = [
         Self::Class,
         Self::X,
         Self::Y,
@@ -430,6 +437,8 @@ impl Attr {
         Self::FontWeight,
         Self::TextAnchor,
         Self::DataEv,
+        Self::DataFrom,
+        Self::DataTo,
     ];
 
     /// The SVG attribute name.
@@ -461,6 +470,8 @@ impl Attr {
             Self::FontWeight => "font-weight",
             Self::TextAnchor => "text-anchor",
             Self::DataEv => "data-ev",
+            Self::DataFrom => "data-from",
+            Self::DataTo => "data-to",
         }
     }
 
@@ -857,6 +868,40 @@ mod tests {
             .get(1)
             .ok_or(LayoutError::BadList(0, "empty"))?;
         assert_eq!(text.text.as_deref(), Some("hi <b>"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_line_carries_the_keys_of_the_two_boxes_it_joins() -> Result<(), LayoutError> {
+        let mut l = DrawList::default();
+        l.set_layer(Layer::Lines);
+        l.open(
+            Tag::Path,
+            &[
+                (Attr::D, Val::Path(&[Seg::M(0.0, 0.0), Seg::V(5.0)])),
+                (Attr::DataFrom, Val::Str("s:A")),
+                (Attr::DataTo, Val::Str("h:tier")),
+            ],
+        );
+        l.end();
+        let got = l.decode(Layer::Lines)?;
+        let ends: Vec<(String, Decoded)> = got
+            .first()
+            .map(|e| {
+                e.attrs
+                    .iter()
+                    .skip_while(|(k, _)| k == "d")
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(
+            ends,
+            vec![
+                ("data-from".to_string(), Decoded::Str("s:A".to_string())),
+                ("data-to".to_string(), Decoded::Str("h:tier".to_string())),
+            ]
+        );
         Ok(())
     }
 
