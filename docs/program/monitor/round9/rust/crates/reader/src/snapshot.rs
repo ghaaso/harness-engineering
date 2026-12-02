@@ -5,13 +5,15 @@ use crate::app_records::{AppIndex, AppRecord};
 use crate::embedded::PartsIndex;
 use crate::error::{Diag, ReadError};
 use crate::js::{self, display_or_empty, get, truthy};
-use crate::lines::read_jsonl;
+use crate::lines::{Nesting, read_jsonl};
 use crate::model::{
     FileFacts, FileSession, FirstPageInput, Launch, LaunchVia, Mark, SnapHelper, SnapSession,
     Snapshot, Visit,
 };
 use crate::status::HelperSpan;
-use crate::transcript::{RawVisit, Transcript, TranscriptCtx, read_transcript, word_before_colon};
+use crate::transcript::{
+    RawVisit, Transcript, TranscriptCtx, read_transcript, read_transcript_seen, word_before_colon,
+};
 use regex::Regex;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -80,6 +82,8 @@ struct Helper {
     model: String,
     finished: bool,
     t: Transcript,
+    /// The times of its dated messages and replies, as the first page reads them (`Pulse::stamps`).
+    stamps: Vec<f64>,
 }
 
 struct Full {
@@ -89,6 +93,8 @@ struct Full {
     helpers: Vec<Helper>,
     parent: String,
     hooks_on: Option<Vec<String>>,
+    /// Its file as the first page reads it, from the same read of the file.
+    pulse: Pulse,
 }
 
 /// A hook's log: its lines, and when the log starts (0 when empty).
@@ -205,54 +211,35 @@ fn list_session(path: &Path, id: &str, folder_path: &Path, jobs: &mut Vec<Job>) 
     }
 }
 
-/// Reads every job's transcript, on up to `MAX_READERS` threads; each read keeps its own notes. A job a thread
-/// did not finish is read again here, so every job has its read.
-fn read_jobs(jobs: &[Job], px: &PartsIndex) -> Vec<Option<(Transcript, Diag)>> {
-    let workers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .clamp(1, MAX_READERS);
-    let next = AtomicUsize::new(0);
-    let done: Vec<Vec<(usize, Transcript, Diag)>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|_| {
-                std::thread::Builder::new()
-                    .stack_size(crate::lines::STACK_BYTES)
-                    .spawn_scoped(scope, || {
-                        let mut out = Vec::new();
-                        loop {
-                            let k = next.fetch_add(1, Ordering::Relaxed);
-                            let Some(job) = jobs.get(k) else {
-                                break;
-                            };
-                            let mut d = Diag::default();
-                            let t = read_transcript(&job.path, &job.ctx, px, &mut d);
-                            out.push((k, t, d));
-                        }
-                        out
-                    })
+/// One job's read: the transcript, its notes, and the file as the first page reads it.
+struct JobRead {
+    t: Transcript,
+    d: Diag,
+    pulse: Pulse,
+}
+
+/// Reads one job's file once: the transcript and, when the first page is read (`reminder` given), its `Pulse` from
+/// the same lines. The first page's port read lines with serde_json's own nesting limit, so a line read past it is not
+/// shown to the `Pulse`.
+fn read_job(job: &Job, px: &PartsIndex, reminder: Option<&Regex>) -> JobRead {
+    let mut d = Diag::default();
+    let mut pulse = Pulse::default();
+    let t = match reminder {
+        Some(rx) => {
+            read_transcript_seen(&job.path, &job.ctx, px, &mut d, &mut |line, o, nesting| {
+                if nesting == Nesting::Within {
+                    pulse.read(o, line, rx);
+                }
             })
-            .collect();
-        handles
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter_map(|h| h.join().ok())
-            .collect()
-    });
-    let mut reads: Vec<Option<(Transcript, Diag)>> = Vec::new();
-    reads.resize_with(jobs.len(), || None);
-    for (k, t, d) in done.into_iter().flatten() {
-        if let Some(slot) = reads.get_mut(k) {
-            *slot = Some((t, d));
         }
-    }
-    for (slot, job) in reads.iter_mut().zip(jobs) {
-        if slot.is_none() {
-            let mut d = Diag::default();
-            let t = read_transcript(&job.path, &job.ctx, px, &mut d);
-            *slot = Some((t, d));
-        }
-    }
-    reads
+        None => read_transcript(&job.path, &job.ctx, px, &mut d),
+    };
+    JobRead { t, d, pulse }
+}
+
+/// Reads every job's file once, on up to `MAX_READERS` threads ([`par_map`]); each read keeps its own notes.
+fn read_jobs(jobs: &[Job], px: &PartsIndex, reminder: Option<&Regex>) -> Vec<Option<JobRead>> {
+    par_map(jobs, |job| Some(read_job(job, px, reminder)))
 }
 
 /// A session from its reads, as the read step makes it; none only when its file was not read. A session whose
@@ -261,15 +248,20 @@ fn read_jobs(jobs: &[Job], px: &PartsIndex) -> Vec<Option<(Transcript, Diag)>> {
 /// order.
 fn assemble_session(
     f: SessionFiles,
-    reads: &mut [Option<(Transcript, Diag)>],
+    reads: &mut [Option<JobRead>],
     px: &PartsIndex,
     diag: &mut Diag,
 ) -> Option<Full> {
-    let (t, d) = reads.get_mut(f.job).and_then(Option::take)?;
+    let JobRead { t, d, pulse } = reads.get_mut(f.job).and_then(Option::take)?;
     diag.absorb(d);
     let mut helpers = Vec::new();
     for hf in f.helpers {
-        let Some((h, hd)) = reads.get_mut(hf.job).and_then(Option::take) else {
+        let Some(JobRead {
+            t: h,
+            d: hd,
+            pulse: hp,
+        }) = reads.get_mut(hf.job).and_then(Option::take)
+        else {
             continue;
         };
         diag.absorb(hd);
@@ -284,6 +276,7 @@ fn assemble_session(
             model,
             finished: truthy(get(&hf.meta, "finished")),
             t: h,
+            stamps: hp.stamps,
         });
     }
     js::sort_num(&mut helpers, |h| h.t.t0);
@@ -294,6 +287,7 @@ fn assemble_session(
         t,
         helpers,
         parent: String::new(),
+        pulse,
     })
 }
 
@@ -648,6 +642,9 @@ fn read_all_files(
     diag: &mut Diag,
 ) -> Result<Snapshot, ReadError> {
     let logs = read_hook_logs_of(&sources.repo);
+    // the first page's reading of each file needs the reminder pattern; without it the first page is read empty
+    let reminder = Regex::new(REMINDER).ok();
+    let pulse_rx = records.and(reminder.as_ref());
     let mut sessions: Vec<Full> = Vec::new();
     let mut paths: HashMap<(String, String), FilePaths> = HashMap::new();
     if sources.store.exists() {
@@ -670,23 +667,12 @@ fn read_all_files(
                 listed.push(list_session(&dir.join(&f), &id, &dir, &mut jobs));
             }
         }
-        let mut reads = read_jobs(&jobs, px);
+        let mut reads = read_jobs(&jobs, px, pulse_rx);
         for f in &listed {
-            let sub = f.folder_path.join(&f.id).join("subagents");
             paths.insert(
                 (folder_name(&f.folder_path), f.id.clone()),
                 FilePaths {
                     file: f.folder_path.join(format!("{}.jsonl", f.id)),
-                    helpers: f
-                        .helpers
-                        .iter()
-                        .map(|h| {
-                            (
-                                helper_id(&h.name),
-                                sub.join(h.name.replacen(".meta.json", ".jsonl", 1)),
-                            )
-                        })
-                        .collect(),
                 },
             );
         }
@@ -700,7 +686,15 @@ fn read_all_files(
     js::sort_num(&mut sessions, |s| dated(s.t.t0));
     find_parents(&mut sessions);
     let first_page = records.map_or_else(FirstPageInput::default, |r| {
-        first_page_input(&sessions, &paths, r, now_ms)
+        if reminder.is_some() {
+            first_page_input(&sessions, &paths, r, now_ms)
+        } else {
+            FirstPageInput {
+                day0: js::local_midnight(now_ms),
+                apps: r.to_vec(),
+                ..FirstPageInput::default()
+            }
+        }
     });
     let base = js::min_of(
         sessions
@@ -781,11 +775,9 @@ fn dated(t: f64) -> f64 {
 
 // ---- What the first page reads of each file (R-090 to R-092; `first-page-poc/measure.mjs` `readSession`) ----------------
 
-/// Where a session file and its helpers' files are.
+/// Where a session file is.
 struct FilePaths {
     file: PathBuf,
-    /// Helper id to its transcript.
-    helpers: HashMap<String, PathBuf>,
 }
 
 /// A helper's id from its meta file's name.
@@ -868,30 +860,8 @@ fn text_of(c: Option<&Value>) -> String {
 }
 
 impl Pulse {
-    /// Reads one file as `measure.mjs` `readSession` does. A line that is not JSON is passed over here without a count:
-    /// the transcript's own read of the same file has counted it (FM-21), and a second count would change today's.
-    fn of(path: &Path, reminder: &Regex) -> Self {
-        let mut p = Self::default();
-        let Ok(bytes) = std::fs::read(path) else {
-            return p;
-        };
-        let text = String::from_utf8_lossy(&bytes);
-        let mut line = 0u64;
-        for raw in text.split('\n') {
-            line = line.saturating_add(1);
-            let raw = raw.trim_end_matches('\r');
-            if raw.trim().is_empty() {
-                continue;
-            }
-            if let Ok(o) = serde_json::from_str::<Value>(raw)
-                && o.is_object()
-            {
-                p.read(&o, line, reminder);
-            }
-        }
-        p
-    }
-
+    /// Reads one object of a file at its line, as `measure.mjs` `readSession` does. The objects come in the file's
+    /// order from the transcript's one read of it (`read_job`), which counts the lines that are not JSON (FM-21).
     fn read(&mut self, o: &Value, line: u64, reminder: &Regex) {
         let t = js::ms_of(get(o, "timestamp"));
         let typ = js::text(get(o, "type")).unwrap_or("");
@@ -1008,42 +978,60 @@ impl Pulse {
     }
 }
 
-/// `f` over `items` on up to `MAX_READERS` threads, in the order of `items`. A part whose thread failed is done again
-/// here, so every item has its result.
-fn par_map<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U> {
+/// `f` over `items` on up to `MAX_READERS` threads with the stack deep lines need (`lines::STACK_BYTES`); each thread
+/// takes the next item when it is done with one. The results are in the order of `items`; an item no thread finished
+/// is done here, so every item has its result.
+pub(crate) fn par_map<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U> {
     let workers = std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)
-        .clamp(1, MAX_READERS);
-    let size = items.len().div_ceil(workers).max(1);
+        .clamp(1, MAX_READERS)
+        .min(items.len().max(1));
+    let next = AtomicUsize::new(0);
     let f = &f;
-    std::thread::scope(|scope| {
-        let parts: Vec<_> = items
-            .chunks(size)
-            .map(|chunk| {
-                (
-                    chunk,
-                    scope.spawn(move || chunk.iter().map(f).collect::<Vec<U>>()),
-                )
+    let done: Vec<Vec<(usize, U)>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .filter_map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(crate::lines::STACK_BYTES)
+                    .spawn_scoped(scope, || {
+                        let mut out = Vec::new();
+                        loop {
+                            let k = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(item) = items.get(k) else {
+                                break;
+                            };
+                            out.push((k, f(item)));
+                        }
+                        out
+                    })
+                    .ok()
             })
             .collect();
-        parts
-            .into_iter()
-            .flat_map(|(chunk, h)| h.join().unwrap_or_else(|_| chunk.iter().map(f).collect()))
-            .collect()
-    })
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+    });
+    let mut slots: Vec<Option<U>> = Vec::new();
+    slots.resize_with(items.len(), || None);
+    for (k, u) in done.into_iter().flatten() {
+        if let Some(slot) = slots.get_mut(k) {
+            *slot = Some(u);
+        }
+    }
+    slots
+        .into_iter()
+        .zip(items)
+        .map(|(slot, item)| slot.unwrap_or_else(|| f(item)))
+        .collect()
 }
 
 /// One file's facts for the first page; its helpers, silences and pauses only for a file of today.
-fn file_facts(s: &Full, p: &FilePaths, today: bool, reminder: &Regex) -> FileFacts {
-    let pulse = Pulse::of(&p.file, reminder);
+fn file_facts(s: &Full, p: &FilePaths, today: bool) -> FileFacts {
+    let pulse = &s.pulse;
     let file = shown_path(&p.file);
     let (pauses_ms, silences_ms, helpers) = if today {
         let mut stamps = Vec::new();
         let mut spans = Vec::new();
         for h in &s.helpers {
-            if let Some(path) = p.helpers.get(&h.id) {
-                stamps.extend(Pulse::of(path, reminder).stamps);
-            }
+            stamps.extend_from_slice(&h.stamps);
             spans.push(HelperSpan {
                 last_ms: h.t.t1,
                 finished: h.finished,
@@ -1064,9 +1052,9 @@ fn file_facts(s: &Full, p: &FilePaths, today: bool, reminder: &Regex) -> FileFac
         }),
         last_msg: pulse.last_msg,
         turn_open: pulse.turn_open,
-        title: pulse.title,
-        agent_name: pulse.agent_name,
-        first_text: pulse.first_text.unwrap_or_default(),
+        title: pulse.title.clone(),
+        agent_name: pulse.agent_name.clone(),
+        first_text: pulse.first_text.clone().unwrap_or_default(),
         typed_by_you: s
             .t
             .first_message
@@ -1074,10 +1062,11 @@ fn file_facts(s: &Full, p: &FilePaths, today: bool, reminder: &Regex) -> FileFac
             .and_then(|m| m.typed_place())
             .cloned(),
         launches: s.t.launches.clone(),
-        humans: pulse.humans,
+        humans: pulse.humans.clone(),
         wrap: pulse
             .wrap
-            .map(|(t, ask, line)| (t, ask, Place::SessionLine { file, line })),
+            .as_ref()
+            .map(|(t, ask, line)| (*t, ask.clone(), Place::SessionLine { file, line: *line })),
         pauses_ms,
         silences_ms,
         helpers,
@@ -1094,13 +1083,6 @@ fn first_page_input(
     now_ms: f64,
 ) -> FirstPageInput {
     let day0 = js::local_midnight(now_ms);
-    let Ok(reminder) = Regex::new(REMINDER) else {
-        return FirstPageInput {
-            day0,
-            apps: records.to_vec(),
-            ..FirstPageInput::default()
-        };
-    };
     let index = AppIndex::new(records);
     let mut named: HashSet<&str> = sessions
         .iter()
@@ -1123,8 +1105,10 @@ fn first_page_input(
             (today || named.contains(s.id.as_str())).then_some((s, p, today))
         })
         .collect();
-    let files: Vec<FileFacts> =
-        par_map(&chosen, |(s, p, today)| file_facts(s, p, *today, &reminder));
+    let files: Vec<FileFacts> = chosen
+        .iter()
+        .map(|(s, p, today)| file_facts(s, p, *today))
+        .collect();
     let joined: Vec<FileSession> = {
         let at: HashMap<&str, usize> = files
             .iter()
@@ -1184,6 +1168,7 @@ mod tests {
             helpers: Vec::new(),
             parent: String::new(),
             hooks_on: None,
+            pulse: Pulse::default(),
         }
     }
 

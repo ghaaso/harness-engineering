@@ -43,12 +43,31 @@ fn depth_of(text: &str) -> usize {
     most
 }
 
+/// How a line read by [`parse_line_nesting`] was read: by serde_json with its own nesting limit, or, nested past
+/// that limit, with the limit lifted (up to `DEPTH_MAX`). A port that read lines with serde_json's limit passes over
+/// the second kind, and a reader sharing the parse with it keeps that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nesting {
+    /// Read within serde_json's own limit.
+    Within,
+    /// Nested past serde_json's own limit, read with the limit lifted.
+    Past,
+}
+
 /// One line as `JSON.parse` reads it: one JSON value with whitespace around it; nesting past serde_json's limit
 /// is read up to `DEPTH_MAX` levels (call it on a thread with `STACK_BYTES` of stack).
 ///
 /// # Errors
 /// The parse error when the line is not one JSON value, or is nested deeper than `DEPTH_MAX`.
 pub fn parse_line(line: &str) -> Result<Value, serde_json::Error> {
+    parse_line_nesting(line).map(|(v, _)| v)
+}
+
+/// [`parse_line`], telling whether the line was read within serde_json's own nesting limit.
+///
+/// # Errors
+/// The parse error when the line is not one JSON value, or is nested deeper than `DEPTH_MAX`.
+pub fn parse_line_nesting(line: &str) -> Result<(Value, Nesting), serde_json::Error> {
     match serde_json::from_str::<Value>(line) {
         Err(e) => {
             let depth = depth_of(line);
@@ -59,9 +78,9 @@ pub fn parse_line(line: &str) -> Result<Value, serde_json::Error> {
             de.disable_recursion_limit();
             let v = Value::deserialize(&mut de)?;
             de.end()?;
-            Ok(v)
+            Ok((v, Nesting::Past))
         }
-        ok => ok,
+        Ok(v) => Ok((v, Nesting::Within)),
     }
 }
 
