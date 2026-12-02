@@ -1,0 +1,55 @@
+--- 1. the wheel with one session open
+ok    click BR1 -> level 2 open "BR1"    
+aim: {"near":["BR1"],"far":[],"onHook":[],"low":[]}
+shot wheel-4-one-open-where
+ok    BR1 open, wheel in far from every session -> level 2 open "BR1"   | says: Point at BR1 to go on to its files, or at another session to open that one. 
+shot wheel-5-one-open-far
+ok    BR1 open, wheel in on a hook -> level 2 open "BR1"   | says: Point at BR1 to go on to its files, or at another session to open that one. 
+ok    BR1 open, wheel in low on the page -> level 2 open "BR1"   | says: Point at BR1 to go on to its files, or at another session to open that one. 
+ok    BR1 open, the + key with the cursor far away -> level 2 open "BR1"    
+ok    BR1 open, wheel in 16 px from BR1 -> level 3 open "BR1"    
+shot wheel-6-one-open-near
+ok    BR1 open, the + key with the cursor on BR1 -> level 3 open "BR1"    
+ok    BR1 open, the Narrower button -> level 3 open "BR1"    
+ok    back to All sessions: the session is forgotten -> level 0 open ""    
+ok    All sessions, wheel in far away (BR1 was open) -> level 1 open ""    
+ok    Hooks, wheel in far away -> level 1 open ""   | says: Point at a session to go into it, between two to open both, or drag a box round several. 
+--- 2. the step buttons
+ok    All sessions, click the step "One session" (BR1 was open before) -> level 0 open ""   | says: Click a session on the picture to open it. Between two opens both; a dragged box opens sev 
+shot step-1-asks-to-pick
+   outlined sessions: 8  button says: "One session" tip: "Click a session on the picture to open it"
+   outlined 2 s later: 0
+ok    All sessions, click the step "Its files" -> level 0 open ""   | says: Click a session on the picture to open it. Between two opens both; a dragged box opens sev 
+ok    Hooks, click the step "One session" -> level 1 open ""   | says: Click a session on the picture to open it. Between two opens both; a dragged box opens sev 
+ok    click UX on the picture -> level 2 open "UX"    
+ok    UX open, the step "Files of UX" -> level 3 open "UX"    
+ok    files of UX, the step "One session: UX" -> level 2 open "UX"    
+shot step-2-one-session-chosen
+ok    the step "Hooks" -> level 1 open ""    
+ok    Hooks, the step "One session" (UX was open before) -> level 1 open ""   | says: Click a session on the picture to open it. Between two opens both; a dragged box opens sev 
+ok    Esc -> level 0 open ""   | says: Click a session on the picture to open it. Between two opens both; a dragged box opens sev 
+ok    All sessions, the Narrower button -> level 1 open ""   | says: Click a session on the picture to open it. Between two opens both; a dragged box opens sev 
+ok    Hooks, the Narrower button -> level 1 open ""   | says: Point at a session to go into it, between two to open both, or drag a box round several. 
+ok    opened with level=2 and no session named -> level 1 open ""    
+--- 3. the result labels, the panel closed and open
+   minutes walked: 90
+ok    All sessions, panel closed | hook rows up to 1 | labels seen 248 most at once 7 | overlaps 0 
+ok    Hooks, panel closed | hook rows up to 2 | labels seen 248 most at once 7 | overlaps 0 
+ok    one session (BR1), panel closed | hook rows up to 2 | labels seen 104 most at once 5 | overlaps 0 
+ok    four sessions, panel closed | hook rows up to 2 | labels seen 143 most at once 6 | overlaps 0 
+ok    History, Hooks, panel closed | hook rows up to 2 | labels seen 248 most at once 7 | overlaps 0 
+shot labels-four-sessions-panel-closed
+shot labels-hooks-panel-closed
+shot labels-all-sessions-panel-closed
+ok    frames, Now at 60x, Hooks, panel closed | hook rows 2 | clock 03:06 | samples 24 labels seen 57 most at once 5 | overlaps 0 | frames {"frames":377,"slowest":16.8,"over34":0}
+ok    All sessions, panel open | hook rows up to 2 | labels seen 247 most at once 7 | overlaps 0 
+ok    Hooks, panel open | hook rows up to 2 | labels seen 248 most at once 7 | overlaps 0 
+ok    one session (BR1), panel open | hook rows up to 2 | labels seen 104 most at once 5 | overlaps 0 
+ok    four sessions, panel open | hook rows up to 2 | labels seen 143 most at once 6 | overlaps 0 
+ok    History, Hooks, panel open | hook rows up to 3 | labels seen 248 most at once 7 | overlaps 0 
+shot box-3-view-with-panel
+shot labels-hooks-panel-open
+shot labels-all-sessions-panel-open
+ok    frames, Now at 60x, Hooks, panel open | hook rows 2 | clock 03:06 | samples 24 labels seen 57 most at once 5 | overlaps 0 | frames {"frames":377,"slowest":16.8,"over34":0}
+ok    frames, History played back at 60x, Hooks, panel open | hook rows 3 | clock 10:36 | samples 24 labels seen 13 most at once 3 | overlaps 0 | frames {"frames":375,"slowest":16.8,"over34":0}
+every check as wanted

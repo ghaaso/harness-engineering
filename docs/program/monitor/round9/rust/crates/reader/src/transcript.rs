@@ -1,0 +1,1101 @@
+//! One transcript file (a session's or a helper's) to what the session list needs: the port of `readTranscript`,
+//! `placeCall`, `touchParts` and `visitsOf` of the read step.
+
+use crate::embedded::PartsIndex;
+use crate::error::Diag;
+use crate::js::{self, display, display_or_empty, get, truthy};
+use crate::lines::{Nesting, parse_line_nesting};
+use crate::model::{Launch, LaunchVia, Place, PlanEntry, Wrap};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+
+/// Where a transcript comes from.
+#[derive(Debug, Clone, Default)]
+pub struct TranscriptCtx {
+    /// The kind of the helper (`build`, `refute`, ...); none for a session.
+    pub kind: Option<String>,
+    /// The session ran in a research folder.
+    pub research: bool,
+}
+
+/// A call that starts a session.
+#[derive(Debug, Clone, Default)]
+pub struct StartCall {
+    pub t: f64,
+    pub title: String,
+    pub ok: bool,
+}
+
+/// A stay at one place of the map, before the base is known: times in epoch ms.
+#[derive(Debug, Clone, Default)]
+pub struct RawVisit {
+    pub t0: f64,
+    pub t1: f64,
+    pub place: String,
+    pub tokens: f64,
+    pub calls: f64,
+}
+
+/// What the read step keeps of one transcript.
+#[derive(Debug, Clone, Default)]
+pub struct Transcript {
+    pub t0: f64,
+    pub t1: f64,
+    pub title: String,
+    pub model: String,
+    pub cwd: String,
+    pub launched_by: String,
+    /// Every `derived-from` entry of the file read as a launch, fork, clear or compact, with its line (R-090: the
+    /// starter rests on the record it was read in).
+    pub launches: Vec<Launch>,
+    /// `derived-from` entries of another kind (or none), counted, not read (FM-21).
+    pub launches_other: u64,
+    /// The first message of the file that is not a tool result and not marked meta, as `measure.mjs` takes it.
+    pub first_message: Option<FirstMessage>,
+    pub starts: Vec<StartCall>,
+    /// The times of the calls that start a helper.
+    pub agents: Vec<f64>,
+    /// The times of every tool call.
+    pub calls: Vec<f64>,
+    pub plan: Vec<PlanEntry>,
+    pub steps: Vec<(f64, Option<Value>)>,
+    pub wraps: Vec<Wrap>,
+    pub humans: Vec<f64>,
+    pub tokens: f64,
+    /// (time, hook) of the calls a hook refused.
+    pub deny_t: Vec<(f64, String)>,
+    /// (time, hook) of a hook that failed.
+    pub hook_fail_t: Vec<(f64, String)>,
+    pub last_stop: Option<String>,
+    /// Part id to [read, write, named, first use].
+    pub uses: BTreeMap<String, [f64; 4]>,
+    pub visits: Vec<RawVisit>,
+}
+
+/// The first message of a transcript (`measure.mjs` `firstUser`): where it is and whether it is marked as typed by
+/// him (`turnOrigin`, else `origin`, is `human`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FirstMessage {
+    pub typed_by_you: bool,
+    pub place: Place,
+}
+
+impl FirstMessage {
+    /// Where it is marked as typed by him, when it is: the `typed_by_you` the starter rule reads.
+    pub const fn typed_place(&self) -> Option<&Place> {
+        if self.typed_by_you {
+            Some(&self.place)
+        } else {
+            None
+        }
+    }
+}
+
+enum Pending {
+    Usage,
+    Start(usize),
+}
+
+struct RawCall {
+    t: f64,
+    mid: Option<String>,
+    place: String,
+}
+
+struct Msg {
+    t: f64,
+    place: Option<String>,
+}
+
+// ---- text helpers -----------------------------------------------------------------------------------------
+
+/// `norm`: backslashes to slashes, runs of slashes to one.
+fn norm(s: &str) -> String {
+    let mut out = String::new();
+    let mut last = false;
+    for c in s.chars() {
+        let c = if c == '\\' { '/' } else { c };
+        if c == '/' {
+            if !last {
+                out.push('/');
+            }
+            last = true;
+        } else {
+            last = false;
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn is_sep(c: char) -> bool {
+    js::is_ws(c)
+        || matches!(
+            c,
+            '"' | '\''
+                | '`'
+                | '('
+                | ')'
+                | '='
+                | ';'
+                | '|'
+                | '&'
+                | '<'
+                | '>'
+                | ','
+                | '{'
+                | '}'
+                | '['
+                | ']'
+                | '*'
+                | '?'
+        )
+}
+
+/// `lineText`: a text broken into path-like tokens, one per line, each also with a trailing slash.
+fn line_text(s: &str) -> String {
+    norm(s)
+        .split(is_sep)
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("{t}\n{t}/"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The truthy values among the keys of an input, joined with a space (`[...].filter(Boolean).join(' ')`).
+fn join_truthy(vals: &[Option<&Value>]) -> String {
+    vals.iter()
+        .filter(|v| truthy(**v))
+        .map(|v| display(*v))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `x.a || x.b || ''` as a string.
+fn first_truthy(vals: &[Option<&Value>]) -> String {
+    vals.iter()
+        .find(|v| truthy(**v))
+        .map_or_else(String::new, |v| display(*v))
+}
+
+fn is_check_kind(k: &str) -> bool {
+    matches!(k, "refute" | "review" | "test" | "verify" | "check")
+}
+
+fn kind_place(k: &str, research: bool) -> &'static str {
+    if research {
+        if is_check_kind(k) { "G.2" } else { "G.1" }
+    } else if k == "test" {
+        "S4.0"
+    } else if is_check_kind(k) {
+        "S4.2"
+    } else if k == "collect" {
+        "G.1"
+    } else {
+        "S3.2"
+    }
+}
+
+/// `^([a-z-]+):` at the start of a text: the word before the colon.
+#[must_use]
+pub fn word_before_colon(s: &str) -> Option<&str> {
+    let end = s.find(|c: char| !(c.is_ascii_lowercase() || c == '-'))?;
+    if end == 0 || !s.get(end..)?.starts_with(':') {
+        return None;
+    }
+    s.get(..end)
+}
+
+/// `kindOf`: the word before the colon of the description, or the type after `lean-`.
+fn kind_of(i: &Value) -> String {
+    let desc = display_or_empty(get(i, "description").filter(|v| truthy(Some(v))));
+    if let Some(w) = word_before_colon(&desc) {
+        return w.to_string();
+    }
+    let sub = display_or_empty(get(i, "subagent_type").filter(|v| truthy(Some(v))));
+    sub.strip_prefix("lean-")
+        .filter(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase() || c == '-'))
+        .map_or_else(String::new, str::to_string)
+}
+
+fn ends_with_any(name: &str, suffix: &str) -> bool {
+    name.ends_with(suffix)
+}
+
+fn is_write_tool(name: &str) -> bool {
+    matches!(name, "Write" | "Edit" | "MultiEdit" | "NotebookEdit")
+}
+
+fn is_read_tool(name: &str) -> bool {
+    matches!(name, "Read" | "Grep" | "Glob")
+}
+
+fn is_shell(name: &str) -> bool {
+    matches!(name, "Bash" | "PowerShell")
+}
+
+fn is_agent(name: &str) -> bool {
+    matches!(name, "Agent" | "Task")
+}
+
+/// The redirection targets of a command (every match, in order).
+fn redirects(px: &PartsIndex, cmd: &str) -> Vec<String> {
+    px.rx
+        .redir
+        .captures_iter(cmd)
+        .filter_map(|c| c.get(1).map(|m| m.as_str().to_string()))
+        .collect()
+}
+
+/// `placeCall`: where a call moves the actor, if it does.
+fn place_call(name: &str, i: &Value, ctx: &TranscriptCtx, px: &PartsIndex) -> Option<String> {
+    let research = ctx.research;
+    if ends_with_any(name, "update_plan") || name == "TodoWrite" || name.ends_with("PlanMode") {
+        if !name.ends_with("update_plan") || truthy(get(i, "items")) {
+            return Some("S1.2".to_string());
+        }
+        return None;
+    }
+    if name.ends_with("get_usage") {
+        return Some("S2.0".to_string());
+    }
+    if is_agent(name) {
+        return Some(kind_place(&kind_of(i), research).to_string());
+    }
+    if name.ends_with("start_session") {
+        return Some(if research { "G.1" } else { "S3.0" }.to_string());
+    }
+    if is_shell(name) {
+        let cmd = norm(js::text(get(i, "command")).unwrap_or(""));
+        if px.rx.land.is_match(&cmd) {
+            return Some("S5.1".to_string());
+        }
+        if px.rx.learn.is_match(&cmd) {
+            return Some("S6.1".to_string());
+        }
+        if px.rx.test.is_match(&cmd) {
+            return Some(if research { "G.4" } else { "S4.0" }.to_string());
+        }
+        let targets: Vec<String> = redirects(px, &cmd)
+            .into_iter()
+            .filter(|t| {
+                let l = t.to_lowercase();
+                !(l == "/dev/null"
+                    || l == "nul"
+                    || l.contains("tmp")
+                    || l.contains("temp")
+                    || l.contains("scratch"))
+            })
+            .collect();
+        if targets.is_empty() {
+            return None;
+        }
+        return px
+            .steps_in(&line_text(&targets.join(" ")))
+            .into_iter()
+            .next();
+    }
+    if is_write_tool(name) {
+        let p = first_truthy(&[get(i, "file_path"), get(i, "notebook_path")]);
+        if let Some(first) = px.steps_in(&line_text(&p)).into_iter().next() {
+            return Some(first);
+        }
+        let check = ctx.kind.as_deref().is_some_and(is_check_kind);
+        return if research || check {
+            None
+        } else {
+            Some("S3.2".to_string())
+        };
+    }
+    None
+}
+
+/// Adds one hit for each part id: counts at `k`, and the first use time.
+fn hit(uses: &mut BTreeMap<String, [f64; 4]>, ids: &[String], k: usize, t: f64) {
+    for id in ids {
+        let u = uses.entry(id.clone()).or_insert([0.0; 4]);
+        if let Some(c) = u.get_mut(k) {
+            *c += 1.0;
+        }
+        if let Some(first) = u.get_mut(3)
+            && (!js::num_truthy(*first) || t < *first)
+        {
+            *first = t;
+        }
+    }
+}
+
+fn ids_by_path(px: &PartsIndex, text: &str) -> Vec<String> {
+    px.by_path(text).iter().map(|p| p.id.clone()).collect()
+}
+
+/// `touchParts`: one tool call to the parts it touched.
+fn touch_parts(
+    uses: &mut BTreeMap<String, [f64; 4]>,
+    name: &str,
+    i: &Value,
+    t: f64,
+    px: &PartsIndex,
+) {
+    let mut by_name: Vec<String> = Vec::new();
+    let mut push_unique = |ids: Vec<String>| {
+        for id in ids {
+            if !by_name.contains(&id) {
+                by_name.push(id);
+            }
+        }
+    };
+    push_unique(
+        px.parts
+            .iter()
+            .filter(|p| p.on_tool(name))
+            .map(|p| p.id.clone())
+            .collect(),
+    );
+    if is_agent(name)
+        && let Some(kind) = js::text(get(i, "subagent_type"))
+    {
+        push_unique(
+            px.parts
+                .iter()
+                .filter(|p| p.on_agent(kind))
+                .map(|p| p.id.clone())
+                .collect(),
+        );
+    }
+    if is_shell(name)
+        && let Some(cmd) = js::text(get(i, "command"))
+    {
+        push_unique(
+            px.parts
+                .iter()
+                .filter(|p| p.on_command(cmd))
+                .map(|p| p.id.clone())
+                .collect(),
+        );
+    }
+    hit(uses, &by_name, 0, t);
+    let mut read: Vec<String> = Vec::new();
+    let mut write: Vec<String> = Vec::new();
+    let mut named: Vec<String> = Vec::new();
+    if is_read_tool(name) {
+        let pattern = if name == "Glob" {
+            get(i, "pattern")
+        } else {
+            None
+        };
+        let txt = line_text(&join_truthy(&[
+            get(i, "file_path"),
+            get(i, "path"),
+            pattern,
+            get(i, "glob"),
+        ]));
+        read = ids_by_path(px, &txt);
+    } else if is_write_tool(name) {
+        let p = first_truthy(&[get(i, "file_path"), get(i, "notebook_path")]);
+        write = ids_by_path(px, &line_text(&p));
+    } else if is_shell(name) {
+        let cmd = js::text(get(i, "command")).unwrap_or("");
+        let targets = redirects(px, cmd);
+        write = ids_by_path(px, &line_text(&targets.join(" ")));
+        named = ids_by_path(px, &line_text(cmd))
+            .into_iter()
+            .filter(|id| !write.contains(id))
+            .collect();
+    } else if is_agent(name) || name.ends_with("start_session") {
+        let parts: Vec<&str> = [
+            "prompt",
+            "description",
+            "initial_prompt",
+            "message",
+            "title",
+        ]
+        .iter()
+        .filter_map(|k| js::text(get(i, k)))
+        .collect();
+        named = ids_by_path(px, &line_text(&parts.join(" ")));
+    }
+    hit(uses, &read, 0, t);
+    hit(uses, &write, 1, t);
+    hit(uses, &named, 2, t);
+}
+
+/// A number from a number or a numeric string.
+fn as_num(v: &Value) -> Option<f64> {
+    v.as_f64()
+        .or_else(|| v.as_str().and_then(|s| js::trim(s).parse::<f64>().ok()))
+}
+
+fn plan_index(n: f64) -> Option<usize> {
+    js::to_usize(n - 1.0)
+}
+
+fn set_status(plan: &mut [PlanEntry], k: usize, status: &str) {
+    if let Some(p) = plan.get_mut(k) {
+        p.s = Some(Value::String(status.to_string()));
+    }
+}
+
+fn is_in_progress(p: &PlanEntry) -> bool {
+    p.s.as_ref().and_then(Value::as_str) == Some("in_progress")
+}
+
+/// The effect of an `update_plan` call on the plan and the steps.
+fn update_plan(r: &mut Transcript, i: &Value, t: f64) {
+    if truthy(get(i, "items"))
+        && let Some(items) = get(i, "items").and_then(Value::as_array)
+    {
+        r.plan = items
+            .iter()
+            .map(|x| PlanEntry {
+                c: get(x, "content").cloned(),
+                s: get(x, "status").cloned(),
+            })
+            .collect();
+    }
+    if truthy(get(i, "advance"))
+        && let Some(k) = r.plan.iter().position(is_in_progress)
+    {
+        set_status(&mut r.plan, k, "completed");
+        set_status(&mut r.plan, k.saturating_add(1), "in_progress");
+    }
+    if let Some(done) = get(i, "done").and_then(Value::as_array) {
+        for n in done {
+            if let Some(k) = as_num(n).and_then(plan_index) {
+                set_status(&mut r.plan, k, "completed");
+            }
+        }
+    }
+    if let Some(k) = get(i, "start")
+        .filter(|v| truthy(Some(v)))
+        .and_then(as_num)
+        .and_then(plan_index)
+    {
+        set_status(&mut r.plan, k, "in_progress");
+    }
+    if let Some(cur) = r.plan.iter().find(|p| is_in_progress(p)) {
+        let same = r.steps.last().is_some_and(|(_, c)| *c == cur.c);
+        if !same {
+            r.steps.push((t, cur.c.clone()));
+        }
+    }
+}
+
+/// `visitsOf`: raw call places and message tokens to visits (consecutive stays at one place merged).
+fn visits_of(
+    calls: &[RawCall],
+    msgs: &[(String, Msg)],
+    usage: &HashMap<String, f64>,
+) -> Vec<RawVisit> {
+    let mut by_mid: HashMap<&str, Vec<&RawCall>> = HashMap::new();
+    for c in calls {
+        if let Some(m) = &c.mid {
+            by_mid.entry(m.as_str()).or_default().push(c);
+        }
+    }
+    let mut ev: Vec<(f64, String, f64, f64)> = Vec::new();
+    for (mid, m) in msgs {
+        let tk = usage.get(mid).copied().unwrap_or(0.0);
+        match by_mid.get(mid.as_str()).filter(|cs| !cs.is_empty()) {
+            Some(cs) => {
+                let share = tk / js::from_usize(cs.len());
+                for c in cs {
+                    ev.push((c.t, c.place.clone(), share, 1.0));
+                }
+            }
+            None => ev.push((
+                m.t,
+                m.place.clone().unwrap_or_else(|| "S1.1".to_string()),
+                tk,
+                0.0,
+            )),
+        }
+    }
+    js::sort_num(&mut ev, |e| e.0);
+    let mut out: Vec<RawVisit> = Vec::new();
+    for (t, place, tokens, n) in ev {
+        if place.is_empty() {
+            continue;
+        }
+        match out.last_mut() {
+            Some(l) if l.place == place && t - l.t1 < 30.0 * js::MIN_MS => {
+                l.t1 = t;
+                l.tokens += tokens;
+                l.calls += n;
+            }
+            _ => out.push(RawVisit {
+                t0: t,
+                t1: t,
+                place,
+                tokens,
+                calls: n,
+            }),
+        }
+    }
+    out
+}
+
+fn hook_name(px: &PartsIndex, text: &str) -> String {
+    px.rx
+        .hook
+        .captures(text)
+        .and_then(|c| c.get(1))
+        .map_or_else(String::new, |m| m.as_str().to_string())
+}
+
+/// A path in the reader's display form (FM-22): forward slashes, no verbatim prefix.
+fn display_path(path: &Path) -> String {
+    let s = path.display().to_string().replace('\\', "/");
+    s.strip_prefix("//?/")
+        .map_or_else(|| s.clone(), str::to_string)
+}
+
+/// The text of a transcript as `lines::JsonLines` holds it: bytes that are not UTF-8 replaced; a missing file is
+/// empty; a file that cannot be read is noted.
+fn transcript_text(path: &Path, diag: &mut Diag) -> String {
+    match std::fs::read(path) {
+        Ok(b) => String::from_utf8(b)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                diag.note(format!("{}: not read: {e}", path.display()));
+            }
+            String::new()
+        }
+    }
+}
+
+/// The objects of a transcript with their line numbers (from 1), one line at a time, as `lines::JsonLines` reads
+/// them: `\r` stripped, blank lines passed over, a line that is not one JSON object dropped, and counted when it does
+/// not parse (FM-11, FM-21). The line number is the place a fact read from it rests on (R-090). Each object comes
+/// with how it was read ([`Nesting`]).
+fn numbered_lines<'a>(
+    text: &'a str,
+    path: &'a Path,
+    diag: &'a mut Diag,
+) -> impl Iterator<Item = (u64, Value, Nesting)> + 'a {
+    text.split('\n').enumerate().filter_map(move |(n, raw)| {
+        let line = n.saturating_add(1);
+        let raw = raw.trim_end_matches('\r');
+        if raw.trim().is_empty() {
+            return None;
+        }
+        match parse_line_nesting(raw) {
+            Ok((v, nesting)) if v.is_object() => {
+                Some((u64::try_from(line).unwrap_or(u64::MAX), v, nesting))
+            }
+            Ok(_) => None,
+            Err(e) => {
+                Diag::skip(diag, path, line, &format!("bad JSON line: {e}"));
+                None
+            }
+        }
+    })
+}
+
+/// The kind of a `derived-from` entry's `via`, when it is one the reader knows.
+fn launch_via(via: Option<&str>) -> Option<LaunchVia> {
+    match via {
+        Some("launch") => Some(LaunchVia::Launch),
+        Some("fork") => Some(LaunchVia::Fork),
+        Some("clear") => Some(LaunchVia::Clear),
+        Some("compact") => Some(LaunchVia::Compact),
+        _ => None,
+    }
+}
+
+/// Whether a `user` line is a message (not a tool result, not marked meta), as `measure.mjs` tells its first message.
+fn is_message(o: &Value, message: Option<&Value>) -> bool {
+    let Some(m) = message else {
+        return false;
+    };
+    let is_result = get(m, "content")
+        .and_then(Value::as_array)
+        .is_some_and(|c| {
+            c.iter()
+                .any(|x| js::text(get(x, "type")) == Some("tool_result"))
+        });
+    !is_result && !truthy(get(o, "isMeta"))
+}
+
+/// The parts of a message's content, read in place (none when the content is not a list).
+fn content_of(message: Option<&Value>) -> &[Value] {
+    message
+        .and_then(|m| get(m, "content"))
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// A tool call's input, read in place: `null` when it has none or it is falsy (`c.input || null`).
+fn input_of<'a>(call: &'a Value, null: &'a Value) -> &'a Value {
+    get(call, "input")
+        .filter(|v| truthy(Some(v)))
+        .unwrap_or(null)
+}
+
+/// Who it is marked as typed by: `turnOrigin`, else `origin` (`o.turnOrigin || o.origin` of `measure.mjs`).
+fn origin_of(o: &Value) -> Option<&Value> {
+    get(o, "turnOrigin")
+        .filter(|v| truthy(Some(v)))
+        .or_else(|| get(o, "origin"))
+}
+
+/// Reads one transcript file.
+pub fn read_transcript(
+    path: &Path,
+    ctx: &TranscriptCtx,
+    px: &PartsIndex,
+    diag: &mut Diag,
+) -> Transcript {
+    read_transcript_seen(path, ctx, px, diag, &mut |_, _, _| {})
+}
+
+/// Reads one transcript file, and shows `seen` each object read, in order, with its line number and how it was read:
+/// a caller that needs more of the same lines reads them from this one read of the file, not from a second.
+pub fn read_transcript_seen(
+    path: &Path,
+    ctx: &TranscriptCtx,
+    px: &PartsIndex,
+    diag: &mut Diag,
+    seen: &mut dyn FnMut(u64, &Value, Nesting),
+) -> Transcript {
+    let mut r = Transcript::default();
+    let mut usage: HashMap<String, f64> = HashMap::new();
+    let mut pend: HashMap<String, Pending> = HashMap::new();
+    let mut cur: Option<String> = match &ctx.kind {
+        Some(k) if !k.is_empty() => Some(kind_place(k, ctx.research).to_string()),
+        _ if ctx.research => Some("G.1".to_string()),
+        _ => None,
+    };
+    let mut raw_calls: Vec<RawCall> = Vec::new();
+    let mut msgs: Vec<(String, Msg)> = Vec::new();
+    let mut msg_ix: HashMap<String, usize> = HashMap::new();
+    let text = transcript_text(path, diag);
+    let file = display_path(path);
+    let null = Value::Null;
+    for (line, o, nesting) in numbered_lines(&text, path, diag) {
+        seen(line, &o, nesting);
+        let t = js::ms_of(get(&o, "timestamp"));
+        let typ = js::text(get(&o, "type")).unwrap_or("");
+        let message = get(&o, "message").filter(|m| truthy(Some(m)));
+        let mid = message
+            .and_then(|m| get(m, "id"))
+            .filter(|v| truthy(Some(v)))
+            .map(|v| display(Some(v)));
+        if typ == "system"
+            && js::text(get(&o, "subtype")) == Some("stop_hook_summary")
+            && let Some(errs) = get(&o, "hookErrors").and_then(Value::as_array)
+        {
+            for e in errs {
+                r.hook_fail_t
+                    .push((t, hook_name(px, &norm(&display(Some(e))))));
+            }
+        }
+        if typ == "assistant" {
+            if let (Some(_), Some(id)) = (message, &mid)
+                && !msg_ix.contains_key(id)
+            {
+                msg_ix.insert(id.clone(), msgs.len());
+                msgs.push((
+                    id.clone(),
+                    Msg {
+                        t,
+                        place: cur.clone(),
+                    },
+                ));
+            }
+            for c in content_of(message) {
+                if js::text(get(c, "type")) != Some("tool_use") {
+                    continue;
+                }
+                let name = js::text(get(c, "name")).unwrap_or("");
+                let input = input_of(c, &null);
+                if let Some(mv) = place_call(name, input, ctx, px) {
+                    cur = Some(mv);
+                } else if cur.is_none() {
+                    cur = Some("S1.1".to_string());
+                }
+                raw_calls.push(RawCall {
+                    t,
+                    mid: mid.clone(),
+                    place: cur.clone().unwrap_or_default(),
+                });
+                if let Some(m) = mid
+                    .as_ref()
+                    .and_then(|id| msg_ix.get(id))
+                    .and_then(|k| msgs.get_mut(*k))
+                    && m.1.place.is_none()
+                {
+                    m.1.place = cur.clone();
+                }
+            }
+        }
+        if js::num_truthy(t) {
+            if !js::num_truthy(r.t0) {
+                r.t0 = t;
+            }
+            r.t1 = js::max_of([r.t1, t]);
+        }
+        if r.cwd.is_empty() && truthy(get(&o, "cwd")) {
+            r.cwd = display(get(&o, "cwd"));
+        }
+        if typ == "custom-title" && truthy(get(&o, "customTitle")) {
+            r.title = display(get(&o, "customTitle"));
+        }
+        if typ == "agent-name" && truthy(get(&o, "agentName")) && r.title.is_empty() {
+            r.title = display(get(&o, "agentName"));
+        }
+        if typ == "derived-from"
+            && let Some(list) = get(&o, "sessions").and_then(Value::as_array)
+        {
+            for s in list {
+                if js::text(get(s, "via")) == Some("launch")
+                    && get(s, "started") == get(&o, "sessionId")
+                {
+                    r.launched_by = display_or_empty(get(s, "id"));
+                }
+                match launch_via(js::text(get(s, "via"))) {
+                    Some(via) => r.launches.push(Launch {
+                        via,
+                        id: display_or_empty(get(s, "id")),
+                        started: display_or_empty(get(s, "started")),
+                        place: Place::SessionLine {
+                            file: file.clone(),
+                            line,
+                        },
+                    }),
+                    None => r.launches_other = r.launches_other.saturating_add(1),
+                }
+            }
+        }
+        if typ == "user" && js::text(get(&o, "turnOrigin")) == Some("human") {
+            r.humans.push(t);
+        }
+        if typ == "user" && r.first_message.is_none() && is_message(&o, message) {
+            r.first_message = Some(FirstMessage {
+                typed_by_you: js::text(origin_of(&o)) == Some("human"),
+                place: Place::SessionLine {
+                    file: file.clone(),
+                    line,
+                },
+            });
+        }
+        if truthy(get(&o, "toolDenialKind")) {
+            let by_hook = js::path(&o, &["permissionDecision", "source"]).and_then(Value::as_str)
+                == Some("hook");
+            if by_hook {
+                let content = message
+                    .and_then(|m| get(m, "content"))
+                    .filter(|v| truthy(Some(v)));
+                let txt = content.map_or_else(|| "\"\"".to_string(), Value::to_string);
+                if let Some(h) = px.rx.hook.captures(&txt).and_then(|c| c.get(1)) {
+                    r.deny_t.push((t, h.as_str().to_string()));
+                }
+            }
+        }
+        if typ == "user" && message.is_some() && !truthy(get(&o, "isMeta")) {
+            r.last_stop = Some("user".to_string());
+        }
+        if typ == "assistant"
+            && let Some(m) = message
+        {
+            r.last_stop = Some(match get(m, "stop_reason") {
+                Some(Value::String(s)) if !s.is_empty() => s.clone(),
+                other if truthy(other) => display(other),
+                _ => "open".to_string(),
+            });
+            if let Some(model) =
+                js::text(get(m, "model")).filter(|s| !s.is_empty() && !s.contains("synthetic"))
+            {
+                r.model = model.replacen("claude-", "", 1);
+            }
+            if let (Some(u), Some(id)) = (get(m, "usage").filter(|v| truthy(Some(v))), &mid) {
+                let n = |k: &str| js::num(get(u, k));
+                usage.insert(
+                    id.clone(),
+                    n("input_tokens")
+                        + n("cache_creation_input_tokens")
+                        + n("cache_read_input_tokens")
+                        + n("output_tokens"),
+                );
+            }
+            for c in content_of(message) {
+                if js::text(get(c, "type")) != Some("tool_use") {
+                    continue;
+                }
+                let name = js::text(get(c, "name")).unwrap_or("");
+                let i = input_of(c, &null);
+                r.calls.push(t);
+                touch_parts(&mut r.uses, name, i, t, px);
+                let cid = display(get(c, "id"));
+                if is_agent(name) {
+                    r.agents.push(t);
+                }
+                if name.ends_with("start_session") {
+                    pend.insert(cid.clone(), Pending::Start(r.starts.len()));
+                    r.starts.push(StartCall {
+                        t,
+                        title: if truthy(get(i, "title")) {
+                            display(get(i, "title"))
+                        } else {
+                            String::new()
+                        },
+                        ok: false,
+                    });
+                }
+                if name.ends_with("get_usage") {
+                    pend.insert(cid, Pending::Usage);
+                }
+                if name.ends_with("update_plan") {
+                    update_plan(&mut r, i, t);
+                }
+                if name.ends_with("wrap_up") && truthy(get(i, "recap")) {
+                    r.wraps.push(Wrap {
+                        t,
+                        text: display(get(i, "recap")),
+                        ask: truthy(get(i, "ask")),
+                    });
+                }
+            }
+        }
+        if typ == "user" {
+            for c in content_of(message) {
+                if js::text(get(c, "type")) != Some("tool_result") {
+                    continue;
+                }
+                let key = display(get(c, "tool_use_id"));
+                if let Some(Pending::Start(k)) = pend.get(&key) {
+                    let txt = match get(c, "content") {
+                        Some(Value::String(s)) => s.clone(),
+                        Some(v) => v.to_string(),
+                        None => "undefined".to_string(),
+                    };
+                    if txt.contains("Started session")
+                        && let Some(s) = r.starts.get_mut(*k)
+                    {
+                        s.ok = true;
+                    }
+                }
+            }
+        }
+    }
+    r.tokens = usage.values().sum();
+    r.visits = visits_of(&raw_calls, &msgs, &usage);
+    r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::embedded::parts_index;
+    use serde_json::json;
+
+    #[test]
+    fn a_text_breaks_into_path_tokens() {
+        assert_eq!(line_text("a\\b c"), "a/b\na/b/\nc\nc/");
+    }
+
+    #[test]
+    fn the_word_before_a_colon_is_read() {
+        assert_eq!(word_before_colon("refute: the plan"), Some("refute"));
+        assert_eq!(word_before_colon("Refute: x"), None);
+        assert_eq!(word_before_colon(": x"), None);
+        assert_eq!(word_before_colon(""), None);
+    }
+
+    #[test]
+    fn a_helper_kind_places_the_call() {
+        assert_eq!(kind_place("test", false), "S4.0");
+        assert_eq!(kind_place("review", false), "S4.2");
+        assert_eq!(kind_place("review", true), "G.2");
+        assert_eq!(kind_place("build", false), "S3.2");
+        assert_eq!(
+            kind_of(&json!({"description": "collect: notes"})),
+            "collect"
+        );
+        assert_eq!(kind_of(&json!({"subagent_type": "lean-build"})), "build");
+    }
+
+    #[test]
+    fn a_commit_moves_to_landing() {
+        let px = parts_index();
+        let ctx = TranscriptCtx::default();
+        let moved = px
+            .as_ref()
+            .map(|px| place_call("Bash", &json!({"command": "git commit -m x"}), &ctx, px));
+        assert!(matches!(moved, Ok(Some(ref p)) if p == "S5.1"));
+    }
+
+    #[test]
+    fn a_plan_advances() {
+        let mut r = Transcript::default();
+        update_plan(
+            &mut r,
+            &json!({"items": [{"content": "a", "status": "in_progress"}, {"content": "b", "status": "pending"}]}),
+            1.0,
+        );
+        update_plan(&mut r, &json!({"advance": true}), 2.0);
+        assert_eq!(r.steps.len(), 2);
+        assert!(r.plan.get(1).is_some_and(is_in_progress));
+    }
+
+    #[test]
+    fn visits_merge_calls_at_one_place() {
+        let calls = vec![
+            RawCall {
+                t: 1000.0,
+                mid: Some("m".to_string()),
+                place: "S1.1".to_string(),
+            },
+            RawCall {
+                t: 2000.0,
+                mid: Some("m".to_string()),
+                place: "S1.1".to_string(),
+            },
+        ];
+        let msgs = vec![(
+            "m".to_string(),
+            Msg {
+                t: 1000.0,
+                place: None,
+            },
+        )];
+        let usage = HashMap::from([("m".to_string(), 10.0)]);
+        let v = visits_of(&calls, &msgs, &usage);
+        assert_eq!(v.len(), 1);
+        assert!(
+            v.first()
+                .is_some_and(|x| js::feq(x.tokens, 10.0) && js::feq(x.calls, 2.0))
+        );
+    }
+
+    #[test]
+    fn a_missing_transcript_is_empty() {
+        let px = parts_index();
+        let mut d = Diag::default();
+        let t = px.as_ref().map(|px| {
+            read_transcript(
+                Path::new("no-such-file.jsonl"),
+                &TranscriptCtx::default(),
+                px,
+                &mut d,
+            )
+        });
+        assert!(t.is_ok_and(|t| t.calls.is_empty()));
+    }
+
+    /// A made-up transcript in a folder of its own under the system's temp folder; the folder is removed after.
+    fn read_lines(name: &str, lines: &[&str]) -> Option<(Transcript, String, u64)> {
+        let dir =
+            std::env::temp_dir().join(format!("fp-r2-transcript-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).ok()?;
+        let path = dir.join("a.jsonl");
+        std::fs::write(&path, lines.join("\n")).ok()?;
+        let px = parts_index().ok()?;
+        let mut d = Diag::default();
+        let t = read_transcript(&path, &TranscriptCtx::default(), &px, &mut d);
+        std::fs::remove_dir_all(&dir).ok()?;
+        Some((t, display_path(&path), d.skipped))
+    }
+
+    fn at(file: &str, line: u64) -> Place {
+        Place::SessionLine {
+            file: file.to_string(),
+            line,
+        }
+    }
+
+    #[test]
+    fn launch_fork_clear_and_compact_are_read_with_their_line() {
+        let got = read_lines(
+            "vias",
+            &[
+                r#"{"type":"custom-title","customTitle":"x","sessionId":"B"}"#,
+                "",
+                r#"{"type":"derived-from","sessionId":"B","sessions":[{"via":"launch","id":"A","started":"B"},{"via":"fork","id":"F","started":"B"}]}"#,
+                "not json",
+                r#"{"type":"derived-from","sessionId":"B","sessions":[{"via":"clear","id":"C"},{"via":"compact","id":"D","started":"B"},{"via":"other","id":"E"}]}"#,
+            ],
+        );
+        assert!(got.is_some());
+        let Some((t, file, skipped)) = got else {
+            return;
+        };
+        let want = vec![
+            Launch {
+                via: LaunchVia::Launch,
+                id: "A".to_string(),
+                started: "B".to_string(),
+                place: at(&file, 3),
+            },
+            Launch {
+                via: LaunchVia::Fork,
+                id: "F".to_string(),
+                started: "B".to_string(),
+                place: at(&file, 3),
+            },
+            Launch {
+                via: LaunchVia::Clear,
+                id: "C".to_string(),
+                started: String::new(),
+                place: at(&file, 5),
+            },
+            Launch {
+                via: LaunchVia::Compact,
+                id: "D".to_string(),
+                started: "B".to_string(),
+                place: at(&file, 5),
+            },
+        ];
+        assert_eq!(t.launches, want);
+        assert_eq!(t.launches_other, 1);
+        assert_eq!(t.launched_by, "A");
+        assert_eq!(skipped, 1);
+        assert!(!file.contains('\\'));
+    }
+
+    #[test]
+    fn the_first_message_is_marked_as_typed_by_him_or_not() {
+        let typed = read_lines(
+            "typed",
+            &[
+                r#"{"type":"user","isMeta":true,"turnOrigin":"human","message":{"content":"meta"}}"#,
+                r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"r"}]}}"#,
+                r#"{"type":"user","turnOrigin":"human","message":{"content":"go"}}"#,
+                r#"{"type":"user","message":{"content":"later"}}"#,
+            ],
+        );
+        assert!(typed.as_ref().is_some_and(|(t, file, _)| t.first_message
+            == Some(FirstMessage {
+                typed_by_you: true,
+                place: at(file, 3)
+            })));
+        let by_origin = read_lines(
+            "origin",
+            &[r#"{"type":"user","turnOrigin":"","origin":"human","message":{"content":"go"}}"#],
+        );
+        assert!(by_origin.as_ref().is_some_and(|(t, _, _)| {
+            t.first_message
+                .as_ref()
+                .is_some_and(|m| m.typed_place().is_some())
+        }));
+        let told = read_lines(
+            "told",
+            &[
+                r#"{"type":"user","message":{"content":"you were started"}}"#,
+                r#"{"type":"user","turnOrigin":"human","message":{"content":"go"}}"#,
+            ],
+        );
+        assert!(told.as_ref().is_some_and(|(t, file, _)| {
+            t.first_message
+                == Some(FirstMessage {
+                    typed_by_you: false,
+                    place: at(file, 1),
+                })
+                && t.first_message
+                    .as_ref()
+                    .is_some_and(|m| m.typed_place().is_none())
+        }));
+    }
+}

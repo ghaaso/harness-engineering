@@ -1,0 +1,5353 @@
+{
+ "lex": [
+  {
+   "mode": "sh",
+   "src": "echo hi > out.txt",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "hi",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">",
+       "target": {
+        "v": "out.txt",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "a >> b 2>&1",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">>",
+       "target": {
+        "v": "b",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "a 2> err &> both &>> both2",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">",
+       "target": {
+        "v": "err",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      },
+      {
+       "op": ">",
+       "target": {
+        "v": "both",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      },
+      {
+       "op": ">>",
+       "target": {
+        "v": "both2",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "x >| y; z >&2; w >&f",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "x",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">",
+       "target": {
+        "v": "y",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "",
+     "subs": [],
+     "sep": ";"
+    },
+    {
+     "words": [
+      {
+       "v": "z",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ";"
+    },
+    {
+     "words": [
+      {
+       "v": "w",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">",
+       "target": {
+        "v": "f",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "cat <<EOF > o\nline1\n  $X\nEOF\nnext",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "cat",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">",
+       "target": {
+        "v": "o",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "line1\n  $X\n",
+     "subs": [],
+     "sep": "\n"
+    },
+    {
+     "words": [
+      {
+       "v": "next",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "cat <<-'E' && b\n\t\tx\n\tE\nrest",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "cat",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "\t\tx\n",
+     "subs": [],
+     "sep": "&&"
+    },
+    {
+     "words": [
+      {
+       "v": "b",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "\n"
+    },
+    {
+     "words": [
+      {
+       "v": "rest",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "cat <<EOF\r\nwin\r\nEOF\r\n",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "cat",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "win\n",
+     "subs": [],
+     "sep": "\n"
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "a \"b $HOME c\" 'd $e' f\\ g",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "b \u0001HOME\u0001 c",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      },
+      {
+       "v": "d $e",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      },
+      {
+       "v": "f g",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "echo $(rm x) `rm y` $((1+2)) ${HOME} ${a-b} $1 $@ $",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001HOME\u0001",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "$",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [
+      "rm x",
+      "rm y"
+     ],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "diff <(sort a) >(tee b)",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "diff",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [
+      "sort a",
+      "tee b"
+     ],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "a || b && c | d |& e ; f & g",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "||"
+    },
+    {
+     "words": [
+      {
+       "v": "b",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "&&"
+    },
+    {
+     "words": [
+      {
+       "v": "c",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "|"
+    },
+    {
+     "words": [
+      {
+       "v": "d",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "|"
+    },
+    {
+     "words": [
+      {
+       "v": "e",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ";"
+    },
+    {
+     "words": [
+      {
+       "v": "f",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "&"
+    },
+    {
+     "words": [
+      {
+       "v": "g",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "{ a; } ( b ) {x}",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ";"
+    },
+    {
+     "words": [
+      {
+       "v": "b",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ")"
+    },
+    {
+     "words": [
+      {
+       "v": "{x}",
+       "dyn": false,
+       "glob": true,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "# comment\nls *.txt ? [ab] {a,b} ~ ~/x a~",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "ls",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "*.txt",
+       "dyn": false,
+       "glob": true,
+       "q": false
+      },
+      {
+       "v": "?",
+       "dyn": false,
+       "glob": true,
+       "q": false
+      },
+      {
+       "v": "[ab]",
+       "dyn": false,
+       "glob": true,
+       "q": false
+      },
+      {
+       "v": "{a,b}",
+       "dyn": false,
+       "glob": true,
+       "q": false
+      },
+      {
+       "v": "\u0001HOME\u0001",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001HOME\u0001/x",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "a~",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "echo \"a\\\"b\\\\c\\$d\\`e\\x\" \"unterminated",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "a\"b\\c$d`e\\x",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      },
+      {
+       "v": "unterminated",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "echo 'unterminated",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "unterminated",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "a \\\nb",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "b",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "x=1 y=$(z) cmd",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "x=1",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "y=",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "cmd",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [
+      "z"
+     ],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "2>/dev/null rm f",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "rm",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "f",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">",
+       "target": {
+        "v": "/dev/null",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "* > a",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "*",
+       "dyn": false,
+       "glob": true,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">",
+       "target": {
+        "v": "a",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "cat <<< \"here\" < in <& 3",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "cat",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "echo $(echo \"(\" ) )",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [
+      "echo \"(\" "
+     ],
+     "sep": ")"
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "echo $(a '(' \"\\\")\" b)",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [
+      "a '(' \"\\\")\" b"
+     ],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "echo `a \\` b`",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [
+      "a \\` b"
+     ],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "echo \"$(pwd)\" $(Get-Location ) $( gl )",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001PWD\u0001",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      },
+      {
+       "v": "\u0001PWD\u0001",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001PWD\u0001",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "",
+   "cmds": []
+  },
+  {
+   "mode": "sh",
+   "src": "   ;;  ",
+   "cmds": []
+  },
+  {
+   "mode": "sh",
+   "src": "a \"\" b",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      },
+      {
+       "v": "b",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "é ü😀 \"😀\"",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "é",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "ü😀",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "😀",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "ps",
+   "src": "Remove-Item -Path $env:USERPROFILE\\x; $a = \"b\"",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "Remove-Item",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "-Path",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001USERPROFILE\u0001\\x",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ";"
+    },
+    {
+     "words": [
+      {
+       "v": "\u0001a\u0001",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "=",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "b",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "ps",
+   "src": "Set-Content 'it''s' \"q\"\"q\" `$x a`\nb",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "Set-Content",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "it's",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      },
+      {
+       "v": "q\"q",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      },
+      {
+       "v": "$x",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "ab",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "ps",
+   "src": "& { rm x }, @(1,2) @{a=1}",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "rm",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "x",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "}"
+    },
+    {
+     "words": [
+      {
+       "v": "1",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "2",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ")"
+    },
+    {
+     "words": [
+      {
+       "v": "a=1",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "}"
+    }
+   ]
+  },
+  {
+   "mode": "ps",
+   "src": "echo ${env:HOME} $global:G $script:1 $_ $? $$ $",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001HOME\u0001",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001G\u0001",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001script\u0001:1",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001_\u0001",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "$",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "ps",
+   "src": "a `\r\nb `\nc",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "b",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "c",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "ps",
+   "src": "gci | ri; a | b",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "gci",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "|"
+    },
+    {
+     "words": [
+      {
+       "v": "ri",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ";"
+    },
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "|"
+    },
+    {
+     "words": [
+      {
+       "v": "b",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "ps",
+   "src": "a # c\nb",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "\n"
+    },
+    {
+     "words": [
+      {
+       "v": "b",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "ps",
+   "src": "a > b 2>> c *> d",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">",
+       "target": {
+        "v": "b",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      },
+      {
+       "op": ">>",
+       "target": {
+        "v": "c",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      },
+      {
+       "op": ">",
+       "target": {
+        "v": "d",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "ps",
+   "src": "echo $env:",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001env\u0001:",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "cmd",
+   "src": "del %TEMP%\\x & echo %a b% ^& c",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "del",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "\u0001TEMP\u0001\\x",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": "&"
+    },
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "%a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "b%",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "&",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "c",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "cmd",
+   "src": "copy \"a b\" c > d",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "copy",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "a b",
+       "dyn": false,
+       "glob": false,
+       "q": true
+      },
+      {
+       "v": "c",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [
+      {
+       "op": ">",
+       "target": {
+        "v": "d",
+        "dyn": false,
+        "glob": false,
+        "q": false
+       }
+      }
+     ],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "cmd",
+   "src": "echo # not a comment",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "#",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "not",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "comment",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "cmd",
+   "src": "echo 'q' $x",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "'q'",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "$x",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "a ${unclosed",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "a $(unclosed",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [
+      "unclose"
+     ],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "echo `unclosed",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "echo",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": true,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [
+      "unclosed"
+     ],
+     "sep": ""
+    }
+   ]
+  },
+  {
+   "mode": "sh",
+   "src": "a \\",
+   "cmds": [
+    {
+     "words": [
+      {
+       "v": "a",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      },
+      {
+       "v": "",
+       "dyn": false,
+       "glob": false,
+       "q": false
+      }
+     ],
+     "redirs": [],
+     "body": "",
+     "subs": [],
+     "sep": ""
+    }
+   ]
+  }
+ ],
+ "judge": [
+  {
+   "mode": "sh",
+   "src": "echo hi > C:/repo/a.txt",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:/repo/a.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo hi >> b.txt",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b.txt",
+     "false",
+     "false",
+     "false",
+     "append",
+     "C:\\repo",
+     "append to",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo > DENY.txt; rm second",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "DENY.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": {
+    "what": "DENY.txt",
+    "why": "deny overwrite"
+   },
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "rm -rf a b -- -c",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "-c",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "shred -n 3 -u f",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "shred",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "unlink x; rmdir y; srm z",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "unlink",
+     "false"
+    ],
+    [
+     "hit",
+     "y",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rmdir",
+     "false"
+    ],
+    [
+     "hit",
+     "z",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "srm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "truncate -s 0 f g",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "truncate",
+     "false"
+    ],
+    [
+     "hit",
+     "g",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "truncate",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "tee -a log1 log2",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "log1",
+     "false",
+     "false",
+     "false",
+     "append",
+     "C:\\repo",
+     "append to",
+     "false"
+    ],
+    [
+     "hit",
+     "log2",
+     "false",
+     "false",
+     "false",
+     "append",
+     "C:\\repo",
+     "append to",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "tee --append l",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "l",
+     "false",
+     "false",
+     "false",
+     "append",
+     "C:\\repo",
+     "append to",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "tee out",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "out",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp a b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp a b C:/repo/d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\a",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp -t C:/repo/d a b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\a",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp --target-directory=d a",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\a",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "mv a b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "move",
+     "false"
+    ],
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "move onto",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "mv a d/",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "move",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\a",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "move onto",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "mv x y C:/repo/d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "move",
+     "false"
+    ],
+    [
+     "hit",
+     "y",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "move",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\x",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "move onto",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\y",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "move onto",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "ln -s a b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "install -m 644 a b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "rsync -e ssh a b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp *.txt C:/repo/d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\a.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\B.TXT",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\x.y.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\ab.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp src/*.txt d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\a.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\Ä.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\ä.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\😀.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp ?.txt d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\a.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\B.TXT",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp [ab]*.txt d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\a.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\B.TXT",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\ab.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp a{2} d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\aa",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp *{2} d",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": true
+  },
+  {
+   "mode": "sh",
+   "src": "cp a[ d",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": true
+  },
+  {
+   "mode": "sh",
+   "src": "cp [b-a] d",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": true
+  },
+  {
+   "mode": "sh",
+   "src": "cp src/*/x d",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp src/ä.txt src/*.TXT d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\ä.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\a.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\Ä.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\ä.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\😀.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp {a,b}.txt d",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp src/??.txt d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\😀.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp src/?????.txt d",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp a $V d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\a",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp a $V",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "rename a b c",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rename",
+     "false"
+    ],
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rename",
+     "false"
+    ],
+    [
+     "hit",
+     "c",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rename",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "touch -d now t1 t2",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "t1",
+     "false",
+     "false",
+     "false",
+     "touch",
+     "C:\\repo",
+     "touch",
+     "false"
+    ],
+    [
+     "hit",
+     "t2",
+     "false",
+     "false",
+     "false",
+     "touch",
+     "C:\\repo",
+     "touch",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "touch library/journal/x",
+   "namesJournal": true,
+   "events": [
+    [
+     "hit",
+     "library/journal/x",
+     "false",
+     "false",
+     "false",
+     "touch",
+     "C:\\repo",
+     "touch",
+     "true"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "sed -i s/a/b/ f1 f2",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f1",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "edit in place (sed -i)",
+     "false"
+    ],
+    [
+     "hit",
+     "f2",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "edit in place (sed -i)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "sed -e s/a/b/ -i f",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "edit in place (sed -i)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "sed --in-place=.bak -f s.sed f",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "edit in place (sed -i)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "sed s/a/b/ f",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "sed --expression=x -i f",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "edit in place (sed -i)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "dd if=a of=b bs=1",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite (dd)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "find . -name x -delete",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     ".",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "change files under (find)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "find -L a b -exec rm {} ;",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "change files under (find)",
+     "false"
+    ],
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "change files under (find)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "find a -exec sed -i s/x/y/ {} +",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "change files under (find)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "find a -exec ls {} ;",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "find -exec perl -pi -e x {}",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     ".",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "change files under (find)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "find ( -name x ) -delete",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "find x -ok mv {} y ;",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "change files under (find)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "git rm -f x",
+   "namesJournal": false,
+   "events": [
+    [
+     "git",
+     "rm|-f|x",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "git -C sub checkout -- f",
+   "namesJournal": false,
+   "events": [
+    [
+     "git",
+     "-C|sub|checkout|--|f",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "X=C:/repo/v; rm $X",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:/repo/v",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "X=$(date) rm $X",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "$X",
+     "true",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "rm $UNKNOWN",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "$UNKNOWN",
+     "true",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "rm $FOO/x ${HOME}/y $PWD/z",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "envfoo/x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\Users\\u/y",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo/z",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "export A=1 B; rm $A$B",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "1$B",
+     "true",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "declare -x C=2; rm $C",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "2",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cd sub && rm x",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo\\sub",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cd /c/repo; rm y",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "y",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "\\c\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cd; rm z",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "z",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\Users\\u",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cd -; rm z",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "z",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cd $NOPE; rm q",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "q",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "pushd d && rm w",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "w",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo\\d",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "sudo -u x rm a",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "env -i A=1 rm b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "timeout -s 9 10 rm c",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "nohup nice -n 5 rm d",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "if true; then rm e; fi",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "e",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "while x; do rm f; done",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "! rm g",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "g",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "time command builtin exec rm h",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "h",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "ls ~ ; rm ~/x",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\Users\\u/x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "rm $(echo x > inner.txt)",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "inner.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     "",
+     "true",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo `rm C:/repo/DENY-sub`",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:/repo/DENY-sub",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": {
+    "what": "C:/repo/DENY-sub",
+    "why": "deny rm"
+   },
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "a $(b $(c $(d $(e $(rm deep)))))",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "diff <(rm p) b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "p",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "rm /dev/null nul",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "/dev/null",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "nul",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cd \"\" ; rm r",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "r",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cd C:/DEVICE; rm r",
+   "namesJournal": false,
+   "events": [],
+   "refusal": {
+    "what": "C:/DEVICE",
+    "why": "device C:/DEVICE"
+   },
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "rm C:/DEVICE/x",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:/DEVICE/x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "bash -c \"rm inner\"",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "inner",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "sh -xc 'echo > o'",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "o",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "bash <<EOF\nrm from-heredoc\nEOF",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "from-heredoc",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cat <<EOF | bash\nrm piped\nEOF",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "piped",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "bash s.sh",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:repoDENY-in-script",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": {
+    "what": "C:repoDENY-in-script",
+    "why": "deny rm"
+   },
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "bash ok.sh",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:repofrom-script",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "bash $S",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "bash -c",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "eval rm \"a b\"",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cmd /c del x & rd /s /q y",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "del",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cmd //C \"copy a C:\\repo\\d\"",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\a",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "copy",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cmd /c \"move a b c\"",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "move",
+     "false"
+    ],
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "move",
+     "false"
+    ],
+    [
+     "hit",
+     "c",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "move",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cmd /c ren C:\\repo\\a b.txt",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:repoa",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "ren",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\b.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "ren",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cmd /c ren \"\" b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "ren",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cmd /c xcopy /E a b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "xcopy",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cmd /k erase %FOO%",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "envfoo",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "erase",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "powershell -NoProfile -Command Remove-Item x",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "remove-item",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "pwsh -ExecutionPolicy Bypass -File p.ps1",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\ps-target",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "remove-item",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "powershell -c \"rm y; Set-Content z q\"",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "y",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "ps",
+     "set-content",
+     "z|q",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "powershell Get-Item a",
+   "namesJournal": false,
+   "events": [
+    [
+     "ps",
+     "get-item",
+     "a",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "powershell -enc UgBlAG0AbwB2AGUALQBJAHQAZQBtACAAZQBuAGMALQB0AGEAcgBnAGUAdAA=",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "enc-target",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "remove-item",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "powershell -e UgBlAG0AbwB2AGUALQBJAHQAZQBtACAARABFAE4AWQAtAGUAbgBjAA==",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "DENY-enc",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "remove-item",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "powershell -ec !!",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node -e \"fs.rmSync(1)\"",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "fs.rmSync(1)",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node --eval=code1 -p code2",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "code1",
+     "C:\\repo",
+     "false"
+    ],
+    [
+     "code",
+     "code2",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "python3 -c \"import os\"",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "import os",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node c.js",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "script code",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node tools/journal.mjs --append",
+   "namesJournal": true,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node -r x c.js",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "script code",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node $S",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo journal; node $S",
+   "namesJournal": true,
+   "events": [],
+   "refusal": {
+    "what": "$S",
+    "why": "record guard (library/README.md rule 1, r57-0056): this command names the journal and writes to $S, a path the guard cannot read, so whether it writes under library/journal/ cannot be told. Records are added only through node tools/journal.mjs; write anything else to a literal path."
+   },
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "perl -i -pe s/a/b/ f",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "edit in place (perl -i)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "perl -pi.bak -e x f g",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "edit in place (perl -i)",
+     "false"
+    ],
+    [
+     "hit",
+     "g",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "edit in place (perl -i)",
+     "false"
+    ],
+    [
+     "code",
+     "x",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node research-tree/tools/lane.mjs --dir x -- rm lane-target",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "lane-target",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node lane.mjs",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node <<EOF\nconsole.log(1)\nEOF",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "console.log(1)\n",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo code | node",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node -",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "ruby x.rb",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node c.js DENY",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "script code",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "python -m x.py",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "node -e DENY-code",
+   "namesJournal": false,
+   "events": [
+    [
+     "code",
+     "DENY-code",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": {
+    "what": "code",
+    "why": "deny code"
+   },
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "ls | xargs rm",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo a b -c | xargs -n 1 rm -f",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm (through xargs)",
+     "false"
+    ],
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm (through xargs)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo f | xargs sed -i x",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "sed (through xargs)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo f | xargs git rm",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "git (through xargs)",
+     "false"
+    ],
+    [
+     "git",
+     "rm",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo f | xargs -I {} perl -i -e x {}",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "perl (through xargs)",
+     "false"
+    ],
+    [
+     "hit",
+     "{}",
+     "false",
+     "true",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "edit in place (perl -i)",
+     "false"
+    ],
+    [
+     "code",
+     "x",
+     "C:\\repo",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo f | xargs",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo f | xargs tee",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "f",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "tee (through xargs)",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo f | xargs echo",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo journal $Q > $Q",
+   "namesJournal": true,
+   "events": [
+    [
+     "hit",
+     "$Q",
+     "true",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "true"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "Remove-Item -Path a -Recurse",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "remove-item",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "ri b, c -Force",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "b",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "ri",
+     "false"
+    ],
+    [
+     "hit",
+     "c",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "ri",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "Get-ChildItem x | Remove-Item",
+   "namesJournal": false,
+   "events": [
+    [
+     "ps",
+     "get-childitem",
+     "x",
+     "C:\\repo"
+    ],
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "remove-item",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "gci y -Filter *.t | rm -Force",
+   "namesJournal": false,
+   "events": [
+    [
+     "ps",
+     "gci",
+     "y|-Filter|*.t",
+     "C:\\repo"
+    ],
+    [
+     "hit",
+     "y",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "*.t",
+     "false",
+     "true",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "Remove-Item a -WhatIf",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "Set-Content a b",
+   "namesJournal": false,
+   "events": [
+    [
+     "ps",
+     "set-content",
+     "a|b",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "git checkout -- f",
+   "namesJournal": false,
+   "events": [
+    [
+     "ps",
+     "git",
+     "checkout|--|f",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "$p = \"C:\\repo\\v\"; Remove-Item $p",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\v",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "remove-item",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "$q = $(x); rm $q",
+   "namesJournal": false,
+   "events": [
+    [
+     "ps",
+     "x",
+     "",
+     "C:\\repo"
+    ],
+    [
+     "hit",
+     "$q",
+     "true",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "$r=\"s\"; rm $r",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "$r",
+     "true",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "Set-Location sub; rm x",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo\\sub",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "cd -Path C:\\repo\\d; rm y",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "y",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo\\d",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "sl; rm z",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "z",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "Remove-Item $env:FOO\\x",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "envfoo\\x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "remove-item",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "rm $null",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "$null",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "powershell -Command \"ri inner\"",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "inner",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "ri",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "cmd /c del q",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "q",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "del",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "echo $(rm sub)",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "sub",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "ps",
+     "echo",
+     "",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "a > out.txt",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "out.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "ps",
+     "a",
+     "",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "rm -Path:p1 -LiteralPath lp1",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "p1",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "lp1",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "rm -Pa p2",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "p2",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "cd -l sub2; rm x",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo\\sub2",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cmd /c \"cd sub & del x\"",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo\\sub",
+     "del",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cmd /c ren C:/repo/d/a ....\b",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:/repo/d/a",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "ren",
+     "false"
+    ],
+    [
+     "hit",
+     "C:\\repo\\d\\....\b",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "ren",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "rm $constructor $toString $__proto__",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "function Object() { [native code] }",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "function toString() { [native code] }",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ],
+    [
+     "hit",
+     "[object Object]",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "rm",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "powershell -enc cgB!*pACAAagB1AG4AawAtAHQAYQByAGcAZQB0AA===QUJD",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "junk-target",
+     "false",
+     "false",
+     "false",
+     "delete",
+     "C:\\repo",
+     "ri",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo \u0001A=B\u0001 > x$\u0001",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "x$\u0001",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp a ~ ; cd ; cp b .",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\Users\\u",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ],
+    [
+     "hit",
+     ".",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\Users\\u",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp a[]b src/",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp a[--z].txt d",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "C:\\repo\\d\\ab.txt",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "cp [.]* d",
+   "namesJournal": false,
+   "events": [],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "touch $J",
+   "namesJournal": false,
+   "events": [
+    [
+     "hit",
+     "$J",
+     "true",
+     "false",
+     "false",
+     "touch",
+     "C:\\repo",
+     "touch",
+     "false"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo journal; touch $J",
+   "namesJournal": true,
+   "events": [
+    [
+     "hit",
+     "$J",
+     "true",
+     "false",
+     "false",
+     "touch",
+     "C:\\repo",
+     "touch",
+     "true"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "sh",
+   "src": "echo journal > x; bash $(f)",
+   "namesJournal": true,
+   "events": [
+    [
+     "hit",
+     "x",
+     "false",
+     "false",
+     "false",
+     "overwrite",
+     "C:\\repo",
+     "overwrite",
+     "true"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  },
+  {
+   "mode": "ps",
+   "src": "ri -WhatIf; gci a | ri -WhatIf",
+   "namesJournal": false,
+   "events": [
+    [
+     "ps",
+     "gci",
+     "a",
+     "C:\\repo"
+    ]
+   ],
+   "refusal": null,
+   "fault": false
+  }
+ ],
+ "short": [
+  {
+   "o": "-f",
+   "ch": "f",
+   "valued": "x",
+   "has": true
+  },
+  {
+   "o": "-qf",
+   "ch": "f",
+   "valued": "x",
+   "has": true
+  },
+  {
+   "o": "-xf",
+   "ch": "f",
+   "valued": "x",
+   "has": false
+  },
+  {
+   "o": "-f1",
+   "ch": "1",
+   "valued": "",
+   "has": true
+  },
+  {
+   "o": "--f",
+   "ch": "f",
+   "valued": "",
+   "has": false
+  },
+  {
+   "o": "-",
+   "ch": "f",
+   "valued": "",
+   "has": false
+  },
+  {
+   "o": "-a-f",
+   "ch": "f",
+   "valued": "",
+   "has": false
+  },
+  {
+   "o": "f",
+   "ch": "f",
+   "valued": "",
+   "has": false
+  }
+ ]
+}

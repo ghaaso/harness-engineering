@@ -1,0 +1,1528 @@
+//! The read step: the stored sessions, their helpers, who started whom, the marks pinned where they happened
+//! (port of the part of the read step that reaches the page's data).
+
+use crate::app_records::{AppIndex, AppRecord};
+use crate::embedded::PartsIndex;
+use crate::error::{Diag, ReadError};
+use crate::js::{self, display_or_empty, get, truthy};
+use crate::lines::{Nesting, read_jsonl};
+use crate::model::{
+    FileFacts, FileSession, FirstPageInput, Launch, LaunchVia, Mark, SnapHelper, SnapSession,
+    Snapshot, Visit,
+};
+use crate::status::HelperSpan;
+use crate::transcript::{
+    RawVisit, Transcript, TranscriptCtx, read_transcript, read_transcript_seen, word_before_colon,
+};
+use regex::Regex;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use truth::{AppField, Place};
+
+/// Where the read starts.
+#[derive(Debug, Clone)]
+pub struct Sources {
+    /// `~/.claude/projects`: one folder per project, each holding the transcripts.
+    pub store: PathBuf,
+    /// The repository: its `.claude/logs` holds the hooks' logs.
+    pub repo: PathBuf,
+    /// The project folders to read, matched by name; empty reads every folder of `store` (the checks' reader).
+    /// Today's server passes its three (the repository's, the library's, the research runs').
+    pub only: Vec<PathBuf>,
+}
+
+/// True when `dir` is one of `only` by its folder name, or `only` is empty.
+fn chosen(dir: &Path, only: &[PathBuf]) -> bool {
+    only.is_empty()
+        || only
+            .iter()
+            .any(|o| o.file_name().is_some() && o.file_name() == dir.file_name())
+}
+
+/// The hooks whose logs the read step looks at.
+const HOOKS: [&str; 9] = [
+    "library-start",
+    "tier-hook",
+    "record-guard",
+    "plan-gate",
+    "window-ceiling",
+    "count-gate",
+    "fanout-gate",
+    "owner-report",
+    "journal-watch",
+];
+
+/// The place of the map each hook stands at.
+const HOOK_STEP: [(&str, &str); 10] = [
+    ("library-start", "C.0"),
+    ("tier-hook", "C.1"),
+    ("plan-gate", "C.1"),
+    ("creep-gate", "C.1"),
+    ("record-guard", "C.2"),
+    ("window-ceiling", "E.2"),
+    ("count-gate", "D.1"),
+    ("fanout-gate", "E.3"),
+    ("owner-report", "S3.3"),
+    ("journal-watch", "B3.1"),
+];
+
+fn step_of(hook: &str, default: &str) -> String {
+    HOOK_STEP
+        .iter()
+        .find(|(h, _)| *h == hook)
+        .map_or(default, |(_, s)| s)
+        .to_string()
+}
+
+struct Helper {
+    id: String,
+    kind: String,
+    model: String,
+    finished: bool,
+    t: Transcript,
+    /// The times of its dated messages and replies, as the first page reads them (`Pulse::stamps`).
+    stamps: Vec<f64>,
+}
+
+struct Full {
+    id: String,
+    folder: String,
+    t: Transcript,
+    helpers: Vec<Helper>,
+    parent: String,
+    hooks_on: Option<Vec<String>>,
+    /// Its file as the first page reads it, from the same read of the file.
+    pulse: Pulse,
+}
+
+/// A hook's log: its lines, and when the log starts (0 when empty).
+struct HookLog {
+    lines: Vec<Value>,
+    installed: f64,
+}
+
+fn sorted_names(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| keep(n))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+fn short_of(v: Option<&Value>) -> String {
+    js::slice16(&display_or_empty(v), 8)
+}
+
+fn hooks_in_settings(px: &PartsIndex, cwd: &str) -> Option<Vec<String>> {
+    if cwd.is_empty() {
+        return None;
+    }
+    let text = std::fs::read(Path::new(cwd).join(".claude").join("settings.json")).ok()?;
+    let text = String::from_utf8_lossy(&text);
+    let mut out: Vec<String> = Vec::new();
+    for c in px.rx.hook.captures_iter(&text) {
+        if let Some(m) = c.get(1)
+            && !out.iter().any(|x| x == m.as_str())
+        {
+            out.push(m.as_str().to_string());
+        }
+    }
+    Some(out)
+}
+
+/// One transcript file to read and how its calls are placed.
+struct Job {
+    path: PathBuf,
+    ctx: TranscriptCtx,
+}
+
+/// A helper's files, listed before the reads: its meta file's name and content, its kind, its read.
+struct HelperFiles {
+    name: String,
+    meta: Value,
+    kind: String,
+    job: usize,
+}
+
+/// A session's files, listed before the reads.
+struct SessionFiles {
+    id: String,
+    folder_path: PathBuf,
+    job: usize,
+    helpers: Vec<HelperFiles>,
+}
+
+/// The most threads that read transcripts at once (each holds one file's text).
+const MAX_READERS: usize = 8;
+
+/// Lists a session's transcript and its helpers' transcripts as jobs, in the order the read step reads them.
+fn list_session(path: &Path, id: &str, folder_path: &Path, jobs: &mut Vec<Job>) -> SessionFiles {
+    let research = folder_path.to_string_lossy().contains("research-runs");
+    let job = jobs.len();
+    jobs.push(Job {
+        path: path.to_path_buf(),
+        ctx: TranscriptCtx {
+            kind: None,
+            research,
+        },
+    });
+    let mut helpers = Vec::new();
+    let sub = folder_path.join(id).join("subagents");
+    for m in sorted_names(&sub, |n| n.ends_with(".meta.json")) {
+        let meta: Value = std::fs::read(sub.join(&m))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or(Value::Null);
+        let desc = display_or_empty(get(&meta, "description").filter(|v| truthy(Some(v))));
+        let kind = word_before_colon(&desc).unwrap_or("").to_string();
+        let hctx = TranscriptCtx {
+            kind: Some(if kind.is_empty() {
+                "build".to_string()
+            } else {
+                kind.clone()
+            }),
+            research,
+        };
+        let jsonl = m.replacen(".meta.json", ".jsonl", 1);
+        let hjob = jobs.len();
+        jobs.push(Job {
+            path: sub.join(jsonl),
+            ctx: hctx,
+        });
+        helpers.push(HelperFiles {
+            name: m,
+            meta,
+            kind,
+            job: hjob,
+        });
+    }
+    SessionFiles {
+        id: id.to_string(),
+        folder_path: folder_path.to_path_buf(),
+        job,
+        helpers,
+    }
+}
+
+/// One job's read: the transcript, its notes, and the file as the first page reads it.
+struct JobRead {
+    t: Transcript,
+    d: Diag,
+    pulse: Pulse,
+}
+
+/// Reads one job's file once: the transcript and, when the first page is read (`reminder` given), its `Pulse` from
+/// the same lines. The first page's port read lines with serde_json's own nesting limit, so a line read past it is not
+/// shown to the `Pulse`.
+fn read_job(job: &Job, px: &PartsIndex, reminder: Option<&Regex>) -> JobRead {
+    let mut d = Diag::default();
+    let mut pulse = Pulse::default();
+    let t = match reminder {
+        Some(rx) => {
+            read_transcript_seen(&job.path, &job.ctx, px, &mut d, &mut |line, o, nesting| {
+                if nesting == Nesting::Within {
+                    pulse.read(o, line, rx);
+                }
+            })
+        }
+        None => read_transcript(&job.path, &job.ctx, px, &mut d),
+    };
+    JobRead { t, d, pulse }
+}
+
+/// Reads every job's file once, on up to `MAX_READERS` threads ([`par_map`]); each read keeps its own notes.
+fn read_jobs(jobs: &[Job], px: &PartsIndex, reminder: Option<&Regex>) -> Vec<Option<JobRead>> {
+    par_map(jobs, |job| Some(read_job(job, px, reminder)))
+}
+
+/// A session from its reads, as the read step makes it; none only when its file was not read. A session whose
+/// transcript holds no dated record is kept, its times not known (`NaN` on the page, never given a value), where today's
+/// read step dropped it (R-090, C-090's H4). The notes of the files the read step uses join `diag` in its
+/// order.
+fn assemble_session(
+    f: SessionFiles,
+    reads: &mut [Option<JobRead>],
+    px: &PartsIndex,
+    diag: &mut Diag,
+) -> Option<Full> {
+    let JobRead { t, d, pulse } = reads.get_mut(f.job).and_then(Option::take)?;
+    diag.absorb(d);
+    let mut helpers = Vec::new();
+    for hf in f.helpers {
+        let Some(JobRead {
+            t: h,
+            d: hd,
+            pulse: hp,
+        }) = reads.get_mut(hf.job).and_then(Option::take)
+        else {
+            continue;
+        };
+        diag.absorb(hd);
+        let model = if h.model.is_empty() {
+            display_or_empty(get(&hf.meta, "model").filter(|v| truthy(Some(v))))
+        } else {
+            h.model.clone()
+        };
+        helpers.push(Helper {
+            id: helper_id(&hf.name),
+            kind: hf.kind,
+            model,
+            finished: truthy(get(&hf.meta, "finished")),
+            t: h,
+            stamps: hp.stamps,
+        });
+    }
+    js::sort_num(&mut helpers, |h| h.t.t0);
+    Some(Full {
+        id: f.id,
+        folder: folder_name(&f.folder_path),
+        hooks_on: hooks_in_settings(px, &t.cwd),
+        t,
+        helpers,
+        parent: String::new(),
+        pulse,
+    })
+}
+
+/// Each session's parent: the session its own launch record names, when that session was read; otherwise none.
+/// Nothing guesses a parent (R-090): a session with no launch record has none, whatever titles other sessions
+/// started (today's read step took the last session that started one of the same title within 60 s).
+fn find_parents(sessions: &mut [Full]) {
+    let read: HashSet<String> = sessions.iter().map(|s| s.id.clone()).collect();
+    for s in sessions.iter_mut() {
+        s.parent = if read.contains(&s.t.launched_by) {
+            s.t.launched_by.clone()
+        } else {
+            String::new()
+        };
+    }
+}
+
+// ---- One session per app record, its files joined (R-091) --------------------------------------------------------------
+
+/// One session file as the join reads it.
+#[derive(Debug, Clone, Copy)]
+pub struct FileLink<'a> {
+    /// The file's id: its name without `.jsonl`.
+    pub id: &'a str,
+    /// Its first dated record, epoch ms. The join does not read it: files are joined by records, not by how near in
+    /// time they began (R-091, R-090).
+    pub t0: f64,
+    /// Its `derived-from` entries. An entry with no `started` names the file it was read in.
+    pub launches: &'a [Launch],
+    /// The app record of this file (its `cliSessionId`, or its `lastAssistantCliSessionId` where no record has the
+    /// file as `cliSessionId`), as an index into the records given with it.
+    pub app: Option<usize>,
+}
+
+/// One session: its files, the first and then each one that continues it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Joined {
+    /// The session's id: the id of its last file, the one the app's record now names.
+    pub id: String,
+    /// Its file ids in order.
+    pub files: Vec<String>,
+    /// Its app record (its last file's), as an index into the records.
+    pub app: Option<usize>,
+    /// Where the join is recorded: the fork or clear records that tie each file to the one before it (two or more
+    /// nested in file order as `Place::Both`), and the key of the app's record that names the last file. `None` for a
+    /// session of one file.
+    pub joined_by: Option<Place>,
+}
+
+/// True when a `derived-from` entry says this file continues another: a fork or a clear that started this file.
+fn continues(l: &Launch, file: &str) -> bool {
+    matches!(l.via, LaunchVia::Fork | LaunchVia::Clear)
+        && (l.started.is_empty() || l.started == file)
+}
+
+/// The record's key that names `file`, as the app's record holds it.
+fn app_place(rec: &AppRecord, file: &str) -> Place {
+    Place::AppRecord {
+        file: rec.file.clone(),
+        field: if rec.cli == file {
+            AppField::CliSessionId
+        } else {
+            AppField::LastAssistantCliSessionId
+        },
+    }
+}
+
+/// Each file's tie to the file before it in its session, by the records alone: its last fork or clear record names a
+/// file that was read, is not itself, and has no app record of its own (a file with one is a session of its own). A
+/// file that two files name so is tied to neither: the records do not say in which session it began (R-090).
+fn ties<'a>(files: &[FileLink<'a>]) -> HashMap<&'a str, (&'a str, &'a Launch)> {
+    let by_id: HashMap<&str, &FileLink<'a>> = files.iter().map(|f| (f.id, f)).collect();
+    let mut back: HashMap<&'a str, (&'a str, &'a Launch)> = HashMap::new();
+    let mut named: HashMap<&'a str, usize> = HashMap::new();
+    for f in files {
+        let Some(d) = f.launches.iter().rfind(|l| continues(l, f.id)) else {
+            continue;
+        };
+        let Some(before) = by_id.get(d.id.as_str()) else {
+            continue;
+        };
+        if before.id == f.id || before.app.is_some() {
+            continue;
+        }
+        back.insert(f.id, (before.id, d));
+        let n = named.entry(before.id).or_insert(0);
+        *n = n.saturating_add(1);
+    }
+    back.retain(|_, (before, _)| named.get(before).copied() == Some(1));
+    back
+}
+
+/// The sessions of `files`, in their order (R-091): a file the app's record names is one session with every file
+/// before it in its chain of ties ([`ties`]), the first file first; the joined session stands at the place of its
+/// last file. No time is compared: a chain is as long as its records make it, and a pair the records do not tie stays
+/// two (R-090). Every other file is a session of its own.
+pub fn join_files(files: &[FileLink<'_>], records: &[AppRecord]) -> Vec<Joined> {
+    let back = ties(files);
+    let mut chain_of: HashMap<&str, (Vec<String>, Place)> = HashMap::new();
+    for f in files {
+        let Some(rec) = f.app.and_then(|k| records.get(k)) else {
+            continue;
+        };
+        let mut ids: Vec<String> = vec![f.id.to_string()];
+        let mut places: Vec<Place> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::from([f.id]);
+        let mut at = f.id;
+        while let Some(&(before, d)) = back.get(at) {
+            if !seen.insert(before) {
+                break;
+            }
+            ids.push(before.to_string());
+            places.push(d.place.clone());
+            at = before;
+        }
+        ids.reverse();
+        let mut tied = places.into_iter().rev();
+        let Some(first) = tied.next() else {
+            continue;
+        };
+        let records_place = tied.fold(first, |acc, p| Place::Both {
+            first: Box::new(acc),
+            second: Box::new(p),
+        });
+        let by = Place::Both {
+            first: Box::new(records_place),
+            second: Box::new(app_place(rec, f.id)),
+        };
+        chain_of.insert(f.id, (ids, by));
+    }
+    let joined_in: HashSet<&str> = chain_of
+        .iter()
+        .flat_map(|(last, (ids, _))| ids.iter().map(String::as_str).filter(move |id| id != last))
+        .collect();
+    files
+        .iter()
+        .filter(|f| !joined_in.contains(f.id))
+        .map(|f| match chain_of.get(f.id) {
+            Some((ids, by)) => Joined {
+                id: f.id.to_string(),
+                files: ids.clone(),
+                app: f.app,
+                joined_by: Some(by.clone()),
+            },
+            None => Joined {
+                id: f.id.to_string(),
+                files: vec![f.id.to_string()],
+                app: f.app,
+                joined_by: None,
+            },
+        })
+        .collect()
+}
+
+fn read_hook_logs_of(repo: &Path) -> HashMap<&'static str, HookLog> {
+    let mut scratch = Diag::default();
+    let mut out = HashMap::new();
+    for h in HOOKS {
+        let lines = read_jsonl(
+            &repo.join(".claude").join("logs").join(format!("{h}.jsonl")),
+            &mut scratch,
+        );
+        let installed = if lines.is_empty() {
+            0.0
+        } else {
+            js::min_of(lines.iter().map(|o| {
+                let t = js::num(get(o, "t"));
+                if js::num_truthy(t) { t } else { f64::INFINITY }
+            }))
+        };
+        out.insert(h, HookLog { lines, installed });
+    }
+    out
+}
+
+fn installed_of(logs: &HashMap<&'static str, HookLog>, hook: &str) -> f64 {
+    logs.get(hook).map_or(0.0, |l| l.installed)
+}
+
+fn lines_of<'a>(logs: &'a HashMap<&'static str, HookLog>, hook: &str) -> &'a [Value] {
+    logs.get(hook).map_or(&[][..], |l| l.lines.as_slice())
+}
+
+struct RawMark {
+    t: f64,
+    place: String,
+    kind: &'static str,
+    detail: String,
+}
+
+fn marks_of(s: &Full, logs: &HashMap<&'static str, HookLog>, now: f64) -> Vec<RawMark> {
+    let sid = js::slice16(&s.id, 8);
+    let mut m: Vec<RawMark> = Vec::new();
+    for x in std::iter::once(&s.t).chain(s.helpers.iter().map(|h| &h.t)) {
+        for (t, h) in &x.deny_t {
+            m.push(RawMark {
+                t: *t,
+                place: step_of(h, "C.1"),
+                kind: "refused",
+                detail: h.clone(),
+            });
+        }
+        for (t, h) in &x.hook_fail_t {
+            m.push(RawMark {
+                t: *t,
+                place: step_of(h, "C.5"),
+                kind: "hookfail",
+                detail: h.clone(),
+            });
+        }
+    }
+    if let Some(on) = &s.hooks_on {
+        for (h, place) in HOOK_STEP {
+            let inst = installed_of(logs, h);
+            if js::num_truthy(inst) && inst <= s.t.t1 && !on.iter().any(|x| x == h) {
+                m.push(RawMark {
+                    t: s.t.t0,
+                    place: place.to_string(),
+                    kind: "noton",
+                    detail: h.to_string(),
+                });
+            }
+        }
+    }
+    let ratio = |o: &Value| js::num(get(o, "ctx")) / js::num(get(o, "line"));
+    let over: Vec<&Value> = lines_of(logs, "window-ceiling")
+        .iter()
+        .filter(|o| {
+            short_of(get(o, "session")) == sid
+                && !truthy(get(o, "agent"))
+                && truthy(get(o, "ctx"))
+                && truthy(get(o, "line"))
+                && js::num(get(o, "ctx")) > js::num(get(o, "line"))
+        })
+        .collect();
+    if let Some(first) = over.first() {
+        let worst = over
+            .iter()
+            .fold(*first, |a, b| if ratio(b) > ratio(a) { b } else { a });
+        m.push(RawMark {
+            t: js::num(get(first, "t")),
+            place: "E.2".to_string(),
+            kind: "window",
+            detail: format!(
+                "{}/{}",
+                js::num_str(js::num(get(worst, "ctx"))),
+                js::num_str(js::num(get(worst, "line")))
+            ),
+        });
+    }
+    let tier = installed_of(logs, "tier-hook");
+    let tier_on = s
+        .hooks_on
+        .as_ref()
+        .is_none_or(|on| on.iter().any(|x| x == "tier-hook"));
+    if js::num_truthy(tier) && tier_on {
+        let mut exp: Vec<f64> =
+            s.t.agents
+                .iter()
+                .chain(s.t.starts.iter().map(|a| &a.t))
+                .copied()
+                .chain(s.helpers.iter().flat_map(|h| h.t.agents.iter().copied()))
+                .filter(|t| *t >= tier && *t < now - 60_000.0)
+                .collect();
+        js::sort_num(&mut exp, |t| *t);
+        let mut seen: Vec<f64> = lines_of(logs, "tier-hook")
+            .iter()
+            .filter(|o| {
+                short_of(get(o, "session")) == sid
+                    && matches!(js::text(get(o, "what")), Some("helper" | "session"))
+            })
+            .map(|o| js::num(get(o, "t")))
+            .collect();
+        js::sort_num(&mut seen, |t| *t);
+        let mut used = vec![false; seen.len()];
+        for t in exp {
+            let k = seen.iter().enumerate().position(|(j, x)| {
+                !used.get(j).copied().unwrap_or(true) && *x >= t - 5000.0 && *x <= t + 120_000.0
+            });
+            match k {
+                Some(k) => {
+                    if let Some(u) = used.get_mut(k) {
+                        *u = true;
+                    }
+                }
+                None => m.push(RawMark {
+                    t,
+                    place: "C.1".to_string(),
+                    kind: "unchecked",
+                    detail: "tier-hook".to_string(),
+                }),
+            }
+        }
+    }
+    js::sort_num(&mut m, |x| x.t);
+    m
+}
+
+fn merged_uses(s: &Full) -> BTreeMap<String, [f64; 4]> {
+    let mut out: BTreeMap<String, [f64; 4]> = BTreeMap::new();
+    for x in std::iter::once(&s.t).chain(s.helpers.iter().map(|h| &h.t)) {
+        for (id, u) in &x.uses {
+            let a = out.entry(id.clone()).or_insert([0.0; 4]);
+            let [r, w, n, first] = *u;
+            let [ar, aw, an, afirst] = a;
+            *ar += r;
+            *aw += w;
+            *an += n;
+            if js::num_truthy(first) && (!js::num_truthy(*afirst) || first < *afirst) {
+                *afirst = first;
+            }
+        }
+    }
+    out.retain(|_, a| {
+        let [r, w, n, _] = *a;
+        js::num_truthy(r + w + n)
+    });
+    out
+}
+
+fn segs_of(t: &Transcript) -> Vec<[f64; 2]> {
+    let mut ts = t.calls.clone();
+    js::sort_num(&mut ts, |x| *x);
+    let mut segs: Vec<[f64; 2]> = Vec::new();
+    for x in ts {
+        match segs.last_mut() {
+            Some(l) if x - l[1] < 20.0 * js::MIN_MS => l[1] = x,
+            _ => segs.push([x, x]),
+        }
+    }
+    if segs.is_empty() {
+        segs.push([t.t0, t.t1]);
+    }
+    segs
+}
+
+fn visits_slim(v: &[RawVisit], base: f64, px: &PartsIndex) -> Vec<Visit> {
+    let sec = |t: f64| {
+        let s = js::round((t - base) / 1000.0);
+        if s.is_finite() { s } else { 0.0 }
+    };
+    v.iter()
+        .filter_map(|x| {
+            let place = *px.place_index.get(&x.place)?;
+            Some(Visit {
+                sec: sec(x.t0),
+                dur: js::round((x.t1 - x.t0) / 1000.0),
+                place,
+                ktokens: js::round(x.tokens / 1000.0),
+                extra: serde_json::Number::from_f64(x.calls).map(Value::Number),
+            })
+        })
+        .collect()
+}
+
+/// Reads every stored session and its helpers, without the app's records: no file is joined to another by the app's
+/// record, and no starter rests on it. The first page's facts need [`read_snapshot_with`].
+///
+/// # Errors
+/// `ReadError::Io` when the folder of the sessions cannot be listed.
+pub fn read_snapshot(
+    sources: &Sources,
+    now_ms: f64,
+    px: &PartsIndex,
+    diag: &mut Diag,
+) -> Result<Snapshot, ReadError> {
+    read_all_files(sources, None, now_ms, px, diag)
+}
+
+/// Reads every stored session and its helpers, and what the first page reads: today's files joined into sessions by
+/// [`join_files`] with the app's `records` (R-091), and the files a launch record or an app record may name as a
+/// starter.
+///
+/// # Errors
+/// `ReadError::Io` when the folder of the sessions cannot be listed.
+pub fn read_snapshot_with(
+    sources: &Sources,
+    records: &[AppRecord],
+    now_ms: f64,
+    px: &PartsIndex,
+    diag: &mut Diag,
+) -> Result<Snapshot, ReadError> {
+    read_all_files(sources, Some(records), now_ms, px, diag)
+}
+
+/// The read; the first page's input is read only when the app's records are given (`Some`, which may be empty).
+fn read_all_files(
+    sources: &Sources,
+    records: Option<&[AppRecord]>,
+    now_ms: f64,
+    px: &PartsIndex,
+    diag: &mut Diag,
+) -> Result<Snapshot, ReadError> {
+    let logs = read_hook_logs_of(&sources.repo);
+    // the first page's reading of each file needs the reminder pattern; without it the first page is read empty
+    let reminder = Regex::new(REMINDER).ok();
+    let pulse_rx = records.and(reminder.as_ref());
+    let mut sessions: Vec<Full> = Vec::new();
+    let mut paths: HashMap<(String, String), FilePaths> = HashMap::new();
+    if sources.store.exists() {
+        let folders = std::fs::read_dir(&sources.store).map_err(|source| ReadError::Io {
+            path: sources.store.clone(),
+            source,
+        })?;
+        let mut dirs: Vec<PathBuf> = folders
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|e| e.path())
+            .filter(|p| chosen(p, &sources.only))
+            .collect();
+        dirs.sort();
+        let mut jobs: Vec<Job> = Vec::new();
+        let mut listed: Vec<SessionFiles> = Vec::new();
+        for dir in dirs {
+            for f in sorted_names(&dir, |n| n.ends_with(".jsonl")) {
+                let id = f.replacen(".jsonl", "", 1);
+                listed.push(list_session(&dir.join(&f), &id, &dir, &mut jobs));
+            }
+        }
+        let mut reads = read_jobs(&jobs, px, pulse_rx);
+        for f in &listed {
+            paths.insert(
+                (folder_name(&f.folder_path), f.id.clone()),
+                FilePaths {
+                    file: f.folder_path.join(format!("{}.jsonl", f.id)),
+                },
+            );
+        }
+        for f in listed {
+            if let Some(s) = assemble_session(f, &mut reads, px, diag) {
+                sessions.push(s);
+            }
+        }
+    }
+    // a session with no dated record has no place in time: it follows the dated ones, in the order its file was listed
+    js::sort_num(&mut sessions, |s| dated(s.t.t0));
+    find_parents(&mut sessions);
+    let first_page = records.map_or_else(FirstPageInput::default, |r| {
+        if reminder.is_some() {
+            first_page_input(&sessions, &paths, r, now_ms)
+        } else {
+            FirstPageInput {
+                day0: js::local_midnight(now_ms),
+                apps: r.to_vec(),
+                ..FirstPageInput::default()
+            }
+        }
+    });
+    let base = js::min_of(
+        sessions
+            .iter()
+            .map(|s| s.t.t0)
+            .filter(|t| js::num_truthy(*t)),
+    );
+    let slim = sessions
+        .iter()
+        .map(|s| {
+            let marks = marks_of(s, &logs, now_ms);
+            let sec = |t: f64| {
+                let v = js::round((t - base) / 1000.0);
+                if v.is_finite() { v } else { 0.0 }
+            };
+            SnapSession {
+                id: js::slice16(&s.id, 8),
+                folder: s.folder.clone(),
+                title: s.t.title.clone(),
+                model: s.t.model.clone(),
+                t0: dated(s.t.t0),
+                t1: dated(s.t.t1),
+                parent: js::slice16(&s.parent, 8),
+                plan: s.t.plan.clone(),
+                tokens: s.t.tokens,
+                segs: segs_of(&s.t),
+                steps: s.t.steps.clone(),
+                wraps: s.t.wraps.clone(),
+                humans: s.t.humans.clone(),
+                turn_open: s
+                    .t
+                    .last_stop
+                    .as_deref()
+                    .is_some_and(|l| !l.is_empty() && l != "end_turn"),
+                uses: merged_uses(s),
+                ev: visits_slim(&s.t.visits, base, px),
+                marks: marks
+                    .into_iter()
+                    .filter_map(|m| {
+                        let place = *px.place_index.get(&m.place)?;
+                        Some(Mark {
+                            sec: sec(m.t),
+                            place,
+                            kind: m.kind.to_string(),
+                            detail: m.detail,
+                        })
+                    })
+                    .collect(),
+                helpers: s
+                    .helpers
+                    .iter()
+                    .map(|h| SnapHelper {
+                        id: js::slice16(&h.id, 6),
+                        kind: h.kind.clone(),
+                        model: h.model.replacen("claude-", "", 1),
+                        finished: h.finished,
+                        t0: h.t.t0,
+                        t1: h.t.t1,
+                        tokens: h.t.tokens,
+                        ev: visits_slim(&h.t.visits, base, px),
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    Ok(Snapshot {
+        made: now_ms,
+        base,
+        sessions: slim,
+        first_page,
+    })
+}
+
+/// A time as read, or `NaN` (not known) for a file with no dated record, whose time is read as 0.
+fn dated(t: f64) -> f64 {
+    if js::num_truthy(t) { t } else { f64::NAN }
+}
+
+// ---- What the first page reads of each file (R-090 to R-092; `first-page-poc/measure.mjs` `readSession`) ----------------
+
+/// Where a session file is.
+struct FilePaths {
+    file: PathBuf,
+}
+
+/// A helper's id from its meta file's name.
+fn helper_id(meta_name: &str) -> String {
+    meta_name
+        .replacen("agent-", "", 1)
+        .replacen(".meta.json", "", 1)
+}
+
+/// A folder's own name.
+fn folder_name(p: &Path) -> String {
+    p.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// A path as the reader shows it (forward slashes, no verbatim prefix), as `transcript.rs` writes it in a place.
+fn shown_path(path: &Path) -> String {
+    let s = path.display().to_string().replace('\\', "/");
+    s.strip_prefix("//?/")
+        .map_or_else(|| s.clone(), str::to_string)
+}
+
+/// When a file was last written (epoch ms), 0 when it cannot be told.
+fn modified_ms(p: &Path) -> f64 {
+    std::fs::metadata(p)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+/// How many UTF-16 units of the first message are kept (`measure.mjs`: `.slice(0, 14000)`).
+const FIRST_TEXT_UNITS: usize = 14_000;
+/// A silence inside a turn is counted when it is longer than a minute.
+const SILENCE_MS: f64 = 60_000.0;
+/// System reminders, removed from the first message's text.
+const REMINDER: &str = r"(?s)<system-reminder>.*?</system-reminder>";
+
+/// One file's records as the first page reads them.
+#[derive(Default)]
+struct Pulse {
+    t0: f64,
+    t1: f64,
+    t1_line: u64,
+    last_msg: f64,
+    turn_open: bool,
+    title: String,
+    agent_name: String,
+    first_text: Option<String>,
+    humans: Vec<f64>,
+    /// (time, the question asked, line) of the last closing report.
+    wrap: Option<(f64, String, u64)>,
+    /// The times of its dated messages and replies.
+    stamps: Vec<f64>,
+    /// (time, whether a turn opens): each message to it, and each reply that ends a turn, in the order read.
+    edges: Vec<(f64, bool)>,
+}
+
+/// `textOf`: a message's text, its parts joined by a space.
+fn text_of(c: Option<&Value>) -> String {
+    match c {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .map(|x| match x {
+                Value::String(s) => s.clone(),
+                _ => match get(x, "text").filter(|v| truthy(Some(v))) {
+                    Some(t) => js::display(Some(t)),
+                    None => match get(x, "content").filter(|v| truthy(Some(v))) {
+                        Some(inner) => text_of(Some(inner)),
+                        None => String::new(),
+                    },
+                },
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => String::new(),
+    }
+}
+
+impl Pulse {
+    /// Reads one object of a file at its line, as `measure.mjs` `readSession` does. The objects come in the file's
+    /// order from the transcript's one read of it (`read_job`), which counts the lines that are not JSON (FM-21).
+    fn read(&mut self, o: &Value, line: u64, reminder: &Regex) {
+        let t = js::ms_of(get(o, "timestamp"));
+        let typ = js::text(get(o, "type")).unwrap_or("");
+        if js::num_truthy(t) {
+            if !js::num_truthy(self.t0) {
+                self.t0 = t;
+            }
+            if t > self.t1 {
+                self.t1 = t;
+                self.t1_line = line;
+            }
+        }
+        if typ == "custom-title" && truthy(get(o, "customTitle")) {
+            self.title = js::display(get(o, "customTitle"));
+        }
+        if typ == "agent-name" && truthy(get(o, "agentName")) {
+            self.agent_name = js::display(get(o, "agentName"));
+        }
+        let message = get(o, "message").filter(|m| truthy(Some(m)));
+        if typ == "user"
+            && let Some(m) = message
+        {
+            let content = get(m, "content");
+            let is_result = content.and_then(Value::as_array).is_some_and(|c| {
+                c.iter()
+                    .any(|x| js::text(get(x, "type")) == Some("tool_result"))
+            });
+            if !is_result && !truthy(get(o, "isMeta")) {
+                let origin = get(o, "turnOrigin")
+                    .filter(|v| truthy(Some(v)))
+                    .or_else(|| get(o, "origin").filter(|v| truthy(Some(v))));
+                if self.first_text.is_none() {
+                    let text = text_of(content);
+                    let clean = reminder.replace_all(&text, "");
+                    self.first_text = Some(js::slice16(js::trim(&clean), FIRST_TEXT_UNITS));
+                }
+                if js::text(origin) == Some("human") {
+                    self.humans.push(t);
+                }
+                self.last_msg = t;
+                self.turn_open = true;
+                self.edges.push((t, true));
+            } else if is_result {
+                self.last_msg = t;
+                self.turn_open = true;
+            }
+        }
+        if typ == "assistant"
+            && let Some(m) = message
+        {
+            let ends = matches!(
+                js::text(get(m, "stop_reason")),
+                Some("end_turn" | "stop_sequence")
+            );
+            self.last_msg = t;
+            self.turn_open = !ends;
+            if ends {
+                self.edges.push((t, false));
+            }
+            for c in get(m, "content")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if js::text(get(c, "type")) == Some("tool_use")
+                    && js::text(get(c, "name")).is_some_and(|n| n.ends_with("wrap_up"))
+                {
+                    let ask = get(c, "input")
+                        .and_then(|i| get(i, "ask"))
+                        .filter(|v| truthy(Some(v)));
+                    self.wrap = Some((t, display_or_empty(ask), line));
+                }
+            }
+        }
+        if js::num_truthy(t) && (typ == "user" || typ == "assistant") {
+            self.stamps.push(t);
+        }
+    }
+
+    /// The pauses between a turn's end and the next message to it, in ms (`measure.mjs` `pauses`, before rounding).
+    fn pauses_ms(&self) -> Vec<f64> {
+        self.edges
+            .windows(2)
+            .filter_map(|w| match w {
+                [(a, false), (b, true)] => Some(b - a),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The silences over a minute inside its open turns, on the timeline of the file and its helpers (`measure.mjs`).
+    fn silences_ms(&self, helper_stamps: &[f64]) -> Vec<f64> {
+        let mut all: Vec<f64> = self.stamps.iter().chain(helper_stamps).copied().collect();
+        js::sort_num(&mut all, |t| *t);
+        let (mut next, mut open, mut prev) = (0usize, false, 0.0_f64);
+        let mut out = Vec::new();
+        for t in all {
+            while let Some((at, opens)) = self.edges.get(next).copied().filter(|(at, _)| *at <= t) {
+                if !open && opens {
+                    prev = at;
+                }
+                open = opens;
+                next = next.saturating_add(1);
+            }
+            if open && js::num_truthy(prev) && t > prev {
+                let gap = t - prev;
+                if gap > SILENCE_MS {
+                    out.push(gap);
+                }
+            }
+            prev = t;
+        }
+        out
+    }
+}
+
+/// `f` over `items` on up to `MAX_READERS` threads with the stack deep lines need (`lines::STACK_BYTES`); each thread
+/// takes the next item when it is done with one. The results are in the order of `items`; an item no thread finished
+/// is done here, so every item has its result.
+pub(crate) fn par_map<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .clamp(1, MAX_READERS)
+        .min(items.len().max(1));
+    let next = AtomicUsize::new(0);
+    let f = &f;
+    let done: Vec<Vec<(usize, U)>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .filter_map(|_| {
+                std::thread::Builder::new()
+                    .stack_size(crate::lines::STACK_BYTES)
+                    .spawn_scoped(scope, || {
+                        let mut out = Vec::new();
+                        loop {
+                            let k = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(item) = items.get(k) else {
+                                break;
+                            };
+                            out.push((k, f(item)));
+                        }
+                        out
+                    })
+                    .ok()
+            })
+            .collect();
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+    });
+    let mut slots: Vec<Option<U>> = Vec::new();
+    slots.resize_with(items.len(), || None);
+    for (k, u) in done.into_iter().flatten() {
+        if let Some(slot) = slots.get_mut(k) {
+            *slot = Some(u);
+        }
+    }
+    slots
+        .into_iter()
+        .zip(items)
+        .map(|(slot, item)| slot.unwrap_or_else(|| f(item)))
+        .collect()
+}
+
+/// One file's facts for the first page; its helpers, silences and pauses only for a file of today.
+fn file_facts(s: &Full, p: &FilePaths, today: bool) -> FileFacts {
+    let pulse = &s.pulse;
+    let file = shown_path(&p.file);
+    let (pauses_ms, silences_ms, helpers) = if today {
+        let mut stamps = Vec::new();
+        let mut spans = Vec::new();
+        for h in &s.helpers {
+            stamps.extend_from_slice(&h.stamps);
+            spans.push(HelperSpan {
+                last_ms: h.t.t1,
+                finished: h.finished,
+            });
+        }
+        (pulse.pauses_ms(), pulse.silences_ms(&stamps), spans)
+    } else {
+        (Vec::new(), Vec::new(), Vec::new())
+    };
+    FileFacts {
+        id: s.id.clone(),
+        today,
+        t0: pulse.t0,
+        t1: pulse.t1,
+        t1_place: (pulse.t1_line > 0).then(|| Place::SessionLine {
+            file: file.clone(),
+            line: pulse.t1_line,
+        }),
+        last_msg: pulse.last_msg,
+        turn_open: pulse.turn_open,
+        title: pulse.title.clone(),
+        agent_name: pulse.agent_name.clone(),
+        first_text: pulse.first_text.clone().unwrap_or_default(),
+        typed_by_you: s
+            .t
+            .first_message
+            .as_ref()
+            .and_then(|m| m.typed_place())
+            .cloned(),
+        launches: s.t.launches.clone(),
+        humans: pulse.humans.clone(),
+        wrap: pulse
+            .wrap
+            .as_ref()
+            .map(|(t, ask, line)| (*t, ask.clone(), Place::SessionLine { file, line: *line })),
+        pauses_ms,
+        silences_ms,
+        helpers,
+    }
+}
+
+/// What the first page reads: today's files (written and last dated since local midnight of `now_ms`, as `measure.mjs`
+/// filters them) joined into sessions by [`join_files`] with the app's records, and every other file that a launch
+/// record or an app record names, which may be a starter that is not of today.
+fn first_page_input(
+    sessions: &[Full],
+    paths: &HashMap<(String, String), FilePaths>,
+    records: &[AppRecord],
+    now_ms: f64,
+) -> FirstPageInput {
+    let day0 = js::local_midnight(now_ms);
+    let index = AppIndex::new(records);
+    let mut named: HashSet<&str> = sessions
+        .iter()
+        .flat_map(|s| s.t.launches.iter())
+        .filter(|l| l.via == LaunchVia::Launch)
+        .map(|l| l.id.as_str())
+        .collect();
+    named.extend(
+        records
+            .iter()
+            .filter_map(|r| index.by_local.get(&r.spawned_from))
+            .filter_map(|k| records.get(*k))
+            .map(|r| r.cli.as_str()),
+    );
+    let chosen: Vec<(&Full, &FilePaths, bool)> = sessions
+        .iter()
+        .filter_map(|s| {
+            let p = paths.get(&(s.folder.clone(), s.id.clone()))?;
+            let today = s.t.t1 >= day0 && modified_ms(&p.file) >= day0;
+            (today || named.contains(s.id.as_str())).then_some((s, p, today))
+        })
+        .collect();
+    let files: Vec<FileFacts> = chosen
+        .iter()
+        .map(|(s, p, today)| file_facts(s, p, *today))
+        .collect();
+    let joined: Vec<FileSession> = {
+        let at: HashMap<&str, usize> = files
+            .iter()
+            .enumerate()
+            .map(|(k, f)| (f.id.as_str(), k))
+            .collect();
+        let links: Vec<FileLink<'_>> = files
+            .iter()
+            .filter(|f| f.today)
+            .map(|f| FileLink {
+                id: &f.id,
+                t0: f.t0,
+                launches: &f.launches,
+                app: index.by_cli.get(&f.id).copied(),
+            })
+            .collect();
+        join_files(&links, records)
+            .iter()
+            .map(|j| FileSession {
+                files: j
+                    .files
+                    .iter()
+                    .filter_map(|id| at.get(id.as_str()).copied())
+                    .collect(),
+                app: j.app,
+            })
+            .collect()
+    };
+    FirstPageInput {
+        day0,
+        files,
+        sessions: joined,
+        apps: records.to_vec(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transcript::StartCall;
+
+    const MIN: f64 = 60_000.0;
+    const T0: f64 = 1_796_100_000_000.0;
+
+    fn full(id: &str, title: &str, t0: f64, launched_by: &str, starts: Vec<StartCall>) -> Full {
+        Full {
+            id: id.to_string(),
+            folder: String::new(),
+            t: Transcript {
+                t0,
+                t1: t0 + MIN,
+                title: title.to_string(),
+                launched_by: launched_by.to_string(),
+                starts,
+                ..Transcript::default()
+            },
+            helpers: Vec::new(),
+            parent: String::new(),
+            hooks_on: None,
+            pulse: Pulse::default(),
+        }
+    }
+
+    fn started(title: &str, t: f64) -> Vec<StartCall> {
+        vec![StartCall {
+            t,
+            title: title.to_string(),
+            ok: true,
+        }]
+    }
+
+    fn parent_of<'a>(sessions: &'a [Full], id: &str) -> Option<&'a str> {
+        sessions
+            .iter()
+            .find(|s| s.id == id)
+            .map(|s| s.parent.as_str())
+    }
+
+    mod find_parents {
+        use super::*;
+
+        /// The planted "parent guessed" case of C-090: two sessions each started one with G's title within 60 s.
+        fn twins() -> Vec<Full> {
+            vec![
+                full(
+                    "ga",
+                    "twin starter one",
+                    T0,
+                    "",
+                    started("twin job", T0 + 34.0 * MIN),
+                ),
+                full(
+                    "gb",
+                    "twin starter two",
+                    T0 + MIN,
+                    "",
+                    started("twin job", T0 + 34.2 * MIN),
+                ),
+                full("g", "twin job", T0 + 34.5 * MIN, "", Vec::new()),
+            ]
+        }
+
+        #[test]
+        fn a_session_with_no_launch_record_has_no_parent_whatever_was_started_with_its_title() {
+            let mut s = twins();
+            find_parents(&mut s);
+            assert_eq!(parent_of(&s, "g"), Some(""));
+        }
+
+        #[test]
+        fn the_session_its_launch_record_names_is_its_parent() {
+            let mut s = twins();
+            if let Some(g) = s.get_mut(2) {
+                g.t.launched_by = "gb".to_string();
+            }
+            find_parents(&mut s);
+            assert_eq!(parent_of(&s, "g"), Some("gb"));
+        }
+
+        #[test]
+        fn a_launch_record_naming_a_session_not_read_gives_no_parent() {
+            let mut s = twins();
+            if let Some(g) = s.get_mut(2) {
+                g.t.launched_by = "not-read".to_string();
+            }
+            find_parents(&mut s);
+            assert_eq!(parent_of(&s, "g"), Some(""));
+        }
+    }
+
+    mod join_files {
+        use super::*;
+
+        fn line(file: &str, line: u64) -> Place {
+            Place::SessionLine {
+                file: format!("{file}.jsonl"),
+                line,
+            }
+        }
+
+        fn launch(via: LaunchVia, id: &str, started: &str, at: u64) -> Launch {
+            Launch {
+                via,
+                id: id.to_string(),
+                started: started.to_string(),
+                place: line(started, at),
+            }
+        }
+
+        fn record(cli: &str, created_ms: f64) -> AppRecord {
+            AppRecord {
+                file: format!("sessions/local_{cli}.json"),
+                local: format!("local_{cli}"),
+                cli: cli.to_string(),
+                created_ms,
+                ..AppRecord::default()
+            }
+        }
+
+        /// File `a` (no app record) and file `b`, forked from `a`, whose app record was made `created_after` after
+        /// `a` began.
+        fn fork(via: LaunchVia, created_after: f64) -> (Vec<Vec<Launch>>, Vec<AppRecord>) {
+            (
+                vec![Vec::new(), vec![launch(via, "a", "", 1)]],
+                vec![record("b", T0 + created_after)],
+            )
+        }
+
+        fn files(launches: &[Vec<Launch>], apps: [Option<usize>; 2]) -> Vec<FileLink<'_>> {
+            ["a", "b"]
+                .iter()
+                .zip(launches)
+                .zip(apps)
+                .map(|((id, l), app)| FileLink {
+                    id,
+                    t0: T0,
+                    launches: l,
+                    app,
+                })
+                .collect()
+        }
+
+        fn ids(j: &[Joined]) -> Vec<Vec<String>> {
+            j.iter().map(|s| s.files.clone()).collect()
+        }
+
+        fn one(files: &[&str]) -> Vec<String> {
+            files.iter().map(ToString::to_string).collect()
+        }
+
+        #[test]
+        fn a_fork_whose_app_record_began_with_the_first_file_is_one_session() {
+            let (l, r) = fork(LaunchVia::Fork, 2.0 * MIN);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a", "b"])]);
+        }
+
+        #[test]
+        fn a_clear_joins_as_a_fork_does() {
+            let (l, r) = fork(LaunchVia::Clear, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a", "b"])]);
+        }
+
+        #[test]
+        fn the_joined_session_bears_the_last_files_id_and_app_record() {
+            let (l, r) = fork(LaunchVia::Fork, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(
+                j.first().map(|s| (s.id.as_str(), s.app)),
+                Some(("b", Some(0)))
+            );
+        }
+
+        #[test]
+        fn the_join_names_the_fork_record_and_the_app_records_key() {
+            let (l, r) = fork(LaunchVia::Fork, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            let want = Place::Both {
+                first: Box::new(line("", 1)),
+                second: Box::new(Place::AppRecord {
+                    file: "sessions/local_b.json".to_string(),
+                    field: AppField::CliSessionId,
+                }),
+            };
+            assert_eq!(j.first().and_then(|s| s.joined_by.clone()), Some(want));
+        }
+
+        #[test]
+        fn a_first_file_with_its_own_app_record_stays_a_session() {
+            let (l, mut r) = fork(LaunchVia::Fork, 0.0);
+            r.push(record("a", T0));
+            let j = join_files(&files(&l, [Some(1), Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn an_app_record_made_long_after_the_first_file_began_still_joins_by_the_records() {
+            let (l, r) = fork(LaunchVia::Fork, 30.0 * MIN);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a", "b"])]);
+        }
+
+        /// Files `a`, `m` (forked from `a`, no app record) and `b` (forked from `a`, then `m`; its app record), as the
+        /// live store holds such a session; `b`'s record lists both, the file it came from last.
+        fn chain() -> (Vec<Vec<Launch>>, Vec<AppRecord>) {
+            (
+                vec![
+                    Vec::new(),
+                    vec![launch(LaunchVia::Fork, "a", "", 1)],
+                    vec![
+                        launch(LaunchVia::Fork, "a", "", 2),
+                        launch(LaunchVia::Fork, "m", "", 2),
+                    ],
+                ],
+                vec![record("b", T0)],
+            )
+        }
+
+        fn three<'a>(launches: &'a [Vec<Launch>], ids: [&'a str; 3]) -> Vec<FileLink<'a>> {
+            ids.iter()
+                .zip(launches)
+                .map(|(id, l)| FileLink {
+                    id,
+                    t0: T0,
+                    launches: l,
+                    app: (*id == "b").then_some(0),
+                })
+                .collect()
+        }
+
+        #[test]
+        fn a_chain_of_forks_up_to_the_app_records_file_is_one_session_first_file_first() {
+            let (l, r) = chain();
+            let j = join_files(&three(&l, ["a", "m", "b"]), &r);
+            assert_eq!(ids(&j), vec![one(&["a", "m", "b"])]);
+        }
+
+        #[test]
+        fn a_chain_names_each_fork_record_in_file_order_and_the_app_records_key() {
+            let (l, r) = chain();
+            let j = join_files(&three(&l, ["a", "m", "b"]), &r);
+            let want = Place::Both {
+                first: Box::new(Place::Both {
+                    first: Box::new(line("", 1)),
+                    second: Box::new(line("", 2)),
+                }),
+                second: Box::new(Place::AppRecord {
+                    file: "sessions/local_b.json".to_string(),
+                    field: AppField::CliSessionId,
+                }),
+            };
+            assert_eq!(j.first().and_then(|s| s.joined_by.clone()), Some(want));
+        }
+
+        #[test]
+        fn a_file_two_files_continue_joins_neither() {
+            let l = vec![
+                Vec::new(),
+                vec![launch(LaunchVia::Fork, "a", "", 1)],
+                vec![launch(LaunchVia::Fork, "a", "", 1)],
+            ];
+            let r = vec![record("b", T0)];
+            let j = join_files(&three(&l, ["a", "c", "b"]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["c"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_second_file_without_an_app_record_does_not_join() {
+            let (l, r) = fork(LaunchVia::Fork, 0.0);
+            let j = join_files(&files(&l, [None, None]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_launch_record_does_not_join() {
+            let (l, r) = fork(LaunchVia::Launch, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_compact_record_does_not_join() {
+            let (l, r) = fork(LaunchVia::Compact, 0.0);
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_fork_record_that_started_another_file_does_not_join() {
+            let l = vec![Vec::new(), vec![launch(LaunchVia::Fork, "a", "c", 1)]];
+            let r = vec![record("b", T0)];
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_fork_from_a_file_not_read_does_not_join() {
+            let l = vec![Vec::new(), vec![launch(LaunchVia::Fork, "x", "", 1)]];
+            let r = vec![record("b", T0)];
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn the_last_fork_record_of_the_file_is_the_one_read() {
+            let l = vec![
+                Vec::new(),
+                vec![
+                    launch(LaunchVia::Fork, "a", "", 1),
+                    launch(LaunchVia::Fork, "x", "", 2),
+                ],
+            ];
+            let r = vec![record("b", T0)];
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+        }
+
+        #[test]
+        fn a_record_naming_the_file_by_its_last_assistant_id_is_named_so() {
+            let (l, mut r) = fork(LaunchVia::Fork, 0.0);
+            if let Some(x) = r.get_mut(0) {
+                x.cli = "other".to_string();
+                x.last_cli = "b".to_string();
+            }
+            let j = join_files(&files(&l, [None, Some(0)]), &r);
+            let field = j.first().and_then(|s| match &s.joined_by {
+                Some(Place::Both { second, .. }) => match second.as_ref() {
+                    Place::AppRecord { field, .. } => Some(*field),
+                    _ => None,
+                },
+                _ => None,
+            });
+            assert_eq!(field, Some(AppField::LastAssistantCliSessionId));
+        }
+    }
+}

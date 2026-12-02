@@ -1,0 +1,21 @@
+# How a fact is known (R-090, his point 10 of TOOL-REVIEW-2026-12-01): recorded, worked out, or not known. Shared by
+# the reader (native) and the picture and glue (Wasm), so it is pure Rust with serde only: the facts travel as JSON
+# between them, and serde's traits cannot be implemented for this crate's types anywhere else (the orphan rule).
+[package]
+name = "truth"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }

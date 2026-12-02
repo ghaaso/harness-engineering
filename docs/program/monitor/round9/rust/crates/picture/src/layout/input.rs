@@ -1,0 +1,491 @@
+//! What the layout reads: the day's data (`TOOL_DATA` of `round8/clickable/shared/data.js`), its state at one minute
+//! (`D.stateAt(now)`), and the configuration `draw.js` gets as `cfg`, with its callbacks evaluated beforehand (the
+//! layout calls nothing outside Rust). Field names follow the JavaScript (`camelCase` in JSON) so that the oracle's
+//! `input.json` (oracle/common.mjs) and the glue read the same shape.
+//!
+//! Order: every JavaScript object that `draw.js` walks with `Object.keys` arrives as a list of pairs in its key order
+//! (`serde_json` maps are sorted, which would change the order of rows, files and lines). Objects only looked up by
+//! key stay maps.
+
+use super::boxes::TookOver;
+use super::js;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use truth::{Known, Rule, Starter, Status, Why};
+
+/// The day's data: sessions, parts and the owner's absences (`D`).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(from = "DayWire")]
+pub struct Day {
+    /// Minutes in a day of the week clock (`WK_DAY` of data.js).
+    pub wk_day: f64,
+    /// `D.dayName(d * wk_day)` for each day index `d` of the week.
+    pub day_names: Vec<String>,
+    /// Every session of the week, in data order.
+    pub sessions: Vec<Session>,
+    /// `D.partById`.
+    pub parts: BTreeMap<String, Part>,
+    /// `D.owner.away`.
+    pub away: Vec<Away>,
+    /// The reader's take-overs (always worked out, never recorded): who took over whose job, by which rule. Absent
+    /// when the data carries none; then every box's holder is its root.
+    pub take_overs: Vec<TakeOverFact>,
+    /// The reader's sessions of today as their files (`firstPage[]`: `id` and `files`; R-091). Each of `sessions` is
+    /// one file; a session the reader joined from several (a fork, a clear, the app's continuation) is one session of
+    /// the picture, and each of its files carries it in [`Session::joined`] from the day's reading on. Empty when the
+    /// data carries none: then every file is its own session.
+    pub session_files: Vec<SessionFiles>,
+}
+
+/// The day as the data writes it; [`Day`] adds to each session the reader's session it is one of.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DayWire {
+    wk_day: f64,
+    day_names: Vec<String>,
+    sessions: Vec<Session>,
+    parts: BTreeMap<String, Part>,
+    away: Vec<Away>,
+    #[serde(default)]
+    take_overs: Vec<TakeOverFact>,
+    #[serde(default)]
+    session_files: Vec<SessionFiles>,
+}
+
+impl From<DayWire> for Day {
+    fn from(w: DayWire) -> Self {
+        let mut sessions = w.sessions;
+        {
+            let owner = SessionFiles::owners(&w.session_files);
+            for s in &mut sessions {
+                s.joined = owner.get(s.id.as_str()).map(|id| (*id).to_owned());
+            }
+        }
+        Self {
+            wk_day: w.wk_day,
+            day_names: w.day_names,
+            sessions,
+            parts: w.parts,
+            away: w.away,
+            take_overs: w.take_overs,
+            session_files: w.session_files,
+        }
+    }
+}
+
+/// One session of the reader's first page as its files (`firstPage[]`: `id` and `files`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct SessionFiles {
+    /// The session's id as the reader names it (its last file's short id).
+    pub id: String,
+    /// Its files' short ids, the first first, as the reader joined them (`snapshot::join_files`).
+    #[serde(default)]
+    pub files: Vec<String>,
+}
+
+impl SessionFiles {
+    /// Each file the reader names in a session, to that session's id: its `files` and its own `id` (the reader names a
+    /// session by one of its files). A file two sessions name is in neither: which one holds it would be a guess (R-090;
+    /// the reader's own rule for a file two files claim). One rule for the picture and the glue.
+    #[must_use]
+    pub fn owners(all: &[Self]) -> BTreeMap<&str, &str> {
+        let mut claims: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for s in all {
+            let mut named: Vec<&str> = s
+                .files
+                .iter()
+                .map(String::as_str)
+                .chain(std::iter::once(s.id.as_str()))
+                .filter(|f| !f.is_empty())
+                .collect();
+            named.sort_unstable();
+            named.dedup();
+            for f in named {
+                claims.entry(f).or_default().push(s.id.as_str());
+            }
+        }
+        claims
+            .into_iter()
+            .filter_map(|(f, by)| match by.as_slice() {
+                [one] => Some((f, *one)),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+/// One take-over as the reader sends it: session `by` took over the job of session `from`, by the named `rule`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct TakeOverFact {
+    pub by: String,
+    pub from: String,
+    pub rule: Rule,
+}
+
+impl Day {
+    /// The take-overs as `box_level_with` takes them.
+    #[must_use]
+    pub fn took_over(&self) -> Vec<TookOver> {
+        self.take_overs
+            .iter()
+            .map(|t| TookOver {
+                by: t.by.clone(),
+                from: t.from.clone(),
+                rule: t.rule,
+            })
+            .collect()
+    }
+}
+
+/// One session of `D.sessions`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(from = "SessionWire")]
+pub struct Session {
+    pub id: String,
+    pub tag: String,
+    pub name: String,
+    /// When it ran, or not known (R-090).
+    pub times: Times,
+    /// `[from, to]` minutes in a turn.
+    pub segs: Vec<[f64; 2]>,
+    pub helpers: Vec<Helper>,
+    /// `[from, to, sentence]`: only the two minutes are read by the layout.
+    pub waits: Vec<Wait>,
+    /// The reader's session this file is one of (R-091): the id of the one entry of [`Day::session_files`] that names
+    /// it ([`SessionFiles::owners`]). `None` where none or several name it: the file is its own session (R-090: a join is
+    /// never guessed from tags, names or times). Set when the day is read, never by the data's session itself.
+    pub joined: Option<String>,
+}
+
+/// A session as the data writes it: `start` and `end` (`null` while it runs) where its times are known, else a
+/// `times` that says not known (the reader's `model::Times`). Who started it is not here: the picture reads it only
+/// from the state's `starter` with how it is known (R-001, R-090); a `parent` key in older data is not read.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionWire {
+    id: String,
+    tag: String,
+    name: String,
+    start: Option<f64>,
+    end: Option<f64>,
+    times: Option<Known<serde::de::IgnoredAny>>,
+    segs: Vec<[f64; 2]>,
+    helpers: Vec<Helper>,
+    waits: Vec<Wait>,
+}
+
+impl From<SessionWire> for Session {
+    fn from(w: SessionWire) -> Self {
+        Self {
+            times: Times::read(w.start, w.end, w.times),
+            id: w.id,
+            tag: w.tag,
+            name: w.name,
+            segs: w.segs,
+            helpers: w.helpers,
+            waits: w.waits,
+            joined: None,
+        }
+    }
+}
+
+/// When a session ran (R-090). Not known is not open: a session whose times are not known has neither a start nor an
+/// end, so no reader can draw it as running or place it at a time; the readers keep it on the page (nothing places it
+/// outside the day).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Times {
+    /// Its start, and its end (`None` while it runs), in minutes.
+    Dated { start: f64, end: Option<f64> },
+    /// Not known, for the reason the data gives (`Why::NotSent` when it gives none).
+    NotKnown(Why),
+}
+
+/// A session made with no times was sent none: not known, never minute 0.
+impl Default for Times {
+    fn default() -> Self {
+        Self::NotKnown(Why::NotSent)
+    }
+}
+
+impl Times {
+    /// The times as the data gives them: a `times` that says not known wins; else a `start`, with `end` (`null` while it
+    /// runs); else not sent (a `start` of `null` is no time, and its `end: null` does not say open).
+    #[must_use]
+    pub fn read<T>(start: Option<f64>, end: Option<f64>, times: Option<Known<T>>) -> Self {
+        match (times, start) {
+            (Some(Known::NotKnown { why }), _) => Self::NotKnown(why),
+            (_, Some(start)) if start.is_finite() => Self::Dated { start, end },
+            _ => Self::NotKnown(Why::NotSent),
+        }
+    }
+
+    /// Its start, where its times are known.
+    #[must_use]
+    pub const fn start(&self) -> Option<f64> {
+        match self {
+            Self::Dated { start, .. } => Some(*start),
+            Self::NotKnown(_) => None,
+        }
+    }
+
+    /// When it ended, where its times are known and it has ended. `None` both while it runs and when not known: a reader
+    /// that must tell those apart matches on `Times`.
+    #[must_use]
+    pub const fn ended(&self) -> Option<f64> {
+        match self {
+            Self::Dated { end, .. } => *end,
+            Self::NotKnown(_) => None,
+        }
+    }
+
+    /// On the page at `now` (draw.js: `s.start <= now && (s.end == null || s.end >= day0)`): started by `now` and not
+    /// ended before the day began. A session whose times are not known is kept: no time places it outside.
+    #[must_use]
+    pub fn on_show(&self, now: f64, day0: f64) -> bool {
+        match self {
+            Self::Dated { start, end } => *start <= now && end.is_none_or(|e| e >= day0),
+            Self::NotKnown(_) => true,
+        }
+    }
+
+    /// The order of `sort((a, b) => a.start - b.start)` for dated sessions; a session whose times are not known comes
+    /// after every dated one (no time places it among them), and those keep their order (a total order).
+    #[must_use]
+    pub fn cmp_start(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match (self, other) {
+            (Self::Dated { start: a, .. }, Self::Dated { start: b, .. }) => js::cmp_num(*a, *b),
+            (Self::Dated { .. }, Self::NotKnown(_)) => Ordering::Less,
+            (Self::NotKnown(_), Self::Dated { .. }) => Ordering::Greater,
+            (Self::NotKnown(_), Self::NotKnown(_)) => Ordering::Equal,
+        }
+    }
+}
+
+/// One wait of a session for the owner.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Wait(pub f64, pub f64, pub String);
+
+/// One helper a session started.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Helper {
+    pub id: String,
+    pub kind: String,
+    pub model: String,
+    pub start: f64,
+    pub end: f64,
+    /// Part ids; ids starting `kind:` are skipped by the layout.
+    pub parts: Vec<String>,
+}
+
+/// One part of `D.partById`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Part {
+    pub name: String,
+    /// `Documents`, `Scripts`, `Stores and settings`, `Tests and git`, `Hooks`, ... (empty when unknown).
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub dummy: bool,
+}
+
+/// One absence of the owner.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct Away {
+    pub left: f64,
+    pub back: f64,
+}
+
+/// `D.stateAt(now)`, the fields the layout reads.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct State {
+    pub clock: String,
+    pub day: String,
+    pub counts: Counts,
+    pub sessions: Vec<SessionState>,
+    /// Refused, failed and not-on marks, newest first.
+    pub marks: Vec<Mark>,
+}
+
+/// `st.counts`.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct Counts {
+    pub working: f64,
+    pub helpers: f64,
+}
+
+/// One session of `st.sessions`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionState {
+    pub id: String,
+    pub tag: String,
+    /// `working`, `waiting`, `quiet` or `ended`. Today's page-made word; the first page reads `status` instead, and
+    /// the units that move each reader of `state` to `status` (fp-F3, fp-F5 cuts) remove it.
+    pub state: String,
+    #[serde(default)]
+    pub step: String,
+    pub wait: Option<WaitNow>,
+    /// Only its length is read.
+    pub helpers_running: Vec<serde::de::IgnoredAny>,
+    #[serde(default)]
+    pub helpers_done: f64,
+    pub marks: Vec<Mark>,
+    #[serde(default)]
+    pub stopped: bool,
+    pub since: Option<f64>,
+    /// The reader's status word at this minute with how it is known (R-090, R-092); not known when the data did not
+    /// carry it. Never turned into a word by a fallback (today's `map_or("ended", …)`).
+    #[serde(default = "truth::not_sent")]
+    pub status: Known<Status>,
+    /// Who started the session, with how it is known (R-001 as approved): a line from him only where it is
+    /// `Known::Recorded { value: Starter::You, .. }`.
+    #[serde(default = "truth::not_sent")]
+    pub starter: Known<Starter>,
+}
+
+/// An empty session state; its status and starter are not known (`Why::NotSent`), never a word.
+impl Default for SessionState {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            tag: String::new(),
+            state: String::new(),
+            step: String::new(),
+            wait: None,
+            helpers_running: Vec::new(),
+            helpers_done: 0.0,
+            marks: Vec::new(),
+            stopped: false,
+            since: None,
+            status: truth::not_sent(),
+            starter: truth::not_sent(),
+        }
+    }
+}
+
+/// `x.wait` of a waiting session.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct WaitNow {
+    pub from: f64,
+    pub report: String,
+}
+
+/// One mark: a hook's or part's result for a session.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Mark {
+    #[serde(default)]
+    pub tag: String,
+    pub part: String,
+    /// `refused`, `failed`, `passed` or another word (ignored by the ranks).
+    pub result: String,
+}
+
+/// The level of detail (`cfg.level`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "u8")]
+pub enum Level {
+    /// All sessions, hooks folded to names.
+    #[default]
+    All = 0,
+    /// The hooks: who was let through, refused, failed.
+    Hooks = 1,
+    /// One session (or several opened together).
+    Session = 2,
+    /// That session's files.
+    Files = 3,
+}
+
+impl TryFrom<u8> for Level {
+    type Error = String;
+    fn try_from(v: u8) -> Result<Self, Self::Error> {
+        match v {
+            0 => Ok(Self::All),
+            1 => Ok(Self::Hooks),
+            2 => Ok(Self::Session),
+            3 => Ok(Self::Files),
+            _ => Err(format!("level {v} is not 0 to 3")),
+        }
+    }
+}
+
+/// `cfg`, with each callback evaluated for every id it can be called with.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Config {
+    pub now: f64,
+    pub level: Level,
+    /// The tag opened at levels 2 and 3.
+    #[serde(default)]
+    pub open: String,
+    /// Several tags opened together (`cfg.group`).
+    pub group: Option<Vec<String>>,
+    pub history: bool,
+    /// `cfg.maxW`; `None` (or 0) is unbounded.
+    pub max_w: Option<f64>,
+    /// `cfg.sel`: the picked file's part id, or empty.
+    #[serde(default)]
+    pub sel: String,
+    #[serde(default)]
+    pub unfold: bool,
+    /// `cfg.hookPass(sessionId)`.
+    pub hook_pass: BTreeMap<String, Vec<String>>,
+    /// `cfg.fired(hookId)`.
+    pub fired: BTreeMap<String, bool>,
+    /// `cfg.failedEarlier(sessionId)`; absent when the callback is absent.
+    pub failed_earlier: Option<BTreeMap<String, Vec<String>>>,
+    /// `cfg.filesOf(focusId)`.
+    #[serde(default)]
+    pub files_of: Vec<FileUse>,
+    /// His places for boxes, by session id: the offset in px from where the layout puts a box (R-013, R-041). A box
+    /// not in the list stays where the layout put it.
+    #[serde(default)]
+    pub places: BTreeMap<String, [f64; 2]>,
+}
+
+/// What the files view reads that does not change with the minute: `cfg.links` and `cfg.rw`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FileFacts {
+    pub links: Links,
+    /// `cfg.rw(sessionId)`: per session, its files' reads and writes in their key order.
+    pub rw: BTreeMap<String, Vec<(String, ReadWrite)>>,
+}
+
+/// One entry of `cfg.filesOf`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FileUse {
+    pub part: String,
+    pub last: f64,
+}
+
+/// Reads and writes of one file today (`rw[part]`).
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct ReadWrite {
+    #[serde(default)]
+    pub read: f64,
+    #[serde(default)]
+    pub write: f64,
+}
+
+/// `cfg.links`: the files a file names (`out`) and the files that name it (`inn`).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Links {
+    pub out: BTreeMap<String, Vec<Link>>,
+    pub inn: BTreeMap<String, Vec<Link>>,
+}
+
+/// `[partId, mentions, file, line]`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Link(pub String, pub f64, pub String, pub f64);
+
+/// `cfg.mem`: widths and row counts kept between frames so the hooks do not shrink while the picture plays.
+#[derive(Debug, Clone, Default)]
+pub struct Memory {
+    /// `mem[('c' | 'w') + hookId]`.
+    pub widths: BTreeMap<String, f64>,
+    /// `mem.rows`.
+    pub rows: Option<f64>,
+}
