@@ -110,6 +110,7 @@ class Interval:
     strata: int                      # after joining
     replicates: tuple[float, ...]    # leave-one-cluster-out values, in the table's cluster order
     note: str = WITHIN_ONLY
+    cluster_names: tuple[str, ...] = ()   # the cluster each replicate leaves out, in the same order
 
     @property
     def half_width(self) -> float:
@@ -142,7 +143,20 @@ def _interval(table: ClusterTable, stat: Callable, order: Sequence[str], level: 
     se = var ** 0.5
     t = float(stats.t.ppf(1 - (1 - level) / 2, df))
     return Interval(full, full - t * se, full + t * se, se, level, df, len(table.clusters), nstr,
-                    tuple(float(x) for x in reps))
+                    tuple(float(x) for x in reps), cluster_names=tuple(table.clusters))
+
+
+def deciding_clusters(iv: Interval) -> tuple[str, ...]:
+    """For a gain: the clusters whose removal changes the estimate's sign (their leave-one-out value has the other sign,
+    or is zero; M9 "Refuted if", I 4.2). The rule's statement names them at every look. Needs the leave-one-out values
+    with their clusters: without them it raises (no silent fallback)."""
+    if not iv.replicates or len(iv.cluster_names) != len(iv.replicates):
+        raise EvalError("the interval carries no leave-one-out values with their clusters: whether one cluster decides "
+                        "the gain's sign cannot be read")
+    if iv.estimate == 0:
+        return ()
+    s = np.sign(iv.estimate)
+    return tuple(c for c, r in zip(iv.cluster_names, iv.replicates) if np.sign(r) != s)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -235,11 +249,11 @@ def leave_one_out(table: ClusterTable, *, stratum_order: Sequence[str], gain: bo
     joined = join_strata(table.strata, stratum_order)
     wt = table.X.sum(axis=1)
     pull = wt / wt.sum()
+    dec = set(deciding_clusters(iv)) if gain else set()
     rows = []
     for j, c in enumerate(table.clusters):
-        flips = bool(gain and iv.estimate != 0 and np.sign(iv.replicates[j]) != np.sign(iv.estimate))
         rows.append(ClusterRow(c, joined[j], int(table.n_questions[j]), float(wt[j]), float(pull[j]),
-                               iv.replicates[j], flips))
+                               iv.replicates[j], c in dec))
     nq = table.n_questions
     return LeaveOneOut(iv.estimate, tuple(rows), len(rows), int(nq.min()), float(np.median(nq)), int(nq.max()),
                        float(1.0 / np.sum(pull ** 2)), tuple(r.cluster for r in rows if r.flips_sign))

@@ -25,7 +25,7 @@ import dataclasses
 from typing import Mapping, Sequence
 
 from .design import Design, EvalError, Obs
-from .interval import Interval, paired_gain
+from .interval import Interval, deciding_clusters, paired_gain
 
 MAIN_JOBS = ("retriever", "reader_150m", "reader_0_6b", "hybrid", "model_b", "graph_reader")  # CP 385-386
 ALPHA = 0.05
@@ -57,6 +57,8 @@ class LookResult:
     bar_raised_now: bool              # the raised bar was triggered at this look; it applies from the next block on
     bar_in_force: bool                # the raised bar applied at this look
     statement: str
+    # job -> the clusters whose removal changes its gain's sign at this look (M9 "Refuted if"; named in the statement)
+    deciding: Mapping[str, tuple[str, ...]] = dataclasses.field(default_factory=dict)
 
 
 def classify(gain: Interval, noise_floor: float, bar_raised: bool) -> str:
@@ -130,6 +132,11 @@ class MoreHoursRule:
             lines.append(BIAS_WARNING)
         else:
             lines.append(f"look {self.looks}: no main job is rising; copy back and stop")
+        deciding = {j: deciding_clusters(jl.gain) for j, jl in jobs.items()}
+        for j, d in deciding.items():
+            if d:
+                lines.append(f"{j}: the gain's sign rests on one cluster; leaving out any of {', '.join(d)} changes it "
+                             "(M9, I 4.2)")
         if raised_now:
             lines.append("the last extension gained less than its interval: the bar is raised to a gain of twice the "
                          "interval from the next block on")
@@ -141,7 +148,8 @@ class MoreHoursRule:
         note = next(iter(gains.values())).note if gains else ""
         if note:
             lines.append(note)
-        return LookResult(self.looks, jobs, propose, grow, raised_now, bar_in_force, "\n".join(lines))
+        return LookResult(self.looks, jobs, propose, grow, raised_now, bar_in_force, "\n".join(lines),
+                          deciding=deciding)
 
 
 def gains_from_obs(series: Mapping[str, tuple[Sequence[Obs], Sequence[Obs]]], design: Design, *,

@@ -104,3 +104,13 @@ Figures the simulations printed (fixed seeds; stated cases, not our data):
     (M1). Coordination with mb-FLOOR and mb-GCOL.
 13. **The shuffle test on the PC fixture** (one repository) can give no interval. The jackknife needs at least two
     clusters in a stratum.
+
+## Second builder (2 Dec 2026; continues in the same copy and branch from 82acf1a4)
+
+- `test_interval_coverage_sim.py` run again with the changed setting (30 per repository, 100 runs): `4 passed in 75.37s`
+  (wrong reading 0.750, right 0.940). Left: the seven test files, the broken-copy runs, the ready marker.
+- `test_leave_one_out_report.py` written: 7 passed (with the hand cases and the rule tests: `33 passed in 10.18s`). The
+  package changed for it (lock rewritten, package e40344f0...): `Interval.cluster_names`, `interval.deciding_clusters`,
+  and the rule's statement and `LookResult.deciding` name, at every look, the clusters whose removal changes a job's
+  gain sign (M9 "Refuted if": "the proposal names that cluster"). The rule test's hand-built intervals now carry 60
+  leave-one-out values and names. Left: six test files, the broken-copy runs, the ready marker.

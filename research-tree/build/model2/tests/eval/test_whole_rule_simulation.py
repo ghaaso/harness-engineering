@@ -16,7 +16,9 @@ from filefind.eval.rule import JOINT_LEVEL, MAIN_JOBS, MoreHoursRule, RuleNotRea
 
 
 def iv(est, half, level=JOINT_LEVEL):
-    return Interval(est, est - half, est + half, half / 2.5, level, 50, 60, 6, ())
+    # 60 leave-one-out values equal to the estimate, each with its cluster: no cluster decides the sign here.
+    return Interval(est, est - half, est + half, half / 2.5, level, 50, 60, 6, (est,) * 60,
+                    cluster_names=tuple(f"k{i}" for i in range(60)))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
