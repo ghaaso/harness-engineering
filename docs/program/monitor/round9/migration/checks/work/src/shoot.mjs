@@ -228,69 +228,72 @@ try {
     await go(base + '&level=0');
     await set({ t: '03:29', level: 0, paused: true, instant: true });
 
-    console.log('--- 1. the wheel with one session open');
-    await clickAt('[data-a="s:BR1"]'); await st('click BR1', '2|BR1');
-    const b1 = await rect('[data-a="s:BR1"]'), sg = await rect('#stage'), hk = await rect('[data-k="h:hook:plan-gate"]');
-    const on = [(b1[0] + b1[2]) / 2, (b1[1] + b1[3]) / 2]; let near = on;
-    for (const p of [[b1[2] + 16, on[1]], [b1[0] - 16, on[1]], [on[0], b1[1] - 16], [on[0], b1[3] + 16]]) if (JSON.stringify(await evalJs('window.__tool.aim(' + p + ')')) === '["BR1"]') { near = p; break; }
-    const far = [sg[2] - 60, sg[1] + 120], onHook = [(hk[0] + hk[2]) / 2, (hk[1] + hk[3]) / 2], low = [sg[0] + 260, sg[3] - 60];
-    console.log('aim:', JSON.stringify({ near: await evalJs('window.__tool.aim(' + near + ')'), far: await evalJs('window.__tool.aim(' + far + ')'), onHook: await evalJs('window.__tool.aim(' + onHook + ')'), low: await evalJs('window.__tool.aim(' + low + ')') }));
-    await marks([[...near, near === on ? '1  on BR1' : '1  16 px from BR1'], [...far, '2  far from every session'], [...onHook, '3  on a hook'], [...low, '4  low on the page']]); await shot('wheel-4-one-open-where'); await marks([]);
-    await wheel(far); await st('BR1 open, wheel in far from every session', '2|BR1'); await shot('wheel-5-one-open-far');
-    await wheel(onHook); await st('BR1 open, wheel in on a hook', '2|BR1');
-    await wheel(low); await st('BR1 open, wheel in low on the page', '2|BR1');
-    await mouse('mouseMoved', far[0], far[1]); await key('+'); await st('BR1 open, the + key with the cursor far away', '2|BR1');
-    await wheel(near); await st('BR1 open, wheel in ' + (near === on ? 'on BR1' : '16 px from BR1'), '3|BR1'); await shot('wheel-6-one-open-near');
-    await set({ level: 2, open: 'BR1' }, 900); await mouse('mouseMoved', on[0], on[1]); await key('+'); await st('BR1 open, the + key with the cursor on BR1', '3|BR1');
-    await set({ level: 2, open: 'BR1' }, 900); await click('#narrower'); await sleep(1000); await st('BR1 open, the Narrower button', '3|BR1');
-    await home(); await st('back to All sessions: the session is forgotten', '0|');
-    await wheel(far); await st('All sessions, wheel in far away (BR1 was open)', '1|'); await wheel(far); await st('Hooks, wheel in far away', '1|');
+    // fp-M3 (fp1-0011): each part runs in its own guard. A part that throws (a step that reads an element the page has not)
+    // prints a WRONG line naming where it stopped, so that part's checks fail with it, and the next part still runs; before,
+    // one throw stopped the whole page run and C-001, C-003, C-004 and C-024 did not run.
+    const part = async (title, body) => {
+      console.log('--- ' + title);
+      try { await body(); } catch (e) { fails++; console.log('WRONG', 'part ' + title + ': stopped here, the rest of this part did not run:', String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 300)); }
+    };
 
-    console.log('--- 2. the step buttons');
-    await home(); await click('#l2'); await sleep(500); await st('All sessions, click the step "One session" (BR1 was open before)', '0|'); await shot('step-1-asks-to-pick');
-    console.log('   outlined sessions:', await evalJs('document.querySelectorAll(\'.n.pick[data-k^="s:"]\').length'), ' button says:', JSON.stringify(await evalJs('document.getElementById("l2").textContent')), 'tip:', JSON.stringify(await evalJs('document.getElementById("l2").title')));
-    await sleep(2000); console.log('   outlined 2 s later:', await evalJs('document.querySelectorAll(\'.n.pick[data-k^="s:"]\').length'));
-    await click('#l3'); await sleep(500); await st('All sessions, click the step "Its files"', '0|');
-    await click('#l1'); await sleep(900); await click('#l2'); await sleep(500); await st('Hooks, click the step "One session"', '1|');
-    await home(); await clickAt('[data-a="s:UX"]'); await st('click UX on the picture', '2|UX');
-    await click('#l3'); await sleep(1000); await st('UX open, the step "Files of UX"', '3|UX');
-    await click('#l2'); await sleep(1000); await st('files of UX, the step "One session: UX"', '2|UX'); await shot('step-2-one-session-chosen');
-    await click('#l1'); await sleep(1000); await st('the step "Hooks"', '1|');
-    await click('#l2'); await sleep(500); await st('Hooks, the step "One session" (UX was open before)', '1|');
-    await key('Escape'); await st('Esc', '0|'); await click('#narrower'); await sleep(1000); await st('All sessions, the Narrower button', '1|'); await click('#narrower'); await sleep(600); await st('Hooks, the Narrower button', '1|');
-    await go(base + '&level=2'); await st('opened with level=2 and no session named', '1|');
+    await part('1. the wheel with one session open', async () => {
+      await clickAt('[data-a="s:BR1"]'); await st('click BR1', '2|BR1');
+      const b1 = await rect('[data-a="s:BR1"]'), sg = await rect('#stage'), hk = await rect('[data-k="h:hook:plan-gate"]');
+      const on = [(b1[0] + b1[2]) / 2, (b1[1] + b1[3]) / 2]; let near = on;
+      for (const p of [[b1[2] + 16, on[1]], [b1[0] - 16, on[1]], [on[0], b1[1] - 16], [on[0], b1[3] + 16]]) if (JSON.stringify(await evalJs('window.__tool.aim(' + p + ')')) === '["BR1"]') { near = p; break; }
+      const far = [sg[2] - 60, sg[1] + 120], onHook = [(hk[0] + hk[2]) / 2, (hk[1] + hk[3]) / 2], low = [sg[0] + 260, sg[3] - 60];
+      console.log('aim:', JSON.stringify({ near: await evalJs('window.__tool.aim(' + near + ')'), far: await evalJs('window.__tool.aim(' + far + ')'), onHook: await evalJs('window.__tool.aim(' + onHook + ')'), low: await evalJs('window.__tool.aim(' + low + ')') }));
+      await marks([[...near, near === on ? '1  on BR1' : '1  16 px from BR1'], [...far, '2  far from every session'], [...onHook, '3  on a hook'], [...low, '4  low on the page']]); await shot('wheel-4-one-open-where'); await marks([]);
+      await wheel(far); await st('BR1 open, wheel in far from every session', '2|BR1'); await shot('wheel-5-one-open-far');
+      await wheel(onHook); await st('BR1 open, wheel in on a hook', '2|BR1');
+      await wheel(low); await st('BR1 open, wheel in low on the page', '2|BR1');
+      await mouse('mouseMoved', far[0], far[1]); await key('+'); await st('BR1 open, the + key with the cursor far away', '2|BR1');
+      await wheel(near); await st('BR1 open, wheel in ' + (near === on ? 'on BR1' : '16 px from BR1'), '3|BR1'); await shot('wheel-6-one-open-near');
+      await set({ level: 2, open: 'BR1' }, 900); await mouse('mouseMoved', on[0], on[1]); await key('+'); await st('BR1 open, the + key with the cursor on BR1', '3|BR1');
+      await set({ level: 2, open: 'BR1' }, 900); await click('#narrower'); await sleep(1000); await st('BR1 open, the Narrower button', '3|BR1');
+      await home(); await st('back to All sessions: the session is forgotten', '0|');
+      await wheel(far); await st('All sessions, wheel in far away (BR1 was open)', '1|'); await wheel(far); await st('Hooks, wheel in far away', '1|');
+    });
+
+    // fp-M3 (fp1-0011): part 2, the step buttons "One session" and "Its files" (#l2, #l3), is retired. R-002 as approved
+    // removes those buttons (the header keeps the switch All sessions / Hooks, Narrower, Jump and the chips), so the part read
+    // document.getElementById("l2") on a page without it and its throw stopped the whole run. The twelve steps are C-002
+    // remade in fp-page.mjs (the switch, Narrower, a click on a box, Esc); part 2 is no longer read (behaviour.mjs judgeFix,
+    // fm-more.mjs FIX_PARTS), as behaviour.mjs, fm-more.mjs and fp-page.mjs record under fp1-0011. Part 3 starts as before.
+    console.log('--- 2. the step buttons: retired under fp1-0011 (R-002 as approved removes #l2 and #l3; the steps are C-002 remade in fp-page.mjs)');
     await go(base + '&level=0'); await set({ t: '03:29', level: 0, paused: true, instant: true });
 
-    console.log('--- 3. the result labels, the panel closed and open');
-    // walk: the replay stopped at every minute an arrow lands (thinned to 140 at most), the labels on show checked at each; at 60x, where labels stay longest and most are on show at once
-    const four = ['BR1', 'BR2', 'HAP', 'UX'];
-    const times = await evalJs('(function(){var s={},a=[];window.__tool.schedule().flights.forEach(function(f){var t=Math.floor(f.t)+0.98;if(!s[t]){s[t]=1;a.push(t)}});a.sort(function(x,y){return x-y});var k=Math.ceil(a.length/140),o=[];for(var i=0;i<a.length;i+=k)o.push(a[i]);return o})()');
-    console.log('   minutes walked:', times.length);
-    const walk = async (label, cfg) => {
-      let seen = 0, most = 0, mostRows = 0; const over = {};
-      for (const t of times) {
-        await evalJs('window.__tool.set(' + JSON.stringify({ ...cfg, m: t, speed: 60, paused: true, instant: true }) + ')');
-        const o = await evalJs('new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){var o=' + OVER + ';var ys={};document.querySelectorAll(\'.n[data-k^="h:"]\').forEach(function(e){ys[Math.round(e.getBoundingClientRect().top)]=1});o.rows=Object.keys(ys).length;r(o)})})})');
-        seen += o.labels; most = Math.max(most, o.labels); mostRows = Math.max(mostRows, o.rows); o.over.forEach((x) => { over[x] = (over[x] || 0) + 1; });
+    await part('3. the result labels, the panel closed and open', async () => {
+      // walk: the replay stopped at every minute an arrow lands (thinned to 140 at most), the labels on show checked at each; at 60x, where labels stay longest and most are on show at once
+      const four = ['BR1', 'BR2', 'HAP', 'UX'];
+      const times = await evalJs('(function(){var s={},a=[];window.__tool.schedule().flights.forEach(function(f){var t=Math.floor(f.t)+0.98;if(!s[t]){s[t]=1;a.push(t)}});a.sort(function(x,y){return x-y});var k=Math.ceil(a.length/140),o=[];for(var i=0;i<a.length;i+=k)o.push(a[i]);return o})()');
+      console.log('   minutes walked:', times.length);
+      const walk = async (label, cfg) => {
+        let seen = 0, most = 0, mostRows = 0; const over = {};
+        for (const t of times) {
+          await evalJs('window.__tool.set(' + JSON.stringify({ ...cfg, m: t, speed: 60, paused: true, instant: true }) + ')');
+          const o = await evalJs('new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(function(){var o=' + OVER + ';var ys={};document.querySelectorAll(\'.n[data-k^="h:"]\').forEach(function(e){ys[Math.round(e.getBoundingClientRect().top)]=1});o.rows=Object.keys(ys).length;r(o)})})})');
+          seen += o.labels; most = Math.max(most, o.labels); mostRows = Math.max(mostRows, o.rows); o.over.forEach((x) => { over[x] = (over[x] || 0) + 1; });
+        }
+        const n = Object.keys(over).length, e = await evalJs('document.getElementById("err").textContent'); if (n || e) fails++;
+        console.log(n ? 'WRONG' : 'ok   ', label, '| hook rows up to', mostRows, '| labels seen', seen, 'most at once', most, '| overlaps', n ? JSON.stringify(over).slice(0, 500) : 0, e ? '| PAGE ERROR ' + e : '');
+      };
+      const toHooks = async () => { await evalJs('(function(){var s=document.getElementById("stage");if(s.scrollHeight>s.clientHeight+2)s.scrollTop=s.scrollHeight})()'); await sleep(500); };   // a picture taller than the window: down to the hooks
+      for (const panel of [false, true]) {
+        const tag = panel ? 'panel open' : 'panel closed', sfx = panel ? 'panel-open' : 'panel-closed';
+        await home(); if (panel) { await set({ level: 1 }, 600); await set({ pane: 'doc:briefs' }, 1500); }
+        await walk('All sessions, ' + tag, { page: 'now', level: 0 });
+        await walk('Hooks, ' + tag, { page: 'now', level: 1 });
+        await walk('one session (BR1), ' + tag, { page: 'now', level: 2, open: 'BR1' });
+        await walk('four sessions, ' + tag, { page: 'now', level: 2, group: four });
+        await walk('History, Hooks, ' + tag, { page: 'history', level: 1 });
+        await set({ page: 'now', speed: 10, t: '03:29', level: 2, group: four, paused: true, instant: true }, 1300); await toHooks(); await shot(panel ? 'box-3-view-with-panel' : 'labels-four-sessions-panel-closed');
+        await set({ t: '03:29', level: 1, paused: true, instant: true }, 1300); await toHooks(); await shot('labels-hooks-' + sfx);
+        await set({ t: '03:29', level: 0, paused: true, instant: true }, 1300); await toHooks(); await shot('labels-all-sessions-' + sfx);
+        await sweep('frames, Now at 60x, Hooks, ' + tag, { t: '03:00', level: 1, paused: false, speed: 60, instant: true }, 6);
       }
-      const n = Object.keys(over).length, e = await evalJs('document.getElementById("err").textContent'); if (n || e) fails++;
-      console.log(n ? 'WRONG' : 'ok   ', label, '| hook rows up to', mostRows, '| labels seen', seen, 'most at once', most, '| overlaps', n ? JSON.stringify(over).slice(0, 500) : 0, e ? '| PAGE ERROR ' + e : '');
-    };
-    const toHooks = async () => { await evalJs('(function(){var s=document.getElementById("stage");if(s.scrollHeight>s.clientHeight+2)s.scrollTop=s.scrollHeight})()'); await sleep(500); };   // a picture taller than the window: down to the hooks
-    for (const panel of [false, true]) {
-      const tag = panel ? 'panel open' : 'panel closed', sfx = panel ? 'panel-open' : 'panel-closed';
-      await home(); if (panel) { await set({ level: 1 }, 600); await set({ pane: 'doc:briefs' }, 1500); }
-      await walk('All sessions, ' + tag, { page: 'now', level: 0 });
-      await walk('Hooks, ' + tag, { page: 'now', level: 1 });
-      await walk('one session (BR1), ' + tag, { page: 'now', level: 2, open: 'BR1' });
-      await walk('four sessions, ' + tag, { page: 'now', level: 2, group: four });
-      await walk('History, Hooks, ' + tag, { page: 'history', level: 1 });
-      await set({ page: 'now', speed: 10, t: '03:29', level: 2, group: four, paused: true, instant: true }, 1300); await toHooks(); await shot(panel ? 'box-3-view-with-panel' : 'labels-four-sessions-panel-closed');
-      await set({ t: '03:29', level: 1, paused: true, instant: true }, 1300); await toHooks(); await shot('labels-hooks-' + sfx);
-      await set({ t: '03:29', level: 0, paused: true, instant: true }, 1300); await toHooks(); await shot('labels-all-sessions-' + sfx);
-      await sweep('frames, Now at 60x, Hooks, ' + tag, { t: '03:00', level: 1, paused: false, speed: 60, instant: true }, 6);
-    }
-    await sweep('frames, History played back at 60x, Hooks, panel open', { page: 'history', t: '10:30', level: 1, paused: false, speed: 60, instant: true }, 6);
+      await sweep('frames, History played back at 60x, Hooks, panel open', { page: 'history', t: '10:30', level: 1, paused: false, speed: 60, instant: true }, 6);
+    });
     await err(); console.log(fails ? fails + ' CHECKS WRONG' : 'every check as wanted');
   }
   if (only === 'live') {

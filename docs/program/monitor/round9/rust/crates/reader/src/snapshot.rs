@@ -307,16 +307,13 @@ fn find_parents(sessions: &mut [Full]) {
 
 // ---- One session per app record, its files joined (R-091) --------------------------------------------------------------
 
-/// The furthest the app record's creation may lie from the first file's first record for a fork or clear record to
-/// join the two files (`first-page-poc/build.mjs`, section 1: five minutes).
-const JOIN_WINDOW_MS: f64 = 5.0 * 60_000.0;
-
 /// One session file as the join reads it.
 #[derive(Debug, Clone, Copy)]
 pub struct FileLink<'a> {
     /// The file's id: its name without `.jsonl`.
     pub id: &'a str,
-    /// Its first dated record, epoch ms.
+    /// Its first dated record, epoch ms. The join does not read it: files are joined by records, not by how near in
+    /// time they began (R-091, R-090).
     pub t0: f64,
     /// Its `derived-from` entries. An entry with no `started` names the file it was read in.
     pub launches: &'a [Launch],
@@ -325,7 +322,7 @@ pub struct FileLink<'a> {
     pub app: Option<usize>,
 }
 
-/// One session: its files, the first and then the one that continues it.
+/// One session: its files, the first and then each one that continues it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Joined {
     /// The session's id: the id of its last file, the one the app's record now names.
@@ -334,8 +331,9 @@ pub struct Joined {
     pub files: Vec<String>,
     /// Its app record (its last file's), as an index into the records.
     pub app: Option<usize>,
-    /// Where the join is recorded: the fork or clear record in the second file, and the key of the app's record that
-    /// names the second file. `None` for a session of one file.
+    /// Where the join is recorded: the fork or clear records that tie each file to the one before it (two or more
+    /// nested in file order as `Place::Both`), and the key of the app's record that names the last file. `None` for a
+    /// session of one file.
     pub joined_by: Option<Place>,
 }
 
@@ -357,40 +355,82 @@ fn app_place(rec: &AppRecord, file: &str) -> Place {
     }
 }
 
-/// The sessions of `files`, in their order: a file is joined after the file it continues when (`build.mjs`, section 1)
-/// its last fork or clear record names a file that was read, that file has no app record of its own, this file has
-/// one, and the app record was created within five minutes of that file's first record. The joined pair is one
-/// session at the place of the second file; every other file is a session of its own.
-pub fn join_files(files: &[FileLink<'_>], records: &[AppRecord]) -> Vec<Joined> {
-    let by_id: HashMap<&str, &FileLink<'_>> = files.iter().map(|f| (f.id, f)).collect();
-    let mut first_of: HashMap<&str, (&str, &Launch, &AppRecord)> = HashMap::new();
+/// Each file's tie to the file before it in its session, by the records alone: its last fork or clear record names a
+/// file that was read, is not itself, and has no app record of its own (a file with one is a session of its own). A
+/// file that two files name so is tied to neither: the records do not say in which session it began (R-090).
+fn ties<'a>(files: &[FileLink<'a>]) -> HashMap<&'a str, (&'a str, &'a Launch)> {
+    let by_id: HashMap<&str, &FileLink<'a>> = files.iter().map(|f| (f.id, f)).collect();
+    let mut back: HashMap<&'a str, (&'a str, &'a Launch)> = HashMap::new();
+    let mut named: HashMap<&'a str, usize> = HashMap::new();
     for f in files {
         let Some(d) = f.launches.iter().rfind(|l| continues(l, f.id)) else {
             continue;
         };
-        let Some(first) = by_id.get(d.id.as_str()) else {
+        let Some(before) = by_id.get(d.id.as_str()) else {
             continue;
         };
+        if before.id == f.id || before.app.is_some() {
+            continue;
+        }
+        back.insert(f.id, (before.id, d));
+        let n = named.entry(before.id).or_insert(0);
+        *n = n.saturating_add(1);
+    }
+    back.retain(|_, (before, _)| named.get(before).copied() == Some(1));
+    back
+}
+
+/// The sessions of `files`, in their order (R-091): a file the app's record names is one session with every file
+/// before it in its chain of ties ([`ties`]), the first file first; the joined session stands at the place of its
+/// last file. No time is compared: a chain is as long as its records make it, and a pair the records do not tie stays
+/// two (R-090). Every other file is a session of its own.
+pub fn join_files(files: &[FileLink<'_>], records: &[AppRecord]) -> Vec<Joined> {
+    let back = ties(files);
+    let mut chain_of: HashMap<&str, (Vec<String>, Place)> = HashMap::new();
+    for f in files {
         let Some(rec) = f.app.and_then(|k| records.get(k)) else {
             continue;
         };
-        if first.app.is_none() && (rec.created_ms - first.t0).abs() < JOIN_WINDOW_MS {
-            first_of.insert(f.id, (first.id, d, rec));
+        let mut ids: Vec<String> = vec![f.id.to_string()];
+        let mut places: Vec<Place> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::from([f.id]);
+        let mut at = f.id;
+        while let Some(&(before, d)) = back.get(at) {
+            if !seen.insert(before) {
+                break;
+            }
+            ids.push(before.to_string());
+            places.push(d.place.clone());
+            at = before;
         }
+        ids.reverse();
+        let mut tied = places.into_iter().rev();
+        let Some(first) = tied.next() else {
+            continue;
+        };
+        let records_place = tied.fold(first, |acc, p| Place::Both {
+            first: Box::new(acc),
+            second: Box::new(p),
+        });
+        let by = Place::Both {
+            first: Box::new(records_place),
+            second: Box::new(app_place(rec, f.id)),
+        };
+        chain_of.insert(f.id, (ids, by));
     }
-    let firsts: HashSet<&str> = first_of.values().map(|(first, _, _)| *first).collect();
+    let joined_in: HashSet<&str> = chain_of
+        .iter()
+        .flat_map(|(last, (ids, _))| ids.iter().map(String::as_str).filter(move |id| id != last))
+        .collect();
     files
         .iter()
-        .filter(|f| !firsts.contains(f.id))
-        .map(|f| match first_of.get(f.id) {
-            Some((first, d, rec)) => Joined {
+        .filter(|f| !joined_in.contains(f.id))
+        .map(|f| match chain_of.get(f.id) {
+            Some((ids, by)) => Joined {
                 id: f.id.to_string(),
-                files: vec![(*first).to_string(), f.id.to_string()],
+                files: ids.clone(),
                 app: f.app,
-                joined_by: Some(Place::Both {
-                    first: Box::new(d.place.clone()),
-                    second: Box::new(app_place(rec, f.id)),
-                }),
+                joined_by: Some(by.clone()),
             },
             None => Joined {
                 id: f.id.to_string(),
@@ -1346,17 +1386,74 @@ mod tests {
         }
 
         #[test]
-        fn an_app_record_made_five_minutes_or_more_after_the_first_file_does_not_join() {
-            let (l, r) = fork(LaunchVia::Fork, 5.0 * MIN);
+        fn an_app_record_made_long_after_the_first_file_began_still_joins_by_the_records() {
+            let (l, r) = fork(LaunchVia::Fork, 30.0 * MIN);
             let j = join_files(&files(&l, [None, Some(0)]), &r);
-            assert_eq!(ids(&j), vec![one(&["a"]), one(&["b"])]);
+            assert_eq!(ids(&j), vec![one(&["a", "b"])]);
+        }
+
+        /// Files `a`, `m` (forked from `a`, no app record) and `b` (forked from `a`, then `m`; its app record), as the
+        /// live store holds such a session; `b`'s record lists both, the file it came from last.
+        fn chain() -> (Vec<Vec<Launch>>, Vec<AppRecord>) {
+            (
+                vec![
+                    Vec::new(),
+                    vec![launch(LaunchVia::Fork, "a", "", 1)],
+                    vec![
+                        launch(LaunchVia::Fork, "a", "", 2),
+                        launch(LaunchVia::Fork, "m", "", 2),
+                    ],
+                ],
+                vec![record("b", T0)],
+            )
+        }
+
+        fn three<'a>(launches: &'a [Vec<Launch>], ids: [&'a str; 3]) -> Vec<FileLink<'a>> {
+            ids.iter()
+                .zip(launches)
+                .map(|(id, l)| FileLink {
+                    id,
+                    t0: T0,
+                    launches: l,
+                    app: (*id == "b").then_some(0),
+                })
+                .collect()
         }
 
         #[test]
-        fn an_app_record_made_before_the_first_file_counts_by_its_distance() {
-            let (l, r) = fork(LaunchVia::Fork, -4.0 * MIN);
-            let j = join_files(&files(&l, [None, Some(0)]), &r);
-            assert_eq!(ids(&j), vec![one(&["a", "b"])]);
+        fn a_chain_of_forks_up_to_the_app_records_file_is_one_session_first_file_first() {
+            let (l, r) = chain();
+            let j = join_files(&three(&l, ["a", "m", "b"]), &r);
+            assert_eq!(ids(&j), vec![one(&["a", "m", "b"])]);
+        }
+
+        #[test]
+        fn a_chain_names_each_fork_record_in_file_order_and_the_app_records_key() {
+            let (l, r) = chain();
+            let j = join_files(&three(&l, ["a", "m", "b"]), &r);
+            let want = Place::Both {
+                first: Box::new(Place::Both {
+                    first: Box::new(line("", 1)),
+                    second: Box::new(line("", 2)),
+                }),
+                second: Box::new(Place::AppRecord {
+                    file: "sessions/local_b.json".to_string(),
+                    field: AppField::CliSessionId,
+                }),
+            };
+            assert_eq!(j.first().and_then(|s| s.joined_by.clone()), Some(want));
+        }
+
+        #[test]
+        fn a_file_two_files_continue_joins_neither() {
+            let l = vec![
+                Vec::new(),
+                vec![launch(LaunchVia::Fork, "a", "", 1)],
+                vec![launch(LaunchVia::Fork, "a", "", 1)],
+            ];
+            let r = vec![record("b", T0)];
+            let j = join_files(&three(&l, ["a", "c", "b"]), &r);
+            assert_eq!(ids(&j), vec![one(&["a"]), one(&["c"]), one(&["b"])]);
         }
 
         #[test]
