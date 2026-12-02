@@ -94,7 +94,7 @@ def reader_pass(s, work, source: str, seed=SEED):
         rows.append(question_rows(p, inp, rng))
     edges = fit_edges(np.concatenate([r.linear.rows.X for r in rows if r.linear is not None]))
     out = write_rows(work / "rows", rows, span_text={p.question.question_id: p.span_text for p in preps},
-                     encode_tokens=tok.encode, pad_id=0, len_question=2048, len_span=1024, edges=edges,
+                     encode_question=tok.encode, encode_tokens=tok.encode, pad_id=0, len_question=2048, len_span=1024, edges=edges,
                      p_anchors=P_ANCHORS, p_facts_dropped=P_FACTS_DROPPED)
     kinds = {q.question_id: q.kind for q in qs}
     orders = example_orders(tw, kinds, seed)

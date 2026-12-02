@@ -267,3 +267,10 @@ No gate refused a call. No install, no download; every container `--rm`, network
 the two passes with a trained reader or real tokenizers (toy stand-ins only, point 11).
 
 DONE
+
+## Follow-through of 2 Dec (mb-ROWS' second repair)
+
+`tests/reader/conftest.py` line 97: `encode_question=tok.encode,` added before `encode_tokens=tok.encode` (mb-ROWS' repair for B2 of the review of mb-RETR made it a required argument; 8 of these tests stopped with a TypeError); one callable for both, so the reader's rows are as before; nothing else changed; `mb/land` brought in first (`git merge mb/land`, a fast-forward to b98e03eb), commit 715a1551.
+On 715a1551 (nothing uncommitted), through the lane, one container at a time, network off: the row's six commands as written (MB_COPY=C:/model-build/units/mb-READ) then the C26 test printed 4 passed in 3.08s, 4 passed in 4.62s, 3 passed in 10.05s, 1 passed in 52.36s, 1 passed in 3.36s, 3 passed in 6.34s, 9 passed in 3.77s; each exit 0; no container left; no gate refused a call.
+
+DONE
