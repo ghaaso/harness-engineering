@@ -19,3 +19,5 @@ pytest 9.2.0, numpy 2.4.6.
   passes through the lane (23 passed). Left: the other six row tests, the loss test, broken copies, notes.
 - `test_gate_rest_exact_count.py` passes (5 passed); its fixture is integer-valued because a matrix product gives rows
   of identical real inputs that differ in the last bit. Left: five row tests, the loss test, broken copies.
+- `test_permutation_padding_invariance.py` passes (10 passed; Hypothesis permutations and paddings, three forms).
+  Left: arms, masked hybrid = model B, sum not mean, quarter jobs, the loss test, broken copies.
