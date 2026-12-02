@@ -120,3 +120,18 @@ argument, and named here)
     large repository (M13's count first: rows per question, the disk).
 
 No gate refused a call. No install, no download; every container `--rm`, network off, one at a time.
+
+## Final run: the row's five commands as written, on commit 73880445 (nothing uncommitted), through the lane
+
+```
+== test_time_cut_stored_rows          4 passed in 2.81s   exit 0
+== test_no_negative_from_named_files  8 passed in 4.66s   exit 0
+== test_sampled_rows_probability      6 passed in 2.55s   exit 0
+== test_shard_roundtrip               6 passed in 3.20s   exit 0
+== test_example_orders_weights        4 passed in 1.46s   exit 0
+docker ps -a --filter ancestor=d2-embed-gpu:4: 0 left
+```
+Left on disk for the end: `C:/model-build/target-mb-ROWS/` (the lane script and the broken copy, about 2 MB): remove.
+Marked ready after this commit: `C:/model-build/units/_ready/mb-ROWS` (empty).
+
+DONE
