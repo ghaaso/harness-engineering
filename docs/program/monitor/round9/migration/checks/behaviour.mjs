@@ -1,5 +1,6 @@
-// The behaviour checks C-001 to C-004 (the `fix` group of tool/src/shoot.mjs, run unchanged from a copy so its shots land in
-// checks/work/shots), and C-020 (the layouts of tool/src/build.mjs, copied as checks/layouts.mjs).
+// The behaviour checks C-001 to C-004 (the `fix` group of the checks' own driver checks/work/src/shoot.mjs, today's
+// tool/src/shoot.mjs as fp-M3 repaired it under fp1-0011, so its shots land in checks/work/shots), and C-020 (the layouts
+// of tool/src/build.mjs, copied as checks/layouts.mjs).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,11 +42,17 @@ function fixRunRaw(ctx) {
     if (/LogonUI\.exe/i.test(lock.out)) cannot('the Windows session is locked (LogonUI.exe runs): headless Edge draws no frames, the fix group would hang');
     const target = await startTarget(ctx);
     try {
+      // fp-M3b (fp1-0011): the page run uses the checks' own driver where the checks hold one. The copy brings today's
+      // tool/src/shoot.mjs into checks/work/src so its shots go to checks/work/shots; the checks keep their own version of it
+      // in the repository, repaired by fp-M3 under R-002 as approved (part 2, the step buttons #l2 and #l3, retired; each part
+      // in its own guard), and copying today's file over it before every run threw that repair away. Today's file is copied,
+      // unchanged, only where the checks hold none.
       fs.mkdirSync(path.join(WORK, 'src'), { recursive: true });
-      fs.copyFileSync(path.join(TOOL, 'src', 'shoot.mjs'), path.join(WORK, 'src', 'shoot.mjs'));   // unchanged copy: its shots go to checks/work/shots
+      const driver = path.join(WORK, 'src', 'shoot.mjs');
+      if (!fs.existsSync(driver)) fs.copyFileSync(path.join(TOOL, 'src', 'shoot.mjs'), driver);
       const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'checks-edge-'));
       const text = await new Promise((resolve) => {
-        const c = spawn(process.execPath, [path.join(WORK, 'src', 'shoot.mjs'), profile, 'fix', target.url], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+        const c = spawn(process.execPath, [driver, profile, 'fix', target.url], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
         let out = '', last = Date.now();
         c.stdout.on('data', (d) => { out += d; if (Date.now() - last > 60e3) { last = Date.now(); console.log('  ... page checks still running'); } });
         c.stderr.on('data', (d) => { out += d; });
