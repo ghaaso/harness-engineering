@@ -1,0 +1,49 @@
+{
+  "unit": "mb-LABEL",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build-invariant",
+  "model": "opus",
+  "needs": [
+    "mb-PARSE",
+    "mb-FIX"
+  ],
+  "expected_M": 32.3,
+  "limit_M": 48.45,
+  "basis": "Opus unit 32.3 M, median of 16 Opus builder units with all their helpers (r57-0173); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C47",
+    "C33"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M8",
+    "M9"
+  ],
+  "learning": [
+    "docs/program/learning/MECHANISMS-DATA.md"
+  ],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs",
+    "property-based-testing"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/labels/",
+    "research-tree/build/model2/tests/labels/"
+  ],
+  "checks": "Every label of the fixture mapped as worked by hand, with a rename, an added and a deleted file, the identity when the two commits are the same, a pure insertion, a module-level hunk and a file created after the base commit; carried ranges stored; both sets of weights of M9, every repository's training total as stated.",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/labels/test_label_mapping.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/labels/test_carried_ranges.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/labels/test_weights.py"
+  ],
+  "review_with": [
+    "mb-FIX",
+    "mb-REPLAY"
+  ],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}

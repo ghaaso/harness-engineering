@@ -1,0 +1,36 @@
+{
+  "unit": "mb-QUEST",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "mb-FIX"
+  ],
+  "expected_M": 5.5,
+  "limit_M": 8.25,
+  "basis": "Sonnet unit 5.5 M, seven Sonnet test builders, 4.3 to 6.6 (research-tree/ORCHESTRATION.md section 3); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C10"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [],
+  "learning": [],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/question/",
+    "research-tree/build/model2/tests/question/"
+  ],
+  "checks": "The fixture's questions give the expected question records.",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/question/test_question_records.py"
+  ],
+  "review_with": [],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}

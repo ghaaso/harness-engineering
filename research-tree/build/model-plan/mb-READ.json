@@ -1,0 +1,60 @@
+{
+  "unit": "mb-READ",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build-invariant",
+  "model": "opus",
+  "needs": [
+    "mb-MERGE",
+    "mb-TRAIN"
+  ],
+  "expected_M": 32.3,
+  "limit_M": 48.45,
+  "basis": "Opus unit 32.3 M, median of 16 Opus builder units with all their helpers (r57-0173); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C23",
+    "C24",
+    "C25",
+    "C26",
+    "C44"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M4",
+    "M5",
+    "M6",
+    "M8",
+    "M10",
+    "M13",
+    "M14"
+  ],
+  "learning": [
+    "docs/program/learning/MECHANISMS-NEURAL.md"
+  ],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs",
+    "property-based-testing",
+    "train-sentence-transformers"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/reader/",
+    "research-tree/build/model2/tests/reader/"
+  ],
+  "checks": "The facts line of a hand-worked case in both forms; anchors at training never include the span being judged; the loss on one item does not change when another item's score changes; the loss falls on fixture-size data; one recipe with two list sources; both readers' inputs decode to the same content; the weights are used (a fixture question whose sampled rows are doubled).",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_facts_line_both_forms.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_anchors_exclude_judged_span.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_loss_item_independence.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_loss_falls.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_inputs_decode_same_content.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_weights_used.py"
+  ],
+  "review_with": [
+    "mb-RETR"
+  ],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}

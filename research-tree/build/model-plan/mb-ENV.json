@@ -1,0 +1,40 @@
+{
+  "unit": "mb-ENV",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 5.5,
+  "limit_M": 8.25,
+  "basis": "Sonnet unit 5.5 M, seven Sonnet test builders, 4.3 to 6.6 (research-tree/ORCHESTRATION.md section 3); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M12",
+    "M14"
+  ],
+  "learning": [],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs"
+  ],
+  "files": [
+    "research-tree/build/model2/image/",
+    "research-tree/build/model2/pyproject.toml",
+    "research-tree/build/model2/tools/",
+    "research-tree/build/model2/tests/env/"
+  ],
+  "checks": "The image d2-embed-gpu:4 builds offline from the hash-locked wheels (18 wheels, 64,233,683 bytes, no MAPIE; M14, spec change); the libraries import at their pinned versions; SQLite has FTS5; a bf16 matrix product runs on the card (through the card gate); the test runner runs a container with the network off through the lane. The offline build itself is a docker build, not a docker run: its log is kept in the unit notes; the tests below run on the built image. Test files to create: test_wheel_lock.py reads the lock file under image/ and asserts 18 hashed wheels and no mapie; test_bf16_card.py needs the card, so its command carries --gpus all and the card gate must be free.",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/env/test_image_imports.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/env/test_wheel_lock.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/env/test_sqlite_fts5.py",
+    "docker run --rm --network none --gpus all -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/env/test_bf16_card.py"
+  ],
+  "review_with": [],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}

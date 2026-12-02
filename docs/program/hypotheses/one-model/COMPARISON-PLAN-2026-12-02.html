@@ -1,0 +1,304 @@
+<title>Three-card comparison plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one wide schedule (the three cards and the machine as lanes over eight hours, the PC column before them, two optional hours after them), a detail line, then three short panels. */
+:root{
+  --bg:#F4F6F9; --surface:#FFFFFF; --ink:#17202B; --muted:#596575; --line:#D4DBE4; --on-strong:#FFFFFF;
+  --c1:#2A63C9; --c1-tint:#DFE9FB; --c1-ink:#12326B;
+  --c2:#0B7F63; --c2-tint:#D5EFE7; --c2-ink:#08473A;
+  --c3:#AD5F07; --c3-tint:#FAE7CF; --c3-ink:#5A3104;
+  --cpu:#566173; --cpu-tint:#E5E9EF; --cpu-ink:#28303B;
+  --stripe:#E9EDF2; --hatch:#DCE3EB; --unknown:#7D8898;
+  --font-head:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --font-body:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:"Cascadia Mono",Consolas,ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10151C; --surface:#18202A; --ink:#E5EAF1; --muted:#9BA7B6; --line:#2D3744; --on-strong:#0C1118;
+  --c1:#76A2F2; --c1-tint:#1B2B48; --c1-ink:#D6E3FB;
+  --c2:#45C7A3; --c2-tint:#123A30; --c2-ink:#CBF1E5;
+  --c3:#EBA552; --c3-tint:#3D2911; --c3-ink:#F9E0C2;
+  --cpu:#A0ABBA; --cpu-tint:#242D39; --cpu-ink:#DDE3EB;
+  --stripe:#202935; --hatch:#2A3441; --unknown:#808B9A; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10151C; --surface:#18202A; --ink:#E5EAF1; --muted:#9BA7B6; --line:#2D3744; --on-strong:#0C1118;
+  --c1:#76A2F2; --c1-tint:#1B2B48; --c1-ink:#D6E3FB;
+  --c2:#45C7A3; --c2-tint:#123A30; --c2-ink:#CBF1E5;
+  --c3:#EBA552; --c3-tint:#3D2911; --c3-ink:#F9E0C2;
+  --cpu:#A0ABBA; --cpu-tint:#242D39; --cpu-ink:#DDE3EB;
+  --stripe:#202935; --hatch:#2A3441; --unknown:#808B9A; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:17px;line-height:1.5}
+.wrap{max-width:1780px;margin:0 auto;padding-block:28px 56px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px));display:grid;gap:22px}
+.top{display:grid;gap:8px}
+.status{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:var(--muted);font-size:15px}
+.pill{display:inline-block;padding:1px 11px;border:1.5px dashed var(--unknown);border-radius:999px;color:var(--ink);font-weight:650;font-size:14px}
+h1{margin:0;font-family:var(--font-head);font-size:34px;line-height:1.2;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.lede{margin:0;max-width:80ch;font-size:19px}
+.chart-card{margin:0;display:grid;gap:14px;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px 18px}
+.scroll{overflow-x:auto;min-width:0}
+#chart{display:block;width:100%;min-width:1100px;height:auto}
+.detail{min-height:92px;padding-top:12px;border-top:1px solid var(--line)}
+.d-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.d-head strong{font-family:var(--font-head);font-size:18px}
+.d-time{color:var(--muted);font-family:var(--font-mono);font-size:15px}
+#d-text{margin:6px 0 0;max-width:120ch}
+.kind{font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:1px 10px;border-radius:999px;border:1.5px solid var(--line);color:var(--muted)}
+.k-plan{border-color:var(--c1);color:var(--c1-ink)}
+.k-rule{border-color:var(--ink);color:var(--ink)}
+.k-earned{border-style:dashed;border-color:var(--c2);color:var(--c2-ink)}
+.k-pc{border-color:var(--muted);color:var(--ink)}
+.k-unk{border-style:dashed;border-color:var(--unknown);color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 26px;list-style:none;margin:0;padding:0;color:var(--muted);font-size:15px}
+.legend li{display:flex;align-items:center;gap:8px}
+.sw{width:28px;height:16px;border-radius:4px;flex:none}
+.sw-plan{background:var(--c1-tint);border:1.5px solid var(--c1)}
+.sw-fin{background:var(--c1)}
+.sw-pre{background:repeating-linear-gradient(45deg,var(--hatch) 0 4px,var(--surface) 4px 9px);border:1px solid var(--muted)}
+.sw-ext{border:1.5px dashed var(--c1)}
+.sw-unk{border:1.5px dashed var(--unknown);border-radius:999px}
+.note{margin:0;color:var(--muted);font-size:15px;max-width:150ch}
+.panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 36px}
+.panel{min-width:0;padding-top:14px;border-top:2px solid var(--ink)}
+.panel.unknown{border-top:2px dashed var(--unknown)}
+.panel h2{margin:0 0 10px;font-family:var(--font-head);font-size:21px;font-weight:650}
+.panel ol,.panel ul{margin:0;padding-left:1.35em;display:grid;gap:7px}
+.panel li::marker{color:var(--muted);font-family:var(--font-mono);font-size:.9em}
+.panel .queue{margin-top:6px}
+.panel dl{margin:0;display:grid;gap:12px}
+.panel dt{font-weight:650}
+.panel dd{margin:2px 0 0}
+.word{display:flex;flex-wrap:wrap;gap:6px 30px;align-items:baseline;padding-top:14px;border-top:2px solid var(--ink)}
+.word h2{margin:0;font-family:var(--font-head);font-size:19px}
+@media (max-width:1000px){.panels{grid-template-columns:minmax(0,1fr)}h1{font-size:28px}.lede{font-size:18px}}
+#chart text{font-family:var(--font-body)}
+.lane{fill:var(--bg)}
+.grid{stroke:var(--line);stroke-width:1}
+.ext-grid{stroke-dasharray:3 5}
+.tick{fill:var(--muted);font:500 14px var(--font-mono)}
+.muted2{opacity:.7}
+.tick-l{fill:var(--muted);font-size:14px}
+.phase{fill:var(--ink);font-size:15px;font-weight:650}
+.ext-t{fill:var(--muted)}
+.lane-t{fill:var(--ink);font-family:var(--font-head);font-size:18px;font-weight:700}
+.lane-s{font-size:15px;font-weight:650}
+.c1-t{fill:var(--c1)}.c2-t{fill:var(--c2)}.c3-t{fill:var(--c3)}
+.edge{stroke:var(--ink);stroke-width:2}
+.decide-line{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:2 4}
+.diamond{fill:var(--ink)}
+.box{stroke-width:1.5}
+.bl{font-size:16px;font-weight:600;pointer-events:none}
+.bl.sm{font-size:15px}
+.bl.xs{font-size:13.5px}
+.c1 .box{fill:var(--c1-tint);stroke:var(--c1)}.c1 .bl{fill:var(--c1-ink)}
+.c2 .box{fill:var(--c2-tint);stroke:var(--c2)}.c2 .bl{fill:var(--c2-ink)}
+.c3 .box{fill:var(--c3-tint);stroke:var(--c3)}.c3 .bl{fill:var(--c3-ink)}
+.cpu .box{fill:var(--cpu-tint);stroke:var(--cpu)}.cpu .bl{fill:var(--cpu-ink)}
+.c2.side .box{fill:var(--surface)}
+.mem .box{fill:var(--surface)}
+.cpu .box.ghost{fill:transparent;stroke:var(--line)}
+.fin .box{stroke-width:0}.c1.fin .box{fill:var(--c1)}.c2.fin .box{fill:var(--c2)}.c3.fin .box{fill:var(--c3)}.fin .bl{fill:var(--on-strong)}
+.ext .box{fill:transparent;stroke-dasharray:7 6}.ext .bl{fill:var(--muted);font-weight:500}
+.shared .box{fill:url(#stripe);stroke:var(--muted);stroke-width:1}
+.dot{fill:var(--cpu)}
+.hatch-bg{fill:var(--surface)}.hatch-ln{fill:var(--hatch)}
+.stripe-bg{fill:var(--stripe)}.stripe-ln{fill:var(--line)}
+.pre-col{fill:url(#hatch);stroke:var(--muted);stroke-width:1}
+.chip{fill:var(--surface);stroke:var(--muted);stroke-width:1}
+.chip-t{fill:var(--ink);font-size:15px;font-weight:600}
+.arr{stroke:var(--muted);stroke-width:1.5;marker-end:url(#arr)}
+.arr-head{fill:var(--muted)}
+.unk-pill{fill:transparent;stroke:var(--unknown);stroke-width:1.5;stroke-dasharray:4 3}
+.unk-t{fill:var(--muted);font-size:14px;font-weight:600}
+.ext-note{fill:var(--muted);font-size:15px}
+.hit{cursor:pointer;outline:none}
+.hit:hover .box,.hit.on .box{stroke-width:3}
+.hit:hover .pre-col,.hit.on .pre-col,.hit:hover .unk-pill,.hit.on .unk-pill{stroke:var(--ink);stroke-width:2}
+.hit:focus-visible .box,.hit:focus-visible .pre-col,.hit:focus-visible .unk-pill,.hit:focus-visible .diamond{stroke:var(--ink);stroke-width:3}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <p class="status"><span class="pill">Plan</span>Nothing rented, installed or run yet. Every time below is an estimate.</p>
+  <h1>Comparison plan for the three rented cards</h1>
+  <p class="lede">Each design gets one card for eight hours: card 1 the pipeline, card 2 the graph models. Card 3 trains the bigger reader, to see whether size reads better for both. Everything that needs no card is done on your PC first. More hours are bought only for a job still improving at 7:30.</p>
+</header>
+
+<figure class="chart-card">
+  <div class="scroll"><svg id="chart" viewBox="0 0 1830 544" role="img" aria-labelledby="chart-title"><title id="chart-title">The three cards and the machine over eight hours, the PC work before them and the two optional hours after them</title></svg></div>
+  <div class="detail" aria-live="polite">
+    <div class="d-head"><span class="kind" id="d-kind">How to read it</span><strong id="d-title">Time runs left to right from the moment the pod starts.</strong><span class="d-time" id="d-time"></span></div>
+    <p id="d-text">Each row is one card, or the processors and memory beside them. Point at a box, or tab to it, to see what it does and how its time is known.</p>
+  </div>
+  <ul class="legend">
+    <li><span class="sw sw-plan"></span>Planned slot, time estimated</li>
+    <li><span class="sw sw-fin"></span>Final reading</li>
+    <li><span class="sw sw-pre"></span>Done on your PC before renting</li>
+    <li><span class="sw sw-ext"></span>Only if earned, after your yes</li>
+    <li><span class="sw sw-unk"></span>Not known yet</li>
+  </ul>
+</figure>
+<p class="note">Times are planned from speeds measured on your 12 GB card and an assumed speed for the rented card. The first 20 minutes on the pod measure the real speed, and every count is set again from it. RunPod's figures come from its own pages, read on 2 December.</p>
+
+<section class="panels">
+  <article class="panel">
+    <h2>Before renting, on your PC</h2>
+    <ol>
+      <li>The training data arrives and passes its checks: no leaks, the same inputs for every design.</li>
+      <li>The test period is set to start after the newest model's training cut-off.</li>
+      <li>Every repository is cut into spans, and every span gets its vector (about 11 hours on your card, an estimate).</li>
+      <li>Exact columns, hard negatives, frozen shortlists and training files are written; leak tests run on the stored rows.</li>
+      <li>The plain baselines are scored, with the variants that need no card. They are the floor every design must beat.</li>
+      <li>Every card job is rehearsed on your card in the same image: a few hundred steps, a save, a kill, a resume, a score.</li>
+      <li>One restartable command per card, a watchdog, a hard end for each slot, and saves every 30 minutes.</li>
+      <li>The data is uploaded and checked through a small pod without cards; the three-card pod then starts on it.</li>
+    </ol>
+  </article>
+  <article class="panel">
+    <h2>When more hours are bought</h2>
+    <ul>
+      <li>At 7:30 each main job's score is compared with its score two hours earlier, on the same questions.</li>
+      <li><b>Still rising</b> beyond its noise: you are asked for two more hours for those jobs, with the gain each made.</li>
+      <li><b>Flat:</b> everything is copied back and the pod stops at 8:00.</li>
+      <li>A card whose job has flattened takes the next item of this queue:
+        <ol class="queue">
+          <li>the graph models' reader in the bigger size, if the bigger reader won;</li>
+          <li>the second-choice retriever, if the shortlist misses too many right files; otherwise more retriever training, if it is still rising;</li>
+          <li>the pipeline's reader trained without anchor facts;</li>
+          <li>a teacher model, only if most of the reader's errors are right files missing from the labels.</li>
+        </ol>
+      </li>
+    </ul>
+  </article>
+  <article class="panel unknown">
+    <h2>Not known yet</h2>
+    <dl>
+      <div><dt>How fast the rented card is</dt><dd>Assumed 2.5 times your card. The first 20 minutes measure it.</dd></div>
+      <div><dt>Memory and processors</dt><dd>RunPod lists 188 GB and 16 processors with each card. Its pages do not say whether a three-card pod has three times that. The plan fits the smaller reading and uses more if it is there.</dd></div>
+      <div><dt>How much data there is</dt><dd>It comes from the pilot of about 30 repositories, so the slot lengths are planning figures.</dd></div>
+      <div><dt>Filling the disk before renting</dt><dd>Whether a pod without cards can fill the network disk is checked on RunPod's deploy page first.</dd></div>
+    </dl>
+  </article>
+</section>
+
+<section class="word">
+  <h2>Needs your word</h2>
+  <span>Renting, once the PC list is done.</span>
+  <span>What goes to the pod: public repositories and the code only, never your private repositories or the old held-out sets.</span>
+  <span>Each extra two-hour block.</span>
+</section>
+</div>
+
+<script>
+(function(){
+  var NS="http://www.w3.org/2000/svg", svg=document.getElementById("chart");
+  var X0=400, PX=140, TOP=62, BOT=532;
+  function x(h){return X0+h*PX;}
+  function el(tag,a,p){var e=document.createElementNS(NS,tag);for(var k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e;}
+  function tx(s,a,p){var t=el("text",a,p);t.textContent=s;return t;}
+  var KIND={plan:"Planned slot",rule:"Rule",earned:"Only if earned",pc:"Before renting",unk:"Not known yet"};
+  var D={
+    speed:["plan","Speed check","Every card, 0:00 to 0:20","The first job on each card runs for 20 minutes. Its step time, speed, card use and loader wait are read, and every example count is set from them. If the card runs at under half the assumed speed, variant tests drop in a fixed order. The whole designs, model B and both reader sizes are never dropped."],
+    ret:["plan","Retriever training","Card 1, 0:20 to 3:20","The pipeline's meaning retriever (CodeRankEmbed, 137 M) is tuned, with in-batch and seven hard negatives and a guard against false negatives."],
+    reenc:["plan","Re-encode","Card 1, 3:20 to 4:20","The evaluation repositories' spans are encoded again with the tuned retriever, so the tuned shortlists are ready about three hours before the final reading needs them."],
+    r1:["plan","Small reader","Card 1, 4:20 to 7:30","The 150 M reader (gte-reranker-modernbert-base) trains on shortlists frozen before renting."],
+    r2:["plan","Small reader","Card 2, 0:20 to 7:30","The same 150 M reader size, trained on the top 16 files of the graph design's first stage, so the two designs are not compared on reader size."],
+    graph:["plan","Graph models","Card 2, 0:20 to 2:30, beside its reader","The question-rooted hybrid (3 layers, width 256) and model B (the hybrid without attention between candidates), each trained on all the data."],
+    arms:["plan","Variant tests","Card 2, 2:30 to 6:30, beside its reader","The hybrid with one piece changed at a time, on a quarter of the data, two or three at once: no question marks, no exact columns at the start, no gate on past commits, link kinds merged, no attention bias, run on the pipeline's shortlist, and a big form (6 layers, width 512)."],
+    r3:["plan","Bigger reader","Card 3, 0:20 to 7:30","Qwen3-Reranker-0.6B, fully fine-tuned on the same shortlists and the same examples as card 1's reader. Saves record the examples seen, so the two sizes are compared at equal examples, and the answer holds for both designs."],
+    fin:["plan","Final reading","Every card, 7:30 to 8:00","Each design is read in full on the validation repositories, on both the untuned and the tuned shortlists, so the cost of training on frozen shortlists is measured. The test repositories are scored later, once, on your PC."],
+    feed:["plan","Feeding the cards","Processors, all eight hours","Three cores per card feed it from training files prepared on your PC. Two more copy the saves back to your PC every 30 minutes. Whatever is left runs the jobs below at low priority."],
+    merge:["plan","Merge refit","Processors, 3:20 to 4:20","The pipeline's merge (LightGBM) is fitted again with the tuned retriever's channel."],
+    scores:["rule","Scores","Processors, every 30 minutes","Each job is scored on 500 fixed validation questions, with its noise band (the bigger reader hourly). These scores decide the more-hours rule."],
+    cal:["plan","Calibrate","Processors, 7:30 to 8:00","Each design's final answer is calibrated before it is scored in full."],
+    mem:["plan","Memory","All eight hours","Every training file, the evaluation vectors and the graph links are held in memory, so no card waits on a disk."],
+    ext:["earned","Two more hours","From 8:00, only if earned","A job whose score is still rising beyond its noise at 7:30 goes on for two more hours, after your yes. A card whose job has flattened takes the next item of the queue. If nothing is rising, everything is copied back and the pod stops at 8:00."],
+    pre:["pc","Before renting","On your PC","Everything that needs no card is done first, so no paid hour goes to set-up. The full list is below the picture."],
+    decide:["rule","Still rising?","Read at 7:30","Each main job's score now is compared with its score two hours earlier, on the same questions. Rising beyond its noise earns two more hours; flat stops at 8:00."],
+    cpuU:["unk","Processors","Count not known yet","RunPod lists 16 processors with each card. Its pages do not say whether a three-card pod has 16 or 48; the plan fits 16 and uses more if they are there."],
+    memU:["unk","Memory","Size not known yet","RunPod lists 188 GB with each card. Its pages do not say whether a three-card pod has 188 GB or three times that; the plan fits the smaller reading."]
+  };
+  var defs=el("defs",{});
+  var p=el("pattern",{id:"hatch",width:"9",height:"9",patternUnits:"userSpaceOnUse",patternTransform:"rotate(45)"},defs);
+  el("rect",{width:"9",height:"9","class":"hatch-bg"},p); el("rect",{width:"3.5",height:"9","class":"hatch-ln"},p);
+  var s=el("pattern",{id:"stripe",width:"8",height:"8",patternUnits:"userSpaceOnUse",patternTransform:"rotate(-45)"},defs);
+  el("rect",{width:"8",height:"8","class":"stripe-bg"},s); el("rect",{width:"2.5",height:"8","class":"stripe-ln"},s);
+  var m=el("marker",{id:"arr",viewBox:"0 0 10 10",refX:"8",refY:"5",markerWidth:"6",markerHeight:"6",orient:"auto"},defs);
+  el("path",{d:"M0 0L10 5L0 10z","class":"arr-head"},m);
+
+  var lanes=[[72,64,"Card 1","Pipeline","c1"],[146,100,"Card 2","Graph models","c2"],[256,64,"Card 3","Bigger reader","c3"],[340,118,"Processors",null,"cpu","cpuU"],[468,64,"Memory",null,"cpu","memU"]];
+  lanes.forEach(function(L){
+    el("rect",{x:0,y:L[0],width:x(10),height:L[1],rx:10,"class":"lane"});
+    var cy=L[0]+L[1]/2;
+    tx(L[2],{x:16,y:cy-4,"class":"lane-t"});
+    if(L[3]){tx(L[3],{x:16,y:cy+18,"class":"lane-s "+L[4]+"-t"});}
+    else{var g=el("g",{"class":"hit unk",tabindex:"0","data-k":L[5]});el("rect",{x:12,y:cy+4,width:142,height:24,rx:12,"class":"unk-pill"},g);tx("not known yet",{x:26,y:cy+21,"class":"unk-t"},g);}
+  });
+  for(var h=0;h<=10;h++){
+    el("line",{x1:x(h),y1:TOP,x2:x(h),y2:BOT,"class":h>8?"grid ext-grid":"grid"});
+    tx(h+":00",{x:x(h),y:50,"text-anchor":"middle","class":h>8?"tick muted2":"tick"});
+  }
+  el("line",{x1:x(0),y1:TOP-4,x2:x(0),y2:BOT,"class":"edge"});
+  el("line",{x1:x(8),y1:TOP-4,x2:x(8),y2:BOT,"class":"edge"});
+
+  var pg=el("g",{"class":"hit pre",tabindex:"0","data-k":"pre"});
+  el("rect",{x:186,y:72,width:198,height:BOT-72,rx:10,"class":"pre-col"},pg);
+  var steps=["data checked","vectors","shortlists","floor scored","jobs rehearsed","data uploaded"];
+  steps.forEach(function(name,i){
+    var y=84+i*74;
+    el("rect",{x:198,y:y,width:174,height:48,rx:8,"class":"chip"},pg);
+    tx(name,{x:285,y:y+30,"text-anchor":"middle","class":"chip-t"},pg);
+    if(i<steps.length-1)el("line",{x1:285,y1:y+50,x2:285,y2:y+71,"class":"arr"},pg);
+  });
+  tx("Before renting",{x:186,y:22,"class":"phase"});
+  tx("on your PC",{x:186,y:50,"class":"tick-l"});
+  tx("speed check",{x:x(0)+4,y:22,"class":"phase"});
+  el("line",{x1:x(7.5),y1:28,x2:x(7.5),y2:330,"class":"decide-line"});
+  var dg=el("g",{"class":"hit decide",tabindex:"0","data-k":"decide"});
+  el("path",{d:"M"+x(7.5)+" 8l10 10l-10 10l-10-10z","class":"diamond"},dg);
+  tx("still rising?",{x:x(7.5)-16,y:23,"text-anchor":"end","class":"phase"},dg);
+  tx("two more hours, only if earned",{x:x(8)+12,y:22,"class":"phase ext-t"});
+
+  function box(k,h0,h1,y,hh,cls,label,lcls){
+    var g=el("g",{"class":"hit "+cls,tabindex:"0","data-k":k});
+    el("rect",{x:x(h0)+2,y:y,width:x(h1)-x(h0)-4,height:hh,rx:7,"class":"box"},g);
+    if(label)tx(label,{x:(x(h0)+x(h1))/2,y:y+hh/2+5.5,"text-anchor":"middle","class":"bl"+(lcls?" "+lcls:"")},g);
+    return g;
+  }
+  box("speed",0,1/3,80,48,"shared");
+  box("ret",1/3,10/3,80,48,"c1","retriever training");
+  box("reenc",10/3,13/3,80,48,"c1","re-encode");
+  box("r1",13/3,7.5,80,48,"c1","small reader");
+  box("fin",7.5,8,80,48,"c1 fin","final");
+  box("ext",8,10,80,48,"c1 ext","goes on if rising");
+  box("speed",0,1/3,154,84,"shared");
+  box("r2",1/3,7.5,154,42,"c2","small reader");
+  box("graph",1/3,2.5,202,36,"c2 side","graph models","sm");
+  box("arms",2.5,6.5,202,36,"c2 side","variant tests","sm");
+  box("fin",7.5,8,154,84,"c2 fin","final");
+  box("ext",8,10,154,42,"c2 ext","goes on if rising");
+  box("speed",0,1/3,264,48,"shared");
+  box("r3",1/3,7.5,264,48,"c3","bigger reader");
+  box("fin",7.5,8,264,48,"c3 fin","final");
+  box("ext",8,10,264,48,"c3 ext","goes on if rising");
+  box("feed",0,8,348,32,"cpu","feeding the three cards","sm");
+  box("merge",10/3,13/3,386,32,"cpu","merge refit","sm");
+  box("cal",7.5,8,386,32,"cpu","calibrate","xs");
+  var sg=el("g",{"class":"hit cpu",tabindex:"0","data-k":"scores"});
+  el("rect",{x:x(0)+2,y:424,width:x(8)-x(0)-4,height:26,rx:6,"class":"box ghost"},sg);
+  tx("scores",{x:x(0)+12,y:442,"class":"bl sm"},sg);
+  for(var t=1;t<=7.5;t+=0.5)el("circle",{cx:x(t),cy:437,r:4.5,"class":"dot"},sg);
+  box("mem",0,8,476,40,"cpu mem","all training files held in memory","sm");
+  tx("If nothing is rising:",{x:x(8)+14,y:400,"class":"ext-note"});
+  tx("copy back, stop at 8:00",{x:x(8)+14,y:424,"class":"ext-note"});
+
+  var dk=document.getElementById("d-kind"),dt=document.getElementById("d-title"),dm=document.getElementById("d-time"),dx=document.getElementById("d-text"),cur=null;
+  function show(g){var d=D[g.getAttribute("data-k")];if(!d)return;if(cur)cur.classList.remove("on");cur=g;g.classList.add("on");dk.textContent=KIND[d[0]];dk.className="kind k-"+d[0];dt.textContent=d[1];dm.textContent=d[2];dx.textContent=d[3];}
+  Array.prototype.forEach.call(svg.querySelectorAll(".hit"),function(g){
+    var d=D[g.getAttribute("data-k")];
+    if(d){g.setAttribute("role","button");g.setAttribute("aria-label",d[1]+", "+d[2]);}
+    g.addEventListener("mouseenter",function(){show(g);});
+    g.addEventListener("focus",function(){show(g);});
+    g.addEventListener("click",function(){show(g);});
+  });
+})();
+</script>

@@ -1,0 +1,39 @@
+{
+  "unit": "mb-GRAM",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "mb-ENV"
+  ],
+  "expected_M": 2.2,
+  "limit_M": 3.3,
+  "basis": "mb-ENV, the same kind of work (a fetch, a hash lock, an offline image build, tests), cost 2.19 M by the kit's counter on 2 Dec 2026 (MODEL-BUILD-STATE.md, the count of 08:13 UTC); Sonnet builders of the build r57-0173; limit = 1.5 x expected",
+  "plan_rows": [
+    "C02"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M14"
+  ],
+  "learning": [],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs"
+  ],
+  "files": [
+    "research-tree/build/model2/grammars/",
+    "research-tree/build/model2/tests/gram/"
+  ],
+  "checks": "Added 2 Dec 2026 by the fourth top session on the owner's approve of the download (the journal ruling whose quote is \"Yes, download\"; facts in research-tree/build/model-build/facts/GRAMMARS.md; how mb-ENV fetched, locked and built is in research-tree/build/model-handback/mb-ENV-NOTES.md and is followed here). The one archive parsers-linux-x86_64.tar.zst of tree-sitter-language-pack release v1.28.0 on github.com (23,733,146 bytes) and the release's manifest parsers.json (29,981 bytes) are fetched once, nothing else; the archive's size and sha256 equal the manifest's; both are locked by hash in a lock file under grammars/ and kept beside the wheels outside the repository, not in git. The image d2-embed-gpu:5 is built from d2-embed-gpu:4 plus the archive with the network off (a docker build, not a docker run: its log is kept in the unit notes); d2-embed-gpu:4 is left as it is. In d2-embed-gpu:5 with the network off the pack hands out a parser for every language its manifest lists, with no download attempted, and a short file parses without an ERROR root in each of python, javascript, typescript, tsx, go, rust, java, c, cpp, c_sharp, ruby, php, kotlin and swift; the test fails when the parsers' cache is absent (shown once in the notes). Nothing under filefind/parse/ and no other unit's path is changed: which further languages the span parser covers and what counts as a definition in each is a point for the addendum to the specification, not this unit's. Not read by anyone yet and listed in the notes: the upstream grammars' own licences, the archive's member list (the notes give the member count and total bytes after unpacking).",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:5 -m pytest -q research-tree/build/model2/tests/gram/test_grammar_lock.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:5 -m pytest -q research-tree/build/model2/tests/gram/test_parsers_offline.py"
+  ],
+  "review_with": [],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}

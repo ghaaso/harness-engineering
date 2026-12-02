@@ -1,0 +1,68 @@
+{
+  "unit": "mb-GMODEL",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build-invariant",
+  "model": "opus",
+  "needs": [
+    "mb-GCOL",
+    "mb-ROWS",
+    "mb-TRAIN"
+  ],
+  "expected_M": 32.3,
+  "limit_M": 48.45,
+  "basis": "Opus unit 32.3 M, median of 16 Opus builder units with all their helpers (r57-0173); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C35",
+    "C36",
+    "C37",
+    "C38",
+    "C39",
+    "C40",
+    "C41",
+    "C42",
+    "C43"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M3",
+    "M6",
+    "M7",
+    "M11",
+    "M14"
+  ],
+  "learning": [
+    "docs/program/learning/MECHANISMS-NEURAL.md",
+    "docs/program/learning/MECHANISMS-RANKING.md"
+  ],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs",
+    "property-based-testing",
+    "torch-geometric"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/graph/model/",
+    "research-tree/build/model2/tests/graph_model/"
+  ],
+  "checks": "One code with switches, the quarter reference job held; with the correction (read-out) at zero the score is the baseline exactly; with the gate at rest each sum is the exact count; reordering or padding the candidates changes no score; each arm switches off exactly what it names, shown on a toy input; the masked hybrid (candidate-to-candidate attention forced to zero) equals model B; a sum, not a mean (two neighbours against four give different sums).",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_correction_zero_baseline.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_gate_rest_exact_count.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_permutation_padding_invariance.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_arms_switch_off.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_masked_hybrid_equals_model_b.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_sum_not_mean.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_quarter_reference_job.py"
+  ],
+  "review_with": [
+    "mb-GCOL"
+  ],
+  "lane": "mb cpu (clone lane, 4 slots)",
+  "waits_for": [
+    "LS1: docs/program/learning/MECHANISMS-RANKING.md (the losses)"
+  ]
+}

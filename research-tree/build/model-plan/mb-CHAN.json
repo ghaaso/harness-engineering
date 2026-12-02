@@ -1,0 +1,45 @@
+{
+  "unit": "mb-CHAN",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "mb-STORES",
+    "mb-QUEST"
+  ],
+  "expected_M": 5.5,
+  "limit_M": 8.25,
+  "basis": "Sonnet unit 5.5 M, seven Sonnet test builders, 4.3 to 6.6 (research-tree/ORCHESTRATION.md section 3); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C11",
+    "C12",
+    "C13",
+    "C14",
+    "C15",
+    "C16"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M1"
+  ],
+  "learning": [],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/channels/",
+    "research-tree/build/model2/tests/channels/"
+  ],
+  "checks": "Each channel (E, L, S, H, G, P) against a hand-worked case; H's sum equals a brute-force count; H and P take their columns from M1.",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/channels/test_channels_hand_worked.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/channels/test_h_bruteforce.py"
+  ],
+  "review_with": [],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}

@@ -1,0 +1,222 @@
+<title>Model Build Specification</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one column of sections; the four things that need his word first, then corrections, then 15 small boxes that open on demand. */
+:root {
+  --bg: #f5f7f9; --surface: #ffffff; --ink: #17202b; --muted: #566373; --line: #d8dee6;
+  --accent: #0f5c6e; --accent-soft: #e2eff2; --warn: #7d4300; --warn-soft: #fbefdc;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161b; --surface: #1a2027; --ink: #e7ecf1; --muted: #9ba7b5; --line: #2d3641;
+  --accent: #6cc3d3; --accent-soft: #14323a; --warn: #f0b765; --warn-soft: #33270f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161b; --surface: #1a2027; --ink: #e7ecf1; --muted: #9ba7b5; --line: #2d3641;
+  --accent: #6cc3d3; --accent-soft: #14323a; --warn: #f0b765; --warn-soft: #33270f; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.55;
+  padding-block: 2.2rem 3rem; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 2.4rem; }
+h1 { font-family: var(--display); font-weight: 600; font-size: 2rem; line-height: 1.15; margin: 0 0 .6rem; text-wrap: balance; }
+h2 { font-family: var(--display); font-weight: 600; font-size: 1.25rem; margin: 0 0 .9rem; }
+p { margin: 0; }
+.lead { font-size: 1.1rem; max-width: 68ch; }
+.status { margin-top: 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .6rem 1.6rem; color: var(--muted); font-size: .95rem; max-width: 980px; }
+.status b { color: var(--ink); font-weight: 600; }
+.asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 1rem; }
+.ask { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 6px; padding: 1rem 1.1rem 1.1rem; min-width: 0; display: flex; flex-direction: column; gap: .55rem; }
+.ask h3 { font-family: var(--display); font-size: 1.1rem; margin: 0; font-weight: 600; }
+.ask p, .ask li { font-size: .95rem; }
+.ask ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .4rem; }
+.num { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.fix { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 1rem; }
+.fix div { background: var(--warn-soft); border-radius: 6px; padding: .9rem 1rem; min-width: 0; font-size: .95rem; }
+.fix b { display: block; color: var(--warn); font-weight: 600; margin-bottom: .25rem; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .6rem 1rem; margin-bottom: .9rem; }
+.head h2 { margin: 0; }
+button { font: inherit; font-size: .9rem; color: var(--accent); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: .35rem .8rem; cursor: pointer; }
+button:hover { background: var(--accent-soft); }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.points { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: .7rem; align-items: start; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+summary { cursor: pointer; padding: .75rem 1rem; font-weight: 500; display: flex; gap: .7rem; align-items: baseline; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary .n { font-family: var(--display); color: var(--accent); font-variant-numeric: tabular-nums; min-width: 1.4rem; }
+summary::after { content: "+"; margin-left: auto; color: var(--muted); }
+details[open] summary::after { content: "\2212"; }
+details[open] { border-color: var(--accent); }
+dl { margin: 0; padding: 0 1rem 1rem 3.1rem; display: grid; gap: .5rem; font-size: .95rem; }
+dt { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+dd { margin: 0; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.6rem 2.4rem; }
+.cols ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .35rem; font-size: .95rem; }
+@media (max-width: 480px) { h1 { font-size: 1.6rem; } dl { padding-left: 1rem; } .points { grid-template-columns: 1fr; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Model build: the specification</h1>
+    <p class="lead">The five design documents left 15 places where a builder would have had to guess. Each is now decided once, from the designs, the learning notes and our own measurements. Nothing was run. No code is written before your pass.</p>
+    <div class="status">
+      <p><b>Checked.</b> The document passes the form check and every one of the 15 points has a decision.</p>
+      <p><b>Not checked.</b> No second reader has gone through the reasoning.</p>
+      <p><b>Not measured.</b> Nothing in it is measured yet. What stays to be measured is listed at the end.</p>
+    </div>
+  </header>
+
+  <section>
+    <h2>Needs your word</h2>
+    <div class="asks">
+      <div class="ask">
+        <h3>1. Your pass</h3>
+        <p>Of the card plan and this specification, read together.</p>
+        <p>The specification corrects four rules of the card plan, listed below. The card plan's own text is not changed.</p>
+      </div>
+      <div class="ask">
+        <h3>2. The installs</h3>
+        <ul>
+          <li><b>Libraries:</b> 18 packages, <span class="num">64,233,683 bytes</span> (64.2 MB), from pypi.org, built into a new layer of the training image with the network off. One fewer than asked before.</li>
+          <li><b>Search model:</b> CodeRankEmbed, <span class="num">547,945,013 bytes</span> (548 MB), from huggingface.co, MIT licence. It loads through its publisher's own code, which is pinned to one version, read before use and run only in the container with the network off.</li>
+        </ul>
+      </div>
+      <div class="ask">
+        <h3>3. The change to the gates</h3>
+        <ul>
+          <li>The model's folder opens only on your pass of the card plan and this specification. Today it waits for two documents of 26 Nov that you said do not hold the plan.</li>
+          <li>The build's sessions can start only planned units, one worker each, in the planned order, and cannot stop early.</li>
+          <li>No builder or reviewer starts unless its brief names the nine skills you approved.</li>
+        </ul>
+      </div>
+      <div class="ask">
+        <h3>4. The token cap</h3>
+        <p>Spent so far: <span class="num">69 M</span> of the <span class="num">100 M</span>. The gates change fits under it; its review does not.</p>
+        <p>The plan's figure for the whole build is about <span class="num">630 M</span> expected, <span class="num">745 M</span> as the cap. What a unit of this kind of code costs has not been measured here; the plan recounts after the first two waves and tells you.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Four corrections to the card plan</h2>
+    <div class="fix">
+      <div><b>The rule for buying more hours is stricter</b>The six jobs are judged together, a job must rise by more than its own run-to-run wobble, and you are shown how often the rule would cry wolf. With six jobs each judged alone, the plan's wording could propose hours on noise up to about one time in four.</div>
+      <div><b>The safety margin is corrected</b>As written it would have sent everything. One cost table now decides between sending the code, a pointer, or nothing.</div>
+      <div><b>The re-encoding at 3:40 covers one more group</b>It also covers the repositories set aside for fitting the merge, so their shortlists are not stale.</div>
+      <div><b>What the graph family's reader reads at a checkpoint</b>The top 16 of the simple first stage. At 7:30 the family is also read the way it would be used.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head">
+      <h2>The 15 points</h2>
+      <button type="button" id="toggle-all">Open all</button>
+    </div>
+    <div class="points" id="points">
+      <details><summary><span class="n">1</span>The graph models' input table</summary><dl>
+        <dt>Open</dt><dd>The designs named kinds of columns, never a list.</dd>
+        <dt>Decided</dt><dd>One table in nine groups (history counts, typed links, reach, similar past work, text and names, facts about the file), with every size and decay taken from what our earlier code really ran.</dd>
+        <dt>From</dt><dd>The search notes behind the 26 Nov design and our old counting code. The report the designs pointed to held no column list.</dd></dl></details>
+      <details><summary><span class="n">2</span>Which first stage feeds which shortlist</summary><dl>
+        <dt>Open</dt><dd>Two designs disagreed, and none said how to stop a model from marking its own homework.</dd>
+        <dt>Decided</dt><dd>The pipeline's lists are cut by a merge fitted on repositories set aside for it. The graph family's first stage is fitted five times, each time scoring only repositories it has not seen.</dd>
+        <dt>From</dt><dd>The ranking notes.</dd></dl></details>
+      <details><summary><span class="n">3</span>Model B</summary><dl>
+        <dt>Open</dt><dd>Four definitions.</dd>
+        <dt>Decided</dt><dd>It is the hybrid with one thing switched off: candidates looking at each other.</dd>
+        <dt>From</dt><dd>The card plan, the latest design.</dd></dl></details>
+      <details><summary><span class="n">4</span>The graph family's reader</summary><dl>
+        <dt>Open</dt><dd>No training loss was named.</dd>
+        <dt>Decided</dt><dd>The same yes-or-no training as the pipeline's reader, so the two families differ in what finds the files, not in how the reader learns.</dd>
+        <dt>From</dt><dd>The pipeline design and the calibration notes.</dd></dl></details>
+      <details><summary><span class="n">5</span>The two reader sizes</summary><dl>
+        <dt>Open</dt><dd>Different lists, inputs and example counts.</dd>
+        <dt>Decided</dt><dd>The same list, text and order for both. How many examples each sees is computed from the speed measured in the first 20 minutes.</dd>
+        <dt>From</dt><dd>The card plan.</dd></dl></details>
+      <details><summary><span class="n">6</span>Speed and settings</summary><dl>
+        <dt>Open</dt><dd>2.5 or 4 times your card; how batch and learning rate get fixed.</dd>
+        <dt>Decided</dt><dd>Plan at 4, measure, nothing spans cards. Settings come from runs that already tuned these models, with one stability check on your PC.</dd>
+        <dt>From</dt><dd>The card plan and the GPU notes.</dd></dl></details>
+      <details><summary><span class="n">7</span>The comparison's variants</summary><dl>
+        <dt>Open</dt><dd>Two lists, and no prediction written down.</dd>
+        <dt>Decided</dt><dd>The card plan's seven, the small reference they need, and for each the result that would prove it wrong, written now.</dd>
+        <dt>From</dt><dd>Both designs.</dd></dl></details>
+      <details><summary><span class="n">8</span>What counts as a right answer</summary><dl>
+        <dt>Open</dt><dd>Labels are lines; models rank files or pieces of files.</dd>
+        <dt>Decided</dt><dd>One rule carries the changed lines back to the code as it was when the question was asked. Files the change creates are counted apart, for both designs alike.</dd>
+        <dt>From</dt><dd>The data contract.</dd></dl></details>
+      <details><summary><span class="n">9</span>Groups, error bars, more hours</summary><dl>
+        <dt>Open</dt><dd>Four groups or five; how the error bar is computed; the bar for buying hours.</dd>
+        <dt>Decided</dt><dd>Five groups. Error bars by leaving out one repository at a time. The rule for extra hours is stricter than in the card plan (see the corrections above).</dd>
+        <dt>From</dt><dd>The notes on intervals.</dd></dl></details>
+      <details><summary><span class="n">10</span>The "top 16"</summary><dl>
+        <dt>Open</dt><dd>Of which list.</dd>
+        <dt>Decided</dt><dd>The simple first stage's, for training. At the end the family is also read the way it would be used.</dd>
+        <dt>From</dt><dd>The card plan.</dd></dl></details>
+      <details><summary><span class="n">11</span>The hybrid's size</summary><dl>
+        <dt>Open</dt><dd>How many past commits; how sums are scaled.</dd>
+        <dt>Decided</dt><dd>One question, 200 files, up to 99 commits. Sums are scaled once per repository, so counts survive.</dd>
+        <dt>From</dt><dd>The hybrid design and the neural notes.</dd></dl></details>
+      <details><summary><span class="n">12</span>Needed or not</summary><dl>
+        <dt>Open</dt><dd>Constants without values, and two faults the calibration notes showed.</dd>
+        <dt>Decided</dt><dd>One cost table decides between the code, a pointer, or nothing. The safety margin is corrected. Results are shown at both values of the search cost, 1,900 and 10,200 tokens. One library is no longer installed.</dd>
+        <dt>From</dt><dd>The calibration notes.</dd></dl></details>
+      <details><summary><span class="n">13</span>Wrong answers in training</summary><dl>
+        <dt>Open</dt><dd>Whether samples keep their odds; what "soon after" means.</dd>
+        <dt>Decided</dt><dd>Every sampled wrong answer is weighted back by its odds. "Soon after" is the length of a piece of work, which your partner measures anyway. A question's own files are never used as wrong answers.</dd>
+        <dt>From</dt><dd>The 26 Nov design and the ranking notes.</dd></dl></details>
+      <details><summary><span class="n">14</span>Libraries</summary><dl>
+        <dt>Open</dt><dd>Version numbers disagreed.</dd>
+        <dt>Decided</dt><dd>Exactly the versions in the image our speeds were measured on. The install is 18 packages, 64.2 MB, one fewer than asked before.</dd>
+        <dt>From</dt><dd>The image as read on 2 Dec.</dd></dl></details>
+      <details><summary><span class="n">15</span>Test repository and dates</summary><dl>
+        <dt>Open</dt><dd>No test repository on this PC; no model states what it was trained up to.</dd>
+        <dt>Decided</dt><dd>We build a stand-in in the contract's own format. The test start date is 11 June 2025 if one more look-up confirms the model files were not changed later, and 17 April 2026 until then.</dd>
+        <dt>From</dt><dd>The contract and the look-up of 2 Dec.</dd></dl></details>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>Stays to be measured</h2>
+      <ul>
+        <li>The input table's width, when rows are first written.</li>
+        <li>The first 20 minutes on the cards.</li>
+        <li>Three readings in the smoke test on your PC: a stable rate, three short runs for the graph models, the run-to-run wobble.</li>
+        <li>The pilot's counts: validation questions per segment, repositories per stratum, how many answers are new files, commits per question.</li>
+        <li>How often the hours rule cries wolf, by simulation, before renting.</li>
+        <li>The search-cost table, from our own transcripts.</li>
+        <li>The model files' history, for the test start date.</li>
+        <li>Your partner's test repository and corpus description, when they arrive.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Not built in this round</h2>
+      <ul>
+        <li>Places for files that do not exist yet.</li>
+        <li>Read-outs per kind of question.</li>
+        <li>The double-removal variant.</li>
+        <li>A safety margin that learns from one repository's own finished tasks.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>To agree with your partner</h2>
+      <ul>
+        <li>The length of a piece of work, stated in the corpus's description.</li>
+        <li>The rename setting.</li>
+        <li>Two numbers of the draw. Without them the error bar lacks one term.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var btn = document.getElementById('toggle-all');
+  var items = document.querySelectorAll('#points details');
+  btn.addEventListener('click', function () {
+    var open = btn.textContent === 'Open all';
+    items.forEach(function (d) { d.open = open; });
+    btn.textContent = open ? 'Close all' : 'Open all';
+  });
+})();
+</script>

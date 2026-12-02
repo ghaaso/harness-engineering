@@ -1,0 +1,61 @@
+{
+  "unit": "mb-SMOKE",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "mb-ENV",
+    "mb-FIX",
+    "mb-REPLAY",
+    "mb-PARSE",
+    "mb-QUEST",
+    "mb-TRAIN",
+    "mb-POD",
+    "mb-EVAL",
+    "mb-STORES",
+    "mb-LABEL",
+    "mb-CHAN",
+    "mb-GCOL",
+    "mb-FLOOR",
+    "mb-ROWS",
+    "mb-MERGE",
+    "mb-RETR",
+    "mb-GMODEL",
+    "mb-READ",
+    "mb-CALIB"
+  ],
+  "expected_M": 5.5,
+  "limit_M": 8.25,
+  "basis": "Sonnet unit 5.5 M, seven Sonnet test builders, 4.3 to 6.6 (research-tree/ORCHESTRATION.md section 3); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C56",
+    "C59"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M6",
+    "M9",
+    "M15"
+  ],
+  "learning": [],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs"
+  ],
+  "files": [
+    "research-tree/build/model2/smoke/"
+  ],
+  "checks": "Every card job for a few hundred steps on the PC's card: a save, a kill, a resume, the validation scorer, a SMOKE line (C56); the shuffle test: shuffled answers fall to chance (C59, and the retriever's shuffle test of M15); the stability check and the three short runs (M6); the noise floor (M9); the SMOKE lines printed (M15); the whole path on the fixture; the end check. The card run needs his word and goes through the card gate: it is a record the unit writes, not a landing test. The landing tests below cover the parts that need no card. owner_word: the card run of this unit needs his word (ORCH section 3, \"Needs: everything; his word\").",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/smoke/test_smoke_line_format.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/smoke/test_shuffle_falls_to_chance_cpu.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/smoke/test_fixture_whole_path_cpu.py"
+  ],
+  "review_with": [],
+  "lane": "mb cpu (clone lane, 4 slots)",
+  "owner_word": "the card run needs his word"
+}

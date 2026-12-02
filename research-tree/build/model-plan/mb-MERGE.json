@@ -1,0 +1,56 @@
+{
+  "unit": "mb-MERGE",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build-invariant",
+  "model": "opus",
+  "needs": [
+    "mb-ROWS",
+    "mb-GCOL"
+  ],
+  "expected_M": 32.3,
+  "limit_M": 48.45,
+  "basis": "Opus unit 32.3 M, median of 16 Opus builder units with all their helpers (r57-0173); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C17",
+    "C20",
+    "C18"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M2",
+    "M5",
+    "M10"
+  ],
+  "learning": [
+    "docs/program/learning/MECHANISMS-RANKING.md"
+  ],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs",
+    "property-based-testing"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/merge/",
+    "research-tree/build/model2/tests/merge/"
+  ],
+  "checks": "A planted feature a fit could memorise does not show in out-of-fold scores; the cluster sets of each fold's fitting and scored parts are disjoint (asserted in code); the LightGBM weight check; the rank-40 case (a right file moved from rank 40 to above the cut changes the training loss); the cut meets its token budget exactly and the files it drops are recorded; the top 200 and top 16 lists are frozen.",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/merge/test_planted_feature_oof.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/merge/test_folds_disjoint_by_cluster.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/merge/test_lightgbm_weight_check.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/merge/test_rank40_case.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/merge/test_cut_budget_exact.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/merge/test_frozen_lists.py"
+  ],
+  "review_with": [
+    "mb-ROWS"
+  ],
+  "lane": "mb cpu (clone lane, 4 slots)",
+  "waits_for": [
+    "LS1: docs/program/learning/MECHANISMS-RANKING.md"
+  ]
+}

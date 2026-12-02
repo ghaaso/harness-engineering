@@ -1,0 +1,57 @@
+{
+  "unit": "mb-ROWS",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build-invariant",
+  "model": "opus",
+  "needs": [
+    "mb-CHAN",
+    "mb-GCOL",
+    "mb-LABEL"
+  ],
+  "expected_M": 32.3,
+  "limit_M": 48.45,
+  "basis": "Opus unit 32.3 M, median of 16 Opus builder units with all their helpers (r57-0173); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C64",
+    "C19",
+    "C60"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M1",
+    "M4",
+    "M5",
+    "M8",
+    "M9",
+    "M11",
+    "M13"
+  ],
+  "learning": [
+    "docs/program/learning/MECHANISMS-DATA.md"
+  ],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs",
+    "property-based-testing"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/rows/",
+    "research-tree/build/model2/tests/rows/"
+  ],
+  "checks": "No stored fact dated at or after its question's moment; no negative from a file that M13 point 1 names (replaces \"the file the guard names\"); every sampled row carries its probability; a shard read back equals what was written; the two example orders and the training weights are written.",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/rows/test_time_cut_stored_rows.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/rows/test_no_negative_from_named_files.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/rows/test_sampled_rows_probability.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/rows/test_shard_roundtrip.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/rows/test_example_orders_weights.py"
+  ],
+  "review_with": [
+    "mb-MERGE"
+  ],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}

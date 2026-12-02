@@ -1,0 +1,48 @@
+{
+  "unit": "mb-FIX",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build-invariant",
+  "model": "opus",
+  "needs": [
+    "mb-ENV"
+  ],
+  "expected_M": 32.3,
+  "limit_M": 48.45,
+  "basis": "Opus unit 32.3 M, median of 16 Opus builder units with all their helpers (r57-0173); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C57",
+    "C58"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M15"
+  ],
+  "learning": [
+    "docs/program/learning/MECHANISMS-DATA.md"
+  ],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs",
+    "property-based-testing"
+  ],
+  "files": [
+    "research-tree/build/model2/tests/fixture/",
+    "research-tree/build/model2/filefind/contract/"
+  ],
+  "checks": "Two runs of the generator give the same commit ids; the planted token is in the clone and reachable from no question's base commit; every contract column is read back by the typed readers; the stand-in holds M15's added cases and is JSON under the contract's column names (spec change).",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/fixture/test_determinism.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/fixture/test_planted_token.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/fixture/test_contract_columns.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/fixture/test_added_cases.py"
+  ],
+  "review_with": [
+    "mb-REPLAY",
+    "mb-LABEL"
+  ],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}

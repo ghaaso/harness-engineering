@@ -1,0 +1,61 @@
+{
+  "unit": "mb-GCOL",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build-invariant",
+  "model": "opus",
+  "needs": [
+    "mb-STORES",
+    "mb-LABEL"
+  ],
+  "expected_M": 32.3,
+  "limit_M": 48.45,
+  "basis": "Opus unit 32.3 M, median of 16 Opus builder units with all their helpers (r57-0173); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C30",
+    "C31",
+    "C32",
+    "C34"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M1",
+    "M2",
+    "M7",
+    "M13"
+  ],
+  "learning": [
+    "docs/program/learning/MECHANISMS-RANKING.md",
+    "docs/program/learning/MECHANISMS-NEURAL.md"
+  ],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs",
+    "property-based-testing",
+    "torch-geometric"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/graph/columns/",
+    "research-tree/build/model2/filefind/graph/first_stage/",
+    "research-tree/build/model2/tests/graph_columns/"
+  ],
+  "checks": "Every column equals a brute-force recount on the fixture, as of the question's moment; the unit writes the manifest and asserts its count; with no trees and zero weights the order is the offset's; recall at 200 and at 16 reported for every fit; first-stage arms include \"linear without the sampling correction\"; the weights are used (a fixture question whose sampled rows are doubled).",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_columns/test_columns_bruteforce_asof.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_columns/test_manifest_count.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_columns/test_zero_learned_part_offset_order.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_columns/test_first_stage_arms.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_columns/test_recall_report.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_columns/test_weights_used.py"
+  ],
+  "review_with": [
+    "mb-GMODEL"
+  ],
+  "lane": "mb cpu (clone lane, 4 slots)",
+  "waits_for": [
+    "LS1: docs/program/learning/MECHANISMS-RANKING.md (first stage)"
+  ]
+}

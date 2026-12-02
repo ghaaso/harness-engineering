@@ -1,0 +1,59 @@
+{
+  "unit": "mb-POD",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build-invariant",
+  "model": "opus",
+  "needs": [
+    "mb-ENV"
+  ],
+  "expected_M": 32.3,
+  "limit_M": 48.45,
+  "basis": "Opus unit 32.3 M, median of 16 Opus builder units with all their helpers (r57-0173); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C53",
+    "C54",
+    "C55",
+    "C62"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M2",
+    "M3",
+    "M5",
+    "M6",
+    "M7",
+    "M10",
+    "M14"
+  ],
+  "learning": [
+    "docs/program/learning/MECHANISMS-GPU-TRAINING.md"
+  ],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs",
+    "property-based-testing",
+    "runpodctl",
+    "runpod-pod-doctor"
+  ],
+  "files": [
+    "research-tree/build/model2/pod/",
+    "research-tree/build/model2/tests/pod/"
+  ],
+  "checks": "On processors with toy jobs: a killed job restarts from its checkpoint, two restarts pass the slot on, the hard end fires, a changed byte fails the hash check. MPS cannot be tried on this PC: said in the unit's result. Spec changes: the 3:40 encoding and the 4:20 refit cover the merge-fit group; the hybrid scores the validation lists before the reader's last reading; the reference drops last; model B starts beside the hybrid and never in the drop order; the counts by M5's rule; the first-20-minutes script (M6); the same pins as the image (M14). The two pod skills are read only after the owner's word on the rental (worker-skills.json \"condition\"); nothing is created on the rental company's side in this unit.",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/pod/test_restart_from_checkpoint.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/pod/test_slot_pass_on.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/pod/test_hard_end.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/pod/test_hash_check.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/pod/test_drop_order_and_schedule.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/pod/test_first20_script.py"
+  ],
+  "review_with": [
+    "mb-TRAIN"
+  ],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}

@@ -1,0 +1,66 @@
+{
+  "unit": "mb-EVAL",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build-invariant",
+  "model": "opus",
+  "needs": [
+    "mb-FIX"
+  ],
+  "expected_M": 32.3,
+  "limit_M": 48.45,
+  "basis": "Opus unit 32.3 M, median of 16 Opus builder units with all their helpers (r57-0173); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C48",
+    "C49",
+    "C50",
+    "C63",
+    "C59"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M5",
+    "M7",
+    "M8",
+    "M9",
+    "M10",
+    "M12",
+    "M15"
+  ],
+  "learning": [
+    "docs/program/learning/MECHANISMS-INTERVALS.md",
+    "docs/program/learning/MECHANISMS-DATA.md"
+  ],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs",
+    "property-based-testing"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/eval/",
+    "research-tree/build/model2/tests/eval/"
+  ],
+  "checks": "Hand-computed cases; the interval covers the truth at its stated rate in simulation; the whole-rule simulation on flat curves and on curves rising by the noise floor; the leave-one-out report; the chance level and the shuffle scorer; the segments; the two readings of M5 and of M10; the 7:30 table of M12; the test group scored once; a hash of the package is written at landing and every later job checks it.",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_hand_computed_cases.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_interval_coverage_sim.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_whole_rule_simulation.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_leave_one_out_report.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_chance_level_shuffle_scorer.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_segments.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_two_readings.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_table_730.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_test_scored_once.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/eval/test_package_hash.py"
+  ],
+  "review_with": [
+    "mb-CALIB"
+  ],
+  "lane": "mb cpu (clone lane, 4 slots)",
+  "waits_for": [
+    "LS3: docs/program/learning/MECHANISMS-INTERVALS.md"
+  ]
+}

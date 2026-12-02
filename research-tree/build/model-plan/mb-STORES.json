@@ -1,0 +1,46 @@
+{
+  "unit": "mb-STORES",
+  "phase": "B",
+  "level": "mb",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "mb-REPLAY",
+    "mb-PARSE"
+  ],
+  "expected_M": 5.5,
+  "limit_M": 8.25,
+  "basis": "Sonnet unit 5.5 M, seven Sonnet test builders, 4.3 to 6.6 (research-tree/ORCHESTRATION.md section 3); limit = 1.5 x expected; not measured on Python model code",
+  "plan_rows": [
+    "C03",
+    "C04",
+    "C05",
+    "C06",
+    "C07",
+    "C08"
+  ],
+  "srs_rows": [],
+  "fm_rows": [],
+  "spec_blocks": [
+    "M1"
+  ],
+  "learning": [],
+  "skills": [],
+  "worker_skills": [
+    "verification-before-completion",
+    "writing-good-tests",
+    "diagnosing-bugs"
+  ],
+  "files": [
+    "research-tree/build/model2/filefind/stores/",
+    "research-tree/build/model2/tests/stores/"
+  ],
+  "checks": "Stores from a cut clone equal stores from the full clone; word-index and count queries against a brute-force recount; each link kind of M1 against a hand-worked file pair (spec change). The refresh at use (C09) is not in this build.",
+  "tests": [
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/stores/test_cut_equals_full.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/stores/test_word_index_recount.py",
+    "docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/stores/test_link_kinds.py"
+  ],
+  "review_with": [],
+  "lane": "mb cpu (clone lane, 4 slots)"
+}
