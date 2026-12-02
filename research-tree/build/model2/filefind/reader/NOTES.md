@@ -26,3 +26,6 @@ causal-LM branch and LogitScore) and Transformer.forward.
   readers' items scored in a mixed-length batch equal to alone). On the way: the shards' meta sits under mb-TRAIN's
   "extra" key (fixed in shards.py); the property's total is float32 (tolerance made relative). Left: decode, weights,
   loss falls, broken copies.
+- test_inputs_decode_same_content.py: 1 passed in 5.08s (every item of both list sources, both readers, decoded with
+  each reader's own tokenizer and parsed back against frames written from the card and count5). Left: weights, loss
+  falls, broken copies, notes.
