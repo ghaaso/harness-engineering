@@ -26,6 +26,13 @@ export function contains(a, b, where = '', out = []) {
   } else if (!near(a, b)) out.push(where + ': ' + JSON.stringify(b) + ' not ' + JSON.stringify(a));
   return out;
 }
+// fp-K9 (PLAN.md 9.6; owner: fp1-0011, "Yes, all 16"; SRS R-031 as changed): R-031's one exception. Today's session `parent`
+// is guessed from the title where no launch record names one and is empty when the parent is not on show; it is replaced by
+// the starter with how it is known, which C-090 (truth.mjs) and FM-01.picture's view-0 sets (first-page-data.mjs) judge
+// against the first-page oracle, not this comparison. A today's fact named here is left out only where the build's session carries its replacement with a "how"
+// (recorded, worked out or not known): a session with neither still misses the fact. Every other fact is compared as before.
+export const REPLACED = { parent: 'starter' };
+const replacedBy = (y, k) => { const r = y && y[REPLACED[k]]; return Boolean(r && typeof r === 'object' && typeof r.how === 'string' && r.how); };
 // Compares two tool data objects. Returns { missing: [...], waits: [...], extras: n }.
 export function compareData(today, build) {
   const missing = [];
@@ -35,7 +42,9 @@ export function compareData(today, build) {
   const bs = new Map((build.sessions || []).map((s) => [s.id, s]));
   for (const s of today.sessions || []) {
     const y = bs.get(s.id); if (!y) { missing.push('session ' + s.id + ': missing'); continue; }
-    const { tokens, helpers, ...rest } = s; contains(rest, y, 'session ' + s.id, missing);
+    const { tokens, helpers, ...rest } = s;
+    for (const k of Object.keys(REPLACED)) if (k in rest && !(k in y) && replacedBy(y, k)) delete rest[k];
+    contains(rest, y, 'session ' + s.id, missing);
     const yt = y.tokens || []; (tokens || []).forEach((p, i) => { if (!yt[i] || yt[i][0] !== p[0] || Math.abs(yt[i][1] - p[1]) > 1) missing.push('session ' + s.id + ' tokens[' + i + ']'); });
     contains(helpers || [], y.helpers || [], 'session ' + s.id + ' helpers', missing);
   }
@@ -68,10 +77,12 @@ export function readerCmd(ctx) {
   if (!rc) cannot('not built: no Rust reader command (targets.json build.readerCmd or --reader "<command>"; it prints the data as JSON on stdout; {now} {home} {repo} {logs} are filled in)');
   return rc;
 }
+// fp-K9: one read per fixture and reader command. The key was one constant, so FM-11.hostile, run after C-030 in the same
+// process, was given the main fixture's reads and never compared the hostile fixture (its "29 facts missing" were C-030's).
 const cache = new Map();
 export function bothReads(ctx) {
-  if (cache.has('both')) return cache.get('both');
-  const fx = fixtureOf(ctx), cmd = readerCmd(ctx);
+  const fx = fixtureOf(ctx), cmd = readerCmd(ctx), key = path.resolve(fx.dir) + '|' + cmd;
+  if (cache.has(key)) return cache.get(key);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'checks-data-'));
   const outToday = path.join(tmp, 'today.json');
   const preload = pathToFileURL(path.join(HERE, 'fixed-now.mjs')).href;
@@ -83,7 +94,7 @@ export function bothReads(ctx) {
   if (r2.missing || r2.code !== 0) cannot('the Rust reader did not run: exit ' + r2.code + ' ' + (r2.err || '').trim().split('\n').slice(-1)[0]);
   let b; try { b = JSON.parse(r2.out); } catch { cannot('the Rust reader printed no JSON'); }
   const res = { today: JSON.parse(fs.readFileSync(outToday, 'utf8')), build: b };
-  cache.set('both', res); return res;
+  cache.set(key, res); return res;
 }
 export function dataCheck(ctx) {
   const { today, build } = bothReads(ctx), c = compareData(today, build);
