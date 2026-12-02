@@ -131,3 +131,5 @@ through the lane, the notes' end, the ready marker. No gate refused a call.
   `simulate.py`, `__init__.py`; tests `tests/calib/calibkit.py` (test utilities), `test_cost_rule.py` (5 passed),
   `test_cheapest_action.py` (3 passed), through the lane, network off: "8 passed in 1.85s". Left: recover, window,
   repository effects, nested, lambda moves, halves; the broken copies; the row's seven commands; the end of these notes.
+- `test_recover_temperature_bias.py`: "9 passed in 1.47s" (lane, network off). Left: window, repository effects,
+  nested, lambda moves, halves; broken copies; the row's commands; the notes' end.
