@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="990" viewBox="0 0 1200 990" font-family="Segoe UI, Arial, sans-serif">
+<style>
+.h{font-size:15px;font-weight:600;fill:#2C2C2A}
+.t{font-size:14px;font-weight:600}
+.s{font-size:12px}
+.c{fill:none;stroke:#B4B2A9;stroke-width:1;stroke-dasharray:6 4}
+.g rect{fill:#F1EFE8;stroke:#5F5E5A;stroke-width:.6}.g .t{fill:#444441}.g .s{fill:#5F5E5A}
+.k rect{fill:#E1F5EE;stroke:#0F6E56;stroke-width:.6}.k .t{fill:#085041}.k .s{fill:#0F6E56}
+.p rect{fill:#EEEDFE;stroke:#534AB7;stroke-width:.6}.p .t{fill:#3C3489}.p .s{fill:#534AB7}
+.a{stroke:#5F5E5A;stroke-width:1.5;fill:none}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5"/></marker></defs>
+<rect width="1200" height="990" fill="#ffffff"/>
+
+<rect class="c" x="20" y="14" width="1160" height="170" rx="10"/>
+<text class="h" x="40" y="40">1. Index: built once per repository, refreshed per commit (offline)</text>
+<g class="g"><rect x="40" y="56" width="150" height="110" rx="8"/>
+<text class="t" x="115" y="100" text-anchor="middle">Git repository</text>
+<text class="s" x="115" y="122" text-anchor="middle">code + full history</text></g>
+<line class="a" x1="192" y1="111" x2="211" y2="111" marker-end="url(#a)"/>
+<g class="k"><rect x="215" y="56" width="190" height="110" rx="8"/>
+<text class="t" x="310" y="92" text-anchor="middle">Parser (tree-sitter)</text>
+<text class="s" x="310" y="114" text-anchor="middle">functions, classes,</text>
+<text class="s" x="310" y="132" text-anchor="middle">imports, call sites</text></g>
+<line class="a" x1="407" y1="111" x2="426" y2="111" marker-end="url(#a)"/>
+<g class="k"><rect x="430" y="56" width="170" height="110" rx="8"/>
+<text class="t" x="515" y="92" text-anchor="middle">Chunk store + BM25</text>
+<text class="s" x="515" y="114" text-anchor="middle">one chunk per function,</text>
+<text class="s" x="515" y="132" text-anchor="middle">path words included</text></g>
+<g class="p"><rect x="615" y="56" width="180" height="110" rx="8"/>
+<text class="t" x="705" y="92" text-anchor="middle">Vector index</text>
+<text class="s" x="705" y="114" text-anchor="middle">bi-encoder vector per chunk,</text>
+<text class="s" x="705" y="132" text-anchor="middle">flat dot-product search</text></g>
+<g class="k"><rect x="810" y="56" width="170" height="110" rx="8"/>
+<text class="t" x="895" y="92" text-anchor="middle">History table</text>
+<text class="s" x="895" y="114" text-anchor="middle">co-change counts,</text>
+<text class="s" x="895" y="132" text-anchor="middle">1/commit size, time decay</text></g>
+<g class="k"><rect x="995" y="56" width="165" height="110" rx="8"/>
+<text class="t" x="1077" y="92" text-anchor="middle">Link graph</text>
+<text class="s" x="1077" y="114" text-anchor="middle">imports and calls,</text>
+<text class="s" x="1077" y="132" text-anchor="middle">typed, directed</text></g>
+
+<rect class="c" x="20" y="200" width="1160" height="512" rx="10"/>
+<text class="h" x="40" y="226">2. Per question: local, on the 12 GB card, no agent tokens (target under 2 s, not measured)</text>
+<g class="g"><rect x="40" y="240" width="1120" height="64" rx="8"/>
+<text class="t" x="600" y="268" text-anchor="middle">Question record: { kind: issue | error | diff,  text,  named }</text>
+<text class="s" x="600" y="290" text-anchor="middle">named = paths, symbols and stack-trace frames in the text, matched against the repository's own names</text></g>
+<line class="a" x1="600" y1="306" x2="600" y2="322" marker-end="url(#a)"/>
+<text class="h" x="40" y="340">Find (recall): five channels score every file</text>
+<g class="k"><rect x="40" y="350" width="208" height="84" rx="8"/>
+<text class="t" x="144" y="376" text-anchor="middle">Exact</text>
+<text class="s" x="144" y="398" text-anchor="middle">named paths and symbols,</text>
+<text class="s" x="144" y="416" text-anchor="middle">stack-trace frames</text></g>
+<g class="k"><rect x="268" y="350" width="208" height="84" rx="8"/>
+<text class="t" x="372" y="376" text-anchor="middle">Lexical: BM25</text>
+<text class="s" x="372" y="398" text-anchor="middle">over function chunks,</text>
+<text class="s" x="372" y="416" text-anchor="middle">file = best chunk</text></g>
+<g class="p"><rect x="496" y="350" width="208" height="84" rx="8"/>
+<text class="t" x="600" y="376" text-anchor="middle">Dense: bi-encoder</text>
+<text class="s" x="600" y="398" text-anchor="middle">137 to 600 M, cosine,</text>
+<text class="s" x="600" y="416" text-anchor="middle">file = best chunk (MaxP)</text></g>
+<g class="k"><rect x="724" y="350" width="208" height="84" rx="8"/>
+<text class="t" x="828" y="376" text-anchor="middle">History</text>
+<text class="s" x="828" y="398" text-anchor="middle">co-change with the named</text>
+<text class="s" x="828" y="416" text-anchor="middle">files, decayed</text></g>
+<g class="k"><rect x="952" y="350" width="208" height="84" rx="8"/>
+<text class="t" x="1056" y="376" text-anchor="middle">Links</text>
+<text class="s" x="1056" y="398" text-anchor="middle">1 hop from named files</text>
+<text class="s" x="1056" y="416" text-anchor="middle">and from top hits</text></g>
+<line class="a" x1="600" y1="436" x2="600" y2="452" marker-end="url(#a)"/>
+<g class="k"><rect x="220" y="456" width="760" height="56" rx="8"/>
+<text class="t" x="600" y="480" text-anchor="middle">Merge: LambdaMART (LightGBM) on repo-relative features (rank, share of max, z-score)</text>
+<text class="s" x="600" y="500" text-anchor="middle">output: top 50 files plus their 1-hop neighbours</text></g>
+<line class="a" x1="300" y1="514" x2="300" y2="530" marker-end="url(#a)"/>
+<g class="p"><rect x="40" y="534" width="520" height="84" rx="8"/>
+<text class="t" x="300" y="560" text-anchor="middle">Decide (precision): cross-encoder, about 0.5 B, set-aware</text>
+<text class="s" x="300" y="582" text-anchor="middle">per file: [kind] question | path | facts | best chunks, up to 1,024 tokens</text>
+<text class="s" x="300" y="600" text-anchor="middle">output: calibrated p(needed) for every candidate</text></g>
+<line class="a" x1="562" y1="576" x2="576" y2="576" marker-end="url(#a)"/>
+<g class="p"><rect x="580" y="534" width="290" height="84" rx="8"/>
+<text class="t" x="725" y="560" text-anchor="middle">Cut by cost, not by count</text>
+<text class="s" x="725" y="582" text-anchor="middle">keep a file if</text>
+<text class="s" x="725" y="600" text-anchor="middle">p &gt; c_wrong / (c_wrong + c_miss)</text></g>
+<line class="a" x1="872" y1="576" x2="886" y2="576" marker-end="url(#a)"/>
+<g class="p"><rect x="890" y="534" width="270" height="84" rx="8"/>
+<text class="t" x="1025" y="560" text-anchor="middle">Pinpoint</text>
+<text class="s" x="1025" y="582" text-anchor="middle">the reader's chunk scores give</text>
+<text class="s" x="1025" y="600" text-anchor="middle">function spans: path + line range</text></g>
+<line class="a" x1="1025" y1="620" x2="1025" y2="636" marker-end="url(#a)"/>
+<g class="g"><rect x="40" y="640" width="1120" height="56" rx="8"/>
+<text class="t" x="600" y="664" text-anchor="middle">Tool result to the coding agent (MCP tool call): { path, lines, p } for the exact set, about 100 to 300 tokens</text>
+<text class="s" x="600" y="684" text-anchor="middle">The agent can call again mid-task with what it has learned; it never searches the repository itself.</text></g>
+
+<rect class="c" x="20" y="728" width="1160" height="172" rx="10"/>
+<text class="h" x="40" y="754">3. Training: once, on the rented cards (3 x RTX PRO 6000, about 8 h); nothing trained per repository</text>
+<g class="g"><rect x="40" y="768" width="265" height="120" rx="8"/>
+<text class="t" x="172" y="792" text-anchor="middle">Data (the data plan)</text>
+<text class="s" x="172" y="814" text-anchor="middle">hundreds to thousands of public repos</text>
+<text class="s" x="172" y="832" text-anchor="middle">issue to fix files; trace to fix files;</text>
+<text class="s" x="172" y="850" text-anchor="middle">diff of one file to rest of commit</text>
+<text class="s" x="172" y="868" text-anchor="middle">whole repos held out, time cut</text></g>
+<g class="p"><rect x="325" y="768" width="265" height="120" rx="8"/>
+<text class="t" x="457" y="792" text-anchor="middle">Bi-encoder</text>
+<text class="s" x="457" y="814" text-anchor="middle">start: open code-retrieval encoder</text>
+<text class="s" x="457" y="832" text-anchor="middle">loss: InfoNCE, in-batch negatives</text>
+<text class="s" x="457" y="850" text-anchor="middle">+ hard negatives mined from Find,</text>
+<text class="s" x="457" y="868" text-anchor="middle">two mining rounds</text></g>
+<g class="p"><rect x="610" y="768" width="265" height="120" rx="8"/>
+<text class="t" x="742" y="792" text-anchor="middle">Reader</text>
+<text class="s" x="742" y="814" text-anchor="middle">start: open pretrained reranker</text>
+<text class="s" x="742" y="832" text-anchor="middle">loss: cross-entropy, needed or not,</text>
+<text class="s" x="742" y="850" text-anchor="middle">on Find's shortlists; distilled from a</text>
+<text class="s" x="742" y="868" text-anchor="middle">large listwise teacher; then calibrated</text></g>
+<g class="k"><rect x="895" y="768" width="265" height="120" rx="8"/>
+<text class="t" x="1027" y="792" text-anchor="middle">Merger + evaluation</text>
+<text class="s" x="1027" y="814" text-anchor="middle">LambdaMART: minutes on the processor</text>
+<text class="s" x="1027" y="832" text-anchor="middle">judged on unseen repos, after cut-off:</text>
+<text class="s" x="1027" y="850" text-anchor="middle">exact-set rate, wasted tokens, missed</text>
+<text class="s" x="1027" y="868" text-anchor="middle">files, agent tokens with vs without</text></g>
+
+<rect x="40" y="914" width="14" height="14" rx="3" fill="#EEEDFE" stroke="#534AB7" stroke-width=".6"/>
+<text class="s" x="62" y="925" fill="#2C2C2A">trained neural model</text>
+<rect x="200" y="914" width="14" height="14" rx="3" fill="#E1F5EE" stroke="#0F6E56" stroke-width=".6"/>
+<text class="s" x="222" y="925" fill="#2C2C2A">classical or deterministic</text>
+<text class="s" x="40" y="950" fill="#2C2C2A">Stack: tree-sitter, BM25, PyTorch + Hugging Face (fp16 on the card), LightGBM, flat vector search (no ANN needed at repository size), an MCP server for the agent.</text>
+<text class="s" x="40" y="972" fill="#5F5E5A">Proposal: nothing built or measured. Model sizes, timings and starting checkpoints are candidates until tested.</text>
+</svg>

@@ -2535,4 +2535,47 @@ r57-0173 r57-0171). Started by the eleventh session on his word read at 20:42 UT
 teammate: committed, pushed, easy for her to find).
 
 
+### 20:45 to 20:55 UTC: the fold, the records, the push; started: the hand-over folder
+
+Read [m]: `mb/land` at 1650a011 in the clone, based on 543df03e (an ancestor of `bilal/build`): 150 commits, 309 new
+files (305 under the gated model root, two under `research-tree/build/model-build/`, `NOTES.md` and `BUILD-LOG.txt` at
+the root), 2.74 MB, no binary file; none of the 309 paths present in the main checkout; no secret-shaped string and no
+clinic or product name in them. His word recorded as **r58-0085** (ruling, by the journal tool). The unit gate refuses
+a fetch into `mb/land` (U4), so the line was fetched to FETCH_HEAD and folded: **7db966af** "Model build: fold the
+landing line into the working line (owner: r58-0085)", parents 1a085f60 and 1650a011, the way of 1a085f60. The build's
+records committed apart: **09c1bfc3** (125 files: this file, the orchestration document, the report, the data
+contract's state, the briefs, the plan rows, the handed-back notes, the reviews, the facts, the lander and its checks,
+the one-model design documents with their pages and pictures, the journal file of 3 Dec with r58-0084 beside r58-0085).
+Left out as not the build's own: `research-tree/build/rust-plan/l1-fix-contract.json`, the rental company's
+documentation copy under `research-tree/build/teaching/`, `research-tree/build/units/kit-design/P4-MODEL.md`.
+**Pushed:** `origin/bilal/build` 1a085f60..09c1bfc3. The clone `C:/model-build/repo` and its lines are left as they are.
+
+Meter [m] 20:54 UTC: 96 % all models, 82 % Fable (lines 97 %); this window 171 K. **Started:** the hand-over folder
+`handover/model-build-2026-12-02/` in the form of 5ef29f36 (build, Sonnet; limit 6 M, expected 3.5 M, basis r57-0173
+and the page helper's 0.56 M). The tier hook wanted the kind first in the description; the unit gate (U1) read the
+hyphen of "hand-over" in the description as a unit code, so the description says "handover".
+
+
+### 21:05 UTC: the hand-over folder returned; the check; committed, pushed, the pull request points at it
+
+Returned about 20:59 UTC (34 calls, 4 min; 0.13 M by the app's count of the helper). Written: `00-README.md` and
+`04-open-points/OPEN-POINTS.md`; copied: `01-report`, `02-design` (four documents, two pictures), `03-data` (three),
+`05-build-plan`. Its report names what the files do not settle: how the base image `d2-embed-gpu:3` is made (the
+grammar tests need `:5`, not `:4`); the pod's job command list is not written, so no single command starts the real run;
+no file counts the "about 230" smaller points per file; whether her data matches the stand-in's shape. The README says
+each of these. The root `NOTES.md` and `BUILD-LOG.txt` are byte for byte the grammars part's handed-back notes and log.
+
+**The check, once [m]:** 164 relative links in the two written files, none missing; no session-id-shaped token. **A
+correction found by it, measured here:** the weights are on this PC: `C:/research-runs/model2/weights/CodeRankEmbed`
+holds 14 files, 547,945,013 bytes (the size of the intended retriever), and the readers' folders under
+`C:/research-runs/2026-12-01-reader-speed/models/` hold 602,043,265 and 1,207,471,008 bytes (the sizes the facts file
+records). So the report's "not on this PC" (from mb-SMOKE's handed-back point 1) is wrong; no run has used them. Section
+C of OPEN-POINTS and point 3 of the README's section 6 were rewritten to say so; nothing else of the helper's text was
+changed. The pull request number 9 (draft, `bilal/build` to `main`) now has the title "File-finding model for training:
+start at handover/model-build-2026-12-02/00-README.md" and a first paragraph that links the folder; its description of
+25 November follows unchanged. Main stays as it is: by "Branches and owners" it takes proven pieces only, and the
+model's quality is not yet measured on any data, so the promotion route does not apply. Committed with this entry and
+pushed.
+
+
 Cap 745 M tokens (his answer of 2 Dec 2026 to the "cap:" question, r58-0072; counted from the build's first session)
