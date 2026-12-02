@@ -28,6 +28,10 @@ button { font: inherit; color: inherit; }
 .chip.wait { color: #9a3a06; background: none; border: 0; padding: 4px 0; cursor: pointer; }
 .chip.wait .dot { background: #e07b00; }
 .chip.wait:hover span { text-decoration: underline; }
+.chip.fail { color: #b3261e; background: none; border: 0; padding: 4px 0 4px 14px; cursor: pointer; font-size: 14px; font-weight: 600; min-width: 0; max-width: 34vw; }
+.chip.fail i { font-style: normal; font-size: 12px; flex: none; }
+.chip.fail span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.fail:hover span { text-decoration: underline; }
 .chip.nowait { color: #4b5565; font-weight: 400; }
 #jumpb { font-weight: 400; color: #4b5565; }
 
@@ -166,7 +170,8 @@ kbd { font: 12px Consolas, monospace; border: 1px solid #c3c9d2; border-radius: 
   #replay button { padding: 0 8px; }
   #play { min-width: 56px; }
   #sheet { top: auto; bottom: 58px; right: 12px; }
-  #side { position: absolute; right: 0; top: 0; bottom: 0; width: min(100%, 560px); box-shadow: -6px 0 20px rgba(24, 33, 45, .18); z-index: 3; }
+  /* the panel beside the picture, never over it: a click on a block reaches the block (C-021, fp-K9) */
+  #side { width: clamp(280px, 40vw, 520px); }
   #replay { flex-wrap: wrap; height: auto; min-height: 46px; padding: 4px 12px; row-gap: 2px; }
   #key { flex-basis: 100%; justify-content: flex-end; font-size: 12px; }
 }
@@ -175,6 +180,10 @@ h1 { margin: 0 6px 0 0; font-size: 21px; font-weight: 700; line-height: 1.2; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2.5px solid #e07b00; outline-offset: 2px; }
 .chip, #clock, #replay { font-variant-numeric: tabular-nums; }
 @media (max-width: 1150px) { h1 { font-size: 18px; } }
+@media (max-width: 760px) {
+  #mid { flex-direction: column; }
+  #side { width: auto; height: 42%; border-left: 0; border-top: 2px solid #18212d; }
+}
 /* text's kind (his point 10): worked out is underlined with one dash, not known is italic and grey */
 text.wo { text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 text.nk { font-style: italic; fill: #566272; }
@@ -408,10 +417,25 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     var c = booted ? G.input('counts', 0, 0, 0, '') : null, w = c && c.waits;
     return w && typeof w.n === 'number' ? { known: true, n: w.n, text: w.text, tags: w.sessions || [] } : { known: false, n: 0, text: '', tags: [] };
   }
+  // the failure tags the picture draws now (what failed, where): read from the picture, nothing counted
+  function failFacts() {
+    var pairs = [], hooks = [], tags = [], seen = {};
+    each('#pic [data-ev^="failed|"]', function (e) {
+      var q = (e.getAttribute('data-ev') || '').split('|');
+      (q[2] || '').split(',').filter(Boolean).forEach(function (h) {
+        if (!D.partById[h] || seen[q[1] + '|' + h]) return; seen[q[1] + '|' + h] = 1; pairs.push([q[1], h]);
+        if (hooks.indexOf(h) < 0) hooks.push(h); if (tags.indexOf(q[1]) < 0) tags.push(q[1]);
+      });
+    });
+    return { pairs: pairs, text: pairs.length ? hooks.map(function (h) { return D.partById[h].name; }).join(', ') + ' failed on ' + tags.join(', ') : '' };
+  }
+  var failPairs = [];
   function header() {
     var hist = page === 'history', grp = level === 2 && group.length > 1, W = waitFacts();
     // the count is the glue's (counts(), one set of facts with the boxes); a page that has none says nothing about waits
     var chips = W.known ? (W.n ? '<button class="chip wait" data-ans="' + esc(W.tags[0] || '') + '" title="Answer here"><i class="dot" aria-hidden="true"></i><span>' + esc(W.text) + '</span></button>' : '<span class="chip nowait">' + esc(W.text) + '</span>') : '';
+    var F = failFacts(); failPairs = F.pairs;
+    if (F.pairs.length) chips += '<button class="chip fail" data-evs title="Open what failed"><i aria-hidden="true">&#9650;</i><span>' + esc(F.text) + '</span></button>';
     var nar = window.innerWidth <= 1150, key = chips + level + open + group.join() + page + nar;
     if (key !== headKey) {
       headKey = key; $('chips').innerHTML = chips;
@@ -503,7 +527,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   // The page cannot read files itself: the tool's server reads them (GET /file, read-only, inside the repository only).
   var side = $('side'), panes = [];
   var HOWTO = 'This page was opened from the disk, and a page opened from the disk cannot read files. To read it here, start the tool’s server and open the served page:<pre class="mc">node docs/program/monitor/round9/tool/server.mjs\n\nhttp://127.0.0.1:7419/          your live sessions\nhttp://127.0.0.1:7419/?replay   this replay</pre>Until then, VS Code and File pane above open the file outside the tool.';
-  function sideSync() { side.hidden = !panes.length; document.body.style.setProperty('--side', panes.length && getComputedStyle(side).position !== 'absolute' ? side.offsetWidth + 'px' : '0px'); }
+  function sideSync() { side.hidden = !panes.length; document.body.style.setProperty('--side', panes.length && window.innerWidth > 760 ? side.offsetWidth + 'px' : '0px'); }
   function paneHead(d) {
     return '<div class="ph"><span class="pk pk-' + d.kind + '">' + d.kind + '</span><b title="' + esc(d.title) + '">' + esc(d.title) + '</b><span class="pbs">' +
       '<button data-keep title="Keep this one open: the next click then opens beside it">Keep</button>' +
@@ -627,7 +651,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   });
   toastEl.addEventListener('click', function (ev) { var u = ev.target.closest('[data-undo]'); if (u) undoStop(u.getAttribute('data-undo')); });
 
-  $('chips').addEventListener('click', function (ev) { var b = ev.target.closest('[data-ans]'); if (b && b.getAttribute('data-ans')) openAnswer(b.getAttribute('data-ans')); });
+  $('chips').addEventListener('click', function (ev) { if (ev.target.closest('[data-evs]')) { openEv('failed', failPairs); return; } var b = ev.target.closest('[data-ans]'); if (b && b.getAttribute('data-ans')) openAnswer(b.getAttribute('data-ans')); });
   // ---------- jump: press / and type a session, a hook or a file (the list and what a choice does are the module's) ----------
   var jumpEl = $('jump'), jumpIn = $('jumpin'), jumpList = $('jumplist'), jumpIt = [], jumpSel = 0;
   function jumpDraw() {
