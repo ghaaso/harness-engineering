@@ -4,7 +4,7 @@
 use crate::embedded::PartsIndex;
 use crate::error::Diag;
 use crate::js::{self, display, display_or_empty, get, truthy};
-use crate::lines::parse_line;
+use crate::lines::{Nesting, parse_line_nesting};
 use crate::model::{Launch, LaunchVia, Place, PlanEntry, Wrap};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -568,20 +568,23 @@ fn transcript_text(path: &Path, diag: &mut Diag) -> String {
 
 /// The objects of a transcript with their line numbers (from 1), one line at a time, as `lines::JsonLines` reads
 /// them: `\r` stripped, blank lines passed over, a line that is not one JSON object dropped, and counted when it does
-/// not parse (FM-11, FM-21). The line number is the place a fact read from it rests on (R-090).
+/// not parse (FM-11, FM-21). The line number is the place a fact read from it rests on (R-090). Each object comes
+/// with how it was read ([`Nesting`]).
 fn numbered_lines<'a>(
     text: &'a str,
     path: &'a Path,
     diag: &'a mut Diag,
-) -> impl Iterator<Item = (u64, Value)> + 'a {
+) -> impl Iterator<Item = (u64, Value, Nesting)> + 'a {
     text.split('\n').enumerate().filter_map(move |(n, raw)| {
         let line = n.saturating_add(1);
         let raw = raw.trim_end_matches('\r');
         if raw.trim().is_empty() {
             return None;
         }
-        match parse_line(raw) {
-            Ok(v) if v.is_object() => Some((u64::try_from(line).unwrap_or(u64::MAX), v)),
+        match parse_line_nesting(raw) {
+            Ok((v, nesting)) if v.is_object() => {
+                Some((u64::try_from(line).unwrap_or(u64::MAX), v, nesting))
+            }
             Ok(_) => None,
             Err(e) => {
                 Diag::skip(diag, path, line, &format!("bad JSON line: {e}"));
@@ -616,6 +619,21 @@ fn is_message(o: &Value, message: Option<&Value>) -> bool {
     !is_result && !truthy(get(o, "isMeta"))
 }
 
+/// The parts of a message's content, read in place (none when the content is not a list).
+fn content_of(message: Option<&Value>) -> &[Value] {
+    message
+        .and_then(|m| get(m, "content"))
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// A tool call's input, read in place: `null` when it has none or it is falsy (`c.input || null`).
+fn input_of<'a>(call: &'a Value, null: &'a Value) -> &'a Value {
+    get(call, "input")
+        .filter(|v| truthy(Some(v)))
+        .unwrap_or(null)
+}
+
 /// Who it is marked as typed by: `turnOrigin`, else `origin` (`o.turnOrigin || o.origin` of `measure.mjs`).
 fn origin_of(o: &Value) -> Option<&Value> {
     get(o, "turnOrigin")
@@ -630,6 +648,18 @@ pub fn read_transcript(
     px: &PartsIndex,
     diag: &mut Diag,
 ) -> Transcript {
+    read_transcript_seen(path, ctx, px, diag, &mut |_, _, _| {})
+}
+
+/// Reads one transcript file, and shows `seen` each object read, in order, with its line number and how it was read:
+/// a caller that needs more of the same lines reads them from this one read of the file, not from a second.
+pub fn read_transcript_seen(
+    path: &Path,
+    ctx: &TranscriptCtx,
+    px: &PartsIndex,
+    diag: &mut Diag,
+    seen: &mut dyn FnMut(u64, &Value, Nesting),
+) -> Transcript {
     let mut r = Transcript::default();
     let mut usage: HashMap<String, f64> = HashMap::new();
     let mut pend: HashMap<String, Pending> = HashMap::new();
@@ -643,7 +673,9 @@ pub fn read_transcript(
     let mut msg_ix: HashMap<String, usize> = HashMap::new();
     let text = transcript_text(path, diag);
     let file = display_path(path);
-    for (line, o) in numbered_lines(&text, path, diag) {
+    let null = Value::Null;
+    for (line, o, nesting) in numbered_lines(&text, path, diag) {
+        seen(line, &o, nesting);
         let t = js::ms_of(get(&o, "timestamp"));
         let typ = js::text(get(&o, "type")).unwrap_or("");
         let message = get(&o, "message").filter(|m| truthy(Some(m)));
@@ -651,12 +683,6 @@ pub fn read_transcript(
             .and_then(|m| get(m, "id"))
             .filter(|v| truthy(Some(v)))
             .map(|v| display(Some(v)));
-        let content_of = |m: Option<&Value>| -> Vec<Value> {
-            m.and_then(|m| get(m, "content"))
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default()
-        };
         if typ == "system"
             && js::text(get(&o, "subtype")) == Some("stop_hook_summary")
             && let Some(errs) = get(&o, "hookErrors").and_then(Value::as_array)
@@ -680,15 +706,12 @@ pub fn read_transcript(
                 ));
             }
             for c in content_of(message) {
-                if js::text(get(&c, "type")) != Some("tool_use") {
+                if js::text(get(c, "type")) != Some("tool_use") {
                     continue;
                 }
-                let name = js::text(get(&c, "name")).unwrap_or("");
-                let input = get(&c, "input")
-                    .filter(|v| truthy(Some(v)))
-                    .cloned()
-                    .unwrap_or(Value::Null);
-                if let Some(mv) = place_call(name, &input, ctx, px) {
+                let name = js::text(get(c, "name")).unwrap_or("");
+                let input = input_of(c, &null);
+                if let Some(mv) = place_call(name, input, ctx, px) {
                     cur = Some(mv);
                 } else if cur.is_none() {
                     cur = Some("S1.1".to_string());
@@ -798,17 +821,14 @@ pub fn read_transcript(
                 );
             }
             for c in content_of(message) {
-                if js::text(get(&c, "type")) != Some("tool_use") {
+                if js::text(get(c, "type")) != Some("tool_use") {
                     continue;
                 }
-                let name = js::text(get(&c, "name")).unwrap_or("");
-                let i = get(&c, "input")
-                    .filter(|v| truthy(Some(v)))
-                    .cloned()
-                    .unwrap_or(Value::Null);
+                let name = js::text(get(c, "name")).unwrap_or("");
+                let i = input_of(c, &null);
                 r.calls.push(t);
-                touch_parts(&mut r.uses, name, &i, t, px);
-                let cid = display(get(&c, "id"));
+                touch_parts(&mut r.uses, name, i, t, px);
+                let cid = display(get(c, "id"));
                 if is_agent(name) {
                     r.agents.push(t);
                 }
@@ -816,8 +836,8 @@ pub fn read_transcript(
                     pend.insert(cid.clone(), Pending::Start(r.starts.len()));
                     r.starts.push(StartCall {
                         t,
-                        title: if truthy(get(&i, "title")) {
-                            display(get(&i, "title"))
+                        title: if truthy(get(i, "title")) {
+                            display(get(i, "title"))
                         } else {
                             String::new()
                         },
@@ -828,25 +848,25 @@ pub fn read_transcript(
                     pend.insert(cid, Pending::Usage);
                 }
                 if name.ends_with("update_plan") {
-                    update_plan(&mut r, &i, t);
+                    update_plan(&mut r, i, t);
                 }
-                if name.ends_with("wrap_up") && truthy(get(&i, "recap")) {
+                if name.ends_with("wrap_up") && truthy(get(i, "recap")) {
                     r.wraps.push(Wrap {
                         t,
-                        text: display(get(&i, "recap")),
-                        ask: truthy(get(&i, "ask")),
+                        text: display(get(i, "recap")),
+                        ask: truthy(get(i, "ask")),
                     });
                 }
             }
         }
         if typ == "user" {
             for c in content_of(message) {
-                if js::text(get(&c, "type")) != Some("tool_result") {
+                if js::text(get(c, "type")) != Some("tool_result") {
                     continue;
                 }
-                let key = display(get(&c, "tool_use_id"));
+                let key = display(get(c, "tool_use_id"));
                 if let Some(Pending::Start(k)) = pend.get(&key) {
-                    let txt = match get(&c, "content") {
+                    let txt = match get(c, "content") {
                         Some(Value::String(s)) => s.clone(),
                         Some(v) => v.to_string(),
                         None => "undefined".to_string(),
