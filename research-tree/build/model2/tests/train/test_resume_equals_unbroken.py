@@ -7,6 +7,9 @@ epoch. 12 steps = 96 examples = 2.4 epochs (two epoch boundaries crossed). Check
 Killed after step 8: the last checkpoint is step 6 (48 examples, position epoch 1 micro-batch 2: step 6 read the 11th
 and 12th micro-batches of the stream, the first two of epoch 1); steps 7 and 8 are lost and run again.
 Killed while writing step 9's checkpoint: LATEST still names step 6.
+
+The last test checks the rule the pod's jobs checkpoint by: every 30 minutes of the clock, with no step rule
+(CP 279-281), on a clock the test moves itself (repair of 2 Dec, review entry B3).
 """
 import json
 import os
@@ -119,3 +122,61 @@ def test_a_resume_with_another_global_batch_is_refused(tmp_path):
         assert 'was written with' in str(e)
     else:
         raise AssertionError('a resume with another global batch ran')
+
+
+class StillClock:
+    """A clock that stands still until the test moves it: no real time passes."""
+
+    def __init__(self, t):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def test_checkpoints_by_the_30_minute_clock_alone_bound_what_a_kill_loses(tmp_path):
+    """The pod's jobs checkpoint by the clock alone (CP 279-281: every 30 minutes; no step rule), so this run has no
+    step rule either. The clock moves only while a micro-batch is computed, by the time the test gives its step. After
+    every step the test reads the checkpoint a restart would load (``latest_checkpoint``, as the runtime does on resume).
+
+    Worked by hand. Step times in minutes, 12 steps: 8 8 8 8, 1 1 1 1, 9 9 9, 2 (each of a step's two micro-batches
+    takes half of it). Step ends, minutes from the start: 8 16 24 32 33 34 35 36 45 54 63 65. The rule: a checkpoint at
+    the first step end at least 30 minutes after the last checkpoint (the first period counts from the run's start),
+    and one at the end.
+      step 4 ends at 32: 32 - 0 = 32, at least 30: a checkpoint; the next period counts from 32.
+      steps 5 to 10 end at 33 34 35 36 45 54: at most 54 - 32 = 22: none.
+      step 11 ends at 63: 63 - 32 = 31: a checkpoint; the next period counts from 63.
+      step 12 is the last: the end's checkpoint.
+    A restart after each step loads: none none none 4 4 4 4 4 4 4 11 12. A kill right after each step loses
+    8 16 24 0 1 2 3 4 13 22 0 0 minutes: never 30. With the time rule off only the end's checkpoint is written: a kill
+    after step 4 loses 32 minutes, after step 11 all 63. A rule by step count cannot give 4 then 11 (4, then 7 steps).
+    """
+    from filefind.train import permutation_order, train
+    from filefind.train.shards import ShardDataset
+
+    step_min = [8, 8, 8, 8, 1, 1, 1, 1, 9, 9, 9, 2]
+    shards, out = tmp_path / 'shards', tmp_path / 'out'
+    toy_job.make_shards(shards)
+    model, opt, cfg = toy_job.build(str(out), str(shards), len(step_min), 0, 'bf16', None)  # None: no step rule
+    clock = StillClock(1.0e6)
+    t0, n_micro, after = clock.t, [0], []
+
+    def timed_loss(model, batch):
+        clock.t += step_min[n_micro[0] // toy_job.K] * 60 / toy_job.K
+        n_micro[0] += 1
+        return toy_job.loss_fn(model, batch)
+
+    def after_step(step, progress):
+        d = latest_checkpoint(out)
+        loads = None if d is None else json.loads((d / 'progress.json').read_text())['step']
+        after.append((step, (clock.t - t0) / 60, loads))
+
+    train(model, opt, timed_loss, toy_job.weight_fn, ShardDataset(shards),
+          permutation_order(toy_job.N, toy_job.MICRO, cfg.seed), cfg, 'cpu', on_step_end=after_step, clock=clock)
+
+    # The clock moved as worked by hand (a clock that never moved would make every loss below 0 and pass anything).
+    assert [(s, m) for s, m, _ in after] == list(zip(range(1, 13), [8, 16, 24, 32, 33, 34, 35, 36, 45, 54, 63, 65]))
+    end_of = {s: m for s, m, _ in after}
+    lost = [(s, m - (0 if c is None else end_of[c])) for s, m, c in after]
+    assert all(x < 30 for _, x in lost), f'(step, minutes a kill right after it loses): {lost}'
+    assert [c for _, _, c in after] == [None, None, None, 4, 4, 4, 4, 4, 4, 4, 11, 12]
