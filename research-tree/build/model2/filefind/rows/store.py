@@ -85,11 +85,14 @@ def _table(name: str, rows: list):
     return pa.Table.from_pylist(rows, schema=SCHEMAS[name])
 
 
-def write_rows(out_dir, qrows, *, span_text: dict, encode_tokens, pad_id: int, len_question: int, len_span: int,
-               edges, p_anchors: float, p_facts_dropped: float) -> Path:
-    """Write the tables and the two shard sets. `span_text`: {question id: {span id: content}} (a span id names a place in one base commit's tree); `encode_tokens`: the retriever's
-    tokenizer (text -> ids); the fixed lengths are the caller's (mb-TRAIN, handed back point 1); `edges`: the codes'
-    edges fitted on the training group (rows.codes)."""
+def write_rows(out_dir, qrows, *, span_text: dict, encode_question, encode_tokens, pad_id: int, len_question: int,
+               len_span: int, edges, p_anchors: float, p_facts_dropped: float) -> Path:
+    """Write the tables and the two shard sets. `span_text`: {question id: {span id: content}} (a span id names a place in one base commit's tree);
+    `encode_question` and `encode_tokens`: the retriever's encoders (text -> ids), the question's and every span's, two
+    required arguments (review of mb-RETR, B2). The question's ids are `encode_question(question text)`: a query prompt
+    is joined inside that encoder, by the caller (U2 joined its prompt before the question, then tokenized the whole);
+    each span's ids are `encode_tokens(span text)`, no prompt. The fixed lengths are the caller's (mb-TRAIN, handed back
+    point 1); `edges`: the codes' edges fitted on the training group (rows.codes)."""
     d = Path(out_dir)
     if d.exists() and any(d.iterdir()):
         raise RowsError(f"{d} is not empty: rows are written once")
@@ -112,7 +115,7 @@ def write_rows(out_dir, qrows, *, span_text: dict, encode_tokens, pad_id: int, l
             T["retriever"].append({"question_id": r.question_id, "example": i, "positive": e.positive,
                                    "negatives": list(e.negatives), "p": list(e.p), "pool_size": e.pool_size,
                                    "positive_count": pos_count[e.positive]})
-            rq.append(encode_tokens(r.text))
+            rq.append(encode_question(r.text))
             rpos.append(encode_tokens(span_text[r.question_id][e.positive]))
             negs = [encode_tokens(span_text[r.question_id][s]) for s in e.negatives]
             rneg.append(negs)

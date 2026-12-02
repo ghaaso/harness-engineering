@@ -4,16 +4,20 @@ pre-tokenized into arrays; M1: rows stored as 8-bit codes, edges fitted on the t
 The breaks these catch: a table or shard row that differs from the question's rows (a field dropped, rows reordered,
 a list's order lost, a negative's tokens put under another example); token ids cut or padded wrongly; codes that do
 not follow the edges (a value one bin off, a missing value coded as a bin); edges fitted with rows of another group;
-two writes of the same pass that differ (rows are reproduced from the seed); a second write over the first.
+two writes of the same pass that differ (rows are reproduced from the seed); a second write over the first; the
+question's ids written with the spans' encoder or a span's with the question's (a query prompt lost, or put on every
+span: review of mb-RETR, B2), and a write that goes on without a question encoder of its own.
 """
+import copy
 import math
 
 import numpy as np
 import pytest
 
 from filefind.rows.codes import encode, fit_edges
+from filefind.rows.content import P_ANCHORS, P_FACTS_DROPPED
 from filefind.rows.guard import RowsError
-from filefind.rows.store import write_rows
+from filefind.rows.store import read_rows, write_rows
 
 from .conftest import run_pass
 
@@ -60,6 +64,55 @@ def test_the_retriever_shard_reads_back_the_tokens_written(passed):
             want_n = passed.tok.encode(span_text[s])
             assert r["neg_ids"][0][j].tolist()[: len(want_n)] == want_n and not r["neg_ids"][0][j][len(want_n):].any()
         assert not r["neg_ids"][0][len(e["negatives"]):].any()
+
+
+# U2's query prompt as the retriever's recipe quotes it (U2's trainlib.py lines 109 and 126: joined before the query,
+# then the model's own tokenizer; spans had none). A literal here, not imported from the retriever.
+PROMPT = "Represent this query for searching relevant code: "
+
+
+def test_a_prompted_question_encoder_reaches_the_question_ids_and_no_span(passed, tmp_path):
+    """Review of mb-RETR, B2: the caller gives the question U2's form and the spans the plain tokenizer. The breaks:
+    the question written with the spans' encoder (the prompt lost, as the landed write did), a span written with the
+    question's (the prompt on every span), any other row changed by the question's encoder."""
+    tok = copy.deepcopy(passed.tok)       # the pass's vocabulary; the prompt's new words stay out of the shared one
+    out = write_rows(tmp_path / "rows", list(passed.rows.values()),
+                     span_text={q: p.span_text for q, p in passed.preps.items()},
+                     encode_question=lambda text: tok.encode(PROMPT + text), encode_tokens=tok.encode, pad_id=0,
+                     len_question=2048, len_span=1024, edges=passed.edges, p_anchors=P_ANCHORS,
+                     p_facts_dropped=P_FACTS_DROPPED)
+    got, plain = read_rows(out), passed.read
+    sh, rows = got["retriever_shard"].arrays, got["retriever"]
+    # by hand: the first example's question is "Add mul The splitting helper stays in calc/util.py." (the review's
+    # run); its stored ids are the prompt's 7 words, then the question's 8: 15 ids, then pads
+    assert int(sh["q_len"][0]) == 15
+    assert tok.decode(sh["q_ids"][0].tolist()) == \
+        "Represent this query for searching relevant code: Add mul The splitting helper stays in calc/util.py."
+    head = tok.encode(PROMPT)
+    for i, e in enumerate(rows):
+        want = tok.encode(PROMPT + passed.rows[e["question_id"]].text)
+        assert int(sh["q_len"][i]) == len(want) and sh["q_ids"][i].tolist() == want + [0] * (2048 - len(want))
+        spans = [sh["pos_ids"][i]] + [sh["neg_ids"][i][j] for j in range(int(sh["neg_n"][i]))]
+        assert not any(s[: len(head)].tolist() == head for s in spans)
+    # every other row as the unprompted pass wrote it: the five tables, the spans' ids and draws, the linear shard
+    for name in ("questions", "retriever", "reader", "linear", "tokens"):
+        assert got[name] == plain[name]
+    for f in ("pos_ids", "pos_len", "neg_ids", "neg_logp", "neg_n"):
+        assert np.array_equal(sh[f], plain["retriever_shard"].arrays[f])
+    for f, a in got["linear_shard"].arrays.items():
+        assert np.array_equal(a, plain["linear_shard"].arrays[f])
+    assert len(rows) > 10 and not np.array_equal(sh["q_ids"], plain["retriever_shard"].arrays["q_ids"])
+
+
+def test_a_write_without_a_question_encoder_raises(passed, tmp_path):
+    """The break: a question encoder that falls back to the spans' when none is given (the landed single callable), so
+    a caller that leaves out U2's form trains on unprompted questions without an error."""
+    with pytest.raises(TypeError):
+        write_rows(tmp_path / "rows", list(passed.rows.values()),
+                   span_text={q: p.span_text for q, p in passed.preps.items()}, encode_tokens=passed.tok.encode,
+                   pad_id=0, len_question=2048, len_span=1024, edges=passed.edges, p_anchors=P_ANCHORS,
+                   p_facts_dropped=P_FACTS_DROPPED)
+    assert not (tmp_path / "rows").exists()
 
 
 def test_the_linear_shard_reads_back_the_codes_of_the_rows(passed):
@@ -116,5 +169,6 @@ def test_two_writes_of_one_pass_are_equal_and_a_second_write_is_refused(standin,
         for f in a.arrays:
             assert np.array_equal(a.arrays[f], b.arrays[f])
     with pytest.raises(RowsError):
-        write_rows(passed.out, list(passed.rows.values()), span_text={}, encode_tokens=passed.tok.encode, pad_id=0,
-                   len_question=2048, len_span=1024, edges=passed.edges, p_anchors=0.5, p_facts_dropped=0.15)
+        write_rows(passed.out, list(passed.rows.values()), span_text={}, encode_question=passed.tok.encode,
+                   encode_tokens=passed.tok.encode, pad_id=0, len_question=2048, len_span=1024, edges=passed.edges,
+                   p_anchors=0.5, p_facts_dropped=0.15)

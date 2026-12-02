@@ -210,3 +210,90 @@ No gate refused a call. No install, no download. Scratch `C:/model-build/target-
 commands, the broken copy, about 2 MB): remove at the end. Window and tokens of this round were not counted by it.
 
 DONE
+
+## Second repair of 2 Dec (entry B2 of the review of mb-RETR)
+
+The one repair round for B2 of `research-tree/build/model-build/reviews/mb-RETR-REVIEW.md` (the review of mb-RETR with
+mb-READ). Copy `C:/model-build/units/mb-ROWS`, branch `mb/u/mb-ROWS`: `mb/land` (170246bf) merged in first (a
+fast-forward), then the repair and its tests (24ad68c3). Nothing else of the review is repaired.
+
+What B2 found: the retriever's recipe quotes U2's query prompt for questions and none for spans. U2 joined the prompt
+before the question and tokenized the whole with the model's tokenizer at training, and gave the same prompt to the
+model's encode at use; spans never had one. `write_rows` encoded the question and every span with one callable
+(`encode_tokens`, `store.py` lines 115 to 117 as landed), so no caller could prompt the question without prompting
+every span.
+
+What is built:
+- `store.py`: `write_rows(..., encode_question, encode_tokens, ...)`, two required keyword arguments, no default. The
+  question's ids are `encode_question(question text)`; each span's (the positive and every drawn one) are
+  `encode_tokens(span text)`. A write without `encode_question` raises (TypeError, before anything is written). Every
+  other row is the same: the five tables, the spans' ids, lengths and draws, the linear shard.
+- `tests/rows/conftest.py`: `run_pass` gives `tok.encode` to both, the question unprompted as before, so its rows and
+  those of `tests/retriever` (which takes its shard from `run_pass`) are unchanged.
+- Point 8 changed: the retriever's tokenizer is now two inputs, the question's and the spans'. The rest of it stands.
+
+What a caller must pass (which unit's code is that caller stays open, mb-RETR's point 6; not decided here):
+- `encode_question`: the question in the form the model is asked in at use. For U2's recipe: the recipe's prompt
+  ("Represent this query for searching relevant code: ") joined before the question text, then the same model's own
+  tokenizer; channel S's question vector at use must get the same prompt.
+- `encode_tokens`: that tokenizer, plain, for every span (U2's spans had no prompt; `reencode.py` gives none at use).
+- A recipe with no query prompt passes the same plain tokenizer to both.
+- Not repaired (not this unit's seam): B2's line that the trainer never compares the shard's ids with what the
+  model's tokenize gives at use (special tokens, the cut). Both encoders stay the caller's.
+
+The reader: its rows (`reader.parquet`: question, path, facts and code as text) go through neither encoder and are
+unchanged. But mb-READ's test conftest (`tests/reader/conftest.py`, lines 96 to 98) calls `write_rows` without
+`encode_question`, so once this lands its two fixtures raise. Run on the repair before its commit (the same files as
+24ad68c3): `E   TypeError: write_rows() missing 1 required keyword-only argument: 'encode_question'` (8 times),
+`17 passed, 8 errors in 10.21s`. That file is mb-READ's, not this unit's: handed back. The one change it needs is
+`encode_question=tok.encode,` before `encode_tokens=tok.encode`, the same callable for both, so its rows stay byte for
+byte what they were. Shown in a scratch copy of the repair with only that line changed (shown by diff):
+`25 passed in 58.10s`, the review's baseline count (4, 4, 3, 1, 1, 3 and C26's 9).
+
+The tests added, in `tests/rows/test_shard_roundtrip.py` (a file of the row's commands, so the landing runs them):
+- `test_a_prompted_question_encoder_reaches_the_question_ids_and_no_span`: the pass's rows written again with the
+  question's encoder the word tokenizer of U2's prompt joined before the question, and the spans' the plain one. The
+  first example worked by hand: the review's question "Add mul The splitting helper stays in calc/util.py.", 7 prompt
+  words then 8 question words, 15 ids decoding to the prompt then the question. Every example's question ids are that
+  encoder's ids; no span (positive or drawn) begins with the prompt's ids; every other row (five tables, the spans'
+  ids, lengths and draws, the linear shard) equals the unprompted pass's.
+- `test_a_write_without_a_question_encoder_raises`: TypeError, and nothing written.
+
+Failing on the landed code, then passing (`d2-embed-gpu:4`, network off, through the lane, one container at a time;
+scratch copies under `C:/model-build/target-mb-ROWS/b2r/`):
+```
+(the landed store.py and conftest, the new test file in)
+E   TypeError: write_rows() got an unexpected keyword argument 'encode_question'
+E   Failed: DID NOT RAISE TypeError
+FAILED ...::test_a_prompted_question_encoder_reaches_the_question_ids_and_no_span
+FAILED ...::test_a_write_without_a_question_encoder_raises
+FAILED ...::test_two_writes_of_one_pass_are_equal_and_a_second_write_is_refused   (its call now names encode_question)
+3 failed, 5 passed in 2.72s
+
+(scratch copy of the repair, the question encoded with the spans' encoder as landed, one line, shown by diff:
+ rq.append(encode_tokens(r.text)))
+E   assert 8 == 15
+FAILED ...::test_a_prompted_question_encoder_reaches_the_question_ids_and_no_span
+1 failed, 7 passed in 2.74s
+
+(scratch copy of the repair, the positive encoded with the question's encoder, one line, shown by diff)
+E   assert not True                                          (a span begins with the prompt's ids)
+FAILED ...::test_a_prompted_question_encoder_reaches_the_question_ids_and_no_span
+1 failed, 7 passed in 2.65s
+
+(the repair) test_shard_roundtrip.py: 8 passed in 2.90s; tests/retriever (its shard from run_pass): 9 passed in 31.03s
+
+(the row's five commands as written, MB_COPY=C:/model-build/units/mb-ROWS, on 24ad68c3, nothing uncommitted)
+== test_time_cut_stored_rows          4 passed in 2.20s   exit 0
+== test_no_negative_from_named_files  8 passed in 4.23s   exit 0
+== test_sampled_rows_probability      8 passed in 2.24s   exit 0
+== test_shard_roundtrip               8 passed in 2.69s   exit 0
+== test_example_orders_weights        4 passed in 1.35s   exit 0
+docker ps -a --filter ancestor=d2-embed-gpu:4: 0 left
+```
+The commit after 24ad68c3 adds only this section.
+
+No gate refused a call. No install, no download. Scratch `C:/model-build/target-mb-ROWS/b2r/` (the landed, two broken
+and one reader copies, about 7 MB), with the rest of `C:/model-build/target-mb-ROWS/`: remove at the end.
+
+DONE
