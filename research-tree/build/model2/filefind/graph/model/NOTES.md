@@ -110,3 +110,37 @@ test run there through the lane, then restored; script `C:/model-build/target-mb
 
 After the seventh, `diff -r` of the model folder against the unit's copy shows no code difference (only NOTES.md,
 written in the copy after the scratch copy was taken).
+
+## Final run: the row's seven commands as written (MB_COPY=C:/model-build/units/mb-GMODEL, through the lane, network off), on commit 67b220d3, nothing uncommitted
+
+```
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_correction_zero_baseline.py
+23 passed, 1 warning in 13.07s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_gate_rest_exact_count.py
+5 passed, 1 warning in 6.94s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_permutation_padding_invariance.py
+10 passed, 1 warning in 8.60s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_arms_switch_off.py
+15 passed, 1 warning in 8.98s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_masked_hybrid_equals_model_b.py
+3 passed, 1 warning in 6.91s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_sum_not_mean.py
+4 passed, 2 warnings in 6.49s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/graph_model/test_quarter_reference_job.py
+14 passed, 1 warning in 8.80s
+exit 0
+$ (extra) test_loss_right_files_and_weights.py
+5 passed, 1 warning in 4.57s
+```
+
+The warnings are PyTorch Geometric's import-time notice that `torch.jit.script` is deprecated. Hypothesis keeps its
+example database in `.hypothesis/` at the copy's root (ignored by git; nothing else is written outside the unit's paths).
+No gate refused a call. No install, no download; every container `--rm`, network off, one at a time, nothing on the card.
+
+DONE
