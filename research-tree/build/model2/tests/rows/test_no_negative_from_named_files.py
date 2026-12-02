@@ -53,6 +53,8 @@ def test_the_guard_names_the_four_sets_by_hand(passed, short):
 
 def test_no_stored_wrong_row_is_of_a_guarded_file(passed):
     guarded = {q["question_id"]: set(q["guarded"]) for q in passed.read["questions"]}
+    for short, w in GUARD.items():                                 # and the hand-worked sets, not only the stored
+        guarded[qid(short)] |= set().union(*w.values())
     span_file = {q: p.span_file for q, p in passed.preps.items()}
     n = {"retriever": 0, "reader": 0, "linear": 0}
     for e in passed.read["retriever"]:
