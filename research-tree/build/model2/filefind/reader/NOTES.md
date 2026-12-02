@@ -1,0 +1,22 @@
+# mb-READ notes (the readers; plan rows C23, C24, C25, C26, C44; spec M4, M5, M6, M8, M10, M13, M14)
+
+Kept in this unit's own folder (not the copy's root). Written as the work went; the last line is written last.
+Copy `C:/model-build/units/mb-READ`, branch `mb/u/mb-READ`, cut from `mb/land` at 5a7d4f9d. Scratch:
+`C:/model-build/target-mb-READ/`. Tests through the lane, network off, `d2-embed-gpu:4`, one container at a time.
+
+## Read before code (2 Dec 2026)
+
+OVERRIDES.md; the five skills (reference text; property-based-testing with references/generating.md;
+train-sentence-transformers SKILL.md, its scripts not run); MODEL-BUILD-UNIT.md; the row; the owner's words
+(MODEL-BUILD-STATE.md head, 10:15, 15:15, about 15:27 UTC and the words after it to 16:48 UTC; DATA-CONTRACT-STATE.md);
+LANDING-NOTES.md; MECHANISMS-NEURAL.md in full; spec "Names used here", M4, M5, M6, M8, M10, M13, M14, "What stays to be
+measured", M9 point 3, M12 point 4; INVENTORY C23 to C26, C44; PD 24-27, 88, 118-119, 144, 255-256, 270-310, 407,
+425-452, 545-577; facts/reader-cards.md; counts/count5.py; ORCH sections 4 and 11; the handed-back sections of mb-MERGE,
+mb-TRAIN, mb-RETR and mb-ROWS (point 5 and its repair); the landed rows (content, draw, prepare, store, order),
+retriever (train), train (shards), channels (common, e, g), stores (changes, links, build); from the image:
+transformers 5.24.0's Trainer.training_step and get_batch_samples, sentence-transformers 6.3.0's CrossEncoder (its
+causal-LM branch and LogitScore) and Transformer.forward.
+
+## Progress (as the work went)
+- test_facts_line_both_forms.py: 4 passed in 4.34s (the ties, the channel facts and both forms worked by hand; the
+  pass stores each form cut). Left: the anchors, loss, decode, weights and loss-falls tests, broken copies, notes.
