@@ -22,3 +22,7 @@ causal-LM branch and LogitScore) and Transformer.forward.
   pass stores each form cut). Left: the anchors, loss, decode, weights and loss-falls tests, broken copies, notes.
 - test_anchors_exclude_judged_span.py: 4 passed in 8.25s (the pass's every item, a Hypothesis property over 300 drawn
   questions, the draw's wrong share over 2,000 draws, the disjoint pools). Left: loss, decode, weights, loss falls.
+- test_loss_item_independence.py: 3 passed in 8.97s (the hand case; a Hypothesis property over 300 cases; both
+  readers' items scored in a mixed-length batch equal to alone). On the way: the shards' meta sits under mb-TRAIN's
+  "extra" key (fixed in shards.py); the property's total is float32 (tolerance made relative). Left: decode, weights,
+  loss falls, broken copies.

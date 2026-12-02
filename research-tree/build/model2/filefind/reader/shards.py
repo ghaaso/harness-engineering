@@ -69,6 +69,7 @@ class ReaderShards:
         self.dir = Path(directory)
         self.set = ShardSet(self.dir)
         meta = json.loads((self.dir / "meta.json").read_text(encoding="utf-8"))
+        meta = meta.get("extra", {})
         if "reader" not in meta:
             raise ReaderDataError(f"{self.dir}: not a reader shard set")
         r = meta["reader"]
