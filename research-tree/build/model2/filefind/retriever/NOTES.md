@@ -129,3 +129,5 @@ $ docker run ... d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/re
     loads weights, and none are in the image.
 
 No gate refused a call. No install, no download; every container `--rm`, network off, one at a time, through the lane.
+
+DONE
