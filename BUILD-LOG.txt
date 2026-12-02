@@ -1,71 +1,52 @@
 #0 building with "desktop-linux" instance using docker driver
 
 #1 [internal] load build definition from Dockerfile
-#1 transferring dockerfile: 492B 0.0s done
+#1 transferring dockerfile: 1.19kB done
 #1 DONE 0.0s
 
 #2 [context lock] load .dockerignore
 #2 transferring lock: 2B done
 #2 DONE 0.0s
 
-#3 [internal] load metadata for docker.io/library/d2-embed-gpu:3
-#3 DONE 0.1s
+#3 [internal] load metadata for docker.io/library/d2-embed-gpu:4
+#3 DONE 0.0s
 
 #4 [internal] load .dockerignore
-#4 transferring context:
 #4 transferring context: 2B done
 #4 DONE 0.0s
 
-#5 [stage-0 1/4] FROM docker.io/library/d2-embed-gpu:3@sha256:5e6d62c7e5c5540e78b14e9792da753abfff6c5aa2cf55305550d3a13a2bc13e
-#5 resolve docker.io/library/d2-embed-gpu:3@sha256:5e6d62c7e5c5540e78b14e9792da753abfff6c5aa2cf55305550d3a13a2bc13e 0.0s done
-#5 DONE 0.1s
+#5 [stage-0 1/5] FROM docker.io/library/d2-embed-gpu:4@sha256:b26151212552ea2d452c60e54f5f76f0bf857fbf403efed58f41d7ab6be20205
+#5 resolve docker.io/library/d2-embed-gpu:4@sha256:b26151212552ea2d452c60e54f5f76f0bf857fbf403efed58f41d7ab6be20205 0.0s done
+#5 DONE 0.0s
 
 #6 [context lock] load from client
-#6 transferring lock: 3.31kB 0.0s done
+#6 transferring lock: 35B done
 #6 DONE 0.0s
 
-#7 [stage-0 2/4] COPY --from=lock wheels.lock /tmp/wheels.lock
+#7 [internal] load build context
+#7 transferring context: 85B done
 #7 DONE 0.0s
 
-#8 [internal] load build context
-#8 transferring context: 64.25MB 3.5s done
-#8 DONE 3.5s
+#8 [stage-0 2/5] COPY --from=lock grammars.lock /tmp/grammars.lock
+#8 CACHED
 
-#9 [stage-0 3/4] COPY . /tmp/wheels
-#9 DONE 0.1s
+#9 [stage-0 3/5] COPY parsers-linux-x86_64.tar.zst parsers.json /tmp/g/
+#9 CACHED
 
-#10 [stage-0 4/4] RUN pip install --no-index --no-deps --require-hashes --find-links /tmp/wheels -r /tmp/wheels.lock     && rm -rf /tmp/wheels /tmp/wheels.lock
-#10 0.592 Looking in links: /tmp/wheels
-#10 0.600 Processing /tmp/wheels/sortedcontainers-2.4.0-py2.py3-none-any.whl
-#10 0.602 Processing /tmp/wheels/iniconfig-2.3.1-py3-none-any.whl
-#10 0.604 Processing /tmp/wheels/pluggy-1.7.0-py3-none-any.whl
-#10 0.606 Processing /tmp/wheels/pytest-9.2.0-py3-none-any.whl
-#10 0.608 Processing /tmp/wheels/hypothesis-6.170.27-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
-#10 0.612 Processing /tmp/wheels/pyarrow-26.0.1-cp311-cp311-manylinux_2_28_x86_64.whl
-#10 0.675 Processing /tmp/wheels/tree_sitter_language_pack-1.28.0-cp311-abi3-manylinux_2_34_x86_64.whl
-#10 0.680 Processing /tmp/wheels/pyparsing-3.3.3-py3-none-any.whl
-#10 0.682 Processing /tmp/wheels/xxhash-4.1.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
-#10 0.685 Processing /tmp/wheels/aiohappyeyeballs-2.7.1-py3-none-any.whl
-#10 0.686 Processing /tmp/wheels/attrs-26.1.0-py3-none-any.whl
-#10 0.688 Processing /tmp/wheels/frozenlist-1.8.0-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl
-#10 0.690 Processing /tmp/wheels/aiosignal-1.4.0-py3-none-any.whl
-#10 0.691 Processing /tmp/wheels/multidict-7.2.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
-#10 0.693 Processing /tmp/wheels/propcache-0.5.4-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
-#10 0.695 Processing /tmp/wheels/yarl-1.25.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
-#10 0.698 Processing /tmp/wheels/aiohttp-3.14.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
-#10 0.702 Processing /tmp/wheels/torch_geometric-2.8.1-py3-none-any.whl
-#10 0.717 Installing collected packages: sortedcontainers, yarl, xxhash, tree-sitter-language-pack, torch-geometric, pytest, pyparsing, pyarrow, propcache, pluggy, multidict, iniconfig, hypothesis, frozenlist, attrs, aiosignal, aiohttp, aiohappyeyeballs
-#10 2.986 Successfully installed aiohappyeyeballs-2.7.1 aiohttp-3.14.5 aiosignal-1.4.0 attrs-26.1.0 frozenlist-1.8.0 hypothesis-6.170.27 iniconfig-2.3.1 multidict-7.2.1 pluggy-1.7.0 propcache-0.5.4 pyarrow-26.0.1 pyparsing-3.3.3 pytest-9.2.0 sortedcontainers-2.4.0 torch-geometric-2.8.1 tree-sitter-language-pack-1.28.0 xxhash-4.1.0 yarl-1.25.1
-#10 DONE 3.1s
+#10 [stage-0 4/5] RUN python - <<'PY'
+#10 DONE 3.4s
 
-#11 exporting to image
-#11 exporting layers
-#11 exporting layers 5.0s done
-#11 exporting manifest sha256:90afa2c818cb88951fbee157cd7bf4ae779e4d03ff20107980b5d3a9269d10e3 done
-#11 exporting config sha256:152c63f3af15c17dd2f7c48249bb6f9e1a11a113ae39b3306abc3e0f8071a7e4 done
-#11 exporting attestation manifest sha256:d0acdf68f2275e1a5832af274188f7f0e6e5b13eb7b206fadfe85ed12946c585 done
-#11 exporting manifest list sha256:b26151212552ea2d452c60e54f5f76f0bf857fbf403efed58f41d7ab6be20205 done
-#11 naming to docker.io/library/d2-embed-gpu:4 done
-#11 unpacking to docker.io/library/d2-embed-gpu:4
-#11 unpacking to docker.io/library/d2-embed-gpu:4 1.3s done
-#11 DONE 6.5s
+#11 [stage-0 5/5] RUN cp /tmp/g/parsers.json /opt/ts-pack/tree-sitter-language-pack/v1.28.0/manifest.json && rm -rf /tmp/g /tmp/grammars.lock
+#11 DONE 0.1s
+
+#12 exporting to image
+#12 exporting layers
+#12 exporting layers 5.2s done
+#12 exporting manifest sha256:45958316751749fd230af0dac9dacbeab66fa1a8205ee2b721e7e41abb6e8731 0.0s done
+#12 exporting config sha256:36c2cb1b843400ae1b2831c5b99675f76a25f00551dbaac9e5535cd1df8061b4 0.0s done
+#12 exporting attestation manifest sha256:24b2d733b0c0d05a94690973650ba28004caa7d3f39b2499e1514773dc63748d 0.0s done
+#12 exporting manifest list sha256:5d23bc4431f73bae78b213d6b12eb11ce934147cdc91932aa4e5e98fc20a7c02 0.0s done
+#12 naming to docker.io/library/d2-embed-gpu:5 done
+#12 unpacking to docker.io/library/d2-embed-gpu:5
+#12 unpacking to docker.io/library/d2-embed-gpu:5 1.6s done
+#12 DONE 6.9s
