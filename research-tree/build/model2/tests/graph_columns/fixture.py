@@ -126,3 +126,34 @@ def build(tmp):
             message_vectors=VectorStore.from_vectors(shas[1:], rng.normal(size=(len(shas) - 1, 4))) if vec else None)
         out[name] = (inp, rp)
     return out
+
+
+# --- the first stage on the fixture ----------------------------------------------------------------------------------
+RIGHT = {"q1": {"pkg/util.py", "tests/test_core.py"}, "q2": {"pkg/core.py"}, "q3": {"pkg/util.py", "docs/readme.md"}}
+NEVER = {"q1": {"pkg/core.py", "gone.py"}, "q2": set(), "q3": set()}   # q1's own patch files
+
+
+def first_stage(fx, spec):
+    """({question: QuestionTable}, {q1, q3: Rows drawn with seed 11, weight 1})."""
+    from filefind.graph.columns import raw_columns
+    from filefind.graph.first_stage import question_table, select_rows
+    tables = {q: question_table(raw_columns(fx[q][0]), spec, RIGHT[q]) for q in sorted(fx)}
+    rng = np.random.default_rng(11)
+    return tables, {q: select_rows(tables[q], NEVER[q], rng, weight=1.0) for q in ("q1", "q3")}
+
+
+def with_sampled(r, k, pi):
+    """The rows with their last k wrong rows marked as drawn with probability pi (the fixture's rows are all taken
+    whole: the folder walk of block E reaches every file)."""
+    import dataclasses
+    p, s = r.pi.copy(), r.sampled.copy()
+    p[-k:], s[-k:] = pi, True
+    return dataclasses.replace(r, pi=p, sampled=s)
+
+
+def duplicated(r, k):
+    """The rows with their last k rows written twice, each taken whole (probability 1)."""
+    import dataclasses
+    idx = list(range(len(r.label))) + list(range(len(r.label) - k, len(r.label)))
+    return dataclasses.replace(r, X=r.X[idx], b=r.b[idx], label=r.label[idx], pi=np.ones(len(idx)),
+                               sampled=np.zeros(len(idx), dtype=bool))

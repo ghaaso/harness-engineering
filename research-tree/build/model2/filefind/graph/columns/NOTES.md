@@ -109,3 +109,5 @@ No gate refused a call. No install, no download, no container started.
   passes through the lane (5 passed). Left: manifest, offset order, first stage (rows, linear, trees, arms, report).
 - `test_manifest_count.py` (3 passed) and `test_zero_learned_part_offset_order.py` (2 passed) through the lane; the
   first stage (stage, trees, arms) is written, untested. Left: arms, recall report, weights-used tests; broken copies.
+- `test_weights_used.py` (4 passed): linear exact; trees question weight 2 = written twice only with min_data_in_leaf 0
+  (LightGBM estimates leaf counts from hessians; handed back). Left: arms and recall tests; broken copies; notes.
