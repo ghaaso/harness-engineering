@@ -36,3 +36,106 @@ causal-LM branch and LogitScore) and Transformer.forward.
   steps each: loss 34.8/38.0/12.9/13.1 -> 0.024/0.012/0.008/0.015; right-wrong score gap 0 -> 15.2/16.8/15.4/14.5).
   First run at 24 steps: the loss fell 34.8 -> 8.5 by a constant shift only (gap 0.02): too few steps for a random
   toy, so the passes went from 6 to 40 and the gap check kept. Left: broken copies, two-pass reading, notes.
+
+## Checkpoint (window line reached after the six tests; written before the broken copies and the final run)
+
+## What was built (`research-tree/build/model2/filefind/reader/`)
+
+| file | what |
+|---|---|
+| `facts.py` | C25, M4, M5 point 3: `span_facts` (E named/frames, L and S ranks by M1's rank rule, P votes), `ties` (joint events and age of the last from the store's touches, merges excluded; directed link kinds from `stores.neighbors`), `render` in PD 288-289's order, `FactsLine` (forms anchor / start / none; `anchors_of` never holds the judged span), `facts_line_for`, `draw_anchors` (the truth, each anchor wrong with p 1/10 from the reader's wrong pool) |
+| `templates.py` | C23, C24, M5 point 2: one (query, document) per item; the 150 M pair as count5 built it; the 0.6 B in the card's frame with count5's instruction; nothing cut; left padding for the causal reader |
+| `shards.py` | CP 269-272: each reader's items pre-tokenized in mb-TRAIN's shard format; `ReaderCollator` (a micro-batch of questions; weights = question weight / p) |
+| `loss.py` | M4 (b), M13 point 3, M9 point 3: `item_terms`, `WeightedYesNoLoss` (a loss class over the library's CrossEncoder), `divisor_of` (three readings, one must be named) |
+| `recipe.py` | M6 point 2: `ReaderRecipe`, every value required (no recipe on file) |
+| `train.py` | M14: the transformers Trainer directly (the library's trainer needs `datasets`), the global batch by accumulation with its divisor per step (`get_batch_samples`, `loss_is_scaled_for_ga`), constant rate after a linear warm-up, mb-TRAIN's status |
+| `read.py` | C44, M10, M8 point 3: `score_items`, `file_scores` (best span), `graph_family_order` (the 16 in the reader's order, then the rest of the list) |
+
+Models: sentence-transformers 6.3.0's CrossEncoder for both (its sequence-classification path for the 150 M; its
+causal-LM path with LogitScore = logit(yes) - logit(no) for the 0.6 B), checked by hand on a tiny Qwen3.
+
+## Handed back (open in the designs and the specification; each built as the text reads or as a required argument)
+
+1. **The recipe of both readers** (M6 point 2). Neither card states one (facts/reader-cards.md: gte "fine-tuning: not
+   shown"; Qwen3-Reranker "not stated on the card"); the papers are not on the PC and fetching is outside the unit.
+   Every value of `ReaderRecipe` is required; the tests use a toy's.
+2. **The sequence of the anchors draw and the cut** (mb-ROWS point 5). `question_rows` cuts each item's content with
+   the caller's `facts_line` before it draws `with_anchors` (prepare.py: contents, then `item_draws`), so a facts line
+   cannot follow the draw; the stored flag and the stored line can disagree. Not changed (mb-ROWS's file). The caller
+   must pass the anchor form or the none form per question; who draws "half the examples with anchor facts" is open.
+3. **The facts line's wording and formats**: the designs name the facts, not their words; built as `render` writes
+   them (PD's order, per anchor file, whole days, 3 significant digits, ranks as M1's rule gives them). "Named" and
+   "trace frame" taken per file. The anchors' order is the caller's (at use: by pass-1 score, not stated).
+4. **"One wrong anchor in ten"** read as each anchor replaced with probability 1/10 (not an exact share, not added).
+   An anchor in the judged span's own file (another span) stays: at use pass 2 has it too.
+5. **The graph family and the two draws**: whether its items take the 1/2 anchors draw and the 15 % drop (mb-ROWS
+   applies the drop to every item); built: the start form always written, the drop as stored.
+6. **The divisor of the loss** (mb-TRAIN point 5): "questions", "question_weight" or "item_weight", required; whether
+   M9's weights enter the loss as well as the order (mb-RETR point 5): `question_weight` is required per question.
+7. **The global batch's unit** (questions or items; mb-TRAIN point 8): built as questions per step, micro-batches of a
+   whole number of questions.
+8. **The kind tag and the joins** ("[kind] question"; path, facts, code one per line): a rendering, the same for both.
+9. **Two-pass reading with anchors and closure (C26) is not built**: the window ran out first. Open in any case: the
+   closure's order "by tie strength" (rule not given), how pass 2 is trained (CP silent), the cut is mb-CALIB's cost
+   cut on pass 1 (M12 point 4).
+10. **The shards' fixed length** is the caller's (mb-TRAIN point 1); a longer item raises.
+11. The toy tokenizers and models are stand-ins; the real tokenizers' token counts (the 76-token frame) are not
+    checked here (not in the image).
+
+## Broken copies (scratch `C:/model-build/target-mb-READ/broken`, one mutation at a time from a fresh copy, shown by diff, through the lane; the passing runs are the final run below)
+
+```
+== broken facts.py:
+<         return tuple(a for a in self.refs if a.span_id != span_id)
+>         return tuple(self.refs)
+1 failed in 5.13s
+== broken facts.py:
+<         age = min(age_days(asked_at, t) for t in joint) if joint else None
+>         age = max(age_days(asked_at, t) for t in joint) if joint else None
+1 failed in 1.42s
+== broken loss.py:
+<         return item_terms(self.scores(features), labels, weights).sum() / divisor
+>         s = self.scores(features); return item_terms(s - torch.logsumexp(s, 0), labels, weights).sum() / divisor
+1 failed in 3.43s
+== broken shards.py:
+<         w = qw / np.asarray(rows["p"], dtype=np.float64)
+>         w = qw
+1 failed in 8.48s
+== broken templates.py:
+<         return [tok.cls_token_id] + _ids(tok, query) + [tok.sep_token_id] + _ids(tok, document) + [tok.sep_token_id]
+>         return [tok.cls_token_id] + _ids(tok, query) + [tok.sep_token_id] + _ids(tok, document)[:40] + [tok.sep_token_id]
+<                 + _ids(tok, document) + _ids(tok, QWEN_SUFFIX))
+>                 + _ids(tok, document)[:40] + _ids(tok, QWEN_SUFFIX))
+1 failed in 5.20s
+== broken loss.py:
+<         return out.float()
+>         return out.float().detach().requires_grad_()
+1 failed in 11.92s
+```
+
+## Final run: the row's six commands as written, MB_COPY=C:/model-build/units/mb-READ, on commit f21f5ccb (only NOTES.md uncommitted), through the lane, one container at a time
+
+```
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_facts_line_both_forms.py
+4 passed in 2.99s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_anchors_exclude_judged_span.py
+4 passed in 5.72s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_loss_item_independence.py
+3 passed in 10.75s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_loss_falls.py
+1 passed in 70.82s (0:01:10)
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_inputs_decode_same_content.py
+1 passed in 5.71s
+exit 0
+$ docker run --rm --network none -v $MB_COPY:/w -w /w -e PYTHONPATH=/w/research-tree/build/model2/ --entrypoint python d2-embed-gpu:4 -m pytest -q research-tree/build/model2/tests/reader/test_weights_used.py
+3 passed in 10.57s
+exit 0
+```
+
+No gate refused a call. No install, no download; every container `--rm`, network off. Not run: anything on the card.
+
+DONE
