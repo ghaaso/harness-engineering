@@ -63,3 +63,30 @@ record does say who started the session; the rule assumes a launch record names 
 Not established: what the order of the entries means (hypothesis: the first is the session that launched it, the rest
 the line it came from; f0150aac, the later file, is first), whether 1b7426f3 and 89f78c7f are related the same way, and
 how many sessions overall carry such a record. Settle the record's meaning on every such file before changing the rule.
+
+## His words, 3 Dec about 02:50, unedited (on the drag; they outrank the list above)
+
+"Stop jumping straight to fixing it. You have to first investigate, analyze, and hypothesize whether your actual
+analysis is correct or not. Okay. And I told you to tell me the rules as well."
+
+"Also, if the move doesn't fit, it pushes the other node and like makes space for it instead of overlapping. Like that
+would be a better thing. And if every mouse move lays out and redraws the whole picture, then I mean, there's a pretty
+good solution to that if you think on it right now. We don't really have to draw out the whole picture. Hope."
+
+## The drag design that follows from them (reasoned by 1e12e9ae; nothing built, nothing measured)
+
+Order: measure one drag on the real window first (time of the move step and of the frame), so the cause is a
+measurement and not a reading of the code. Then:
+
+1. While a box is held, no layout of the picture. The step computes only the held box's place and the boxes it pushes;
+   the page moves those boxes by their transforms and redraws only the lines that end on them. The whole picture is
+   laid out once, at the drop. (What diagram editors do; the page already places each box by a transform.)
+2. A box that is in the way is pushed, not overlapped: along the direction of least overlap, and a pushed box pushes
+   the next one in turn. The classical problem is node overlap removal; the interactive form is the one grid dashboards
+   use. Pushed boxes are placed from where they stood when the drag began, each frame anew, so they come back when the
+   held box moves away; their new places are kept only at the drop.
+3. The edges of the page still hold: where the pushed boxes have no room left, the held box stops, as now.
+4. One rule for every box, the Hooks box included (today only session boxes are held).
+5. Saved places are checked by the same rule whenever the layout changes, so a place saved under an older layout
+   cannot leave two boxes on each other (seen 3 Dec: the Hooks box on a session box).
+6. The held box is drawn above the others while it is held.
