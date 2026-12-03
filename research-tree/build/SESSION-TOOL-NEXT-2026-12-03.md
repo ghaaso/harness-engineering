@@ -180,3 +180,20 @@ Open on the drag:
   them is not known here; the bundle target is `nsis` only; the window's debugging port and its embedded page view
   are WebView2's.
 - Nobody here can run a Mac build: the teammate's first start is its test. Unsigned, macOS asks him to allow it by hand.
+
+## Built 3 Dec about 16:15: the Mac disk image (his "Yes, build on GitHub"; record r58-0089)
+
+- The repository is public, so the hosted Mac machine costs nothing. Build file `.github/workflows/session-tool-mac.yml`;
+  it runs for a push to the side line `bilal/mac-build` (kept for that, it is the trigger) or by hand.
+- Run 47092073709 was cancelled at once: the machine label `macos-14` is retired. Run 47092189672 on `macos-latest`
+  built it at the first full try: `session-tool_0.1.0_universal.dmg`, 7.9 MB, for both kinds of Mac, signed ad hoc
+  (no Apple certificate). Rust 1.100.0 from the workspace's own toolchain file.
+- The port so far is two changes: off Windows `guard::win_resolve` resolves paths the system's own way
+  (`posix_resolve`), and the desktop app's records are looked for under `Library/Application Support`.
+- NOT TESTED: nobody has started it on a Mac. Read from the code, not seen running: whether the page fills (session
+  folders by `dash` of a Mac path), whether the desktop app's records are found (their Mac place is a guess; without
+  them starters come from the session files alone), the file fences in `guard.rs` (written for Windows paths: opening a
+  file from the page may be refused), opening an editor, the hook logs. The teammate's first start is the test: what he
+  sees on the first page, and any error line, come back here.
+- To allow it on the Mac: open the disk image, drag the program to Applications, then right-click it and choose Open
+  (once). If macOS says it is damaged: `xattr -dr com.apple.quarantine /Applications/session-tool.app` in Terminal.
