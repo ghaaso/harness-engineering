@@ -90,3 +90,23 @@ measurement and not a reading of the code. Then:
 5. Saved places are checked by the same rule whenever the layout changes, so a place saved under an older layout
    cannot leave two boxes on each other (seen 3 Dec: the Hooks box on a session box).
 6. The held box is drawn above the others while it is held.
+
+## Measured 3 Dec about 03:05: why a dragged box is slow (his "Measure now only"; nothing changed in the tool)
+
+Measured on the installed program's own window through WebView2's debugging port (scripts in this session's
+scratchpad: measure-drag.mjs, measure-drag2.mjs), first page, 11 boxes, window 1600 by 1000, a 240 Hz screen.
+
+- The hypothesis written above (every move lays out and redraws the whole picture, and that is the cost) is REFUTED at
+  this size. Frame time 4.2 ms at rest and 4.2 ms during the drag (median, p90 and max within 0.2 ms); the frame step
+  that lays out and draws took 1.0 ms median, 2.2 ms at most; the move step 0.1 ms; no long task.
+- What is slow is the box, not the frames. Dragged straight up into free space at one pixel a frame, after 60 frames
+  (250 ms) the pointer was 59 px away and the box had moved 5 px; held still, it arrived (57 of 59 px) within 90 more
+  frames. To the right the same: pointer 118 px, box 10 px, then 115 px after holding still.
+- Cause, in the page's style sheet (`app/src-tauri/front/index.html` line 44): every box has
+  `transition: transform .5s cubic-bezier(.3, .1, .2, 1)`. Each mouse move sets a new place and the half-second glide
+  starts again from its slow beginning, so the box trails the pointer until the pointer stops. The glide is meant for
+  boxes moving to a new layout; it also applies to the box in his hand.
+- So step 1 of the design above ("no layout while a box is held") is not needed for speed at this size; not measured on
+  a level with many more boxes. What is needed: the held box follows the pointer with no glide; boxes it pushes may glide.
+- In the drag across other boxes the box also stopped short (pointer -219, 170; box -132, 86, unchanged after holding
+  still): the hold rule, as designed today.
