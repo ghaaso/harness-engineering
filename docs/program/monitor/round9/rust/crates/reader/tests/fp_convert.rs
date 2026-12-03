@@ -312,7 +312,10 @@ fn the_pages_sessions_carry_starter_and_status_as_known_and_no_parent() -> Res<(
         {
             brought = brought.saturating_add(1);
             if !shown.contains(id.as_str()) {
-                wrong.push(format!("{}: its starter {id} is not among the page's sessions", s.id));
+                wrong.push(format!(
+                    "{}: its starter {id} is not among the page's sessions",
+                    s.id
+                ));
             }
         }
     }

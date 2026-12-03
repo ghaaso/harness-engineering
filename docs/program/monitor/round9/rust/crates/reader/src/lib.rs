@@ -44,6 +44,11 @@ const ASK_WINDOW_MS: f64 = 48.0 * 3_600_000.0;
 /// PC's names (R-052), and a fixture's home gives the fixture's records, never the real ones.
 #[must_use]
 pub fn app_data_of(home: &Path) -> PathBuf {
+    // macOS keeps a user's application data under Library/Application Support. Where the desktop app keeps its records
+    // there was not seen on a Mac (2026-12-03): if they are not under it, the page rests on the session files alone.
+    if cfg!(target_os = "macos") {
+        return home.join("Library").join("Application Support");
+    }
     home.join("AppData").join("Local")
 }
 

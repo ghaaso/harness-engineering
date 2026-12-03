@@ -736,9 +736,35 @@ fn normalize_segments(tail: &str) -> String {
     segs.join("\\")
 }
 
+/// `path.posix.resolve(base, raw)` for an absolute `base`, for a program that runs on macOS or Linux. A backslash in
+/// `raw` is a separator too: the callers write their relative steps the Windows way.
+fn posix_resolve(base: &str, raw: &str) -> String {
+    let raw = raw.replace('\\', "/");
+    let whole = if raw.starts_with('/') {
+        raw
+    } else {
+        format!("{base}/{raw}")
+    };
+    let mut segs: Vec<&str> = Vec::new();
+    for s in whole.split('/') {
+        match s {
+            "" | "." => {}
+            ".." => {
+                segs.pop();
+            }
+            other => segs.push(other),
+        }
+    }
+    format!("/{}", segs.join("/"))
+}
+
 /// `path.win32.resolve(base, raw)` for an absolute `base`. A drive-relative path on another drive (`D:x`) is taken
 /// from that drive's root, where Node may take that drive's current folder: outside the repository either way.
 pub fn win_resolve(base: &str, raw: &str) -> String {
+    // on macOS and Linux the paths are the system's own (the owner, 2026-12-03: a Mac build)
+    if !cfg!(windows) {
+        return posix_resolve(base, raw);
+    }
     let r = parse_root(raw);
     let mut device = r.device;
     let mut tail = format!("{}\\", r.tail);

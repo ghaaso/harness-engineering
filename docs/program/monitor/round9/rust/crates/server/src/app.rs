@@ -181,7 +181,11 @@ pub fn repository_of(start: &Path) -> PathBuf {
     let named = std::fs::read_to_string(top.join(".git"))
         .ok()
         .and_then(|text| {
-            let dir = text.trim().strip_prefix("gitdir:")?.trim().replace('\\', "/");
+            let dir = text
+                .trim()
+                .strip_prefix("gitdir:")?
+                .trim()
+                .replace('\\', "/");
             let at = dir.find("/.git/worktrees/")?;
             dir.get(..at).map(PathBuf::from)
         });
