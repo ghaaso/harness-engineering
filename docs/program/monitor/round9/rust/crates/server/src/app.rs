@@ -170,6 +170,71 @@ pub fn session_folders(repo: &str, home: &str) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The repository a folder belongs to: the nearest folder at or above it that holds `.git`; where that is a work
+/// tree's file (`gitdir: <repository>/.git/worktrees/<name>`), the repository it names, so a session run in a work
+/// tree counts for its repository. The folder itself when none holds `.git`.
+#[must_use]
+pub fn repository_of(start: &Path) -> PathBuf {
+    let Some(top) = start.ancestors().find(|d| d.join(".git").exists()) else {
+        return start.to_path_buf();
+    };
+    let named = std::fs::read_to_string(top.join(".git"))
+        .ok()
+        .and_then(|text| {
+            let dir = text.trim().strip_prefix("gitdir:")?.trim().replace('\\', "/");
+            let at = dir.find("/.git/worktrees/")?;
+            dir.get(..at).map(PathBuf::from)
+        });
+    named.unwrap_or_else(|| top.to_path_buf())
+}
+
+/// Whether `<home>/.claude/projects` holds a sessions folder for this repository.
+#[must_use]
+pub fn has_sessions(repo: &Path, home: &str) -> bool {
+    Path::new(home)
+        .join(".claude")
+        .join("projects")
+        .join(dash(&repo.to_string_lossy()))
+        .is_dir()
+}
+
+/// The repository whose sessions were written last, for a start outside any project: the Start menu starts the program
+/// in its own folder, which holds no session, and the page then showed the Hooks box alone (the owner, 2026-12-03).
+/// Session files are taken newest first; a file's own `cwd` names the folder its session ran in (the folder's name
+/// under `projects` does not: `dash` loses the separators), and the answer is the first [`repository_of`] such a
+/// folder that still exists and has a sessions folder. `None` where no session file leads to one.
+#[must_use]
+pub fn last_project(home: &str) -> Option<PathBuf> {
+    let store = Path::new(home).join(".claude").join("projects");
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&store)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|d| std::fs::read_dir(d.path()).ok())
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|f| f.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
+        .filter_map(|p| Some((p.metadata().ok()?.modified().ok()?, p)))
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files
+        .iter()
+        .filter_map(|(_, file)| ran_in(file))
+        .map(|folder| repository_of(&folder))
+        .find(|repo| repo.is_dir() && has_sessions(repo, home))
+}
+
+/// The folder a session file says its session ran in: the first `cwd` among its first lines.
+fn ran_in(file: &Path) -> Option<PathBuf> {
+    use std::io::BufRead;
+    let text = std::io::BufReader::new(std::fs::File::open(file).ok()?);
+    text.lines()
+        .take(60)
+        .filter_map(Result::ok)
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(&line).ok())
+        .find_map(|v| v.get("cwd").and_then(|c| c.as_str()).map(PathBuf::from))
+}
+
 /// Opens the listening socket on 127.0.0.1 (never another address).
 ///
 /// # Errors

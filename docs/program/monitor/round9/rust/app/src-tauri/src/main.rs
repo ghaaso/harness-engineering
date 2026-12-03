@@ -248,8 +248,23 @@ fn options(front: PathBuf) -> Result<Options, Box<dyn std::error::Error>> {
     let mut argv = all.get(1..).unwrap_or_default().to_vec();
     if !argv.iter().any(|a| a == "--repo") {
         let here = std::env::current_dir()?;
+        // started in a project: that project. Started anywhere else (the Start menu starts it in its own folder): the
+        // repository whose sessions were written last, so the page is never empty for want of a folder
+        let home = argv
+            .iter()
+            .position(|a| a == "--home")
+            .and_then(|k| argv.get(k.saturating_add(1)).cloned())
+            .or_else(|| std::env::var("USERPROFILE").ok())
+            .or_else(|| std::env::var("HOME").ok())
+            .unwrap_or_default();
+        let started_in = repository_root(&here);
+        let repo = if app::has_sessions(&started_in, &home) {
+            started_in
+        } else {
+            app::last_project(&home).unwrap_or(started_in)
+        };
         argv.push("--repo".to_owned());
-        argv.push(repository_root(&here).to_string_lossy().into_owned());
+        argv.push(repo.to_string_lossy().into_owned());
     }
     let default_front = move || front.clone();
     Ok(app::parse_options_from(
