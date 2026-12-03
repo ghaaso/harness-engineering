@@ -118,3 +118,13 @@ Files read 716; files with at least one call 715; calls and records 78,945; pars
 tool result without a call 0, timestamp 0; skipped as `<synthetic>` 159; 23 seconds in the image with the network off.
 Records on disk: 81 MB (`calls.jsonl`), 14 MB (`sessions.jsonl`), outside the repository.
 DONE 2026-12-03T16:34Z
+
+## Repair of B1
+
+Finding B1 of review-0.4 (the dead share of count (1) was too low).
+- (a) `compose` now counts a reference only while the item is still in the window: a reference at call k is ignored if k is after the end of the item's epoch (a compaction came between). Such an item is dead from the call after it was made to the end of its epoch.
+- (b) `command_paths` skips a whole `cd`/`pushd` segment, so the folder moved into is not a reference. Extensionless file paths (`/r/Makefile`) still count. A folder named by another command (`ls /r/pkg`) still counts: not changed.
+- Tests (hand-made fixtures, failing on the old code, passing now): `test_b1a_item_before_compaction_is_dead`, `test_b1b_cd_folder_is_not_a_reference` in test_reader.py. Whole counts folder: 31 passed.
+- `python -m counts recount` cannot show the new shares: it reads the stored `comp` from calls.jsonl, which the old reader wrote. Only `run` over the transcripts recomputes it, so the old and new dead share are not computed here (the review's estimate: long sessions 0.1065 to about 0.16).
+
+DONE 2026-12-03T17:32Z

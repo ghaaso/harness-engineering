@@ -126,3 +126,35 @@ def test_counts(tmp_path):
     s1 = [x for x in r["catalog_p"] if x["item"] == "s1" and x["group"] == "main"][0]
     assert s1["p_session"] == 1 and s1["p_call"] == 1 / 5
     assert r["count1_composition"]["all"]["calls"] == 7 and r["count1_composition"]["under50"]["calls"] == 7
+
+
+def _win(mid, t, w, blocks):
+    return asst(mid, t, (0, 0, w, 1), blocks)
+
+
+def test_b1a_item_before_compaction_is_dead(tmp_path):
+    recs = [_win("m1", "2026-01-01T00:00:00Z", 1000, [tool("t1", "Read", file_path="/r/a.py")]), res("t1", "x" * 400),
+            _win("m2", "2026-01-01T00:00:01Z", 1100, [{"type": "text", "text": "a"}]),
+            _win("m3", "2026-01-01T00:00:02Z", 1200, [{"type": "text", "text": "a"}]),
+            _win("m4", "2026-01-01T00:00:03Z", 1300, [{"type": "text", "text": "a"}]),
+            _win("m5", "2026-01-01T00:00:04Z", 200, [{"type": "text", "text": "a"}]),  # compaction
+            _win("m6", "2026-01-01T00:00:05Z", 300, [tool("t6", "Read", file_path="/r/a.py")]), res("t6", "y" * 40)]
+    p = tmp_path / "proj" / "S.jsonl"
+    write(p, recs)
+    _, calls = read_transcript(p, "proj/S.jsonl", Counter())
+    assert [x["comp"]["dead"] for x in calls[:4]] == [0, 100, 100, 100]  # dead from the call after, to the epoch's end
+    assert [x["comp"]["again"] for x in calls[:4]] == [0, 0, 0, 0]
+    assert calls[5]["ws"] == 0  # the read after the compaction finds nothing of the old item
+
+
+def test_b1b_cd_folder_is_not_a_reference(tmp_path):
+    assert command_paths("cd /r/pkg && make", CWD) == []
+    assert command_paths("cat /r/Makefile /r/bin/run", CWD) == ["/r/Makefile", "/r/bin/run"]  # extensionless files stay
+    recs = [_win("m1", "2026-01-01T00:00:00Z", 1000, [tool("t1", "Grep", pattern="x", path="/r/pkg"), tool("t2", "Read", file_path="/r/Makefile")]),
+            res("t1", "x" * 400), res("t2", "y" * 400),
+            _win("m2", "2026-01-01T00:00:01Z", 1100, [tool("t3", "Bash", command="cd /r/pkg && cat /r/Makefile")]), res("t3", "z")]
+    p = tmp_path / "proj" / "S.jsonl"
+    write(p, recs)
+    _, calls = read_transcript(p, "proj/S.jsonl", Counter())
+    assert calls[1]["ws"] == 100 and calls[1]["comp"]["again"] == 100  # only the Makefile; the Grep result is dead
+    assert calls[1]["comp"]["dead"] == 100
