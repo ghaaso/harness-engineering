@@ -40,3 +40,12 @@ def test_network_is_off():
     except OSError:
         reached = False
     assert not reached
+
+
+def test_git_runs_offline(tmp_path):
+    import subprocess
+    run = lambda *a: subprocess.run(['git', '-C', str(tmp_path), *a], check=True, capture_output=True, text=True).stdout
+    run('init', '-q'); (tmp_path / 'a.py').write_text('x = 1\n')
+    run('-c', 'user.name=t', '-c', 'user.email=t@t', 'add', 'a.py')
+    run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'one')
+    assert run('log', '--format=%s').strip() == 'one'
