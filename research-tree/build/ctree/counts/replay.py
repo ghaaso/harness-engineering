@@ -307,7 +307,8 @@ class Replay:
         feats = []
         for a in c["acts"]:
             places, ids, unknown = self.features(a, cwd, t0)
-            feats.append((a, places, ids, unknown, places[0][0] if places else rc))
+            # the act's home (its handles' store): the session's repository, else that of its first path
+            feats.append((a, places, ids, unknown, rc or (places[0][0] if places else "")))
         # 0. the catalog's uses: brought only by an earlier call of the window
         for a, *_ in feats:
             self.catalog_use(w, a)
