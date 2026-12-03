@@ -272,3 +272,62 @@ had no error met again). 21 minutes 48 s in the image with the network off, near
 
 Earlier, on Twin-ai (2 sessions, 528 calls): 143 needs, all inside their window (15 after a write); nothing counted.
 DONE 2026-12-03T17:17Z
+
+## Repair of B2-B4 (review 0.4)
+
+This section replaces choice 7 and adds to "Output format" and "Commands" above; where they disagree, this section holds.
+
+**B2. A read is the files a reading program reads.** The design's item is a tool result (D 146); a thing "read again"
+(D 1118) is a file whose content entered a result before. So a Bash act reads only the file arguments of a
+`READ_PROGRAMS` program **in its own segment** (and that program's input redirect `< f`), normalised against the cwd
+after any earlier `cd` of the command (`bash_reads`). Never: a folder (`cd`, `ls`, or a path the map knows as a
+folder), a script another segment runs (`python x.py | tail -3` reads nothing), another segment's paths, an output
+redirect's target, or the file of `sed -i`. A Read act reads its file, as before. Only these places are filed as
+entries and checked for reads again; the access path still runs on all of the act's places (0.2's keys).
+- 0.2's records keep no command (its `keys` are every path word of all segments), so the replay takes each Bash
+  command from the transcript by tool-use id: `run ... --transcripts <0.2's transcript root>` (mount
+  `~/.claude/projects` read-only at `/transcripts` and pass `--transcripts /transcripts`). Without it no Bash act is a
+  read. `maps` in `replay-counts.json` adds `bash:command-found`, `bash:command-missing`, `bash:no-command` (acts that
+  reached the replay without `reads`) and `bash:transcript-unreadable`. Read places add to the `resolve:*` tallies.
+- What 0.2's B1(b) repair changes in `keys` does not change what is read: reads come from the command alone.
+
+**B3. Every total the verdict reads is pinned.** `test_b3_every_union_the_verdict_reads` gives `totals` ten hand-made
+need records whose routes differ (reach only, ids at 0.03 only, ctx only, tmpl only, place with reach unknown, all
+unknown, none, ids from 0.01 up, one inside its window, one changed) and asserts every row: each route, `handles`,
+`place+reach`, `place+ids@s`, `place+reach+ids@s`, `all@s`, `beyond_place@s` and the `budget:*` rows.
+`test_b3_totals_of_the_replay_and_the_note_on_handles` asserts `handles`, `place+reach`, every `all@s` and all 20
+`budget:*` rows on the replay of the shared scenario.
+- **The template brings a repeated error by construction.** The failing act's own template names the error's entry,
+  and an error is brought up to and including that act, so `tmpl` is true for every counted error-again need and
+  `handles` never comes out below them. "Handles add nothing beyond names" (plan 125) is therefore decided by `ctx`
+  (command words equal to the stored error's, also counted up to the failing act) and by how often errors repeat at all.
+  `replay-counts.json` now says so: `handles: {note, error_again_counted}`. Read `counted.*.routes.ctx` and
+  `handles.error_again_counted` beside `handles`.
+- On replay output, M6 (`handles` without ctx) stays equivalent for the reason above: a handle can only name an error
+  entry, and tmpl always does. It fails the hand-made test, where a ctx-only need exists.
+
+**B4. Catalog c's distinctive name parts are tested.** `test_b4_catalog_c_uses_only_distinctive_name_parts`: skills
+`review-code` and `review-docs` share "review"; an act naming "review" brings neither, one naming "code" brings
+`review-code`. The rule itself is unchanged (choice 14).
+
+**Tests** (`ctree-counts:1`, network off): `test_replay.py` 14 passed. Before the fix, 5 of the 6 new tests failed:
+the three B2 tests (`bash_reads` and `load(..., transcripts=)` missing; the probe gave needs at calls 2, 3, 4 of job B,
+the script, the repository folder and a folder, against 4 alone) and the two B3 tests (one on a hand value of mine,
+corrected; the other for want of the `handles` note). The union rows and B4 passed on the old code: its arithmetic was
+right and untested. Each change below, one at a time on the fixed `replay.py`, fails `test_replay.py`:
+
+| change | failed |
+|---|---|
+| M6: `handles` without ctx | 1 |
+| `handles` without tmpl | 1 |
+| `place+reach` without reach | 2 |
+| `all@s` without handles / without reach / at one share for every s | 1 / 1 / 1 |
+| `place+reach+ids@s` without reach; `place+ids@s` with reach | 1; 1 |
+| a `budget:*` unknown read as false | 2 |
+| M16: catalog c from all name parts | 1 |
+| B2: the old rule (every path word of an act with a reading program) | 1 |
+| B2: segments ignored; folders kept; `cd` ignored; an output redirect read | 2; 1; 1; 1 |
+
+No run on real data was made for this repair; 0.3a's smoke totals above were made under the old rule (107 of its 112
+needs were Bash acts) and no longer stand.
+DONE 2026-12-03T17:39Z
