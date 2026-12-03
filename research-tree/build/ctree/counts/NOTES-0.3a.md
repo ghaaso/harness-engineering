@@ -248,3 +248,27 @@ the count of failures of `test_replay.py`, 8 tests):
 
 One change survived and is equivalent: counting a read again as brought up to its own call (`upto = call`) changes
 nothing, because the reads again of a call are checked before its lookups run; the two guards are redundant on purpose.
+
+## Smoke run (one repository, six sessions; totals only)
+
+`--folder=-Users-eash-Repos-harness-engineering-kit --max-files 6` (the six earliest kit sessions), code at 3602daf4
+(before choice 13 was changed to the session's repository; it changes only where error entries are filed, and this run
+had no error met again). 21 minutes 48 s in the image with the network off, nearly all of it building maps.
+
+- Read: 6 transcripts, 357 calls. Maps: 11 opened, 1 unavailable (a commit the kit clone lacks); 7 kit maps on disk,
+  about 0.87 GB each. Path resolutions: 408 by the reflog, 69 outside every repository.
+- Needs: 112 reads again, 0 errors met again. By scope: 82 inside their window (11 of them after a write), 30 in another
+  job (11 changed, 14 change unknown, 5 unchanged). Counted (scope not `window`, changed not true): **19 needs, 51,665
+  tokens** (2,689,707 token-calls of residence).
+- Routes over the 19 (true / false / unknown): place 0 / 19 / 0; reach 1 / 6 / 12; ids at every share 2 / 6 / 11;
+  template and command context 0 / 19 / 0; place + reach + ids 2 / 6 / 11; beyond the place key 2 / 6 / 11. The unknowns
+  come from files the map does not hold (untracked, ignored, or without a grammar) touched in the same window: on this
+  sample the lower bound is 2 of 19 and the upper 13 of 19, so a sample this small decides nothing.
+- Deliveries, unused share by count (by tokens): place alone 0.80 (0.83) at 500, 0.82 (0.88) at 2,500, 0.73 (0.63) with
+  no budget; all routes, ids at 0.03: 0.88 (0.87) at 500, 0.87 (0.87) at 2,500, 0.82 (0.67) with no budget. Needs
+  brought at 2,500 tokens: place 0, all routes 2 (11 unknown).
+- Catalog: 672 items held; 23 uses, all of deferred tools (2 items), none brought by an earlier call (c = 0); no skill,
+  agent, MCP server or instruction file was used in these six sessions.
+
+Earlier, on Twin-ai (2 sessions, 528 calls): 143 needs, all inside their window (15 after a write); nothing counted.
+DONE 2026-12-03T17:17Z
