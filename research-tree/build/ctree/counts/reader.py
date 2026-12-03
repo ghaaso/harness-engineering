@@ -111,6 +111,8 @@ def command_paths(cmd, cwd):
     """Path-like words of a command, normalised against cwd. This is the 'reference' key of a Bash act."""
     out = []
     for seg in segments(cmd):
+        if seg and seg[0] in ("cd", "pushd"):  # a folder you move into is not a reference to what was read there
+            continue
         for t in seg:
             t = t.split("=", 1)[1] if t.startswith("-") and "=" in t else t
             if "://" in t or not _PATHTOK.match(t) or t.startswith("-"):
@@ -234,8 +236,8 @@ def compose(calls, packet_tok):
         cws = set()
         for a in c["acts"]:
             aws = set()
-            for key in a["keys"]:
-                aws.update(by_key.get(key, ()))
+            for key in a["keys"]:  # only items still in the window: not made before a compaction that ended their epoch
+                aws.update(i for i in by_key.get(key, ()) if k <= end_of[items[i][0]])
             a["ws"] = sum(items[i][1] for i in aws)
             cws |= aws
             seen |= aws
