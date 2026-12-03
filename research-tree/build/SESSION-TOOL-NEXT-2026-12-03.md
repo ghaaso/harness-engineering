@@ -110,3 +110,41 @@ scratchpad: measure-drag.mjs, measure-drag2.mjs), first page, 11 boxes, window 1
   a level with many more boxes. What is needed: the held box follows the pointer with no glide; boxes it pushes may glide.
 - In the drag across other boxes the box also stopped short (pointer -219, 170; box -132, 86, unchanged after holding
   still): the hold rule, as designed today.
+
+## His words, 3 Dec about 03:15, unedited
+
+"We need better games than this. And if removing the glide would make it not so smooth, we still need it to be smooth,
+bro. This has to be a high-end, high-quality product. Come on, investigate more, figure it out."
+
+## Second measurement, 3 Dec about 03:25: a 40-second drag in a slow circle (measure-drag3.mjs; nothing changed)
+
+- No stall from the page's own work in 40 s: no long task; the frame step 0.9 ms median, 1.4 ms at the 99th percentile,
+  2.4 ms at most.
+- A wall nobody is told about: the box of the top row would not move up at all (pointer 69 px up, box 0 px; sideways it
+  followed, 35 of 35 px). The hold rule keeps a box "not above or left of what the layout drew"; read with the
+  measurement, a top-row box can never go up and (not measured) a leftmost one never left. To the hand this is a box
+  that does not answer.
+- Frame pacing differed between the two runs with the same page work: about 240 frames a second in the short run
+  (4.2 ms a frame), about 65 a second in this one (2,588 frames in 40 s, worst gap 21 ms). The cause is outside the
+  page's code and NOT established (the window not in front, or which screen it was on). To settle before judging
+  smoothness on his screen.
+- No live data update reached the page in those 40 s, so what an update costs during a drag is not measured.
+
+## What a smooth and exact drag needs (reasoned from the two measurements; nothing built)
+
+The glide is not what makes a drag smooth. A held box is smooth when it is drawn at the pointer once per screen frame:
+the hand moves continuously, so the box does. Easing the held box only adds distance between hand and box (measured:
+5 px moved for 59 px of hand). Smoothness is needed where a place JUMPS: a pushed box, a box let go, a new layout.
+
+1. The held box: at the pointer every frame, no easing. Picked up with a small lift (shadow and scale over about a
+   tenth of a second) and drawn above the others.
+2. Pushed boxes: they get a new target every frame while the held box moves. The page's glide is a CSS transition; a
+   transition that is given a new target starts again from its slow beginning, so pushed boxes would crawl exactly as
+   the held box does today. They need a follower that keeps its speed when the target changes: a critically damped
+   spring stepped in the frame step the page already runs (the standard answer for animations that are interrupted).
+3. Letting go: the box settles into its final place with the same spring, fast at first.
+4. A wall gives, then returns: past a limit the box follows with growing resistance and springs back when let go, so a
+   limit reads as a limit and not as a box that stopped answering. With push-aside (the design above) most walls go:
+   what remains is the edge of the page.
+5. The half-second glide stays for what it was made for: boxes moving to a new layout when nothing is held.
+6. A live update that arrives during a drag must not move the held box or drop it (not measured; to check when built).
