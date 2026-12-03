@@ -125,7 +125,8 @@ class MapView:
         return close
 
     def names(self):
-        """(defined: name -> files defining it, used: name -> files referring to it), over the map's symbols and refs."""
+        """(defined: name -> files defining it, used: name -> files referring to it, by_file: file -> names it defines,
+        only_in: file -> number of names it alone defines), over the map's symbols and refs."""
         if self._names is None:
             defined = defaultdict(set)
             for name, file in self.con.execute("SELECT DISTINCT name, file FROM symbols"):
@@ -134,7 +135,13 @@ class MapView:
             for name, file in self.con.execute("SELECT DISTINCT name, file FROM refs"):
                 if name in defined:
                     used[name].add(file)
-            self._names = (defined, used)
+            by_file, only_in = defaultdict(list), Counter()
+            for n, fs in defined.items():
+                for f in fs:
+                    by_file[f].append(n)
+                if len(fs) == 1:
+                    only_in[next(iter(fs))] += 1
+            self._names = (defined, used, by_file, only_in)
         return self._names
 
 

@@ -46,12 +46,11 @@ def widths_of(view, rel):
     users = view.con.execute(
         f"SELECT count(DISTINCT src) FROM edges WHERE dst = ? AND src != ? AND kind IN {_in_clause(REACH_KINDS)}",
         (rel, rel)).fetchone()[0]
-    defined, used = view.names()
-    mine = [n for n, fs in defined.items() if rel in fs]
-    widest = max((len(used.get(n, set()) - {rel}) for n in mine), default=0)
-    elsewhere = [n for n, fs in defined.items() if fs - {rel}]
+    defined, used, by_file, only_in = view.names()
+    widest = max((len(used.get(n, set()) - {rel}) for n in by_file.get(rel, ())), default=0)
+    elsewhere = len(defined) - only_in.get(rel, 0)         # names defined in some other file than this one
     refd = {n for (n,) in view.con.execute("SELECT DISTINCT name FROM refs WHERE file = ?", (rel,))}
-    exposed = sum(1 for n in elsewhere if n in refd) / len(elsewhere) if elsewhere else 0.0
+    exposed = sum(1 for n in refd if n in defined and defined[n] - {rel}) / elsewhere if elsewhere else 0.0
     return users, widest, exposed
 
 
