@@ -46,6 +46,11 @@ kbd { font: 12px Consolas, monospace; border: 1px solid #c3c9d2; border-radius: 
 #arrows, #top { transition: opacity .16s linear; pointer-events: none; }
 #over { pointer-events: none; }
 .instant #cam, .instant .n, .instant .ll { transition: none !important; }
+/* a box in his hand is at the pointer at once, and a box pushed aside or just let go follows its place frame by frame
+   (glue.js): neither takes the half-second glide, which is for boxes going to a new layout */
+.n.held, .n.sprung { transition: opacity .28s linear; }
+.n.held { filter: drop-shadow(0 8px 14px rgba(15, 23, 42, .22)); }
+body.dragging, body.dragging * { cursor: grabbing !important; }
 .n.act { cursor: pointer; }
 .n.act:hover .hit { stroke-width: 3.6px; }
 .n[data-k^="tm:"].act:hover text { fill: #18212d; text-decoration: underline; }

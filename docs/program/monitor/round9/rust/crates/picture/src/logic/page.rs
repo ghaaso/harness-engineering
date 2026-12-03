@@ -111,6 +111,165 @@ pub struct Grab {
     pub from: [f64; 2],
     /// The pointer has gone [`aim::DRAG_START_PX`] away: it is a move, not a click.
     pub moved: bool,
+    /// Where the box was drawn when it was pressed.
+    pub at: Bounds,
+    /// The other session boxes as they stood then: a box in the way is pushed from where it stood, each frame anew.
+    pub stood: Vec<Stood>,
+    /// The boxes that cannot be given a place (hooks): the held box goes round them.
+    pub fixed: Vec<Bounds>,
+    /// The place the pointer last asked for.
+    pub want: [f64; 2],
+}
+
+/// A session box as it stood when another was picked up: where it was drawn, and its place then.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stood {
+    pub id: String,
+    pub at: Bounds,
+    pub place: [f64; 2],
+}
+
+/// The room left between a box and the one it pushed aside (picture px).
+pub const PUSH_GAP: f64 = 8.0;
+/// How far past a limit of the page a held box can be pulled, at the most (picture px): it follows with growing
+/// resistance and goes back when let go, so a limit reads as a limit and not as a box that stopped answering.
+pub const WALL_GIVE: f64 = 60.0;
+
+fn shifted(b: &Bounds, d: [f64; 2]) -> Bounds {
+    Bounds {
+        x0: b.x0 + d[0],
+        y0: b.y0 + d[1],
+        x1: b.x1 + d[0],
+        y1: b.y1 + d[1],
+    }
+}
+
+fn overlap(a: &Bounds, b: &Bounds) -> bool {
+    a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+}
+
+/// The shortest move that takes `a` off `b` with [`PUSH_GAP`] between them: left, right, up or down, never past the
+/// page's limits (`edge`: nothing goes left of or above it). `None` when they do not overlap. Right and down are always
+/// open, so there is always a way.
+fn way_off(a: &Bounds, b: &Bounds, edge: [f64; 2]) -> Option<[f64; 2]> {
+    if !overlap(a, b) {
+        return None;
+    }
+    let ways = [
+        [b.x0 - PUSH_GAP - a.x1, 0.0],
+        [b.x1 + PUSH_GAP - a.x0, 0.0],
+        [0.0, b.y0 - PUSH_GAP - a.y1],
+        [0.0, b.y1 + PUSH_GAP - a.y0],
+    ];
+    let inside = |d: &[f64; 2]| a.x0 + d[0] >= edge[0] - 0.5 && a.y0 + d[1] >= edge[1] - 0.5;
+    ways.into_iter()
+        .filter(inside)
+        .min_by(|p, q| (p[0].abs() + p[1].abs()).total_cmp(&(q[0].abs() + q[1].abs())))
+}
+
+/// The shortest straight move (left, right, up or down) that takes `a` off `pusher` and leaves it clear of every box
+/// in `placed`, with [`PUSH_GAP`] between, and not past the page's limit (`edge`). A way that meets a placed box goes
+/// on past it. Right and down have no limit, so there is always a way.
+fn clear_way(a: &Bounds, pusher: &Bounds, placed: &[Bounds], edge: [f64; 2]) -> [f64; 2] {
+    // how far `a` goes one way to be clear of `b`
+    let past = |b: &Bounds, way: usize| match way {
+        0 => a.x1 - b.x0 + PUSH_GAP,
+        1 => b.x1 + PUSH_GAP - a.x0,
+        2 => a.y1 - b.y0 + PUSH_GAP,
+        _ => b.y1 + PUSH_GAP - a.y0,
+    };
+    let step = |way: usize, far: f64| match way {
+        0 => [-far, 0.0],
+        1 => [far, 0.0],
+        2 => [0.0, -far],
+        _ => [0.0, far],
+    };
+    let mut best: Option<(f64, [f64; 2])> = None;
+    for way in 0..4_usize {
+        let mut far = past(pusher, way);
+        let mut clear = false;
+        for _ in 0..=placed.len() {
+            let at = shifted(a, step(way, far));
+            match placed.iter().find(|p| overlap(&at, p)) {
+                Some(p) => far = js::max(far, past(p, way)) + 0.01,
+                None => {
+                    clear = true;
+                    break;
+                }
+            }
+        }
+        let d = step(way, far);
+        let inside = a.x0 + d[0] >= edge[0] - 0.5 && a.y0 + d[1] >= edge[1] - 0.5;
+        if clear && inside && best.is_none_or(|(least, _)| far < least) {
+            best = Some((far, d));
+        }
+    }
+    best.map_or_else(|| step(3, past(pusher, 3)), |(_, d)| d)
+}
+
+/// Where a drag puts the boxes (the owner, 2026-12-03: "if the move doesn't fit, it pushes the other node and makes
+/// space for it instead of overlapping"). The held box goes where the hand asks (`want`, its place). A session box in
+/// its way is pushed aside by the shortest way, and pushes the next in turn; every box is pushed from where it stood
+/// when the held one was picked up, so it comes back when the hand moves on. Nothing goes left of or above the page's
+/// limit: with `soft` (while held) the held box can be pulled up to [`WALL_GIVE`] past it, without (let go) it is at
+/// the limit. A box that cannot be given a place (`fixed`) is gone round. Returns the place of every box named.
+#[must_use]
+pub fn drag_places(g: &Grab, want: [f64; 2], soft: bool) -> Vec<(String, [f64; 2])> {
+    let base = shifted(&g.at, [-g.from[0], -g.from[1]]);
+    let edge = g
+        .stood
+        .iter()
+        .map(|s| &s.at)
+        .chain(g.fixed.iter())
+        .fold([base.x0, base.y0], |e, o| [e[0].min(o.x0), e[1].min(o.y0)]);
+    let give = |over: f64| {
+        if soft {
+            WALL_GIVE * (1.0 - 1.0 / (over * 0.55 / WALL_GIVE + 1.0))
+        } else {
+            0.0
+        }
+    };
+    let mut held = shifted(&base, want);
+    if held.x0 < edge[0] {
+        held = shifted(&held, [edge[0] - give(edge[0] - held.x0) - held.x0, 0.0]);
+    }
+    if held.y0 < edge[1] {
+        held = shifted(&held, [0.0, edge[1] - give(edge[1] - held.y0) - held.y0]);
+    }
+    let wall = [js::min(edge[0], held.x0), js::min(edge[1], held.y0)];
+    for f in &g.fixed {
+        if let Some(d) = way_off(&held, f, wall) {
+            held = shifted(&held, d);
+        }
+    }
+    // The boxes in the way. Each is moved once: by the shortest straight way that leaves it clear of the box that
+    // pushed it and of every box already placed (the held one, those that cannot move, those moved before it). It is
+    // then placed itself and pushes what it now lies on. So no box is moved twice, none ends on another, and it ends.
+    let mut rects: Vec<Bounds> = g.stood.iter().map(|s| s.at).collect();
+    let mut placed: Vec<Bounds> = std::iter::once(held)
+        .chain(g.fixed.iter().copied())
+        .collect();
+    let mut done = vec![false; rects.len()];
+    let mut queue: std::collections::VecDeque<Bounds> = std::collections::VecDeque::from([held]);
+    while let Some(pusher) = queue.pop_front() {
+        for (r, moved) in rects.iter_mut().zip(done.iter_mut()) {
+            if *moved || !overlap(r, &pusher) {
+                continue;
+            }
+            *r = shifted(r, clear_way(r, &pusher, &placed, edge));
+            *moved = true;
+            placed.push(*r);
+            queue.push_back(*r);
+        }
+    }
+    let mut out = vec![(g.id.clone(), [held.x0 - base.x0, held.y0 - base.y0])];
+    for (s, r) in g.stood.iter().zip(&rects) {
+        out.push((
+            s.id.clone(),
+            [s.place[0] + (r.x0 - s.at.x0), s.place[1] + (r.y0 - s.at.y0)],
+        ));
+    }
+    out
 }
 
 /// The page: what the closure of `app.js` keeps between frames, without the DOM.
@@ -640,12 +799,44 @@ impl Page {
                 .rev()
                 .find(|b| b.kind == BoxKind::Session && inside(p, b));
             if let Some(b) = hit {
+                let from = self.places.get(&b.id).copied().unwrap_or_default();
+                // one entry for each other session box (a box drawn in parts is the extent of its parts)
+                let mut stood: Vec<Stood> = Vec::new();
+                for o in self
+                    .boxes
+                    .iter()
+                    .filter(|o| o.kind == BoxKind::Session && o.id != b.id)
+                {
+                    if let Some(s) = stood.iter_mut().find(|s| s.id == o.id) {
+                        s.at = Bounds {
+                            x0: js::min(s.at.x0, o.at.x0),
+                            y0: js::min(s.at.y0, o.at.y0),
+                            x1: js::max(s.at.x1, o.at.x1),
+                            y1: js::max(s.at.y1, o.at.y1),
+                        };
+                    } else {
+                        stood.push(Stood {
+                            id: o.id.clone(),
+                            at: o.at,
+                            place: self.places.get(&o.id).copied().unwrap_or_default(),
+                        });
+                    }
+                }
                 self.grab = Some(Grab {
                     id: b.id.clone(),
                     press: client,
                     press_pic: p,
-                    from: self.places.get(&b.id).copied().unwrap_or_default(),
+                    from,
                     moved: false,
+                    at: b.at,
+                    stood,
+                    fixed: self
+                        .boxes
+                        .iter()
+                        .filter(|o| o.kind != BoxKind::Session)
+                        .map(|o| o.at)
+                        .collect(),
+                    want: from,
                 });
                 return;
             }
@@ -670,13 +861,15 @@ impl Page {
                 g.moved = true;
             }
             let p = pic_pt(client, [0.0, 0.0], &cam);
-            let to = [
+            g.want = [
                 g.from[0] + (p[0] - g.press_pic[0]),
                 g.from[1] + (p[1] - g.press_pic[1]),
             ];
-            let id = g.id.clone();
-            let to = self.held_place(&id, to);
-            self.put_place(&id, to);
+            // the held box at the hand, the boxes in its way pushed aside ([`drag_places`])
+            let places = drag_places(g, g.want, true);
+            for (id, at) in places {
+                self.put_place(&id, at);
+            }
             self.dirty = true;
             return None;
         }
@@ -703,6 +896,10 @@ impl Page {
         if let Some(g) = self.grab.take() {
             if !g.moved {
                 return Vec::new();
+            }
+            // let go: the same places, the page's limits now firm (a box pulled past one goes back to it)
+            for (id, at) in drag_places(&g, g.want, false) {
+                self.put_place(&id, at);
             }
             self.skip_click = now_ms + SKIP_CLICK_MS;
             self.places_dirty = true;
@@ -1149,37 +1346,110 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_dragged_box_is_held_on_the_page_and_off_other_boxes() {
+    fn a_dragged_box_gives_at_the_pages_limit_and_pushes_a_box_in_its_way_aside() {
         let mut p = page_with_boxes();
-        // box b lies right of a; a is dragged left and up (off the page) then right (onto b)
+        let (Some(a), Some(b)) = (
+            p.boxes.first().map(|x| x.at),
+            p.boxes.get(1).map(|x| (x.id.clone(), x.at)),
+        ) else {
+            panic!("two boxes");
+        };
+        // box b lies right of a. Dragged left and up, past the page's limit: while held it gives a little, never far
         p.on_down([30.0, 40.0]);
         assert!(p.on_move([-200.0, -200.0]).is_none());
+        let pulled = p.places.get("a").copied().unwrap_or_default();
         assert!(
-            p.places.is_empty(),
-            "above and left of the layout: held at its start"
+            pulled[0] < 0.0 && pulled[0] > -WALL_GIVE && pulled[1] < 0.0 && pulled[1] > -WALL_GIVE,
+            "past the limit it follows with resistance: {pulled:?}"
         );
-        // a drag right and down: across b's column it stops where it would lie on b
+        // let go: back at the limit, which is where the layout drew it
+        assert!(!p.on_up(0.0).is_empty());
+        assert!(p.places.is_empty(), "let go past the limit: back at it");
+        // dragged right until it lies 10 px into b: a is where the hand put it, and b has made room
+        let dx = b.1.x0 - a.x1 + 10.0;
         p.on_down([30.0, 40.0]);
-        assert!(p.on_move([400.0, 40.0]).is_none());
+        // how far the box goes for 10 px of the hand (the test page's scale)
+        assert!(p.on_move([40.0, 40.0]).is_none());
+        let per_px = p.places.get("a").copied().unwrap_or_default()[0] / 10.0;
+        assert!(per_px > 0.0, "the box follows the hand");
+        let reach = 30.0 + dx / per_px;
+        assert!(p.on_move([reach, 40.0]).is_none());
         let at = p.places.get("a").copied().unwrap_or_default();
+        let pushed = p.places.get(&b.0).copied().unwrap_or_default();
         assert!(
-            at[0] > 0.0 && 50.0 + at[0] <= 100.0 + 50.0 / 3.0 + 0.5,
-            "stopped against b: {at:?}"
+            (at[0] - dx).abs() < 0.01 && at[1].abs() < 0.01,
+            "at the hand: {at:?}"
         );
-        // the next layout draws a where he put it; the same press goes on: it slides down along b's edge, not stopping dead
-        if let Some(b) = p.boxes.first_mut() {
-            b.at = Bounds {
-                x0: at[0],
-                y0: at[1],
-                x1: 50.0 + at[0],
-                y1: 30.0 + at[1],
-            };
-        }
-        assert!(p.on_move([400.0, 200.0]).is_none());
-        let slid = p.places.get("a").copied().unwrap_or_default();
         assert!(
-            slid[1] > 0.0 && 50.0 + slid[0] <= 100.0 + 50.0 / 3.0 + 0.5,
-            "slides on: {slid:?}"
+            (b.1.x0 + pushed[0]) - (a.x1 + at[0]) >= PUSH_GAP - 0.01,
+            "b made room: {pushed:?}"
+        );
+        // the hand moves back: b is where it stood
+        assert!(p.on_move([40.0, 40.0]).is_none());
+        assert!(!p.places.contains_key(&b.0), "b came back");
+        // into b again and let go: both places are kept, and the settings file is written
+        assert!(p.on_move([reach, 40.0]).is_none());
+        assert!(!p.on_up(0.0).is_empty());
+        assert!(p.places.contains_key("a") && p.places.contains_key(&b.0) && p.places_dirty);
+    }
+
+    #[test]
+    fn a_chain_of_pushed_boxes_ends_with_no_box_on_another_nor_on_one_that_cannot_move() {
+        let rect = |x0: f64, y0: f64| Bounds {
+            x0,
+            y0,
+            x1: x0 + 100.0,
+            y1: y0 + 40.0,
+        };
+        let stood = |id: &str, at: Bounds| Stood {
+            id: id.to_owned(),
+            at,
+            place: [0.0, 0.0],
+        };
+        // the held box starts left of b; c is right under b, and a box that cannot move right under c
+        let g = Grab {
+            id: "a".to_owned(),
+            press: [0.0, 0.0],
+            press_pic: [0.0, 0.0],
+            from: [0.0, 0.0],
+            moved: true,
+            at: rect(0.0, 100.0),
+            stood: vec![
+                stood("b", rect(120.0, 100.0)),
+                stood("c", rect(120.0, 150.0)),
+            ],
+            fixed: vec![rect(120.0, 200.0)],
+            want: [0.0, 0.0],
+        };
+        // dragged right and a little down, into b from above its middle: b's shortest way is down, onto c
+        let places = drag_places(&g, [60.0, -25.0], true);
+        let at = |id: &str, from: Bounds| {
+            let p = places
+                .iter()
+                .find(|(k, _)| k == id)
+                .map_or([0.0, 0.0], |(_, p)| *p);
+            shifted(&from, p)
+        };
+        let all = [
+            at("a", rect(0.0, 100.0)),
+            at("b", rect(120.0, 100.0)),
+            at("c", rect(120.0, 150.0)),
+            rect(120.0, 200.0),
+        ];
+        for (i, p) in all.iter().enumerate() {
+            for q in all.iter().skip(i + 1) {
+                assert!(!overlap(p, q), "{p:?} lies on {q:?}");
+            }
+        }
+        assert!(
+            places.iter().any(|(k, p)| k == "b" && *p != [0.0, 0.0]),
+            "b was pushed"
+        );
+        // the hand back where it began: every box where it stood
+        assert!(
+            drag_places(&g, [0.0, 0.0], true)
+                .iter()
+                .all(|(_, p)| *p == [0.0, 0.0])
         );
     }
 

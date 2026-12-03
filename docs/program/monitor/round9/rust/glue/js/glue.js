@@ -27,6 +27,8 @@
   var last = null;          // the numbers the last frame() returned
   var pending = null;       // the pointer's newest position since the last frame: one move call a frame, not one an event
   var down = null;          // where the press began, for the dragged box
+  var held = null;          // the box under the press (its <g>): while it is dragged it is drawn at its place at once
+  var springs = {}, springTs = 0; // the boxes following their place frame by frame (pushed aside, or just let go)
   var perf = { frames: 0, slowest: 0, over34: 0 }, lastTs = 0;
 
   // the only place that reads Wasm memory: fresh views each frame, since a grown memory detaches old ones (FM-29.grep)
@@ -163,7 +165,18 @@
         g.style.transform = tr(n.x, n.y); g.style.opacity = 0; g.innerHTML = html; (n.back ? d.back : d.nodes).appendChild(g);
         e = els[n.k] = { g: g, html: html, x: n.x, y: n.y, back: n.back }; fresh.push(g);
       } else {
-        if (e.x !== n.x || e.y !== n.y) { e.g.style.transform = tr(n.x, n.y); e.x = n.x; e.y = n.y; }
+        if (e.x !== n.x || e.y !== n.y) {
+          if (down && held && e.g === held) {
+            // in his hand: at the pointer every frame, no glide (a glide given a new place every frame never arrives)
+            if (!e.held) { e.held = true; liftHeld(e.g); }
+            e.g.style.transform = tr(n.x, n.y); e.cx = n.x; e.cy = n.y;
+          } else if ((down && held) || springs[n.k]) {
+            follow(n.k, e, n.x, n.y);
+          } else {
+            e.g.style.transform = tr(n.x, n.y);
+          }
+          e.x = n.x; e.y = n.y;
+        }
         if (e.html !== html) { e.g.innerHTML = html; e.html = html; }
       }
       e.g.setAttribute('data-a', n.act); e.g.classList.toggle('act', !!n.act);
@@ -191,10 +204,17 @@
     if (!firstDone) { firstDone = true; if (!(Number(addr.y) > 0)) firstView(r, cam); restorePlace(); }
     if (r.lines !== linesHtml) {
       linesHtml = r.lines;
-      Array.prototype.forEach.call(d.lines.children, function (o) { o.style.transitionDelay = '0s'; o.style.opacity = 0; setTimeout(function () { o.remove(); }, instant ? 0 : 260); });
-      var lg = document.createElementNS(NS, 'g'); lg.setAttribute('class', 'll'); lg.innerHTML = r.lines; lg.style.opacity = 0;
-      if (jump && moved && !instant) lg.style.transitionDelay = '.3s';
-      d.lines.appendChild(lg); fresh.push(lg);   // each line names the two boxes it joins (data-from, data-to) in the draw list
+      var lg = document.createElementNS(NS, 'g'); lg.setAttribute('class', 'll'); lg.innerHTML = r.lines;
+      if ((down && held) || Object.keys(springs).length) {
+        // a box is in his hand or still settling: the lines are redrawn at once, a fade every frame would never finish
+        while (d.lines.firstChild) d.lines.firstChild.remove();
+        lg.style.transition = 'none'; lg.style.opacity = 1; d.lines.appendChild(lg);
+      } else {
+        Array.prototype.forEach.call(d.lines.children, function (o) { o.style.transitionDelay = '0s'; o.style.opacity = 0; setTimeout(function () { o.remove(); }, instant ? 0 : 260); });
+        lg.style.opacity = 0;
+        if (jump && moved && !instant) lg.style.transitionDelay = '.3s';
+        d.lines.appendChild(lg); fresh.push(lg);   // each line names the two boxes it joins (data-from, data-to) in the draw list
+      }
     }
     if (r.over !== overHtml) { overHtml = r.over; d.over.innerHTML = r.over; }
     if (fresh.length) { void getComputedStyle(fresh[0]).opacity; fresh.forEach(function (g) { g.style.opacity = 1; }); }
@@ -225,6 +245,44 @@
     if (x > 0) d.stage.scrollLeft = x;
   }
   G.address = function () { return addr; };
+
+  // ---------- a box in his hand, and the boxes that follow their place (the owner, 2026-12-03) ----------
+  // The held box is drawn above the others, with a shadow, at its place each frame. A box pushed aside gets a new place
+  // every frame while the hand moves; a CSS glide given a new place starts again from its slow beginning, so these
+  // follow their place frame by frame instead and keep their speed when the place changes.
+  function liftHeld(g) {
+    var focused = document.activeElement === g;
+    g.classList.add('held'); g.parentNode.appendChild(g);
+    if (focused && g.focus) g.focus({ preventScroll: true });
+    document.body.classList.add('dragging');
+  }
+  function follow(k, e, x, y) {
+    if (e.cx === undefined || e.cx === null) { e.cx = e.x; e.cy = e.y; }
+    e.tx = x; e.ty = y; e.g.classList.add('sprung'); springs[k] = e;
+  }
+  function letGo() {
+    if (!held) return;
+    var k = held.getAttribute('data-k'), e = els[k];
+    held.classList.remove('held'); document.body.classList.remove('dragging');
+    if (e && e.held) { e.held = false; follow(k, e, e.x, e.y); }
+    held = null;
+  }
+  function stepSprings(ts) {
+    var keys = Object.keys(springs);
+    if (!keys.length) { springTs = 0; return; }
+    var dt = springTs ? Math.min(Math.max(ts - springTs, 0), 50) : 8, a = 1 - Math.exp(-dt / 50); springTs = ts;
+    keys.forEach(function (k) {
+      var e = springs[k];
+      if (els[k] !== e) { delete springs[k]; return; }
+      e.cx += (e.tx - e.cx) * a; e.cy += (e.ty - e.cy) * a;
+      if (Math.abs(e.tx - e.cx) < 0.25 && Math.abs(e.ty - e.cy) < 0.25) {
+        e.cx = e.tx; e.cy = e.ty; e.g.style.transform = tr(e.cx, e.cy);
+        if (!down) { delete springs[k]; e.g.classList.remove('sprung'); e.cx = null; }
+        return;
+      }
+      e.g.style.transform = tr(e.cx, e.cy);
+    });
+  }
 
   // ---------- the arrows and result labels of one frame (the top list) ----------
   var live = {}, tops = {};
@@ -406,6 +464,7 @@
         applyPicture({ nodes: decode(views(memory, f[0], f[1]), S, true), lines: decode(views(memory, f[2], f[3]), S, false), over: decode(views(memory, f[4], f[5]), S, false) }, f, (f[9] & 4) !== 0);
       }
       drawTop(views(memory, f[6], f[7]), (f[9] & 2) !== 0);
+      stepSprings(ts);
       return f;
     } finally {
       calls.lastFrame = calls.now; if (calls.now > calls.max) calls.max = calls.now;
@@ -462,6 +521,7 @@
     d.stage.addEventListener('mousedown', function (e) {
       if (e.button !== 0 || e.offsetX > d.stage.clientWidth || e.offsetY > d.stage.clientHeight) return;
       var q = rel(e); down = { cx: e.clientX, cy: e.clientY, lx: e.clientX, ly: e.clientY };
+      held = e.target && e.target.closest ? e.target.closest('g.n') : null;
       G.input('down', q[0], q[1], 0, '');
     });
     window.addEventListener('mousemove', function (e) {
@@ -471,6 +531,7 @@
     window.addEventListener('mouseup', function (e) {
       if (!down) return;
       var q = rel(e); down = null; if (d.box) d.box.hidden = true; pending = null;
+      letGo();
       handle(G.input('up', q[0], q[1], 0, ''));
     });
     d.stage.addEventListener('mouseleave', function () { pending = null; G.input('leave', 0, 0, 0, ''); });
