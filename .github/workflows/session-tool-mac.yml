@@ -1,0 +1,36 @@
+# Builds the session tool for macOS on GitHub's hosted Mac machine (the owner's word, 2026-12-03: "Yes, build on
+# GitHub"). It runs only for a push to the side line bilal/mac-build, or when started by hand; nothing else starts it.
+# The result is the disk image under the run's files. Not signed with an Apple certificate: macOS asks the person to
+# allow it by hand (right-click, Open).
+name: Session tool, Mac build
+on:
+  push:
+    branches: [bilal/mac-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target-mac
+      APPLE_SIGNING_IDENTITY: "-"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust targets for both kinds of Mac
+        # run inside the workspace, so the targets go to the toolchain its rust-toolchain.toml names
+        working-directory: docs/program/monitor/round9/rust
+        run: rustup show && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Tauri command line
+        run: npm install --global @tauri-apps/cli@^2
+      - name: Build the program and its disk image
+        working-directory: docs/program/monitor/round9/rust/app/src-tauri
+        run: >
+          tauri build --target universal-apple-darwin --bundles dmg
+          --config '{"bundle":{"icon":["icons/icon.icns","icons/32x32.png","icons/128x128.png"]}}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: session-tool-mac
+          path: target-mac/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
