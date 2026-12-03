@@ -3,7 +3,7 @@
 Input: piece 0.2's per-call records (`calls.jsonl`, `sessions.jsonl`). Maps: `maps.map_at` / `maps.resolve`.
 Output (see NOTES-0.3a.md): `replay-needs.jsonl`, `replay-catalog.jsonl`, `replay-counts.json`.
 
-    python -m counts.replay run <reader folder> <out folder> [--folder NAME ...] [--max-files N]
+    python -m counts.replay run <reader folder> <out folder> --transcripts <root> [--folder NAME ...] [--max-files N]
 
 The replay, in short. Every act that reads a file's content, and every failed act, is filed in a store per repository
 as an entry (its place, its identifiers from the map, its handles). Walking all calls in time order, at every act the
@@ -24,11 +24,11 @@ import re
 import sys
 from collections import Counter, defaultdict
 
-from counts.reader import RESET_RATIO
+from counts.reader import RESET_RATIO, SKIP_PREFIXES, command_paths, norm_path, segments
 from maps import UNKNOWN, MapUnavailable, map_at, repo_id, resolve_detail
 
 # ---- choices the designs leave open (one place each; NOTES-0.3a.md "Choices") ----
-READ_PROGRAMS = {"cat", "head", "tail", "sed", "nl", "less", "more", "bat"}  # a Bash act with one of these reads its paths
+READ_PROGRAMS = {"cat", "head", "tail", "sed", "nl", "less", "more", "bat"}  # programs whose file arguments are read
 RARITY = (0.001, 0.003, 0.01, 0.03)  # an identifier is rare at share s if df <= max(1, s * entries in the store)
 BUDGETS = (500, 1000, 2500, None)  # tokens per delivery; 2500 = the platform's 10,000 characters; None = no budget
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")  # identifier-like words of an error template (placeholders excluded)
@@ -49,10 +49,40 @@ def overlap(a, b):
     return a[0] <= b[1] and b[0] <= a[1]
 
 
-def is_read(a):
-    if a["tool"] == "Read":
-        return True
-    return a["tool"] == "Bash" and not a["mut"] and any(w.split(" ")[0] in READ_PROGRAMS for w in a["cmd_words"])
+_REDIR = re.compile(r"^(?:\d*|&)(>>?|<)&?(.*)$")  # `>`, `2>>`, `&>`, `<`, `2>&1`, `>out`, `<in`
+
+
+def bash_reads(cmd, cwd):
+    """The files a Bash command reads (B2; D 146: an item is a tool result, so a read is a file whose content enters the
+    result): the file arguments of a READ_PROGRAMS program in its own segment, and its input redirect, normalised
+    against cwd after any `cd` before it. Never a folder it changes to, a script another segment runs, another
+    segment's paths, an output redirect's target, or the file of `sed -i` (it writes)."""
+    out = []
+    for seg in segments(cmd):
+        t = [x for x in seg if not re.match(r"^\w+=", x)]
+        if not t:
+            continue
+        prog = posixpath.basename(t[0])
+        if prog == "cd":
+            cwd = norm_path(t[1], cwd) if len(t) > 1 else cwd
+            continue
+        if prog not in READ_PROGRAMS or (prog == "sed" and any(x.startswith(("-i", "--in-place")) for x in t[1:])):
+            continue
+        args, op = [], None
+        for x in t[1:]:
+            m = _REDIR.match(x)
+            if op:  # the word after a bare redirect is its target
+                args += [x] if op == "<" else []
+                op = None
+            elif not m:
+                args.append(x)
+            elif not m.group(2):
+                op = m.group(1)
+            elif m.group(1) == "<":
+                args.append(m.group(2))
+        # 0.2's own rule for which words are paths, on this segment's arguments alone (quoted back for its parser)
+        out += command_paths(" ".join("'" + x.replace("'", "'\\''") + "'" for x in args), cwd)
+    return list(dict.fromkeys(out))
 
 
 def stem(rel):
@@ -271,6 +301,21 @@ class Replay:
                 ids |= view.idents(rel, r)
         return places, ids, any(repo and not known for repo, _, _, known in places)
 
+    def read_places(self, a, places, cwd, t0):
+        """B2: the places whose content the act's result holds. Read: its file. Bash: `reads` (bash_reads of its command,
+        attached by load()); never a folder the map knows. A Bash act without `reads` (its command not found) reads
+        nothing, and is tallied."""
+        if a["tool"] == "Read":
+            return places
+        if a["tool"] != "Bash" or a["mut"]:
+            return []
+        if a.get("reads") is None:
+            self.tally["bash:no-command"] += 1
+            return []
+        ps = [self.maps.place(p, cwd, t0) for p in a["reads"]]
+        return [(repo, rel, view, known) for repo, rel, view, known in ps
+                if not (repo and (rel == "." or (view is not None and rel in view.dirs)))]
+
     def run(self, sessions, calls_by_file):
         """sessions: file -> sessions.jsonl record; calls_by_file: file -> list of 0.2 call records."""
         events = []
@@ -308,17 +353,18 @@ class Replay:
         for a in c["acts"]:
             places, ids, unknown = self.features(a, cwd, t0)
             # the act's home (its handles' store): the session's repository, else that of its first path
-            feats.append((a, places, ids, unknown, rc or (places[0][0] if places else "")))
+            feats.append((a, places, ids, unknown, rc or (places[0][0] if places else ""),
+                          self.read_places(a, places, cwd, t0)))
         # 0. the catalog's uses: brought only by an earlier call of the window
         for a, *_ in feats:
             self.catalog_use(w, a)
         # 1. reads again: brought only at an earlier call of the window
-        for a, places, ids, unknown, _ in feats:
-            if is_read(a) and a["ok"] is not False:
-                for repo, rel, view, known in places:
+        for a, places, ids, unknown, _, reads in feats:
+            if a["ok"] is not False:
+                for repo, rel, view, known in reads:
                     self.reread_need(w, c, a, repo, rel, view, known)
         # 2. the access path at every act (its input, and its error once it has failed)
-        for a, places, ids, unknown, rcwd in feats:
+        for a, places, ids, unknown, rcwd, _ in feats:
             w.act_i += 1
             err = a["err"] if a["ok"] is False and a["err"] else None
             post_ids = ids | err_idents(err)
@@ -350,18 +396,18 @@ class Replay:
                             break
                         d = posixpath.dirname(d)
         # 3. errors met again: brought up to and including this call
-        for a, places, ids, unknown, rcwd in feats:
+        for a, places, ids, unknown, rcwd, _ in feats:
             if a["ok"] is False and a["err"]:
                 self.error_need(w, c, a, rcwd)
         # 4. file what this call read and met; writes make entries stale
-        for a, places, ids, unknown, rcwd in feats:
+        for a, places, ids, unknown, rcwd, reads in feats:
             if a["mut"]:
                 for repo, rel, view, known in places:
                     self.stores[repo].last_write[(repo, rel)] = t
-            if is_read(a) and a["ok"] is not False and a["result_tok"] and places:
-                size = a["result_tok"] // len(places)  # a Bash read of several files: its result shared equally
+            if a["ok"] is not False and a["result_tok"] and reads:
+                size = a["result_tok"] // len(reads)  # a Bash read of several files: its result shared equally
                 r = rng_of(a["range"])
-                for repo, rel, view, known in places:
+                for repo, rel, view, known in reads:
                     k_ok = (not repo) or known
                     blob = view.blobs.get(rel) if (repo and view) else None
                     st = self.stores[repo]
@@ -533,6 +579,14 @@ def _add(cnt, v, tok):
         cnt["true_tok"] += tok
 
 
+HANDLES_NOTE = (
+    "tmpl brings every counted error-again need by construction: the failing act's own template names the error's "
+    "entry, and an error is brought up to and including that act. So `handles` cannot come out below the error-again "
+    "needs, and 'handles add nothing beyond names' is decided by ctx (command words equal to the stored error's; also "
+    "counted up to the failing act) and by how often errors repeat at all (error_again_counted). Prose and intent "
+    "handles are not replayed.")
+
+
 def totals(needs, deliveries, catalog_rows, tally):
     """The counts of NOTES-0.3a.md, from the per-need records (no transcript or map needed)."""
     out = {"needs": Counter(), "counted": {}, "deliveries": {}, "catalog": {}, "maps": dict(tally)}
@@ -575,12 +629,44 @@ def totals(needs, deliveries, catalog_rows, tally):
         b["brought"] += r["brought"]
         b["items_c0"] += r["uses"] > 0 and r["brought"] == 0
     out["catalog"] = {k: {**v, "c": v["brought"] / v["uses"] if v["uses"] else None} for k, v in by.items()}
+    out["handles"] = {"note": HANDLES_NOTE, "error_again_counted": out["counted"]["error-again"]["needs"]}
     out["needs"] = dict(out["needs"])
     return out
 
 
-def load(reader, folders=None, max_files=None):
-    sessions, calls = {}, defaultdict(list)
+def attach_reads(root, calls_by_file, tally):
+    """B2: 0.2's records keep no command, so each Bash act's command is taken from its transcript (`<root>/<file>`, the
+    folder 0.2 read) by tool-use id, and the act gets `reads` = bash_reads(command, the line's cwd)."""
+    for f, calls in calls_by_file.items():
+        want = {a.get("id") for c in calls for a in c["acts"] if a["tool"] == "Bash"}
+        found = {}
+        try:
+            with open(os.path.join(root, f), encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    if line.startswith(SKIP_PREFIXES) or '"Bash"' not in line:
+                        continue
+                    try:
+                        o = json.loads(line)
+                    except ValueError:
+                        continue
+                    for b in ((o.get("message") or {}).get("content") or []) if o.get("type") == "assistant" else ():
+                        if isinstance(b, dict) and b.get("id") in want and isinstance((b.get("input") or {}).get(
+                                "command"), str):
+                            found[b["id"]] = (b["input"]["command"], o.get("cwd"))
+        except OSError:
+            tally["bash:transcript-unreadable"] += 1
+        for c in calls:
+            for a in c["acts"]:
+                if a["tool"] == "Bash":
+                    hit = found.get(a.get("id"))
+                    tally["bash:command-" + ("found" if hit else "missing")] += 1
+                    if hit:
+                        a["reads"] = bash_reads(*hit)
+
+
+def load(reader, folders=None, max_files=None, transcripts=None):
+    """-> (sessions, calls by file, tally). Without `transcripts` no Bash act is a read (tallied as bash:no-command)."""
+    sessions, calls, tally = {}, defaultdict(list), Counter()
     with open(os.path.join(reader, "sessions.jsonl")) as fh:
         for line in fh:
             s = json.loads(line)
@@ -593,7 +679,10 @@ def load(reader, folders=None, max_files=None):
             if c["file"] in sessions:
                 calls[c["file"]].append(c)
     keep = sorted(calls, key=lambda f: (min(c["t"] or 0 for c in calls[f]), f))[:max_files]  # the earliest first
-    return {f: sessions[f] for f in keep}, {f: calls[f] for f in keep}
+    calls = {f: calls[f] for f in keep}
+    if transcripts:
+        attach_reads(transcripts, calls, tally)
+    return {f: sessions[f] for f in keep}, calls, tally
 
 
 def main(argv):
@@ -605,9 +694,11 @@ def main(argv):
     r.add_argument("out")
     r.add_argument("--folder", action="append")
     r.add_argument("--max-files", type=int)
+    r.add_argument("--transcripts", help="0.2's transcript root: Bash reads come from the commands (B2)")
     a = ap.parse_args(argv)
-    sessions, calls = load(a.reader, a.folder, a.max_files)
+    sessions, calls, tally = load(a.reader, a.folder, a.max_files, a.transcripts)
     rp = Replay()
+    rp.tally.update(tally)
     rp.run(sessions, calls)
     rows = rp.catalog_rows()
     tot = totals(rp.needs, rp.deliveries, rows, rp.tally)
