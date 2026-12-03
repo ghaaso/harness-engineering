@@ -148,3 +148,35 @@ the hand moves continuously, so the box does. Easing the held box only adds dist
    what remains is the edge of the page.
 5. The half-second glide stays for what it was made for: boxes moving to a new layout when nothing is held.
 6. A live update that arrives during a drag must not move the held box or drop it (not measured; to check when built).
+
+## Built 3 Dec about 14:40: the drag (his "fix and give me the mac installer"; record r58-0088)
+
+Built, installed for him and measured on the real window (scripts in the session's scratchpad: measure-drag4.mjs,
+shot-drag.mjs): the held box at the hand (0 px behind at 8 of 8 samples), a box in the way pushed aside with no overlap
+and back when the hand leaves, the page's limit giving 31 px for 120 px of pull and back when let go, frames 4.2 ms
+median and 4.4 ms at most. Code: `logic/page.rs` (`drag_places`, `clear_way`, `way_off`, `Grab`), `glue/js/glue.js`
+(`liftHeld`, `follow`, `stepSprings`, the lines while held), three style rules in `front/index.html`.
+
+Open on the drag:
+- Saved places are not checked again when the layout changes (item 5 of the design above).
+- In a crowded spot one drag pushes several boxes, each by its own shortest way (seen: four boxes moved, one from the
+  top row to under the second). No box lies on another and all come back, but it is busy. The objective to borrow is
+  the least total movement (overlap removal as Dwyer, Marriott and Stuckey state it), not the least per box.
+- A first follow-up tweak (pushed boxes moved off the Hooks box after the push) left two boxes exactly on each other;
+  replaced by "each box moves once, clear of everything already placed". A test covers a chain of three with a box that
+  cannot move.
+- Lines are drawn to a pushed box's new place at once while the box itself takes about a tenth of a second to arrive.
+- The frame rate of the second measurement (65 a second) was not seen again: 240 a second in both runs after the build.
+
+## The Mac installer: what it needs (scanned 3 Dec; nothing built)
+
+- It cannot be built on this PC: a Mac bundle is built on macOS. From here the only way is a hosted macOS runner on his
+  GitHub account (a workflow file in the repository; a private repository pays macOS minutes at ten times the rate):
+  an outside service, his word first.
+- The code uses no Windows-only library (no `windows` or `winapi` dependency; the few `cfg(windows)` places have a
+  `cfg(not(windows))` twin). What is Windows-shaped: the server resolves every path with `guard::win_resolve` (six
+  uses in `server/src/app.rs`, six in `guard.rs`, whose file fences are written for Windows paths); the desktop app's
+  records are looked for under `<home>/AppData/Local/Claude-Data` (`reader/src/lib.rs`), and where the Mac app keeps
+  them is not known here; the bundle target is `nsis` only; the window's debugging port and its embedded page view
+  are WebView2's.
+- Nobody here can run a Mac build: the teammate's first start is its test. Unsigned, macOS asks him to allow it by hand.
