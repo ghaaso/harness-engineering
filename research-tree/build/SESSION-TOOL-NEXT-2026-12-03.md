@@ -47,3 +47,19 @@ all that testing, why was it so slow? That was a bit annoying to see. And yeah, 
 6. Six boxes say "starter not known" (yesterday's session-tree sessions): not looked into.
 7. The tool shows one project at a time, not every project of his sidebar.
 8. `Info.open_wait` in `reader/src/convert.rs` is no longer read (a compiler warning): remove it with the next change.
+
+## Found 3 Dec 02:40: why six boxes say "starter not known" (investigated, nothing changed)
+
+His words: "How could the starter possibly not be known? ... someone started the session, right? ... The algorithm
+behind it probably has flaws."
+
+Observed on the running tool's data (`/data.json`): all six carry `records_disagree`, both places being line 1 of the
+session's own file. That line is one `derived-from` record that names TWO sessions with `via: launch` (592bd563 names
+f0150aac and 34bdbece; 14ebeca7 the same two; 0a4f6d29 names 1b7426f3 and 89f78c7f). `reader/src/starter.rs` takes two
+named sessions for two rival starters and gives not known. In the pair checked they are not rivals: f0150aac is
+recorded as started by 34bdbece, both titled "Harness engineering remaining work", 34bdbece started by him. So the
+record does say who started the session; the rule assumes a launch record names one session.
+
+Not established: what the order of the entries means (hypothesis: the first is the session that launched it, the rest
+the line it came from; f0150aac, the later file, is first), whether 1b7426f3 and 89f78c7f are related the same way, and
+how many sessions overall carry such a record. Settle the record's meaning on every such file before changing the rule.
