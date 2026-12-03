@@ -6,6 +6,6 @@
 
 See NOTES-0.3a.md in ../counts for the choices.
 """
-from .core import MapUnavailable, UNKNOWN, map_at, resolve, resolve_detail, unparsed
+from .core import MapUnavailable, UNKNOWN, map_at, repo_id, resolve, resolve_detail, unparsed
 
-__all__ = ["map_at", "resolve", "resolve_detail", "unparsed", "UNKNOWN", "MapUnavailable"]
+__all__ = ["map_at", "repo_id", "resolve", "resolve_detail", "unparsed", "UNKNOWN", "MapUnavailable"]

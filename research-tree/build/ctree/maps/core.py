@@ -17,6 +17,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import uuid
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -76,6 +77,11 @@ def _common_dir(root: str) -> Path:
     raise MapUnavailable("not a git work tree")
 
 
+def repo_id(root) -> str:
+    """One name for a repository's store, the same for all its work trees: its common git directory."""
+    return str(_common_dir(str(root).rstrip("/")))
+
+
 def _repo_name(git_dir: Path) -> str:
     return git_dir.parent.name if git_dir.name == ".git" else git_dir.name.removesuffix(".git")
 
@@ -118,8 +124,7 @@ def map_at(repo, commit) -> str:
             continue
         kept.append(f)
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(f".{commit}.{os.getpid()}.tmp")
-    tmp.unlink(missing_ok=True)
+    tmp = out.with_name(f".{commit}.{uuid.uuid4().hex}.tmp")  # unique across containers (every pid there is 1)
     build_store(tmp, dataclasses.replace(r, files=tuple(kept)), PARSE)
     con = sqlite3.connect(tmp)
     with con:
