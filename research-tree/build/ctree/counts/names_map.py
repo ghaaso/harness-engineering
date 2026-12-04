@@ -148,8 +148,10 @@ class MapView:
 class Views:
     """Opens each (repo, commit) map once; keeps what went wrong, by exception class."""
 
-    def __init__(self, wiring: Wiring):
+    def __init__(self, wiring: Wiring, one_commit: bool = False):
         self.wiring = wiring
+        self.one_commit = one_commit   # 4 Dec: every act of a transcript file uses the commit of its first act in that repo
+        self.pinned = {}
         self.cache = {}
         self.errors = Counter()
 
@@ -179,6 +181,8 @@ def placed_job(job, calls, views: Views):
             repo = commit = rel = view = None
             if place:
                 repo, commit = place
+                if views.one_commit:
+                    commit = views.pinned.setdefault((c.file, repo), commit)
                 rel = under(repo, a.path)
                 if rel is not None:
                     view = views.get(repo, commit)
