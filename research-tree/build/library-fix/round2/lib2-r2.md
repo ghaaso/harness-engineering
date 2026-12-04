@@ -21,7 +21,9 @@ The owner's words, which outrank this file: `research-tree/build/LIBRARY-FIX-STA
   | lb9 | 158 | fact 66, hypothesis 57, open 13, pointer 14, mistake 8 | one model, kit speed a, b, c, e |
 
 - The 898 work documents: named by a current record at the start 101, now 511 (`node S/list897.mjs`). 387 are not
-  named by a current record: the 110 unread results are part of them; the other 277 were not broken down.
+  named by a current record, by class: working folders 277 (named only as a folder by lb1 and listed in
+  `library/working-folders.txt`, so a check that reads that file counts them out), results 110 (the 110 unread and
+  the rest of their streams), hand-backs 0, briefs and earlier versions 0.
 - Lookup check: `bash library/lookup.sh mb-GMODEL` shows 4 records read from documents (lb3-0107 and lb3-0507 hold the
   hand-back of mb-GMODEL).
 - `node tools/journal.mjs --check`: the journal is in a state the tool wrote; the board is current (INDEX.md 215
