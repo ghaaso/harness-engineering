@@ -54,7 +54,7 @@ top session to adjudicate.
 
 ## Commits
 
-(filled in after the commit)
+- 21e887f6: library/working-folders.txt, library/journal/2026-12-04/lb1.jsonl to lb9.jsonl, the folder F, this file.
 
 ## Checks
 
