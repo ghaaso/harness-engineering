@@ -10,7 +10,8 @@
 //    `notes/r3-changes.md` is relative to another folder and is not guessed).
 //    A listed record is DOUBTFUL, not wrong: the README says a record goes stale by a change to its footprint, and this
 //    check only says which records to read again. By day, not by hour: a change on the record's own day is not listed.
-//    Records of the extractors (`x<digits>-`) are left out unless --all.
+//    Records written by readers from documents (the prefixes of library/reader-prefixes.txt: x, lc, lb, ld) are left
+//    out unless --all.
 // 2. --evidence: the evidence paths of current records that name a file that does not exist (a path in this repository,
 //    its `#` section cut, `E:` and `R:` expanded; URLs, commit ids and paths outside the repository are not looked at).
 // Exit code 0 always: this is a report, not a gate. What it cannot see: a change that does not matter to the record; a
@@ -34,8 +35,15 @@ for (const d of readdirSync(jdir)) {
   if (!statSync(p).isDirectory()) continue;
   for (const f of readdirSync(p)) if (f.endsWith('.jsonl')) for (const l of journalLines(readFileSync(join(p, f), 'utf8'))) { try { recs.push(JSON.parse(l)); } catch { /* not a record */ } }
 }
-const superseded = new Set(recs.flatMap((r) => r.supersedes || []));
-const current = recs.filter((r) => !superseded.has(r.id) && (withX || !/^x\d+-/.test(r.id)));
+// Records written by readers from documents: the id's prefix (the part before the last "-") matches a line of
+// library/reader-prefixes.txt (the one list; lookup, the board and the coverage measure read the same file).
+const readerPatterns = (() => {
+  try { return readFileSync(join(top, 'library', 'reader-prefixes.txt'), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')); } catch { return []; }
+})();
+const readerRe = readerPatterns.length ? new RegExp('^(' + readerPatterns.join('|') + ')$') : null;
+const isReader = (id) => !!readerRe && readerRe.test(String(id).replace(/-[^-]*$/, ''));
+const superseded = new Set(recs.flatMap((r) => (Array.isArray(r.supersedes) ? r.supersedes : r.supersedes ? [r.supersedes] : [])));
+const current = recs.filter((r) => !superseded.has(r.id) && (withX || !isReader(r.id)));
 
 // ---- the day each file was last changed: one pass over git's history, newest first (the first day seen is the last change)
 const lastDay = new Map();
