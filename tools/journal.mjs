@@ -15,7 +15,8 @@
 // (numbering version 2, 2026-12-04, library audit L07; tools/journal-rules.mjs, nextNumber).
 // It warns, without refusing, when a claim or a line is long (audit L08) or a claim says it replaces or withdraws
 // something and names no "supersedes" (audit L09). After an append it stages the files it wrote (git add), so the
-// session's commit carries them (audit L10).
+// session's commit carries them (audit L10), then rebuilds the board's generated parts with tools/board.mjs (audit L03;
+// a failure there is a warning and never undoes the append); --check also reports a stale or over-long board.
 // "{#n}" in any text or list item stands for the id given to the n-th record of the same input (1-based), so records
 // of one batch can name each other. "date" defaults to today and "by" to the prefix; the fields are put in the
 // README's order; each record is checked by the rules the commit check uses (tools/journal-rules.mjs); one error
@@ -27,7 +28,7 @@
 // says what changed. Appends are serialised by a lock and recorded in the seal (tools/journal-rules.mjs).
 import { readFileSync, openSync, writeSync, fsyncSync, closeSync, mkdirSync, statSync, existsSync, appendFileSync } from 'node:fs';
 import { resolve, join, dirname, basename } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
   ORDER, RANGE, JOURNAL, isJournal, parseId, formatId, nextNumber, warnRecord, linesOf, idOfLine, parseLine, validateRecord, sha256, lineSha, findCheckout,
@@ -130,13 +131,31 @@ function seal(sealObj, rel, buf, head, newLines) {
   delete c.flagged[rel];
 }
 
+// The board builder (tools/board.mjs, beside this file) for the checkout `root`, or why it cannot run there. A checkout
+// with no board (no library/INDEX.md) or a tool folder without board.mjs is skipped, never an error of the journal.
+async function boardOf(root) {
+  if (!existsSync(join(root, 'library', 'INDEX.md'))) return { skip: `no library/INDEX.md in ${root}`, noBoard: true }; // silent after an append
+  const f = join(here, 'board.mjs');
+  if (!existsSync(f)) return { skip: `no ${f}` };
+  try { return { mod: await import(pathToFileURL(f).href) }; } catch (e) { return { skip: `tools/board.mjs did not load: ${String(e && e.message || e).split('\n')[0]}` }; }
+}
+
 // ---- --check ----
 if (flag('--check')) {
   const s = readSeal(ck.common);
   const { bad } = inspect(s);
-  if (!bad.length) { say(`journal: every file under ${JOURNAL} of ${top} is in a state the tool wrote or the last commit holds.`); process.exit(0); }
+  if (!bad.length) say(`journal: every file under ${JOURNAL} of ${top} is in a state the tool wrote or the last commit holds.`);
   for (const b of bad) say('NOT CLEAN  ' + describe(b));
-  process.exit(1);
+  // the board's generated parts against the journal (audit L03): stale, or over its cap
+  const b = await boardOf(top);
+  let stale = false;
+  if (b.skip) say(`board: not checked (${b.skip}).`);
+  else {
+    const r = b.mod.checkBoard(top);
+    if (r.ok) say(`board: current (INDEX.md ${r.lines} lines, cap ${b.mod.CAP}).`);
+    else { stale = true; for (const p of r.problems) say(`BOARD  ${p}`); say('BOARD  rewrite the generated parts with: node tools/board.mjs (nothing in the journal is wrong for this)'); }
+  }
+  process.exit(bad.length || stale ? 1 : 0);
 }
 
 // ---- --adopt ----
@@ -201,6 +220,7 @@ if (!release) fail('the journal is locked by another run of the tool (try again)
   process.on('exit', release); // also when a refusal ends the run early
 let code = 0;
 const toStage = []; // the files this run appended to and sealed: staged after the lock is released
+let wroteAny = false; // a record reached a journal file: the board is rebuilt after the lock
 try {
   const s = readSeal(ck.common);
   const uses = usedIds();
@@ -288,7 +308,7 @@ try {
         if (!append) continue;
         mkdirSync(dirname(p), { recursive: true });
         const fd = openSync(p, 'a'); // append only: no byte before the end can change
-        try { writeSync(fd, add); fsyncSync(fd); } finally { closeSync(fd); }
+        try { writeSync(fd, add); fsyncSync(fd); wroteAny = true; } finally { closeSync(fd); }
         const after = readFileSync(p);
         if (!after.equals(Buffer.concat([base, Buffer.from(add, 'utf8')]))) {
           // another writer at the same moment: this tool's lines are recorded, the file's state is not (the watch and the
@@ -321,5 +341,20 @@ for (const rel of toStage) {
   }
   if (why) process.stderr.write(`journal: warning: ${rel} was written but not staged (${why}); stage it with: git add -- ${rel}\n`);
   else say(`staged: ${rel} (commit it with your files)`);
+}
+// Rebuild the board's generated parts from the journal (audit L03; tools/board.mjs). Outside the lock, after staging:
+// a failure is reported and never undoes the append or changes the exit code. The board files are not staged (INDEX.md
+// may hold another session's hand-written lines): the writer commits them with its files if it owns them.
+if (wroteAny) {
+  const b = await boardOf(top);
+  if (b.skip && !b.noBoard) process.stderr.write(`journal: warning: board not rebuilt (${b.skip}); run: node tools/board.mjs\n`);
+  else if (!b.skip) {
+    const r = b.mod.updateBoard(top);
+    if (!r.ok) process.stderr.write(`journal: warning: board not rebuilt (${r.error}); the records are added all the same; run: node tools/board.mjs\n`);
+    else {
+      say(r.wrote.length ? `board: wrote ${r.wrote.join(' and ')} (INDEX.md ${r.lines} lines, cap ${b.mod.CAP}; not staged)` : `board: nothing to change (INDEX.md ${r.lines} lines, cap ${b.mod.CAP})`);
+      if (r.lines > b.mod.CAP) process.stderr.write(`journal: warning: library/INDEX.md has ${r.lines} lines, over its cap of ${b.mod.CAP} (README "The board"): shorten its hand-written part.\n`);
+    }
+  }
 }
 process.exit(code);

@@ -2,11 +2,12 @@
 // Run: node tools/journal.test.mjs. Each case runs the real tool and real `git commit` in throwaway repositories in a
 // temporary folder (removed at the end); nothing in this repository is touched.
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, copyFileSync, rmSync, chmodSync, utimesSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, copyFileSync, rmSync, chmodSync, utimesSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today } from './journal-rules.mjs';
+import { BEGIN, END } from './board.mjs';
 
 const tools = dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0;
@@ -172,6 +173,31 @@ try {
   expect('L10 check: git status --short library/journal is empty after the append and the commit', r.status === 0 && st(w) === '', out(r) + JSON.stringify(st(w)));
   r = w.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'second append' }));
   expect('L10: an append to a committed file is staged as modified (git status "M ")', r.status === 0 && st(w) === `M  ${W}\n`, out(r) + JSON.stringify(st(w)));
+
+  // ---- the board (audit L03): rebuilt after every append; a failure never undoes the append; --check reports it stale ----
+  const bd = mk();
+  bd.put('tools/board.mjs', readFileSync(join(tools, 'board.mjs')));
+  bd.put('library/INDEX.md', '# Board\n\n' + BEGIN + '\n' + END + '\n\n## Rulings\n');
+  bd.g('add', '-A'); bd.g('commit', '-q', '--no-verify', '-m', 'board');
+  const idx = () => bd.read('library/INDEX.md');
+  r = bd.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'on the board' }));
+  expect('L03: after --append the board is rebuilt: the new record is in its generated block, JOURNAL-FILES.md written', r.status === 0 && /board: wrote library\/INDEX\.md and library\/JOURNAL-FILES\.md/.test(r.stdout) && /r57-0151/.test(idx()) && /r57-0151/.test(bd.read('library/JOURNAL-FILES.md')), out(r) + idx());
+  r = bd.tool(['--check']);
+  expect('L03: --check after the append: journal clean, board current, exit 0', r.status === 0 && /board: current/.test(r.stdout) && !/NOT CLEAN|BOARD/.test(r.stdout), out(r));
+  r = bd.tool([], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'dry' }));
+  expect('L03: a dry run does not touch the board', r.status === 0 && !/board:/.test(r.stdout) && !/r57-0152/.test(idx()), out(r));
+  renameSync(join(bd.root, 'tools/board.mjs'), join(bd.root, 'tools/board.mjs.off'));
+  r = bd.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'board script missing' }));
+  expect('L03: with tools/board.mjs missing the record is added all the same, exit 0, a warning', r.status === 0 && /warning: board not rebuilt/.test(r.stderr) && bd.read(T).includes('"claim":"board script missing"'), out(r));
+  renameSync(join(bd.root, 'tools/board.mjs.off'), join(bd.root, 'tools/board.mjs'));
+  r = bd.tool(['--check']);
+  expect('L03: --check reports the stale generated part (exit 1) and the journal as clean', r.status === 1 && /BOARD  the generated part of library\/INDEX\.md is stale/.test(r.stdout) && /journal: every file/.test(r.stdout) && !/NOT CLEAN/.test(r.stdout), out(r));
+  spawnSync('node', ['tools/board.mjs'], { cwd: bd.root, encoding: 'utf8' });
+  r = bd.tool(['--check']);
+  expect('L03: after node tools/board.mjs, --check passes', r.status === 0 && /board: current/.test(r.stdout), out(r));
+  bd.put('library/INDEX.md', '# Board without its markers\n');
+  r = bd.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'board cannot be built' }));
+  expect('L03: a board that cannot be built (no markers): record added, exit 0, the error passed on', r.status === 0 && /warning: board not rebuilt \(library\/INDEX\.md has no generated block/.test(r.stderr) && /the records are added all the same/.test(r.stderr) && bd.read(T).includes('"claim":"board cannot be built"'), out(r));
 } finally {
   try { rmSync(tmp, { recursive: true, force: true }); } catch {}
 }
