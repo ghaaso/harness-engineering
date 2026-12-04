@@ -1,6 +1,6 @@
 """Runs counts (4), (5) and (6) of piece 0.3b over 0.2's output folder (calls.jsonl, sessions.jsonl).
 
-    python -m counts.names_run <reader-out> <out.json> [--no-maps] [--only names,reach,routing] [--prefix FOLDER] [--max-jobs N] [--max-calls N]
+    python -m counts.names_run <reader-out> <out.json> [--no-maps] [--only names,reach,routing] [--prefix FOLDER] [--max-jobs N] [--max-calls N] [--one-commit]
 
 Writes <out.json> (counts only: numbers and field names, no text of any transcript or repository) and prints it. Counts (4)
 and (5) need the maps (ctree/maps: `resolve`, `map_at`; the image, the maps folder and the repositories mounted: see
@@ -25,7 +25,7 @@ def maps_wiring() -> Wiring:
     return Wiring(locate, map_at)
 
 
-def run(src, only=("names", "reach", "routing"), wiring=None, prefix="", max_jobs=None, max_calls=None):
+def run(src, only=("names", "reach", "routing"), wiring=None, prefix="", max_jobs=None, max_calls=None, one_commit=False):
     t0 = time.time()
     out = {}
     if wiring is not None and ("names" in only or "reach" in only):
@@ -38,9 +38,9 @@ def run(src, only=("names", "reach", "routing"), wiring=None, prefix="", max_job
         if max_calls:   # smoke only: the first calls of each job (fewer maps to build)
             jobs = {j: c[:max_calls] for j, c in jobs.items()}
         if "names" in only:
-            out["names_4"] = count_names(jobs, wiring)
+            out["names_4"] = count_names(jobs, wiring, one_commit)
         if "reach" in only:
-            out["reach_5"] = count_reach(jobs, wiring)
+            out["reach_5"] = count_reach(jobs, wiring, one_commit)
     if "routing" in only:
         from .routing import count_routing
         keep = None
@@ -57,7 +57,7 @@ def main(argv):
     only = tuple(opt.get("--only", "names,reach,routing").split(","))
     res = run(a[0], only, None if opt.get("--no-maps") else maps_wiring(), opt.get("--prefix", ""),
               int(opt["--max-jobs"]) if "--max-jobs" in opt else None,
-              int(opt["--max-calls"]) if "--max-calls" in opt else None)
+              int(opt["--max-calls"]) if "--max-calls" in opt else None, bool(opt.get("--one-commit")))
     with open(a[1], "w") as f:
         json.dump(res, f, indent=1, sort_keys=True)
     print(json.dumps(res, indent=1, sort_keys=True))

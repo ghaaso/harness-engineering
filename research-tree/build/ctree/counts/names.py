@@ -48,8 +48,8 @@ def status_of(p, group):
     return "missing"
 
 
-def count_names(jobs: dict, wiring: Wiring) -> dict:
-    views = Views(wiring)
+def count_names(jobs: dict, wiring: Wiring, one_commit: bool = False) -> dict:
+    views = Views(wiring, one_commit)
     t = defaultdict(Counter)       # group -> counts
     jobs_missing, jobs_notfound, n_calls = set(), set(), 0
     for job, calls in jobs.items():

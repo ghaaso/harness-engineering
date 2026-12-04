@@ -68,8 +68,8 @@ def adjacent(view, a, b):
     return order, bool(linked)
 
 
-def count_reach(jobs: dict, wiring: Wiring) -> dict:
-    views = Views(wiring)
+def count_reach(jobs: dict, wiring: Wiring, one_commit: bool = False) -> dict:
+    views = Views(wiring, one_commit)
     visited = {}                     # (repo, commit, rel) -> widths or None
     pairs_by_job = {}                # job -> {(repo, a, b): (order, linked) or None}
     job_start = {}

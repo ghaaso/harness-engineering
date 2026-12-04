@@ -185,4 +185,15 @@ Symbols of edits and cited entries (count 4); the wrong name that exists; transc
 without a work tree on this Mac; the effect of the plan's meter for lapses on parked windows (D8 point 4); several
 existing windows to choose among (the test here only chooses between staying and a fresh window); time.
 
+## One commit per transcript (4 Dec)
+
+Option `--one-commit` of `names_run` (`one_commit=True` in `count_names`, `count_reach`, `Views`): every act of a transcript
+file is placed at the commit resolved for that file's first act in the same repository (`Views.pinned`, keyed
+file and repository), the rule the replay already uses (one commit per session, taken at its first call). Default off: the old
+behaviour, one commit per act. User decision of 4 Dec: it cuts the maps needed from about 1,582 to about 260.
+Cost: a file created or changed later in a session than its first act can be absent from the pinned map, so it shows as
+`missing` (unless an earlier act of the job made or used it): count (4) leans high, and `missing|other` more than
+`missing|notfound`. Count (5) places a late-created file as absent from the map. Test: `test_one_commit_pins_a_transcript_to_its_first_acts_commit`
+(two acts of one transcript across a commit change; it fails with the option switched off inside `placed_job`).
+
 DONE 2026-12-03T16:55Z
