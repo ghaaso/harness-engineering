@@ -1,5 +1,7 @@
 # Library fix, session B: L03 (the board script), L04, the start-hook lines of L02 and L10 (2026-12-04)
 
+Commit `774d4c2e` on `bilal/build` (eight files, by explicit paths, not pushed).
+
 **Result.** The board is built from the journal and is within its cap. `tools/board.mjs` (new, 11 tests) writes a marked block of `library/INDEX.md` and a new file `library/JOURNAL-FILES.md`; `INDEX.md` is 215 lines (cap 220) and 100 % of the session records since 2026-11-25 are on it. **One part is not installed:** the app refuses this session's edits under the shared folder's `.claude/`, so the new start hook and its test are staged in `research-tree/build/library-fix/B-hook/` and wait for two `cp` commands by the folder's own session (below). Until then the old hook still cuts the NEXT task and `node .claude/hooks/selftest.mjs` still shows its 2 failures (the start-hook cases).
 
 ## What changed
