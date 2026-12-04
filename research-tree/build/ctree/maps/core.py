@@ -91,14 +91,19 @@ def unparsed(con) -> list[tuple[str, str]]:
     return list(con.execute("SELECT path, reason FROM ctree_unparsed ORDER BY path"))
 
 
+def _out_path(repo, commit) -> Path:
+    """Where the map of `repo` at `commit` is cached (and the checks map_at makes before anything is read). Raises MapUnavailable."""
+    if repo == UNKNOWN or commit == UNKNOWN or not _HEX40.match(str(commit)):
+        raise MapUnavailable("unknown repository or commit")
+    return maps_dir() / _repo_name(_common_dir(BUILD_FROM.get(str(repo).rstrip("/"), str(repo).rstrip("/")))) / f"{commit}.sqlite"
+
+
 def map_at(repo, commit) -> str:
     """Path of the mb-STORES SQLite file of `repo` (a work-tree root) at `commit`, built the first time and cached under
     <maps>/<repository name>/<commit>.sqlite. Raises MapUnavailable."""
-    if repo == UNKNOWN or commit == UNKNOWN or not _HEX40.match(str(commit)):
-        raise MapUnavailable("unknown repository or commit")
+    out = _out_path(repo, commit)
     repo = BUILD_FROM.get(str(repo).rstrip("/"), str(repo).rstrip("/"))
     git_dir = _common_dir(repo)
-    out = maps_dir() / _repo_name(git_dir) / f"{commit}.sqlite"
     if out.is_file():
         return str(out)
     try:
@@ -107,6 +112,12 @@ def map_at(repo, commit) -> str:
                                           base_commit=commit, patch=""), RENAMES)
     except ReplayError as e:
         raise MapUnavailable(f"replay failed: {str(e)[:80]}") from None
+    _store(out, r)
+    return str(out)
+
+
+def _store(out: Path, r) -> None:
+    """Write the map of the replay `r` to `out`, atomically (the part of map_at that refresh_at and worktree_map share)."""
     kept, left = [], []
     for f in r.files:
         if f.binary or f.mode not in _TEXT_MODES:
@@ -124,7 +135,7 @@ def map_at(repo, commit) -> str:
             continue
         kept.append(f)
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(f".{commit}.{uuid.uuid4().hex}.tmp")  # unique across containers (every pid there is 1)
+    tmp = out.with_name(f".{out.stem}.{uuid.uuid4().hex}.tmp")  # unique across containers (every pid there is 1)
     build_store(tmp, dataclasses.replace(r, files=tuple(kept)), PARSE)
     con = sqlite3.connect(tmp)
     with con:
@@ -132,7 +143,6 @@ def map_at(repo, commit) -> str:
         con.executemany("INSERT INTO ctree_unparsed VALUES(?,?)", sorted(left))
     con.close()
     os.replace(tmp, out)  # atomic: two builders of one map leave one whole file
-    return str(out)
 
 
 @lru_cache(maxsize=None)
