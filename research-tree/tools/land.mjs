@@ -33,7 +33,9 @@
 //    then the line names the failing tests. Lane exit 124 (timeout) or 75 after the retries is not a result: the merge
 //    is undone, the line says not-run, exit 5.
 // The line: {t, unit, merge, pre, files, exit, waited_s, ran_s, kind, tip, undone, failing, flaky, conflicts, calls,
-// logs}; each file {file, result: pass | fail | not-run, key, s, n, rerun, shards, cached}.
+// logs}; each file {file, result: pass | fail | not-run, key, s, n, rerun, shards, cached}. A landed unit's line also
+// has handbacks and unrecorded: its hand-back documents and those no current record names (MAIN/tools/record-gaps.mjs,
+// library audit 2, M03; a report, it never changes the landing), or record_check: no-result.
 // Exit: 0 landed; 1 tests failed, merge undone; 2 textual conflict, merge aborted; 3 a merge with no line names no
 // files; 4 a merge with no line failed its re-check; 5 no result, merge undone; 6 nothing to merge (u/<unit> is
 // already in the build branch); 64 usage or setup, nothing changed; 70 internal error.
@@ -449,6 +451,23 @@ function recheck(c) {
   }
   return done;
 }
+// The library's record check at the landing (library audit 2, M03): the unit's hand-backs that no current record
+// names, by MAIN/tools/record-gaps.mjs, go into the line (handbacks, unrecorded) and onto stderr. A report only: it
+// never changes the landing or its exit. Skipped when MAIN has no such tool; a fault gives record_check: no-result.
+function recordGaps(c, merge) {
+  const tool = path.join(c.MAIN, 'tools', 'record-gaps.mjs');
+  if (!fs.existsSync(tool)) return {};
+  const r = spawnSync(process.execPath, [tool, 'landing', c.unit, '--repo', c.MAIN, '--merge', merge, '--json'], { cwd: c.MAIN, env: RUN_ENV, encoding: 'utf8', windowsHide: true, timeout: 120000, maxBuffer: 1 << 24 });
+  let o;
+  try { o = JSON.parse(String(r.stdout || '').trim()); } catch { /* below */ }
+  if (!o || !Array.isArray(o.handbacks) || !Array.isArray(o.unrecorded)) {
+    say(`the record check at the landing gave no result (exit ${r.status}${r.error ? ', ' + r.error.message : ''}); the landing stands`);
+    return { record_check: 'no-result' };
+  }
+  if (!o.handbacks.length) say(`no hand-back of ${c.unit} found for the record check (tools/record-gaps.mjs landing ${c.unit})`);
+  else if (o.unrecorded.length) say(`hand-back(s) of ${c.unit} that no current record names: ${o.unrecorded.join(', ')}; write the record (node tools/journal.mjs), or one roll-up record for the level`);
+  return { handbacks: o.handbacks, unrecorded: o.unrecorded };
+}
 function landUnit(c, tip) {
   const pre = gitOut(c.BUILD, ['rev-parse', 'HEAD']);
   const msg = path.join(logsDir(c), 'merge-message.txt');
@@ -474,7 +493,8 @@ function landUnit(c, tip) {
     // a test that changed a tracked file of the build worktree: put back, and named in the line
     const changed = git(c.BUILD, ['status', '--porcelain', '--untracked-files=no']).stdout.split('\n').filter((l) => l.trim()).map((l) => l.slice(3));
     if (changed.length) { git(c.BUILD, ['reset', '-q', '--hard', 'HEAD']); say(`the tests changed tracked files in the build worktree; put back: ${changed.join(', ')}`); }
-    record(c, base, 0, r, { kind: 'land', tip, undone: false, ...(changed.length ? { dirtied: changed } : {}) });
+    const gaps = recordGaps(c, merge);
+    record(c, base, 0, r, { kind: 'land', tip, undone: false, ...(changed.length ? { dirtied: changed } : {}), ...gaps });
     say(`u/${c.unit} landed on ${c.BRANCH} at ${short(merge)} (pre ${short(pre)}): ${doneText(r)}`);
     return 0;
   }
