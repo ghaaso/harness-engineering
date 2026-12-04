@@ -25,16 +25,19 @@
 // `git commit --no-verify` skips it; that is the owner's call, never a session's. git runs no pre-commit hook for a
 // merge without conflicts, a revert, a cherry-pick or a rebase: the record guard refuses a revert or a reset that would
 // take journal lines out; the others are not checked here.
+// (version 5, 2026-12-04, library audit 2 M06, M13) "closes" names records of kind "open" (a proposed correction only
+// from an adjudication; tools/journal-rules.mjs). The journal is read only when the commit stages a journal file, and
+// then in one `git cat-file --batch` for every blob, as tools/check-record.mjs does: one `git show` per journal file
+// (90 files) took 3.3 s a commit with nothing staged on 2026-12-04.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { isJournal, linesOf, idOfLine, parseLine, validateRecord, lineSha, findCheckout, readSeal, checkoutOf } from './journal-rules.mjs';
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1 << 28 });
-const root = git('rev-parse', '--show-toplevel').trim();
-// the main checkout: the folder that holds the common git directory (the same as root outside a worktree)
-let mainRoot = root;
-try { mainRoot = dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir').trim()); } catch {}
+// root and the main checkout (the folder that holds the common git directory; the same as root outside a worktree)
+const [root, common] = (() => { try { return git('rev-parse', '--show-toplevel', '--path-format=absolute', '--git-common-dir').trim().split(/\r?\n/); } catch { return [git('rev-parse', '--show-toplevel').trim(), null]; } })();
+const mainRoot = common ? dirname(common) : root;
 const errors = [];
 
 let hasHead = true;
@@ -59,15 +62,48 @@ for (let i = 0; i < staged.length;) {
   else changes.push({ st: st[0], path: staged[i++] });
 }
 
-// ids already used, read from the index (what this commit will hold), with the file each is in
-const idFiles = new Map();
-const ls = git('ls-files', '-z', '--', 'library/journal').split('\0').filter((p) => p.endsWith('.jsonl'));
-for (const p of ls) {
-  let txt = '';
-  try { txt = git('show', ':' + p); } catch { continue; }
-  for (const line of linesOf(txt)) {
-    const id = idOfLine(line);
-    if (id) { if (!idFiles.has(id)) idFiles.set(id, []); idFiles.get(id).push(p); }
+// The journal, read only when this commit stages a journal file: the index's journal blobs (what this commit will hold)
+// and HEAD's blobs of the changed files, all in one `git cat-file --batch`. idFiles: id -> the files it is in;
+// records: id -> the parsed record (the first line with that id), for the rules of "closes".
+const idFiles = new Map(), records = new Map();
+const indexText = new Map(), headTextOf = new Map(); // journal path -> text in the index / in HEAD
+if (changes.some((c) => isJournal(c.path) && c.st !== 'D')) {
+  const blobOf = new Map();
+  for (const e of git('ls-files', '-s', '-z', '--', 'library/journal').split('\0').filter(Boolean)) {
+    const tab = e.indexOf('\t'), [, blob, stage] = e.slice(0, tab).split(' '), p = e.slice(tab + 1);
+    if (p.endsWith('.jsonl') && stage === '0') blobOf.set(p, blob);
+  }
+  const headBlob = new Map();
+  if (hasHead) {
+    const want = new Set(changes.filter((c) => c.st === 'M' && isJournal(c.path)).map((c) => c.path));
+    if (want.size) for (const ln of git('ls-tree', '-r', '-z', 'HEAD', '--', 'library/journal').split('\0')) {
+      const m = /^\d+ blob ([0-9a-f]+)\t([\s\S]+)$/.exec(ln);
+      if (m && want.has(m[2])) headBlob.set(m[2], m[1]);
+    }
+  }
+  const blobs = [...new Set([...blobOf.values(), ...headBlob.values()])];
+  const text = new Map(); // blob -> text
+  if (blobs.length) {
+    const out = execFileSync('git', ['cat-file', '--batch'], { input: blobs.join('\n') + '\n', maxBuffer: 1 << 28 });
+    for (let at = 0; at < out.length;) {
+      const nl = out.indexOf(10, at);
+      if (nl < 0) break;
+      const [sha, type, size] = out.subarray(at, nl).toString('latin1').split(' ');
+      if (type !== 'blob') { at = nl + 1; continue; } // "<sha> missing"
+      text.set(sha, out.subarray(nl + 1, nl + 1 + Number(size)).toString('utf8'));
+      at = nl + 1 + Number(size) + 1;
+    }
+  }
+  for (const [p, b] of blobOf) if (text.has(b)) indexText.set(p, text.get(b));
+  for (const [p, b] of headBlob) if (text.has(b)) headTextOf.set(p, text.get(b));
+  for (const [p, txt] of indexText) {
+    for (const line of linesOf(txt)) {
+      const id = idOfLine(line);
+      if (!id) continue;
+      if (!idFiles.has(id)) idFiles.set(id, []);
+      idFiles.get(id).push(p);
+      if (!records.has(id)) { try { const o = JSON.parse(line); if (o && typeof o === 'object' && !Array.isArray(o)) records.set(id, o); } catch {} }
+    }
   }
 }
 
@@ -85,10 +121,10 @@ for (const c of changes) {
     errors.push(`${src}: a journal file is never deleted or renamed (library/README.md rule 1).`);
   }
   if (!isJournal(c.path) || c.st === 'D') continue;
-  const neu = git('show', ':' + c.path);
+  const neu = indexText.has(c.path) ? indexText.get(c.path) : git('show', ':' + c.path);
   let old = '';
   if (c.st === 'M' && hasHead) {
-    old = git('show', 'HEAD:' + c.path);
+    old = headTextOf.has(c.path) ? headTextOf.get(c.path) : git('show', 'HEAD:' + c.path);
     if (!neu.startsWith(old)) {
       errors.push(`${c.path}: an existing journal line was changed or dropped; the journal is only added to (library/README.md rule 1). A correction is a new record whose "supersedes" names the old one.`);
       continue;
@@ -103,7 +139,7 @@ for (const c of changes) {
     if (!seal || !seal.lines[lineSha(line)]) foreign.push(`${k + 1}${idOfLine(line) ? ' ' + idOfLine(line) : ''}`);
     const p = parseLine(line, where);
     if (p.error) { errors.push(p.error); return; }
-    errors.push(...validateRecord(p.o, { where, stem, uses: (id) => idFiles.get(id), exists: (id) => idFiles.has(id) }));
+    errors.push(...validateRecord(p.o, { where, stem, uses: (id) => idFiles.get(id), exists: (id) => idFiles.has(id), recordOf: (id) => records.get(id) }));
   });
   if (foreign.length) {
     errors.push(`${c.path}: ${foreign.length} added line(s) were not written by node tools/journal.mjs, or were changed after it wrote them (added line ${foreign.slice(0, 5).join(', ')}); ` +

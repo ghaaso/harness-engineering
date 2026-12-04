@@ -13,8 +13,11 @@
 // index and HEAD, and among the numbers the tool has ever issued (so an id whose line was lost is not issued again).
 // Once the range is used up, the next number from 1000 of that prefix, one sequence for every kind, without end
 // (numbering version 2, 2026-12-04, library audit L07; tools/journal-rules.mjs, nextNumber).
-// It warns, without refusing, when a claim or a line is long (audit L08) or a claim says it replaces or withdraws
-// something and names no "supersedes" (audit L09). After an append it stages the files it wrote (git add), so the
+// A new record must carry "handles" and a claim of at most CLAIM_MAX bytes, what one lookup line may cost (audit 2 M11;
+// tools/journal-rules.mjs, newRecordErrors); "closes" names open tasks the record finishes (audit 2 M06; taskState).
+// It warns, without refusing, when a line is long (audit L08), a claim says it replaces or withdraws something and
+// names no "supersedes" (audit L09), or "see" names a task still open that the record does not close (audit 2 M06).
+// After an append it stages the files it wrote (git add), so the
 // session's commit carries them (audit L10), then rebuilds the board's generated parts with tools/board.mjs (audit L03;
 // a failure there is a warning and never undoes the append); --check also reports a stale or over-long board.
 // "{#n}" in any text or list item stands for the id given to the n-th record of the same input (1-based), so records
@@ -31,7 +34,7 @@ import { resolve, join, dirname, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  ORDER, RANGE, JOURNAL, isJournal, parseId, formatId, nextNumber, warnRecord, linesOf, idOfLine, parseLine, validateRecord, sha256, lineSha, findCheckout,
+  ORDER, RANGE, JOURNAL, isJournal, parseId, formatId, nextNumber, warnRecord, newRecordErrors, taskState, linesOf, idOfLine, parseLine, validateRecord, sha256, lineSha, findCheckout,
   listJournal, headState, headText, readSeal, writeSeal, checkoutOf, saveCopy, readCopy, dropCopy, lock, LOCK_WAIT_MS, judgeFile, lineDiff, today,
 } from './journal-rules.mjs';
 
@@ -67,14 +70,20 @@ function readInput() {
 }
 
 // Every id in use: the working journal files (by JSON, so a line's spacing does not hide its id), git's index and HEAD.
+// Returns { uses: Map id -> [places], known: Map id -> parsed record (the working files' records, for "closes") }.
 function usedIds() {
-  const uses = new Map();
+  const uses = new Map(), known = new Map();
   const add = (id, where) => { if (!uses.has(id)) uses.set(id, []); uses.get(id).push(where); };
   for (const [rel] of listJournal(top)) {
     if (!isJournal(rel)) continue;
     let t = '';
     try { t = readFileSync(join(top, rel), 'utf8'); } catch { continue; }
-    for (const l of linesOf(t)) { const id = idOfLine(l); if (id) add(id, rel); }
+    for (const l of linesOf(t)) {
+      const id = idOfLine(l);
+      if (!id) continue;
+      add(id, rel);
+      if (!known.has(id)) { try { const o = JSON.parse(l); if (o && typeof o === 'object' && !Array.isArray(o)) known.set(id, o); } catch {} }
+    }
   }
   const extra = new Set();
   for (const where of ['--cached', 'HEAD']) {
@@ -83,7 +92,7 @@ function usedIds() {
     for (const m of out.matchAll(/"id" *: *"([a-z0-9]+-\d{4,})"/g)) extra.add(m[1]);
   }
   for (const id of extra) if (!uses.has(id)) add(id, 'git');
-  return uses;
+  return { uses, known };
 }
 
 // Each file's state against the seal and HEAD; the bad ones with what changed.
@@ -169,7 +178,7 @@ if (flag('--adopt')) {
   try {
     const s = readSeal(ck.common), c = checkoutOf(s, ck.key);
     const hs = headState(top);
-    const uses = usedIds();
+    const { uses, known } = usedIds();
     const exists = (id) => uses.has(id);
     const plan = [];
     for (const f of files) {
@@ -193,7 +202,7 @@ if (flag('--adopt')) {
         const where = `${rel} (adopted line ${k + 1})`;
         const p = parseLine(l, where);
         if (p.error) { errors.push(p.error); return; }
-        errors.push(...validateRecord(p.o, { where, stem, uses: (id) => uses.get(id), exists }));
+        errors.push(...validateRecord(p.o, { where, stem, uses: (id) => uses.get(id), exists, recordOf: (id) => known.get(id) }));
       });
       if (errors.length) fail('nothing adopted:\n  ' + errors.join('\n  '));
       plan.push({ rel, buf, added });
@@ -223,7 +232,7 @@ const toStage = []; // the files this run appended to and sealed: staged after t
 let wroteAny = false; // a record reached a journal file: the board is rebuilt after the lock
 try {
   const s = readSeal(ck.common);
-  const uses = usedIds();
+  const { uses, known } = usedIds();
   const errors = [];
   // 1. prefix and id of each record
   const planned = recs.map((r, k) => {
@@ -269,19 +278,27 @@ try {
       return v;
     };
     const newIds = new Map(ids.map((id) => [id, 'this input']));
-    for (const p of planned) {
+    const built = planned.map((p) => {
       const o = { ...p.r, id: p.id };
       if (o.date === undefined) o.date = date;
       if (o.by === undefined) o.by = p.prefix;
       const rec = {};
       for (const k of ORDER) if (k in o && o[k] !== undefined && o[k] !== null && !(Array.isArray(o[k]) && !o[k].length) && o[k] !== '') rec[k] = fill(o[k]);
       for (const k of Object.keys(o)) if (!ORDER.includes(k)) rec[k] = o[k]; // kept, so the rules name it
-      const rel = `${JOURNAL}/${date}/${p.prefix}.jsonl`;
+      return { p, rec, rel: `${JOURNAL}/${date}/${p.prefix}.jsonl` };
+    });
+    // open tasks: "closes" naming a task already closed is told against the journal before this input; "see" naming a
+    // task still open, against the journal with this input (a record of the same input may be the one that closes it)
+    const newRecs = new Map(built.map((b) => [b.rec.id, b.rec]));
+    const before = taskState(known.values()), after = taskState([...known.values(), ...newRecs.values()]);
+    const tasks = { byId: after.byId, isOpen: after.isOpen, closers: before.closers };
+    for (const { p, rec, rel } of built) {
       const where = `${p.id} (for ${rel})`;
       const usesOf = (id) => [...(uses.get(id) || []), ...(newIds.has(id) ? ['this input'] : [])];
-      errors.push(...validateRecord(rec, { where, stem: p.prefix, uses: usesOf, exists: (id) => uses.has(id) || newIds.has(id) }));
+      errors.push(...validateRecord(rec, { where, stem: p.prefix, uses: usesOf, exists: (id) => uses.has(id) || newIds.has(id), recordOf: (id) => newRecs.get(id) || known.get(id) }));
+      errors.push(...newRecordErrors(rec, where));
       const line = JSON.stringify(rec);
-      warnings.push(...warnRecord(rec, line, p.id));
+      warnings.push(...warnRecord(rec, line, p.id, tasks));
       if (!files.has(rel)) files.set(rel, []);
       files.get(rel).push(line);
     }

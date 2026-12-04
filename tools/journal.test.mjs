@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, co
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { today } from './journal-rules.mjs';
+import { today, taskState, validateRecord, CLAIM_MAX } from './journal-rules.mjs';
 import { BEGIN, END } from './board.mjs';
 
 const tools = dirname(fileURLToPath(import.meta.url));
@@ -15,6 +15,13 @@ function expect(name, ok, detail = '') { ok ? pass++ : fail++; console.log(`${ok
 const tmp = mkdtempSync(join(tmpdir(), 't8-journal-test-'));
 const ID = ['-c', 'user.name=t8-test', '-c', 'user.email=t8-test@example.invalid'];
 const rec = (o) => JSON.stringify(o);
+// A new record must carry handles (audit 2 M11): tool inputs get handles ["test"] unless they name their own; the
+// refusal itself is tested with raw inputs (tool(args, input, true)).
+const withHandles = (input) => {
+  if (!input) return input;
+  const add = (o) => (o && typeof o === 'object' && !Array.isArray(o) && !('handles' in o) ? { ...o, handles: ['test'] } : o);
+  try { const v = JSON.parse(input); return JSON.stringify(Array.isArray(v) ? v.map(add) : add(v)); } catch { return input; }
+};
 let n = 0;
 function mk() {
   const root = join(tmp, 'r' + (++n));
@@ -30,7 +37,7 @@ function mk() {
   put('migration/source-manifest.json', '[]'); put('migration/clinic-manifest.json', '{"files":[]}'); put('.gitattributes', '* -text\n');
   g('add', '-A'); g('commit', '-q', '--no-verify', '-m', 'base');
   g('config', 'core.hooksPath', join(root, 'tools', 'git-hooks'));
-  const tool = (args, input) => spawnSync('node', ['tools/journal.mjs', ...args], { cwd: root, input: input == null ? '' : input, encoding: 'utf8' });
+  const tool = (args, input, raw) => spawnSync('node', ['tools/journal.mjs', ...args], { cwd: root, input: input == null ? '' : raw ? input : withHandles(input), encoding: 'utf8' });
   const commit = () => { g('add', '-A'); return spawnSync('git', [...ID, 'commit', '-q', '-m', 'x'], { cwd: root, encoding: 'utf8' }); };
   const read = (rel) => readFileSync(join(root, rel), 'utf8');
   return { root, put, g, tool, commit, read };
@@ -43,11 +50,11 @@ try {
   let r = a.tool([], rec({ claim: 'first', status: 'measured', kind: 'fact', by: 'r57' }));
   expect('dry run prints the next free id over all date folders (r57-0151) and writes nothing', r.status === 0 && /r57-0151/.test(r.stdout) && /dry run/.test(r.stdout) && spawnSync('git', ['status', '--porcelain'], { cwd: a.root, encoding: 'utf8' }).stdout.trim() === '', out(r));
   r = a.tool(['--append'], rec({ claim: 'first', status: 'measured', kind: 'fact', by: 'r57' }));
-  expect('--append adds it with fields in order, date and by filled', r.status === 0 && a.read(T).startsWith(`{"id":"r57-0151","kind":"fact","status":"measured","claim":"first","date":"${today()}","by":"r57"}\n`), out(r) + a.read(T));
+  expect('--append adds it with fields in order, date and by filled', r.status === 0 && a.read(T).startsWith(`{"id":"r57-0151","kind":"fact","status":"measured","claim":"first","handles":["test"],"date":"${today()}","by":"r57"}\n`), out(r) + a.read(T));
   r = a.tool(['--append', '--prefix', 'r57'], JSON.stringify([{ kind: 'fact', status: 'observed', claim: 'second' }, { kind: 'mistake', status: 'observed', claim: 'third, see {#1}', see: ['{#1}'] }]));
   expect('a batch: next ids per kind range, and {#1} names the first record', r.status === 0 && /"id":"r57-0152"/.test(a.read(T)) && a.read(T).includes('{"id":"r57-0600","kind":"mistake","status":"observed","claim":"third, see r57-0152","see":["r57-0152"]'), out(r));
   r = a.tool(['--append', '--date', '2026-11-19'], rec({ id: 'r57', kind: 'fact', status: 'measured', claim: 'into the CRLF file' }));
-  expect('an append to a CRLF file keeps CRLF (requested prefix "id": "r57")', r.status === 0 && a.read('library/journal/2026-11-19/r57.jsonl').endsWith('"claim":"into the CRLF file","date":"2026-11-19","by":"r57"}\r\n'), out(r));
+  expect('an append to a CRLF file keeps CRLF (requested prefix "id": "r57")', r.status === 0 && a.read('library/journal/2026-11-19/r57.jsonl').endsWith('"claim":"into the CRLF file","handles":["test"],"date":"2026-11-19","by":"r57"}\r\n'), out(r));
   // refusals, nothing written
   const before = a.read(T);
   for (const [name, input, re] of [
@@ -63,7 +70,7 @@ try {
   const both = await Promise.all([1, 2].map((k) => new Promise((res) => {
     const p = spawn('node', ['tools/journal.mjs', '--append'], { cwd: a.root }); let o = '';
     p.stdout.on('data', (d) => (o += d)); p.stderr.on('data', (d) => (o += d)); p.on('close', (c) => res({ c, o }));
-    p.stdin.end(rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'parallel ' + k }));
+    p.stdin.end(rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'parallel ' + k, handles: ['test'] }));
   })));
   const ids = a.read(T).match(/"id":"r57-01\d\d"/g) || [];
   expect('two appends at once get distinct ids, both written', both.every((b) => b.c === 0) && new Set(ids).size === ids.length && ids.length === 4, JSON.stringify(both) + ids);
@@ -147,10 +154,17 @@ try {
   const w = mk();
   const W = `library/journal/${today()}/r57.jsonl`;
   const warn = (o) => w.tool([], rec({ by: 'r57', kind: 'fact', status: 'measured', ...o }));
-  r = warn({ claim: 'x '.repeat(435) });
-  expect('L08: a claim of 870 characters is warned about, not refused', r.status === 0 && /warning: r57-0151: the claim is 870 characters, over 869/.test(r.stderr), out(r));
-  r = warn({ claim: 'x '.repeat(434) });
-  expect('L08: a claim of 868 characters is not warned about', r.status === 0 && !/warning/.test(r.stderr), out(r));
+  // audit 2 M11: the claim's bound is a refusal at CLAIM_MAX bytes (564), counted in UTF-8 as lookup prints it
+  r = warn({ claim: 'x'.repeat(CLAIM_MAX) });
+  expect(`M11: a claim of ${CLAIM_MAX} bytes is added with no warning`, CLAIM_MAX === 564 && r.status === 0 && !/warning|nothing added/.test(r.stderr), out(r));
+  r = warn({ claim: 'x'.repeat(CLAIM_MAX + 1) });
+  expect(`M11: a claim of ${CLAIM_MAX + 1} bytes is refused, the detail sent to "note"`, r.status === 1 && /nothing added/.test(r.stderr) && /the claim is 565 bytes, over 564/.test(r.stderr) && /"note"/.test(r.stderr), out(r));
+  r = warn({ claim: 'é'.repeat(CLAIM_MAX / 2 + 1) });
+  expect('M11: the bound counts bytes: 283 two-byte letters (566 bytes) are refused', r.status === 1 && /the claim is 566 bytes/.test(r.stderr), out(r));
+  r = w.tool([], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'no search words' }), true);
+  expect('M11: a new record without "handles" is refused', r.status === 1 && /"handles" is missing/.test(r.stderr), out(r));
+  r = w.tool([], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'empty search words', handles: [] }), true);
+  expect('M11: an empty "handles" list is refused too', r.status === 1 && /"handles" is missing/.test(r.stderr), out(r));
   r = warn({ claim: 'short', note: 'n'.repeat(1500) });
   expect('L08: a line over 1,500 characters is warned about', r.status === 0 && /over the README's 1500/.test(r.stderr), out(r));
   r = warn({ claim: 'This figure replaces the one measured on Monday.' });
@@ -198,6 +212,63 @@ try {
   bd.put('library/INDEX.md', '# Board without its markers\n');
   r = bd.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'board cannot be built' }));
   expect('L03: a board that cannot be built (no markers): record added, exit 0, the error passed on', r.status === 0 && /warning: board not rebuilt \(library\/INDEX\.md has no generated block/.test(r.stderr) && /the records are added all the same/.test(r.stderr) && bd.read(T).includes('"claim":"board cannot be built"'), out(r));
+
+  // ---- open tasks and "closes" (audit 2 M06) ----
+  const k = mk();
+  const K20 = 'library/journal/2026-11-20/r57.jsonl';
+  seed(k, K20, [
+    { id: 'r57-0500', kind: 'open', status: 'open', claim: 'do the thing' },
+    { id: 'r57-0501', kind: 'open', status: 'open', claim: 'proposed correction of r57-0150: its figure is wrong' },
+    { id: 'r57-0502', kind: 'open', status: 'open', claim: 'a task done already' },
+    { id: 'r57-0300', kind: 'result', status: 'measured', claim: 'it was done', closes: ['r57-0502'] },
+  ]);
+  const add = (o, args = []) => k.tool(args, rec({ by: 'r57', kind: 'fact', status: 'measured', ...o }));
+  r = add({ claim: 'about the thing', see: ['r57-0500'] });
+  expect('M06: "see" naming an open task it does not close is told about (a warning)', r.status === 0 && /warning: r57-0151: "see" names the open task r57-0500 \("do the thing"\) and does not close it/.test(r.stderr), out(r));
+  r = add({ claim: 'the thing is done', see: ['r57-0500'], closes: ['r57-0500'] }, ['--append']);
+  expect('M06: a record that closes the task: no warning, "closes" after "supersedes" in the line', r.status === 0 && !/warning/.test(r.stderr) && k.read(T).includes('"see":["r57-0500"],"handles":["test"],"closes":["r57-0500"],"date"'), out(r));
+  r = k.commit();
+  expect('M06: the commit check accepts a record that closes an open task', r.status === 0, out(r));
+  r = add({ claim: 'closed twice', closes: ['r57-0500'] });
+  expect('M06: closing a task already closed is told about (a warning, not a refusal)', r.status === 0 && /"closes" names r57-0500, which r57-0151 already closed/.test(r.stderr), out(r));
+  r = add({ claim: 'the task done already, seen', see: ['r57-0502'] });
+  expect('M06: "see" naming a task another record closed is not told about', r.status === 0 && !/warning/.test(r.stderr), out(r));
+  for (const [name, o, re] of [
+    ['M06: "closes" naming a record that is not an open task is refused', { claim: 'x', closes: ['r57-0150'] }, /a record of kind "fact"; only an open task is closed/],
+    ['M06: "closes" naming no record is refused', { claim: 'x', closes: ['r57-0577'] }, /"closes" names "r57-0577", which is no record/],
+    ['M06: "closes" naming a proposed correction is refused unless an adjudication writes it (rule 3)', { claim: 'x', closes: ['r57-0501'] }, /only the top session's adjudication closes it/],
+    ['M06: "closes" holding what is not an id is refused', { claim: 'x', closes: ['the thing'] }, /not a record id/],
+  ]) { r = add(o); expect(name, r.status === 1 && re.test(r.stderr), out(r)); }
+  r = k.tool([], rec({ by: 'r57', kind: 'adjudication', status: 'reasoned', claim: 'r57-0501 is right', see: ['r57-0501'], closes: ['r57-0501'] }));
+  expect('M06: an adjudication may close a proposed correction', r.status === 0 && !/nothing added/.test(r.stderr), out(r));
+  r = k.tool([], JSON.stringify([{ by: 'r57', kind: 'open', status: 'open', claim: 'a new task' }, { by: 'r57', kind: 'result', status: 'measured', claim: 'done at once', see: ['{#1}'], closes: ['{#1}'] }]));
+  expect('M06: a record may close a task of the same input ({#1}), with no warning', r.status === 0 && !/warning|nothing added/.test(r.stderr) && /"closes":\["r57-0503"\]/.test(r.stdout), out(r));
+  appendFileSync(join(k.root, K20), rec({ id: 'r57-0152', kind: 'fact', status: 'measured', claim: 'by hand', closes: ['r57-0150'], date: '2026-11-20', by: 'r57' }) + '\n');
+  r = k.commit();
+  expect('M06: the commit check refuses "closes" naming a record that is not an open task', r.status !== 0 && /only an open task is closed/.test(out(r)), out(r));
+  k.g('checkout', 'HEAD', '--', K20);
+  // the shared rule, taskState: closed by "closes", by "supersedes", a proposal by an adjudication's "see"; a closing
+  // record superseded without closing it again opens the task again
+  const ts = taskState([
+    { id: 'a-0500', kind: 'open', claim: 't1' }, { id: 'a-0501', kind: 'open', claim: 't2' }, { id: 'a-0502', kind: 'open', claim: 'proposed correction of a-0100' },
+    { id: 'a-0503', kind: 'open', claim: 't4' }, { id: 'a-0504', kind: 'open', claim: 't5' },
+    { id: 'a-0300', kind: 'result', claim: 'r', closes: ['a-0500'] },
+    { id: 'a-0505', kind: 'open', claim: 't2 again', supersedes: ['a-0501'] },
+    { id: 'a-0800', kind: 'adjudication', claim: 'yes', see: ['a-0502'] },
+    { id: 'a-0301', kind: 'result', claim: 'r', closes: ['a-0503'] }, { id: 'a-0302', kind: 'result', claim: 'r, corrected', supersedes: ['a-0301'] },
+    { id: 'a-0303', kind: 'result', claim: 'r', closes: 'a-0504' }, // an old record's list written as a string (audit 2 M14)
+  ]);
+  expect('M06: taskState: open are the new task, the reopened one; closed by closes, supersedes, adjudication, a string list',
+    JSON.stringify(ts.openIds()) === JSON.stringify(['a-0503', 'a-0505']) && ts.closers('a-0500')[0] === 'a-0300' && ts.closers('a-0501')[0] === 'a-0505' && ts.closers('a-0502')[0] === 'a-0800' && ts.closers('a-0504')[0] === 'a-0303',
+    JSON.stringify(ts.openIds()));
+
+  // ---- the file name holds the prefix exactly (audit 2 M14) ----
+  const v = (id, stem) => validateRecord({ id, kind: 'fact', status: 'measured', claim: 'c' }, { where: 'w', stem }).filter((e) => /belongs to writer/.test(e));
+  expect('M14: lc1\'s id in lc10.jsonl and r5\'s in r57.jsonl are refused; r57 in r57.jsonl and in its declared r57b.jsonl pass',
+    v('lc1-0100', 'lc10').length === 1 && v('r5-0100', 'r57').length === 1 && v('r57-0100', 'r57').length === 0 && v('r57-0100', 'r57b').length === 0 && v('lc1-0100', 'lc1b').length === 1, '');
+  appendFileSync(join(k.root, 'library/journal/2026-11-20/lc10.jsonl'), rec({ id: 'lc1-0100', kind: 'fact', status: 'measured', claim: 'misfiled' }) + '\n');
+  r = k.commit();
+  expect('M14: the commit check refuses lc1-0100 in lc10.jsonl', r.status !== 0 && /id "lc1-0100" belongs to writer "lc1", not to the file "lc10.jsonl"/.test(out(r)), out(r));
 } finally {
   try { rmSync(tmp, { recursive: true, force: true }); } catch {}
 }

@@ -21,7 +21,9 @@ import { readFileSync, writeFileSync, renameSync, openSync, closeSync, writeSync
 import { join, resolve, dirname, relative, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-export const ORDER = ['id', 'kind', 'status', 'claim', 'when', 'quote', 'evidence', 'see', 'note', 'handles', 'footprint', 'supersedes', 'date', 'by'];
+// "closes" (2026-12-04, library audit 2 M06): the ids of open tasks this record finishes, the issue tracker's
+// "closes #n". It comes after "supersedes"; no record written before it carries it, so the order of every old line holds.
+export const ORDER = ['id', 'kind', 'status', 'claim', 'when', 'quote', 'evidence', 'see', 'note', 'handles', 'footprint', 'supersedes', 'closes', 'date', 'by'];
 export const KINDS = new Set(['ruling', 'fact', 'status', 'result', 'hypothesis', 'open', 'mistake', 'pointer', 'adjudication']);
 export const STATUS = new Set(['owner', 'measured', 'observed', 'quoted', 'summary', 'textbook', 'reasoned', 'designed-only', 'open']);
 // The numbering (version 2, 2026-12-04, library audit L07). An id is <prefix>-<number>; the number is written with four
@@ -35,8 +37,17 @@ export const RANGE = { ruling: [1, 99], fact: [100, 199], status: [200, 299], re
   open: [500, 599], mistake: [600, 699], pointer: [700, 799], adjudication: [800, 899] };
 export const SEQ_FROM = 1000;
 const STRINGS = ['id', 'kind', 'status', 'claim', 'when', 'quote', 'note', 'date', 'by'];
-const LISTS = ['evidence', 'see', 'handles', 'footprint', 'supersedes'];
+const LISTS = ['evidence', 'see', 'handles', 'footprint', 'supersedes', 'closes'];
 export const ID_RE = /^([a-z0-9]+)-(\d{4}|[1-9]\d{4,})$/;
+// A journal file is <prefix>.jsonl, the name compared whole (audit 2 M14: "starts with" let lc1's ids into lc10.jsonl
+// and r5's into r57.jsonl). The one file of another name holds r57's records of 2026-11-18 written before the tool
+// existed (2026-11-18/r57b.jsonl, 44 lines): r57 with the declared suffix "b". A suffix is never a digit, so it cannot
+// make another writer's prefix. A new suffix is declared here, never needed by the tool, which writes <prefix>.jsonl.
+export const FILE_SUFFIXES = { r57: ['b'] };
+export const fileHolds = (stem, prefix) => stem === prefix || (FILE_SUFFIXES[prefix] || []).some((s) => stem === prefix + s);
+// A list field as a list: eight old records carry one as a string (audit 2 M14); a reader guards with this.
+export const asList = (v) => (Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []);
+export const isProposal = (o) => !!o && o.kind === 'open' && /^\s*proposed correction of\b/i.test(String(o.claim || ''));
 export const JOURNAL = 'library/journal';
 export const isJournal = (p) => /^library\/journal\/.+\.jsonl$/i.test(p);
 
@@ -52,26 +63,80 @@ export function nextNumber(kind, numbers) {
   return hi < range[1] ? hi + 1 : seq + 1;
 }
 
-// Warnings (library audit L08 and L09): printed by tools/journal.mjs, never a refusal.
-// A claim longer than 869 characters: the 95th percentile of the claims of the 970 session records (not the extractors')
-// dated before 2026-11-25, when claims kept README's "one sentence, as short as it can be" (median 322); from 2026-11-25
-// the median was 484 and 35 of 190 passed it (measured 2026-12-04). A line longer than 1,500 characters: the README's
-// own bound ("one line of 300 to 1,500 characters").
-export const CLAIM_WARN = 869;
+// The rules of a new record (audit 2 M11): applied by tools/journal.mjs to what it adds, never to lines already in the
+// journal (the commit check validates added lines by validateRecord only, so records appended before these rules, by
+// other sessions not yet committed, still commit).
+// 1. "handles" is required: the words a later session searches for (README "A record"). 90 of the 190 records of
+//    sessions from 2026-11-25 had none (audit 2 M11).
+// 2. A claim holds at most CLAIM_MAX bytes (UTF-8, as lookup prints it). Computed from what one lookup line costs, so
+//    that a broad lookup stays at the size its limits were computed for even when every record shown is at the bound:
+//    lookup prints at most 15 session records, 5 extractor records and 8 documents, sized by fix C at 12,404 bytes
+//    (about 3 K tokens; research-tree/build/library-fix/C.md, "Why 15, 5 and 8"). Measured on 2026-12-04 for six broad
+//    words ("session tool", hook, board, tokens, "context tree", journal), the other parts take at most 1,568 bytes
+//    (extractor lines), 1,297 (documents) and 455 (the header and "N more" lines): 9,084 bytes are left for the 15
+//    session lines, 605 a line, of which "id | kind | status | " and the line end take at most 41. 605 - 41 = 564.
+//    The same words printed 6,465 to 13,685 bytes of session lines that day (431 to 912 a line). Detail goes to "note",
+//    which lookup prints only with -f. Of the 171 records of sessions from 2026-11-25 (fixing sessions left out), 69
+//    are over 564 (median 479).
+export const CLAIM_MAX = 564;
+export function newRecordErrors(o, where) {
+  const e = [];
+  if (!asList(o.handles).length) e.push(`${where}: "handles" is missing: give the words a later session would search for (library/README.md, "A record"; audit 2 M11).`);
+  const n = Buffer.byteLength(typeof o.claim === 'string' ? o.claim : '', 'utf8');
+  if (n > CLAIM_MAX) e.push(`${where}: the claim is ${n} bytes, over ${CLAIM_MAX}, what one lookup line may cost (tools/journal-rules.mjs, CLAIM_MAX); a claim is one sentence, as short as it can be: move the detail to "note", or to a second record that names this one in "see".`);
+  return e;
+}
+
+// Open tasks (audit 2 M06). A record of kind "open" is a task. It is closed by a current record (one no record
+// supersedes) that names it in "closes"; by a record that supersedes it; and, for a proposed correction (README rule
+// 3), by a current adjudication that names it in "see". A correction of the closing record that no longer names it in
+// "closes" opens it again: "supersedes" replaces the whole record. Any writer may close any task (the issue tracker's
+// form), except a proposed correction, which only an adjudication closes (rule 3). tools/board.mjs and library/lookup.sh
+// read the same field; this is the rule in code. recs: parsed records (objects); returns
+// { byId, superseded: Map id -> [ids], closers(id) -> [ids], isOpen(id), openIds() }.
+export function taskState(recs) {
+  const byId = new Map();
+  for (const o of recs) if (o && typeof o === 'object' && typeof o.id === 'string') byId.set(o.id, o);
+  const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  const superseded = new Map();
+  for (const o of byId.values()) for (const s of asList(o.supersedes)) push(superseded, s, o.id);
+  const closedBy = new Map();
+  for (const o of byId.values()) {
+    if (superseded.has(o.id)) continue;
+    for (const c of asList(o.closes)) push(closedBy, c, o.id);
+    if (o.kind === 'adjudication') for (const s of asList(o.see)) if (isProposal(byId.get(s))) push(closedBy, s, o.id);
+  }
+  const closers = (id) => [...(superseded.get(id) || []), ...(closedBy.get(id) || [])];
+  const isOpen = (id) => { const o = byId.get(id); return !!o && o.kind === 'open' && !closers(id).length; };
+  return { byId, superseded, closers, isOpen, openIds: () => [...byId.keys()].filter(isOpen) };
+}
+
+// Warnings (library audit L08, L09; audit 2 M06): printed by tools/journal.mjs, never a refusal.
+// A line longer than 1,500 characters: the README's own bound ("one line of 300 to 1,500 characters"). The claim's
+// warning at 869 characters is replaced by the refusal at CLAIM_MAX above.
 export const LINE_WARN = 1500;
 // Words by which a claim says it replaces or withdraws something. They match all 21 records of the audit's list
 // (docs/program/library-coverage-2026-12-04/unmarked-replacements.txt) and 31 of the 305 session records since
 // 2026-11-21 without "supersedes"; the other 10 mostly replace part of a record on purpose, which the warning asks
 // the writer to say.
 export const REPLACES_RE = /\breplac(?:e|es|ed|ing)\b|\bwithdr[ae]wn?\b|\bwithdraws?\b|\boverrid(?:e|es|den)\b|\boverrode\b|\boverrul(?:e|es|ed)\b|\boverturn(?:s|ed)?\b|\bsupersed(?:e|es|ed)\b|\bretract(?:s|ed)?\b|\brevok(?:e|es|ed)\b|\brescind(?:s|ed)?\b|\binstead of\b|\bno longer\b/i;
-export function warnRecord(o, line, where) {
+// tasks (optional): taskState of the journal before this record, so a "see" naming a task still open is told about.
+export function warnRecord(o, line, where, tasks) {
   const w = [];
   const claim = typeof o.claim === 'string' ? o.claim : '';
-  if (claim.length > CLAIM_WARN) w.push(`${where}: the claim is ${claim.length} characters, over ${CLAIM_WARN}; a claim is one sentence, as short as it can be (library/README.md, "A record"). Put detail in "note" or a second record that names this one in "see".`);
   if (line != null && line.length > LINE_WARN) w.push(`${where}: the record is ${line.length} characters, over the README's ${LINE_WARN}; long lines cost tokens at every lookup.`);
-  const proposal = o.kind === 'open' && /^\s*proposed correction of\b/i.test(claim);
+  const proposal = isProposal(o);
   const m = REPLACES_RE.exec(claim);
   if (m && !proposal && !(Array.isArray(o.supersedes) && o.supersedes.length)) w.push(`${where}: the claim says "${m[0]}" and names no "supersedes". If it replaces a whole record, name that id in "supersedes" (README rule 2; another writer's record: an "open" record "proposed correction of <id>", rule 3); if it replaces only part, say which part stands.`);
+  if (tasks) {
+    const closes = new Set(asList(o.closes)), sup = new Set(asList(o.supersedes));
+    for (const s of asList(o.see)) {
+      if (closes.has(s) || sup.has(s) || !tasks.isOpen(s)) continue;
+      if (isProposal(tasks.byId.get(s)) && o.kind !== 'adjudication') continue; // only an adjudication closes it (rule 3)
+      w.push(`${where}: "see" names the open task ${s} ("${String(tasks.byId.get(s).claim || '').slice(0, 80)}") and does not close it. If this record finishes that task, name it in "closes" too; if not, leave it.`);
+    }
+    for (const c of closes) { const by = tasks.closers(c); if (by.length) w.push(`${where}: "closes" names ${c}, which ${by.join(', ')} already closed.`); }
+  }
   return w;
 }
 
@@ -91,7 +156,8 @@ export function parseLine(line, where) {
 }
 
 // The checks of one record. ctx: where (for messages), stem (the file name without .jsonl), uses(id) -> the places the
-// id is used in the journal (this line included), exists(id) -> whether a record with that id is in the journal.
+// id is used in the journal (this line included), exists(id) -> whether a record with that id is in the journal,
+// recordOf(id) (optional) -> the parsed record with that id, for the rules of "closes".
 export function validateRecord(o, ctx) {
   const { where } = ctx;
   const errors = [];
@@ -111,7 +177,7 @@ export function validateRecord(o, ctx) {
   const id = String(o.id || '');
   const p = parseId(id);
   if (!p) errors.push(`${where}: id "${id}" is not <prefix>-<number> (four digits, 0001 to 9999, or from 10000 as many digits as needed with no leading zero).`);
-  else if (ctx.stem != null && !ctx.stem.startsWith(p.prefix)) errors.push(`${where}: id "${id}" belongs to writer "${p.prefix}", not to the file "${ctx.stem}" (one file per writer).`);
+  else if (ctx.stem != null && !fileHolds(ctx.stem, p.prefix)) errors.push(`${where}: id "${id}" belongs to writer "${p.prefix}", not to the file "${ctx.stem}.jsonl" (one file per writer, named <prefix>.jsonl).`);
   if (p && p.n < SEQ_FROM && RANGE[o.kind] && (p.n < RANGE[o.kind][0] || p.n > RANGE[o.kind][1])) errors.push(`${where}: id "${id}" is below ${SEQ_FROM} and outside the ${o.kind} range ${RANGE[o.kind][0]}-${RANGE[o.kind][1]}; a number below ${SEQ_FROM} carries its kind (library/README.md, "Id ranges by kind").`);
   if (p && ctx.uses) {
     const places = ctx.uses(id) || [];
@@ -124,6 +190,17 @@ export function validateRecord(o, ctx) {
     for (const s of Array.isArray(o.see) ? o.see : []) {
       if (typeof s === 'string' && ID_RE.test(s) && !ctx.exists(s)) errors.push(`${where}: "see" names "${s}", which is no record in the journal.`);
     }
+  }
+  // "closes" (audit 2 M06): ids of records of kind "open"; a proposed correction only by an adjudication (rule 3)
+  for (const c of Array.isArray(o.closes) ? o.closes : []) {
+    if (typeof c !== 'string') continue;
+    if (!ID_RE.test(c)) { errors.push(`${where}: "closes" holds "${c}", which is not a record id.`); continue; }
+    if (c === id) { errors.push(`${where}: "closes" names the record itself.`); continue; }
+    if (ctx.exists && !ctx.exists(c)) { errors.push(`${where}: "closes" names "${c}", which is no record in the journal.`); continue; }
+    const t = ctx.recordOf ? ctx.recordOf(c) : null;
+    if (!t) continue;
+    if (t.kind !== 'open') errors.push(`${where}: "closes" names "${c}", a record of kind "${t.kind}"; only an open task is closed (a correction of another kind of record names it in "supersedes").`);
+    else if (isProposal(t) && o.kind !== 'adjudication') errors.push(`${where}: "closes" names "${c}", a proposed correction; only the top session's adjudication closes it (library/README.md rule 3).`);
   }
   return errors;
 }
