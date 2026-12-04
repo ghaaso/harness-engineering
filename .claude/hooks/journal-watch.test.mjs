@@ -24,7 +24,7 @@ function mk() {
   put('.claude/hooks/journal-watch.mjs', readFileSync(join(here, process.argv[2] || 'journal-watch.mjs'))); // another file: node journal-watch.test.mjs journal-watch.next.mjs
   g('add', '-A'); g('commit', '-q', '--no-verify', '-m', 'base');
   const watch = (input) => spawnSync('node', [join(root, '.claude', 'hooks', 'journal-watch.mjs')], { input: input ?? JSON.stringify({ hook_event_name: 'PostToolUse', session_id: 'test', cwd: root, tool_name: 'Bash', tool_input: { command: 'x' }, tool_response: {} }), encoding: 'utf8' });
-  const tool = (recs) => spawnSync('node', ['tools/journal.mjs', '--append', '--date', '2026-11-19', '--prefix', 'r57'], { cwd: root, input: JSON.stringify(recs), encoding: 'utf8' });
+  const tool = (recs) => spawnSync('node', ['tools/journal.mjs', '--append', '--date', '2026-11-19', '--prefix', 'r57'], { cwd: root, input: JSON.stringify((Array.isArray(recs) ? recs : [recs]).map((o) => ({ handles: ['test'], ...o }))), encoding: 'utf8' });
   return { root, put, g, watch, tool, file: join(root, J) };
 }
 const r = (o) => ({ kind: 'fact', status: 'measured', claim: o });
