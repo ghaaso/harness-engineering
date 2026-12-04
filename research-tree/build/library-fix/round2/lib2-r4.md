@@ -63,7 +63,7 @@ spot check; a journal of 10 times the size.
 
 ## Counted tokens
 
-3.76 M (`node research-tree/build/library-fix/count-tokens.mjs lib2-r4`, my transcript `6d7526d2`) against the limit of 8 M
+4.90 M at the last count, after the commits (`node research-tree/build/library-fix/count-tokens.mjs lib2-r4`, my transcript `6d7526d2`) against the limit of 8 M
 (expected about 6 M). No helper was started.
 
 ## README notes (R9 applies them; `library/README.md` is R9's)
