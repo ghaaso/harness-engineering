@@ -110,6 +110,68 @@ try {
   const t0 = Date.now();
   r = d.tool(['--append'], rec({ claim: 'after a crash', status: 'measured', kind: 'fact', by: 'r57' }));
   expect('a lock left 7 s ago by a crashed run is taken over', r.status === 0 && d.read(T).includes('"claim":"after a crash"'), out(r) + ` ${Date.now() - t0} ms`);
+
+  // ---- numbering version 2 (library audit L07, 2026-12-04): a writer past its kind's range goes on from 1000 ----
+  const seed = (x, rel, lines) => { x.put(rel, lines.map(rec).join('\n') + '\n'); x.g('add', '-A'); x.g('commit', '-q', '--no-verify', '-m', 'seed'); };
+  const e = mk();
+  seed(e, 'library/journal/2026-11-20/r58.jsonl', [{ id: 'r58-0099', kind: 'ruling', status: 'owner', claim: 'the 99th ruling' }, { id: 'r58-0150', kind: 'fact', status: 'measured', claim: 'a fact' }]);
+  const E = `library/journal/${today()}/r58.jsonl`;
+  r = e.tool(['--append', '--prefix', 'r58'], rec({ kind: 'ruling', status: 'owner', claim: 'the 100th ruling' }));
+  expect('L07: a writer past 99 rulings gets r58-1000, not a refusal', r.status === 0 && e.read(E).includes('{"id":"r58-1000","kind":"ruling"'), out(r));
+  r = e.tool(['--append', '--prefix', 'r58'], JSON.stringify([{ kind: 'ruling', status: 'owner', claim: 'r101' }, { kind: 'fact', status: 'measured', claim: 'f' }, { kind: 'mistake', status: 'observed', claim: 'm' }, { kind: 'ruling', status: 'owner', claim: 'r102' }]));
+  expect('L07: a batch: rulings go on in one sequence (1001, 1002), other kinds keep their ranges (0151, 0600)', r.status === 0 && /added: r58-1001, r58-0151, r58-0600, r58-1002$/m.test(r.stdout), out(r));
+  r = e.commit();
+  expect('L07: the commit check accepts ids from 1000', r.status === 0, out(r));
+  const f = mk();
+  seed(f, 'library/journal/2026-11-20/r59.jsonl', [{ id: 'r59-0099', kind: 'ruling', status: 'owner', claim: 'full range' }, { id: 'r59-9999', kind: 'fact', status: 'measured', claim: 'the last four-digit number' }]);
+  const F = `library/journal/${today()}/r59.jsonl`;
+  r = f.tool(['--append', '--prefix', 'r59'], rec({ kind: 'ruling', status: 'owner', claim: 'past 9999' }));
+  expect('L07: past 9999 the number grows to five digits (r59-10000)', r.status === 0 && f.read(F).includes('{"id":"r59-10000","kind":"ruling"'), out(r));
+  r = f.tool(['--append', '--prefix', 'r59'], rec({ kind: 'ruling', status: 'owner', claim: 'and on' }));
+  expect('L07: the next one is r59-10001 (the scan reads five-digit ids)', r.status === 0 && f.read(F).includes('"id":"r59-10001"'), out(r));
+  r = f.commit();
+  expect('L07: the commit check accepts five-digit ids', r.status === 0, out(r));
+  for (const [name, line, re] of [
+    ['L07: the commit check refuses a reused five-digit id', { id: 'r59-10000', kind: 'fact', status: 'measured', claim: 'reuse' }, /"r59-10000" is used more than once/],
+    ['L07: the commit check refuses a second spelling of a number (r59-010001)', { id: 'r59-010001', kind: 'fact', status: 'measured', claim: 'alias' }, /is not <prefix>-<number>/],
+    ['L07: the commit check refuses a number below 1000 outside its kind\'s range', { id: 'r59-0098', kind: 'fact', status: 'measured', claim: 'wrong range' }, /outside the fact range 100-199/],
+  ]) {
+    appendFileSync(join(f.root, 'library/journal/2026-11-20/r59.jsonl'), rec(line) + '\n');
+    r = f.commit();
+    expect(name, r.status !== 0 && re.test(out(r)), out(r));
+    f.g('checkout', 'HEAD', '--', 'library/journal/2026-11-20/r59.jsonl');
+  }
+
+  // ---- warnings (audit L08, L09): printed, never a refusal ----
+  const w = mk();
+  const W = `library/journal/${today()}/r57.jsonl`;
+  const warn = (o) => w.tool([], rec({ by: 'r57', kind: 'fact', status: 'measured', ...o }));
+  r = warn({ claim: 'x '.repeat(435) });
+  expect('L08: a claim of 870 characters is warned about, not refused', r.status === 0 && /warning: r57-0151: the claim is 870 characters, over 869/.test(r.stderr), out(r));
+  r = warn({ claim: 'x '.repeat(434) });
+  expect('L08: a claim of 868 characters is not warned about', r.status === 0 && !/warning/.test(r.stderr), out(r));
+  r = warn({ claim: 'short', note: 'n'.repeat(1500) });
+  expect('L08: a line over 1,500 characters is warned about', r.status === 0 && /over the README's 1500/.test(r.stderr), out(r));
+  r = warn({ claim: 'This figure replaces the one measured on Monday.' });
+  expect('L09: a claim that says it replaces, with no supersedes, is warned about', r.status === 0 && /says "replaces" and names no "supersedes"/.test(r.stderr), out(r));
+  r = warn({ claim: 'The cap is 60 M instead of 45 M.' });
+  expect('L09: "instead of" is warned about', r.status === 0 && /says "instead of"/.test(r.stderr), out(r));
+  r = warn({ claim: 'This figure replaces the one measured on Monday.', supersedes: ['r57-0150'] });
+  expect('L09: the same claim naming supersedes is not warned about', r.status === 0 && !/warning/.test(r.stderr), out(r));
+  r = w.tool([], rec({ by: 'r57', kind: 'open', status: 'open', claim: 'proposed correction of r57-0150: its figure should be replaced by 410 s.' }));
+  expect('L09: an open "proposed correction of" (README rule 3: it may not supersede) is not warned about', r.status === 0 && !/warning/.test(r.stderr), out(r));
+  r = w.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'It replaces nothing written yet.' }));
+  expect('L09: a warned record is still added', r.status === 0 && /warning/.test(r.stderr) && w.read(W).includes('"claim":"It replaces nothing written yet."'), out(r));
+
+  // ---- staging (audit L10): the tool stages what it appends; a commit of what is staged leaves nothing behind ----
+  const st = (x) => spawnSync('git', ['status', '--short', '--', 'library/journal'], { cwd: x.root, encoding: 'utf8' }).stdout;
+  expect('L10: after --append the file is staged (git status "A ")', /staged: /.test(r.stdout) && st(w) === `A  ${W}\n`, out(r) + JSON.stringify(st(w)));
+  r = w.tool([], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'dry' }));
+  expect('L10: a dry run stages nothing', !/staged: /.test(r.stdout) && st(w) === `A  ${W}\n`, out(r) + JSON.stringify(st(w)));
+  r = spawnSync('git', [...ID, 'commit', '-q', '-m', 'records'], { cwd: w.root, encoding: 'utf8' });
+  expect('L10 check: git status --short library/journal is empty after the append and the commit', r.status === 0 && st(w) === '', out(r) + JSON.stringify(st(w)));
+  r = w.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'second append' }));
+  expect('L10: an append to a committed file is staged as modified (git status "M ")', r.status === 0 && st(w) === `M  ${W}\n`, out(r) + JSON.stringify(st(w)));
 } finally {
   try { rmSync(tmp, { recursive: true, force: true }); } catch {}
 }

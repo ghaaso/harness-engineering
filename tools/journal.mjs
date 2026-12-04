@@ -11,6 +11,11 @@
 // The tool assigns each record the next free number in its kind's range (library/README.md "Id ranges by kind"):
 // one above the highest number of that prefix in that range in every journal file of every date folder, in git's
 // index and HEAD, and among the numbers the tool has ever issued (so an id whose line was lost is not issued again).
+// Once the range is used up, the next number from 1000 of that prefix, one sequence for every kind, without end
+// (numbering version 2, 2026-12-04, library audit L07; tools/journal-rules.mjs, nextNumber).
+// It warns, without refusing, when a claim or a line is long (audit L08) or a claim says it replaces or withdraws
+// something and names no "supersedes" (audit L09). After an append it stages the files it wrote (git add), so the
+// session's commit carries them (audit L10).
 // "{#n}" in any text or list item stands for the id given to the n-th record of the same input (1-based), so records
 // of one batch can name each other. "date" defaults to today and "by" to the prefix; the fields are put in the
 // README's order; each record is checked by the rules the commit check uses (tools/journal-rules.mjs); one error
@@ -25,7 +30,7 @@ import { resolve, join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  ORDER, RANGE, JOURNAL, isJournal, parseId, linesOf, idOfLine, parseLine, validateRecord, sha256, lineSha, findCheckout,
+  ORDER, RANGE, JOURNAL, isJournal, parseId, formatId, nextNumber, warnRecord, linesOf, idOfLine, parseLine, validateRecord, sha256, lineSha, findCheckout,
   listJournal, headState, headText, readSeal, writeSeal, checkoutOf, saveCopy, readCopy, dropCopy, lock, LOCK_WAIT_MS, judgeFile, lineDiff, today,
 } from './journal-rules.mjs';
 
@@ -73,8 +78,8 @@ function usedIds() {
   const extra = new Set();
   for (const where of ['--cached', 'HEAD']) {
     let out = '';
-    try { out = execFileSync('git', ['-C', top, 'grep', '-h', '-o', '-E', '"id" *: *"[a-z0-9]+-[0-9]{4}"', ...(where === 'HEAD' ? ['HEAD'] : ['--cached']), '--', JOURNAL], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, maxBuffer: 1 << 28 }); } catch {}
-    for (const m of out.matchAll(/"id" *: *"([a-z0-9]+-\d{4})"/g)) extra.add(m[1]);
+    try { out = execFileSync('git', ['-C', top, 'grep', '-h', '-o', '-E', '"id" *: *"[a-z0-9]+-[0-9]{4,}"', ...(where === 'HEAD' ? ['HEAD'] : ['--cached']), '--', JOURNAL], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, maxBuffer: 1 << 28 }); } catch {}
+    for (const m of out.matchAll(/"id" *: *"([a-z0-9]+-\d{4,})"/g)) extra.add(m[1]);
   }
   for (const id of extra) if (!uses.has(id)) add(id, 'git');
   return uses;
@@ -195,6 +200,7 @@ const release = lock(ck.common, LOCK_WAIT_MS);
 if (!release) fail('the journal is locked by another run of the tool (try again).');
   process.on('exit', release); // also when a refusal ends the run early
 let code = 0;
+const toStage = []; // the files this run appended to and sealed: staged after the lock is released
 try {
   const s = readSeal(ck.common);
   const uses = usedIds();
@@ -227,16 +233,14 @@ try {
     };
     for (const p of planned) {
       const set = numbers(p.prefix);
-      let hi = p.range[0] - 1;
-      for (const x of set) if (x >= p.range[0] && x <= p.range[1] && x > hi) hi = x;
-      const n = hi + 1;
-      if (n > p.range[1]) { errors.push(`writer ${p.prefix} has used every number of the ${p.r.kind} range ${p.range[0]}-${p.range[1]}; take a new prefix.`); continue; }
+      const n = nextNumber(p.r.kind, set); // the kind's range while it has room, then the writer's sequence from 1000
       set.add(n);
-      p.id = `${p.prefix}-${String(n).padStart(4, '0')}`;
+      p.id = formatId(p.prefix, n);
     }
   }
   // 2. the records: placeholders, defaults, field order, the rules
   const files = new Map(); // rel -> [lines]
+  const warnings = [];
   if (!errors.length) {
     const ids = planned.map((p) => p.id);
     const fill = (v) => {
@@ -256,8 +260,10 @@ try {
       const where = `${p.id} (for ${rel})`;
       const usesOf = (id) => [...(uses.get(id) || []), ...(newIds.has(id) ? ['this input'] : [])];
       errors.push(...validateRecord(rec, { where, stem: p.prefix, uses: usesOf, exists: (id) => uses.has(id) || newIds.has(id) }));
+      const line = JSON.stringify(rec);
+      warnings.push(...warnRecord(rec, line, p.id));
       if (!files.has(rel)) files.set(rel, []);
-      files.get(rel).push(JSON.stringify(rec));
+      files.get(rel).push(line);
     }
   }
   if (errors.length) { process.stderr.write('journal: nothing added:\n  ' + errors.join('\n  ') + '\n'); code = 1; }
@@ -269,6 +275,7 @@ try {
         bad.map(describe).join('\n  ') + '\n  Do not repair it by hand; tell the top session, which tells the owner (r57-0055 is the precedent).\n');
       code = 1;
     } else {
+      for (const w of warnings) process.stderr.write('journal: warning: ' + w + '\n');
       for (const [rel, lines] of files) {
         const p = join(top, rel);
         let base = Buffer.alloc(0);
@@ -292,6 +299,7 @@ try {
           continue;
         }
         seal(s, rel, after, hs.head, lines);
+        toStage.push(rel);
       }
       if (append) {
         writeSeal(ck.common, s);
@@ -301,4 +309,17 @@ try {
     }
   }
 } finally { release(); }
+// Stage what was appended (audit L10: 125 records sat untracked because nothing staged them). Outside the lock, which
+// holds only the seal (its stale age assumes a short hold); git's own index.lock serialises this with other git runs.
+// A file that cannot be staged is written and sealed all the same: the tool says so and the exit code is unchanged.
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+for (const rel of toStage) {
+  let why = '';
+  for (let i = 0; i < 30; i++) { // up to about 3 s while another git run holds the index
+    try { execFileSync('git', ['-C', top, 'add', '--', rel], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, timeout: 30000 }); why = ''; break; }
+    catch (e) { why = String((e && e.stderr) || (e && e.message) || e).trim().split('\n')[0]; if (!/index\.lock/.test(why)) break; pause(100); }
+  }
+  if (why) process.stderr.write(`journal: warning: ${rel} was written but not staged (${why}); stage it with: git add -- ${rel}\n`);
+  else say(`staged: ${rel} (commit it with your files)`);
+}
 process.exit(code);

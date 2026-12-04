@@ -24,16 +24,56 @@ import { execFileSync } from 'node:child_process';
 export const ORDER = ['id', 'kind', 'status', 'claim', 'when', 'quote', 'evidence', 'see', 'note', 'handles', 'footprint', 'supersedes', 'date', 'by'];
 export const KINDS = new Set(['ruling', 'fact', 'status', 'result', 'hypothesis', 'open', 'mistake', 'pointer', 'adjudication']);
 export const STATUS = new Set(['owner', 'measured', 'observed', 'quoted', 'summary', 'textbook', 'reasoned', 'designed-only', 'open']);
-// library/README.md "Id ranges by kind"; 0 of the 4,313 records of 2026-11-24 fall outside them (counted by script)
+// The numbering (version 2, 2026-12-04, library audit L07). An id is <prefix>-<number>; the number is written with four
+// digits (0001 to 9999) and, from 10000 on, with as many as it needs and no leading zero, so each number has one spelling.
+// Numbers below 1000 carry the kind by library/README.md "Id ranges by kind" (RANGE); 0 of the 4,568 records of
+// 2026-12-04 fall outside them (counted by script). A writer takes the next number of its kind's range while the range
+// has one; once it is used up (r57's rulings at 0099, r58's near it), the writer's next number from 1000 (SEQ_FROM), one
+// sequence for every kind, without end. The kind is always the "kind" field; a number from 1000 on does not tell it.
+// Every id of version 1 stays valid and keeps its meaning; numbers 0900 to 0999 belong to no kind and are not assigned.
 export const RANGE = { ruling: [1, 99], fact: [100, 199], status: [200, 299], result: [300, 399], hypothesis: [400, 499],
   open: [500, 599], mistake: [600, 699], pointer: [700, 799], adjudication: [800, 899] };
+export const SEQ_FROM = 1000;
 const STRINGS = ['id', 'kind', 'status', 'claim', 'when', 'quote', 'note', 'date', 'by'];
 const LISTS = ['evidence', 'see', 'handles', 'footprint', 'supersedes'];
-export const ID_RE = /^([a-z0-9]+)-(\d{4})$/;
+export const ID_RE = /^([a-z0-9]+)-(\d{4}|[1-9]\d{4,})$/;
 export const JOURNAL = 'library/journal';
 export const isJournal = (p) => /^library\/journal\/.+\.jsonl$/i.test(p);
 
 export function parseId(id) { const m = ID_RE.exec(String(id || '')); return m ? { prefix: m[1], n: Number(m[2]) } : null; }
+export const formatId = (prefix, n) => `${prefix}-${String(n).padStart(4, '0')}`;
+// The number a writer's next record of this kind gets, from the numbers the writer has used or been issued: one above
+// the highest in the kind's range while the range has room, else one above the highest from SEQ_FROM on.
+export function nextNumber(kind, numbers) {
+  const range = RANGE[kind];
+  if (!range) return null;
+  let hi = range[0] - 1, seq = SEQ_FROM - 1;
+  for (const x of numbers) { if (x >= range[0] && x <= range[1] && x > hi) hi = x; if (x >= SEQ_FROM && x > seq) seq = x; }
+  return hi < range[1] ? hi + 1 : seq + 1;
+}
+
+// Warnings (library audit L08 and L09): printed by tools/journal.mjs, never a refusal.
+// A claim longer than 869 characters: the 95th percentile of the claims of the 970 session records (not the extractors')
+// dated before 2026-11-25, when claims kept README's "one sentence, as short as it can be" (median 322); from 2026-11-25
+// the median was 484 and 35 of 190 passed it (measured 2026-12-04). A line longer than 1,500 characters: the README's
+// own bound ("one line of 300 to 1,500 characters").
+export const CLAIM_WARN = 869;
+export const LINE_WARN = 1500;
+// Words by which a claim says it replaces or withdraws something. They match all 21 records of the audit's list
+// (docs/program/library-coverage-2026-12-04/unmarked-replacements.txt) and 31 of the 305 session records since
+// 2026-11-21 without "supersedes"; the other 10 mostly replace part of a record on purpose, which the warning asks
+// the writer to say.
+export const REPLACES_RE = /\breplac(?:e|es|ed|ing)\b|\bwithdr[ae]wn?\b|\bwithdraws?\b|\boverrid(?:e|es|den)\b|\boverrode\b|\boverrul(?:e|es|ed)\b|\boverturn(?:s|ed)?\b|\bsupersed(?:e|es|ed)\b|\bretract(?:s|ed)?\b|\brevok(?:e|es|ed)\b|\brescind(?:s|ed)?\b|\binstead of\b|\bno longer\b/i;
+export function warnRecord(o, line, where) {
+  const w = [];
+  const claim = typeof o.claim === 'string' ? o.claim : '';
+  if (claim.length > CLAIM_WARN) w.push(`${where}: the claim is ${claim.length} characters, over ${CLAIM_WARN}; a claim is one sentence, as short as it can be (library/README.md, "A record"). Put detail in "note" or a second record that names this one in "see".`);
+  if (line != null && line.length > LINE_WARN) w.push(`${where}: the record is ${line.length} characters, over the README's ${LINE_WARN}; long lines cost tokens at every lookup.`);
+  const proposal = o.kind === 'open' && /^\s*proposed correction of\b/i.test(claim);
+  const m = REPLACES_RE.exec(claim);
+  if (m && !proposal && !(Array.isArray(o.supersedes) && o.supersedes.length)) w.push(`${where}: the claim says "${m[0]}" and names no "supersedes". If it replaces a whole record, name that id in "supersedes" (README rule 2; another writer's record: an "open" record "proposed correction of <id>", rule 3); if it replaces only part, say which part stands.`);
+  return w;
+}
 
 // The lines of a journal text, without their line ends; the empty piece after the last newline is dropped.
 export function linesOf(text) { const xs = String(text).split(/\r?\n/); if (xs.length && xs[xs.length - 1] === '') xs.pop(); return xs; }
@@ -70,8 +110,9 @@ export function validateRecord(o, ctx) {
   for (const k of LISTS) if (k in o && !(Array.isArray(o[k]) && o[k].every((x) => typeof x === 'string' && x))) errors.push(`${where}: field "${k}" must be a list of strings.`);
   const id = String(o.id || '');
   const p = parseId(id);
-  if (!p) errors.push(`${where}: id "${id}" is not <prefix>-<four digits>.`);
+  if (!p) errors.push(`${where}: id "${id}" is not <prefix>-<number> (four digits, 0001 to 9999, or from 10000 as many digits as needed with no leading zero).`);
   else if (ctx.stem != null && !ctx.stem.startsWith(p.prefix)) errors.push(`${where}: id "${id}" belongs to writer "${p.prefix}", not to the file "${ctx.stem}" (one file per writer).`);
+  if (p && p.n < SEQ_FROM && RANGE[o.kind] && (p.n < RANGE[o.kind][0] || p.n > RANGE[o.kind][1])) errors.push(`${where}: id "${id}" is below ${SEQ_FROM} and outside the ${o.kind} range ${RANGE[o.kind][0]}-${RANGE[o.kind][1]}; a number below ${SEQ_FROM} carries its kind (library/README.md, "Id ranges by kind").`);
   if (p && ctx.uses) {
     const places = ctx.uses(id) || [];
     if (places.length > 1) errors.push(`${where}: id "${id}" is used more than once in the journal (${[...new Set(places)].join(', ')}); an id is never reused.`);

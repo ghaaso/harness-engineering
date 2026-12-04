@@ -12,7 +12,10 @@
 //   3. adds a journal line that is not a valid record, by the rules tools/journal.mjs applies (tools/journal-rules.mjs:
 //      one JSON object; id, kind, status and claim present; kind and status from library/README.md; fields in the
 //      README's order and of their type; an id whose writer prefix matches its file and that no other line uses, read
-//      by JSON so spacing cannot hide it; "supersedes" and id-shaped "see" entries naming records that exist);
+//      by JSON so spacing cannot hide it; "supersedes" and id-shaped "see" entries naming records that exist).
+//      (version 4, 2026-12-04, library audit L07) The id's number is the numbering's (tools/journal-rules.mjs, ID_RE):
+//      four digits, or from 10000 as many as needed with no leading zero, so one number has one spelling and a reused
+//      number is a reused id; a number below 1000 lies in its kind's range, one from 1000 on belongs to no range;
 //   4. (version 3) adds a journal line that tools/journal.mjs did not write (or adopt): every added line must be one the
 //      tool recorded in the seal (git common directory, journal-seal.json), so a line written by any other route, or
 //      rewritten after the tool wrote it (t7-0801: a field moved by `node -e`), is refused;
