@@ -42,6 +42,12 @@ does not show until then; the fixture test shows it.
 back to 0.55 to 0.65 s for `session tool`, `mac`, `kit`, `gpt-5` and `first-page`. Lookup still runs without Node
 (the catalogue builder stays optional).
 
+## Commits
+
+`e3f036c0` on `bilal/build` (the three files above and this hand-back); a second commit adds this section. Author
+Muhammad Bilal; the trailer names Claude Sonnet 5.5, the model that wrote it, not the Opus line of the shared brief.
+Not pushed.
+
 ## Checks and results
 
 | Check | Result |
