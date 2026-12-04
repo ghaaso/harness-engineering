@@ -86,6 +86,7 @@ Never mythos. Source: `.claude/hooks/tier-routes.json` [observed, r57-0005, r57-
 - A helper that is not a coordinator writes a checkpoint at about 330 K; the app compacts Opus at 368 K [observed, t8-0107].
 - A successor session starts only on a turn the person types; plan the hand-over for when they are there [observed, r57-0109, r57-0171].
 - Helpers hand back through a file whose done line is written last [observed, r57-0164].
+- The session that finishes work records its results: what a state file, report, hand-back, hypothesis, design, plan or verdict concluded goes in as records through `node tools/journal.mjs`, staged with the document. A commit in the main checkout that adds such a document no current record names is refused unless its message has a line `No record: <reason>`; merges and commits in other worktrees pass (`tools/git-hooks/commit-msg`) [observed in its tests; that it raises coverage is a hypothesis; library audit L02, `library/AUDIT-2026-12-04.md`].
 - A done claim is not evidence: 7 of 20 build units were contradicted later [measured, t7-0100]; 84 of 183 helper DONE reports had no passing check after the last edit [measured, t7-0102]. A passing check alone caught about 1 of 92 contradictions [measured, t7-0101]; a stronger check (full suite on the merged head, mutations, probes) caught the rest [measured, t7-0103].
 
 ## 6. Tests and reviews

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs the record check that sits beside this folder (../check-record.mjs) on the commit message ($1): a commit that adds
+# a work-result document no current record names is refused unless its message has a line "No record: <reason>"
+# (library audit L02, 2026-12-04). Merge commits and commits outside the main checkout pass. Wired as pre-commit is: git
+# config core.hooksPath <absolute path of tools/git-hooks>, so every worktree runs the main checkout's copy.
+exec node "$(dirname "$0")/../check-record.mjs" "$1"
