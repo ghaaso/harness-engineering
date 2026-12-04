@@ -82,7 +82,7 @@ const commits = raw.split('\x01').filter(Boolean).map((c) => {
 });
 let byId = 0, byJournal = 0, byFile = 0;
 const commitRows = commits.map((c) => {
-  const idsIn = (c.msg.match(/\b[a-z][a-z0-9]*-\d{4}\b/g) || []).filter((i) => ids.has(i));
+  const idsIn = (c.msg.match(/\b[a-z][a-z0-9]*-\d{4,}\b/g) || []).filter((i) => ids.has(i)); // ids: four digits or more (numbering v2)
   if (idsIn.length) { byId++; return { ...c, ok: true }; }
   if (c.files.some((f) => /^library\/journal\/.*\.jsonl$/.test(f))) { byJournal++; return { ...c, ok: true }; }
   if (c.files.some((f) => !SKIP.test(f) && !OUT.test(f) && recorded(f, c.day))) { byFile++; return { ...c, ok: true }; }
@@ -92,8 +92,8 @@ const comOk = commitRows.filter((x) => x.ok).length;
 
 // ---- 3. the board
 const board = readFileSync(join(top, 'library', 'INDEX.md'), 'utf8');
-const onBoard = new Set(board.match(/\b[a-z][a-z0-9]*-\d{4}\b/g) || []);
-for (const m of board.matchAll(/\b([a-z][a-z0-9]*)-(\d{4}) to (?:\1-)?(\d{4})\b/g)) {
+const onBoard = new Set(board.match(/\b[a-z][a-z0-9]*-\d{4,}\b/g) || []);
+for (const m of board.matchAll(/\b([a-z][a-z0-9]*)-(\d{4,}) to (?:\1-)?(\d{4,})\b/g)) {
   for (let n = +m[2]; n <= +m[3]; n++) onBoard.add(`${m[1]}-${String(n).padStart(4, '0')}`);
 }
 const sessionCur = current.filter((x) => !/^x\d+-/.test(x.r.id));
