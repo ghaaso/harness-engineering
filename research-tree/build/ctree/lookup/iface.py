@@ -20,6 +20,7 @@ REACH_KINDS = ("import", "name_unresolved", "use", "test_import", "test_name")  
 # ---- vocabularies ----
 ACT_KINDS = ("place", "prompt", "edit", "error", "command")      # J9 step 1: an act at a place, a prompt, an edit, ...
 ENTRY_KINDS = ("decision", "finding", "dead_end", "open_question", "convention", "fact", "ruling")  # D3 point 2
+ENTRY_KINDS += ("defect", "trap", "do_not_apply", "open_defect", "rule_without_case")  # the store's own, kept (A S1; KS 3.2)
 STATES = ("open", "unconfirmed", "settled", "contested", "stale", "superseded", "cold")             # D3 point 4
 HANDLE_KINDS = ("ident", "tmpl", "frames", "ctx", "doc_ref", "action", "prose")  # D3 point 3 idents; KS 3.3 handles
 EXACT_HANDLES = ("tmpl", "frames", "ctx", "doc_ref", "action")   # matched exactly (KS 4.1 step 2); prose by words
