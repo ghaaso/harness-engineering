@@ -184,7 +184,7 @@ def test_the_import_keeps_ids_and_states_and_the_checks(tmp_path):
     """Wrong versions: new ids from the claim's slug; a ruling settled by a check (it must be the owner's word); a
     finding left unconfirmed; the checks lost."""
     j = FakeJournal()
-    rows = [row("rule one", "ruling", "Settled by the owner's word: PLAN.md:5.", "events-append-only"),
+    rows = [row("rule one", "ruling", "Settled by the owner's word: PLAN.md:5.", "events-append-only-and-the-triggers-kept"),
             row("a decision", "decision", "Settled by the owner's word: PLAN.md:6.", "sqlite"),
             row("a fact", "fact", slug="the-fact"), row("a finding", "finding", slug="odd-slug-here")]
     chk = [{"id": rows[0]["id"], "act_check": {"kind": "write_path", "paths": ["mem/**"]}, "control": {"fires": []}}]
