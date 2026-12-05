@@ -13,16 +13,20 @@ SOCKET = "/tmp/ctree-hook.sock"   # inside the container (Colima's shared folder
 
 
 def _reply(data):
-    from hook.core import Config, handle
+    from hook.core import Config, command, handle
     req = json.loads(data)
+    if req.get("cmd"):          # a session's command (file, show, against), not a hook event
+        return json.dumps(command(req, Config.load(os.environ["CTREE_HOOK_CONFIG"])))
     out = handle(json.loads(req.get("ev") or "{}"), Config.load(os.environ["CTREE_HOOK_CONFIG"]),
                  environ=req.get("env"), started=req.get("t"))
     return json.dumps(out) if out else ""
 
 
 def main():
+    from hook import place
     from hook.core import Config
     from lookup.steps import warm
+    place.BACKGROUND = True      # the landing at a place commit runs after the reply, in a thread
     t = time.perf_counter()
     cfg = Config.load(os.environ["CTREE_HOOK_CONFIG"])
     for p in filter(None, (cfg.map, cfg.tree)):   # the first event should not pay for the index

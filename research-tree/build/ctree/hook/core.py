@@ -27,7 +27,7 @@ import maps.core  # noqa: F401  (first: it makes filefind.stores load without nu
 from lookup import Manifest, lookup
 from lookup.scrub import Scrubber
 
-from . import cut, refuse
+from . import cut, place, refuse
 from .act import READ_TOOLS, WRITE_TOOLS, act_of, rel
 from .manifest import held, read_window
 
@@ -50,6 +50,11 @@ class Config:
     deadline_ms: int = DEADLINE_MS  # keep below the settings file's timeout, less the bridge's own time
     code_channels: bool = False     # the cheap path (2.3a): the store's side alone; True is stage 4's ranker slot's way back
     state: str = None               # the job's state file (JOB.md section 4), read by hook/session.py and hook/place.py
+    arm: str = None                 # "tested" or "latest" (2.3b): off (None) leaves the hook as it was
+    boundary: str = r"^memory-bench (P[1-6]):"   # a place commit's subject; group 1 is the place's name
+    cli: str = "ctree"              # how the session is told to run the commands (the host script; same text in both arms)
+    witness: dict = None            # the witness feed's test run (store.feed.WITNESS is the default)
+    handover_chars: int = 9_000     # VERDICT-1.8: the budget of the hand-over at a successor's start
 
     @classmethod
     def load(cls, path):
@@ -100,13 +105,40 @@ def _store(cfg):
 _CHECKS = {}   # (store file, checks file) -> (identities of both, the checks)
 
 
-def _checks(cfg):
+def _checks(cfg, store=None):
+    """The act checks. With a journal as the store they are the journal's armed checks and no others: the file is
+    brought into step first (store.feed.sync_checks), and an id the journal does not arm now never refuses, whatever
+    the file says (2.3b: the checks file never lags)."""
     from .storefile import checks
+    if cfg.checks and hasattr(store, "_fold"):
+        from store.feed import sync_checks
+        try:
+            sync_checks(store, cfg.checks)
+        except OSError:
+            pass
+        armed = store.checks()
+        return {i: v for i, v in checks(cfg.checks).items() if i in armed}
     sigs = tuple((st.st_ino, st.st_size, st.st_mtime_ns) for st in (os.stat(p) for p in (cfg.store, cfg.checks) if p))
     got = _CHECKS.get((cfg.store, cfg.checks))
     if not got or got[0] != sigs:
         got = _CHECKS[(cfg.store, cfg.checks)] = (sigs, checks(cfg.store, cfg.checks))
     return got[1]
+
+
+def command(req, cfg):
+    """A session's command to the store (2.3b: `file`, `show`, `against`; hook/place.py) -> {"code", "out"}."""
+    code, out = place.command(cfg, _store(cfg), req.get("cmd"), list(req.get("argv") or []), req.get("stdin") or "",
+                              req.get("env"))
+    return {"code": code, "out": out}
+
+
+def _session_kw(cfg, ev):
+    """The session's context (hook/session.py) for a refusal that takes one, as a keyword `session` (2.3c's checks)."""
+    import inspect
+    if "session" not in inspect.signature(refuse.refusal).parameters:
+        return {}
+    from .session import context
+    return {"session": context(cfg, ev)}
 
 
 def _default_deliver():
@@ -225,6 +257,17 @@ def _handle(ev, cfg, rec, deliver, now, store, environ):
     p = rel(ti.get("file_path") or ti.get("notebook_path") or ti.get("path"), cfg.root, ev.get("cwd"))
     rec["path"] = p
     checkable = name == "PreToolUse" and (tool in WRITE_TOOLS or tool == "Bash")
+    if cfg.arm and name == "PostToolUse" and tool == "Bash":     # the place boundary (2.3b)
+        text = place.boundary(ev, cfg, rec, now, environ)
+        return ({"hookSpecificOutput": {"hookEventName": name, "additionalContext": text}}, None) if text else (None, None)
+    if cfg.arm and name == "SessionStart":                       # the hand-over, when the session starts on its own
+        win = read_window(ev.get("transcript_path"), cfg.root)
+        rec["window"] = win.window
+        h = place.handover(ev, cfg, store or _store(cfg), Scrubber.from_env(environ, root=cfg.root), now)
+        rec.update(delivered=list(h.ids), entries=list(h.ids), chars=len(h.text))
+        if h.overflow:
+            _save_pending(cfg, ev, list(h.overflow))
+        return ({"hookSpecificOutput": {"hookEventName": name, "additionalContext": h.text}}, None) if h.text else (None, None)
     if act is None and not checkable:
         return None, None
     if store is None:
@@ -236,7 +279,7 @@ def _handle(ev, cfg, rec, deliver, now, store, environ):
 
     # 2. refusal of a checkable binding
     if checkable:
-        hit = refuse.refusal(store, _checks(cfg), tool, ti, cfg.root, ev.get("cwd"))
+        hit = refuse.refusal(store, _checks(cfg, store), tool, ti, cfg.root, ev.get("cwd"), **_session_kw(cfg, ev))
         if hit:
             e, _check = hit
             rec["refused"] = e.id
@@ -254,14 +297,16 @@ def _handle(ev, cfg, rec, deliver, now, store, environ):
 
     # 4a. binding entries left over from the last delivery come first (Pack.overflow; 1.1b's duty for the hook)
     budget = min(cfg.budget_chars, CAP - RESERVE)
-    pending = [(i, t) for i, t in _load_pending(cfg, ev) if i not in manifest.entries]
-    take, over = _take(pending, budget)
-    parts = [t for _, t in take]
-    ents, spans, upd = [i for i, _ in take], [], None
+    ho = place.handover(ev, cfg, store, scrub, now) if cfg.arm and name == "UserPromptSubmit" else place.Hand()
+    pending = list(ho.overflow) + [(i, t) for i, t in _load_pending(cfg, ev) if i not in manifest.entries]
+    take, over = _take(pending, budget - len(ho.text))
+    parts = ([ho.text] if ho.text else []) + [t for _, t in take]
+    ents, spans, upd = list(ho.ids) + [i for i, _ in take], [], None
     rec["overflow_in"] = [i for i, _ in take]
     if over:
         rec["over_budget"] = take[0][0]
     room = 0 if over else max(0, budget - sum(len(t) + 2 for t in parts))
+    delivered = list(ho.ids)
     new_over = []
 
     con = _connect(cfg.map)
@@ -275,12 +320,12 @@ def _handle(ev, cfg, rec, deliver, now, store, environ):
         got = {c.id: c for c in lk.binding + lk.others}
         ents += [it.id for it in pack.items if it.what == "entry"]
         spans += [it.id for it in pack.items if it.what == "span"]
-        delivered = [it.id for it in pack.items]
+        delivered += [it.id for it in pack.items]
         new_over = list(pack.overflow)
         if pack.text and pack.text.strip():
             parts.append(pack.text.strip())
     else:
-        got, delivered = {}, []
+        got = {}
 
     # 5. the read cut; its note within the cap or no cut (never beside an entry longer than the budget)
     if tool == "Read" and act.range is None and not over:

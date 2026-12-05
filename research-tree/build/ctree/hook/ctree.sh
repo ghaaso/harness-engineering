@@ -1,0 +1,12 @@
+#!/bin/sh
+# Host side of the session's commands (piece 2.3b): `ctree.sh file` (one JSON entry on stdin), `ctree.sh show <id>`,
+# `ctree.sh against <id> <because>` (a lens's). Passes them to the resident hook in the daemon container, as bridge.sh
+# does for hook events, and prints its answer; the exit code is 0 when it worked, 1 when the entry was not filed or the
+# id is not held, 2 when no server answered. Secret-like host variables are passed by name, as in bridge.sh.
+D="${CTREE_HOOK_DAEMON:-ctree-hook}"
+E=""
+for n in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' \
+           | grep -iE 'PASSWORD|PASSWD|PASS|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIAL|DSN'); do
+  E="$E -e $n"
+done
+exec docker exec -i $E "$D" python -I "$(dirname "$0")/client.py" cmd "$@"
