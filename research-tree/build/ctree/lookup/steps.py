@@ -32,6 +32,7 @@ from filefind.stores.links import STORED
 from filefind.stores.words import query_terms
 from maps import span_ids
 
+from counts.reader import command_paths
 from counts.replay import err_idents
 
 from .iface import (REACH_KINDS, Candidate, Lookup, Manifest, Question, command_context, holds, stem, template)
@@ -165,9 +166,13 @@ def cached(con, name):
     return _index(con, name, _READERS[name])
 
 
-def warm(con):
-    """Reads every index item of the map now (the resident hook does this before its first event)."""
-    for name in _READERS:
+STORE_SIDE = ("names", "refs", "tree", "blobs", "span_ids", "stable_hash", "file_spans")   # what the cheap path reads
+
+
+def warm(con, store_side=False):
+    """Reads the map's index items now (the resident hook does this before its first event). store_side: only what
+    the cheap path reads, not the code channels' history, links, word index and spans' ids (hook.core.Config.code_channels)."""
+    for name in (STORE_SIDE if store_side else _READERS):
         cached(con, name)
 
 
@@ -206,6 +211,9 @@ def question(act, con, scrub, manifest=Manifest()) -> Question:
     rec = parse_question(asked, names, time=act.time, kind="error" if act.kind == "error" else None)
     places = (rel,) if rel else tuple(dict.fromkeys(p for n in rec.named if n.kind in ("path", "frame")
                                                     for p in n.paths))
+    if command:   # a path the command names is read from the folder it runs in, as BINDING's rule does (VERDICT-1.8 2.3)
+        found = (_rel(p, root, names.files) for p in command_paths(command, act.cwd))
+        places = tuple(dict.fromkeys(places + tuple(p for p in found if p)))
     symbols = frozenset().union(*(_symbols(con, p, act.range if p == rel else None) for p in places))
     handles = []
     tmpl = template(text) if act.kind == "error" else ""
@@ -473,11 +481,13 @@ def _binds(e, routes, labels):
 
 # ---------------------------------------------------------------- the five steps' first four
 
-def run(act, store, con, *, tree=None, manifest=Manifest(), rarity, score_floor, scrubber=None):
+def run(act, store, con, *, tree=None, manifest=Manifest(), rarity, score_floor, scrubber=None, code_channels=True):
+    """code_channels False is the cheap path: the code channels E, L, H, G, P are not run, so there are no span
+    candidates (their code stays in this module, for stage 4's ranker slot)."""
     scrub = scrubber if scrubber is not None else Scrubber.from_env(root=act.root)
     q, rec = question(act, con, scrub, manifest)
     ents = entry_candidates(q, store, con, rarity, score_floor)
-    spans = span_candidates(q, rec, con, act.time)
+    spans = span_candidates(q, rec, con, act.time) if code_channels else _Bag()
 
     tree = tree if tree is not None else con
     tree_blobs = cached(tree, "blobs")

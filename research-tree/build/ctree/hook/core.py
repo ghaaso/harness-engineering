@@ -48,6 +48,7 @@ class Config:
     budget_chars: int = CAP - RESERVE
     outcome_log: str = None         # deliver's outcome log (a path); default <log_dir>/outcome.jsonl
     deadline_ms: int = DEADLINE_MS  # keep below the settings file's timeout, less the bridge's own time
+    code_channels: bool = False     # the cheap path (2.3a): the store's side alone; True is stage 4's ranker slot's way back
 
     @classmethod
     def load(cls, path):
@@ -76,6 +77,35 @@ def _connect(path):
     con.execute(f"PRAGMA cache_size = -{CACHE_KIB}")
     _CONS[path] = (key, con)
     return con
+
+
+_STORES = {}   # (loader, store file) -> (file identity or None, store), kept for the process's life
+
+
+def _store(cfg):
+    """The store at cfg.store, loaded once. A journal (it has `_fold`) is kept: it brings itself up to date by reading
+    only the bytes appended since. Any other store is reloaded when its file changes."""
+    key = (cfg.store_loader, cfg.store)
+    st = os.stat(cfg.store)
+    sig = (st.st_ino, st.st_size, st.st_mtime_ns)
+    got = _STORES.get(key)
+    if got and got[0] in (None, sig):
+        return got[1]
+    obj = _resolve(cfg.store_loader)(cfg.store)
+    _STORES[key] = (None if hasattr(obj, "_fold") else sig, obj)
+    return obj
+
+
+_CHECKS = {}   # (store file, checks file) -> (identities of both, the checks)
+
+
+def _checks(cfg):
+    from .storefile import checks
+    sigs = tuple((st.st_ino, st.st_size, st.st_mtime_ns) for st in (os.stat(p) for p in (cfg.store, cfg.checks) if p))
+    got = _CHECKS.get((cfg.store, cfg.checks))
+    if not got or got[0] != sigs:
+        got = _CHECKS[(cfg.store, cfg.checks)] = (sigs, checks(cfg.store, cfg.checks))
+    return got[1]
 
 
 def _default_deliver():
@@ -197,7 +227,7 @@ def _handle(ev, cfg, rec, deliver, now, store, environ):
     if act is None and not checkable:
         return None, None
     if store is None:
-        store = _resolve(cfg.store_loader)(cfg.store)
+        store = _store(cfg)
     scrub = Scrubber.from_env(environ, root=cfg.root)
     os.makedirs(cfg.log_dir, exist_ok=True)
     win = read_window(ev.get("transcript_path"), cfg.root)
@@ -205,8 +235,7 @@ def _handle(ev, cfg, rec, deliver, now, store, environ):
 
     # 2. refusal of a checkable binding
     if checkable:
-        from .storefile import checks as load_checks
-        hit = refuse.refusal(store, load_checks(cfg.store, cfg.checks), tool, ti, cfg.root, ev.get("cwd"))
+        hit = refuse.refusal(store, _checks(cfg), tool, ti, cfg.root, ev.get("cwd"))
         if hit:
             e, _check = hit
             rec["refused"] = e.id
@@ -238,7 +267,7 @@ def _handle(ev, cfg, rec, deliver, now, store, environ):
     tree = _connect(cfg.tree) if cfg.tree else None
     # 4b. the lookup and its delivery
     if not at_held:
-        lk = lookup(act, store, con, tree=tree, manifest=manifest, scrubber=scrub)
+        lk = lookup(act, store, con, tree=tree, manifest=manifest, scrubber=scrub, code_channels=cfg.code_channels)
         pack = (deliver or _default_deliver())(
             lk, budget_chars=room, log=cfg.outcome_log or os.path.join(cfg.log_dir, "outcome.jsonl"),
             session=ev.get("session_id"), scrubber=scrub, calls_left=None)   # calls left: unknown to the hook

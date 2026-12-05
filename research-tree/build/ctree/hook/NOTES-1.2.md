@@ -391,3 +391,84 @@ changes. They check equality with model2's functions, so they guard the equivale
   records times up to 60 s.
 
 DONE 2026-12-05T13:21:13Z
+
+
+## The cheap path (stage 2)
+
+Brief: `~/ctree-build/briefs/2.3a-cheap-path.md`; the requirement is VERDICT-1.8 section 2.3 and the table's rows for
+the act's lookup, the cheap path and the time line. The timing files (rebuilt events, scripts, outputs) are in
+`~/ctree-build/hook-2.3a/`, outside the repository. Unit `ct-cheap-path`; tests in `hook/test_cheap_path.py` and
+`lookup/test_cheap_path.py` (7 new; 212 ctree tests pass, network off).
+
+### What changed
+
+- **No code channels at any act, the prompt included.** `lookup(..., code_channels=False)` (`lookup/iface.py`, passed to
+  `steps.run`) does not call `span_candidates`, so E, L, H, G and P do not run, there is no span candidate, and the
+  delivery has no code headline. The delivery is what `deliver` already built from entries alone: binding entries whole
+  and first, entry headlines by distance and score, then one count line (`+ N more not shown (...)`) when the budget
+  left entries out. `deliver.py` is unchanged.
+- **How the code channels are switched off.** `hook.core.Config.code_channels`, default `False` (a key in
+  `config.json`; no bridge or daemon change). `True` runs them as before; it is stage 4's ranker slot's only way back.
+  `lookup()` called directly keeps `code_channels=True` as its default, so every earlier test of the channels is
+  unchanged. The code of `span_candidates`, `channel_*_fast` and the index readers stays in `lookup/steps.py`, unused.
+- **The server warms less when the channels are off.** `steps.warm(con, store_side=True)` reads only `STORE_SIDE`
+  (names, refs, tree, blobs, span ids, stable hashes, file spans), not the history, links, word index and span maps.
+  Start: `ready 2.1 s` against 6.8 s; the server held 166 MiB after the 35 events.
+- **A command's named paths are resolved against its working directory** (`steps.question`): the paths the command
+  names, by `counts.reader.command_paths(command, cwd)` (BINDING's own rule), that are files of the map are added to
+  the act's places, after any place the question record found. A path that falls outside the repository names nothing.
+- **The journal store stays open** (`core._store`). The first event loads it; every later one reuses the object, whose
+  `_fold` reads only the bytes appended since (the 122 ms open is paid once). A store without `_fold` (the trial's
+  `store.jsonl`) is reloaded when its file's inode, size or mtime changes. The act checks file is read the same way
+  (`core._checks`, keyed by both files' identity): it was read at every write and command event before.
+
+### Time per act, bridge wall, seconds: median (p90, max)
+
+Stage 1's run 2 events: 35 (h1 17, h2 18: 20 commands, 7 writes, 5 reads, 2 prompts, 1 error), rebuilt from the run 2
+transcripts and hook logs as 1.2b did for run 1 (`build_events.py`, `bench.py`, `stats.py`; the act's time is the
+clock's). Own daemon per side (`--network none --memory 2g`, the trial map read-only, `PYTHONHASHSEED=0`), one call per
+event in trial order through `bridge.sh`, wall time on the host. Before: the landed code at bce58a56. After: this unit.
+
+| | prompt (2) | command (20) | error (1) | read (5) | write (7) | all (35) |
+|---|---|---|---|---|---|---|
+| before, bridge | 1.58 (1.95, 1.95) | 0.42 (1.16, 2.52) | 0.55 | 0.12 (0.20, 0.20) | 0.10 (2.43, 2.43) | 0.42 (2.19, 2.52) |
+| after, bridge | 0.14 (0.18, 0.18) | 0.09 (0.11, 0.13) | 0.09 | 0.09 (0.13, 0.13) | 0.09 (0.13, 0.13) | 0.09 (0.13, 0.18) |
+| before, inside the hook | 1.48 (1.85, 1.85) | 0.33 (1.08, 2.44) | 0.43 | 0.02 (0.05, 0.05) | 0.01 (2.27, 2.27) | 0.31 (2.07, 2.44) |
+| after, inside the hook | 0.05 (0.10, 0.10) | 0.01 (0.01, 0.01) | 0.01 | 0.01 (0.03, 0.03) | 0.01 (0.02, 0.02) | 0.01 (0.02, 0.10) |
+
+Against the line (p90 at most 1 s per act; the hook at most 10 % of a session's wall time): the p90 over all events
+falls from 2.19 s to 0.13 s (met; before it was not). The 35 calls took 22.7 s before and 3.5 s after, which is 12.1 %
+and 1.9 % of the two sessions' pooled wall time of 187.0 s (VERDICT-1.8 2.3's figure). The share is a replay's, not
+a live session's. Delivery, from the hook's log: replies with text 26 before, 7 after; largest reply 8,972 and 5,606
+characters; entries delivered 55 and 62; spans 2,666 and 0; no errors, none late, none refused, either side.
+
+### Choices (where the brief is silent)
+
+1. *The switch is a config key with the lookup's own default kept at `True`*, so the channels' tests and the equivalence
+   checks of 1.2b stay valid, and the hook is the only caller that turns them off.
+2. *A command's paths are added to the places, not substituted for the question record's*, so a place the record named
+   still counts. Only files of the map count; a folder named in a command makes no area (an area comes from a file
+   place's folders as before).
+3. *`warm` skips the code channels' index items when they are off*, since nothing reads them; a config that sets
+   `code_channels` true gets the full index as before.
+4. *The act checks are cached by file identity*, not the journal's `checks()`: the journal's own lines carry no
+   `act_check` (NOTES-2.1.md), so the hook still reads the checks file 2.3 will write.
+
+### Daemon commands
+
+Unchanged (the commands under "The daemon, now"); `config.json` needs no new key. Restart the daemon after landing, as
+for any code change.
+
+### Not yet known
+
+- The cheap path's time in a live session with the journal store (the trial store was the 1.4 file here): the journal's
+  fold after many appended records, and the server's memory over a long session, were not measured. The journal is read
+  once and then by bytes; a very large append before one event would be read inside that event.
+- Whether entries by place alone are enough for the first aim: 2.6 counts that. With the channels off the 17 binding
+  entries still come by place and area; reach is by the map's five link kinds as before.
+- Commands that name a folder or use a shell variable, glob or `$(...)` in a path name no place (the same shortcut as
+  `command_paths`).
+- A journal that shrinks or is replaced makes `core._store` raise `StoreError` at every event (the hook fails open and
+  logs it) until the server restarts.
+
+DONE 2026-12-05T15:10:26Z
