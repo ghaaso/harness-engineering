@@ -231,10 +231,11 @@ def stem(path: str) -> str:
 
 
 def lookup(act: Act, store: Store, con, *, tree=None, manifest: Manifest = Manifest(), rarity: float = RARITY,
-           score_floor: Optional[float] = SCORE_FLOOR, scrubber=None) -> Lookup:
+           score_floor: Optional[float] = SCORE_FLOOR, scrubber=None, code_channels: bool = True) -> Lookup:
     """J9 steps 1 to 4 for one act. con: an open mb-STORES map (sqlite3) the code channels and reach read; tree: the map
     of the work tree the check compares against (default con); scrubber: a `lookup.scrub.Scrubber` (default: from the
-    process environment and root's .env files). Built in unit ct-lookup-a."""
+    process environment and root's .env files). code_channels False: the store's side alone, no span candidates (the
+    hook's cheap path, piece 2.3a). Built in unit ct-lookup-a."""
     from .steps import run
     return run(act, store, con, tree=tree, manifest=manifest, rarity=rarity, score_floor=score_floor,
-               scrubber=scrubber)
+               scrubber=scrubber, code_channels=code_channels)

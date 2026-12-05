@@ -28,7 +28,7 @@ def main():
     for p in filter(None, (cfg.map, cfg.tree)):   # the first event should not pay for the index
         con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
         try:
-            warm(con)
+            warm(con, store_side=not cfg.code_channels)
         finally:
             con.close()
     path = os.environ.get("CTREE_HOOK_SOCKET", SOCKET)
