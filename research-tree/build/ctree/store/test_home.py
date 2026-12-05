@@ -36,6 +36,8 @@ def test_one_home_per_repository_for_all_its_work_trees(repos, tmp_path):
     assert h != home_for(other, base)
     assert h.parent == base.resolve() and h.name.startswith("proj-") and len(h.name) == len("proj-") + 12
     assert not h.exists()                     # the rule names the folder; nothing is made here
+    os.symlink(main, tmp_path / "main-link")  # the same repository reached by another path (macOS's /tmp is one)
+    assert home_for(tmp_path / "main-link", base) == h
 
 
 def test_the_base_comes_from_the_environment_or_the_users_home(repos, tmp_path, monkeypatch):
@@ -56,7 +58,8 @@ def test_a_home_inside_any_work_tree_is_refused(repos, tmp_path):
             check_home(bad)
         with pytest.raises(HomeError):
             home_for(main, bad)
-    os.symlink(wt, tmp_path / "link")
+    (wt / "deep").mkdir()
+    os.symlink(wt / "deep", tmp_path / "link")   # a link into a work tree's subfolder: its own parents hold no .git
     with pytest.raises(HomeError):
         check_home(tmp_path / "link" / "store")
     assert check_home(tmp_path / "homes" / "proj-0") == (tmp_path / "homes" / "proj-0").resolve()
