@@ -66,3 +66,5 @@ States: settled 31, open 2. Kinds: ruling 12, fact 10, finding 6, convention 2, 
 - Load time and memory on a large store (the whole file is read into memory); nothing was measured past 33 entries.
 - Nothing was run against a real map and the real file together; the lookup test uses a hand-made repository.
 
+
+DONE 2026-12-05T11:20:46Z
