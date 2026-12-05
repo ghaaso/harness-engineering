@@ -26,8 +26,10 @@ def blob_id(data: bytes) -> str:
 
 
 def _span_lines(con, path):
-    return con.execute("SELECT id, symbol, kind, start_line, end_line FROM spans WHERE file = ? ORDER BY start_line",
-                       (path,)).fetchall()
+    """The file's spans by start line, from the map's index (the spans table has no index on file: a query read the
+    whole code table, 1 s on the trial map). Their order among equal start lines decides nothing here."""
+    from lookup.steps import cached
+    return cached(con, "file_spans").get(path, [])
 
 
 def place_lines(con, path, named, total):
@@ -76,8 +78,8 @@ def plan(con, root, path, named, keep_spans, whole_kept, edits):
         return None
     keep = [(a, b) for a, b, _ in place] + list(edits or ())
     if keep_spans:
-        from maps import span_ids
-        ids = {stable: sid for sid, (stable, _h) in span_ids(con).items() if stable.split("#", 1)[0] == path}
+        from lookup.steps import cached   # the map's span ids, read once per map (a whole-table read)
+        ids = {stable: sid for sid, (stable, _h) in cached(con, "span_ids").items() if stable.split("#", 1)[0] == path}
         for st in keep_spans:
             if st in ids:
                 r = con.execute("SELECT start_line, end_line FROM spans WHERE id = ?", (ids[st],)).fetchone()

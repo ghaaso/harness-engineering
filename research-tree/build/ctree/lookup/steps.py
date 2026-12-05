@@ -6,8 +6,11 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import os
 import posixpath
 import re
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 import sys
 
@@ -20,10 +23,13 @@ for _n in ("DIRECTED", "neighbors"):
     if not hasattr(sys.modules["filefind.stores"], _n):
         setattr(sys.modules["filefind.stores"], _n, getattr(_links, _n))
 
-from filefind.channels import TOP, channel_e, channel_g, channel_h, channel_l, channel_p, e_file_scores, file_scores
+from filefind.channels import TOP, SpanHit, channel_e, channel_p, e_file_scores, file_scores
 from filefind.channels import bm25_scores, top_files
 from filefind.question.names import NameTable, NSpan
 from filefind.question.record import parse_question
+from filefind.stores.changes import age_days, kernel
+from filefind.stores.links import STORED
+from filefind.stores.words import query_terms
 from maps import span_ids
 
 from counts.replay import err_idents
@@ -34,17 +40,141 @@ from .scrub import Scrubber
 PROSE_DEPTH = 20     # the prose route's internal depth (KS 4.1 step 4: "internal depth 20")
 START_FILES = 5      # H and G start from the named files and the top five files of E and L fused (M1; mb-CHAN point 1)
 BINDING_ROUTES = frozenset({"place", "area", "reach", "met_before"})  # reach holds the act's place, or met before
+L_SPLIT_TERMS = 60   # a text with this many distinct words has channel L's word query split over L_THREADS threads
+L_THREADS = 4        # Colima's processors here; FTS5's bm25 over 320 words and 67,000 rows takes 3.6 s on one
 _TS = "%Y-%m-%dT%H:%M:%S.%fZ"
+
+
+# ---------------------------------------------------------------- the map's index, read once per map file
+
+_INDEX = {}       # (map file, inode, size, mtime) -> {name: value}; the map is read only while a session runs
+_INDEX_MAPS = 4   # maps kept at once (the map and the work tree's, with room for a test's)
+
+
+def _db_file(con):
+    return next((r[2] for r in con.execute("PRAGMA database_list") if r[1] == "main"), "")
+
+
+def _index(con, name, make):
+    """`make(con)`, read once per map file and kept: the whole-table reads the lookup made at every call (the spans
+    table holds the code itself, so each such read went through most of the trial map's 882 MB). An in-memory map is
+    not kept. shortcut: a map changed in place within its mtime's resolution is not seen; maps are written once."""
+    f = _db_file(con)
+    if not f:
+        return make(con)
+    st = os.stat(f)
+    key = (f, st.st_ino, st.st_size, st.st_mtime_ns)
+    if key not in _INDEX:
+        while len(_INDEX) >= _INDEX_MAPS:
+            _INDEX.pop(next(iter(_INDEX)))
+        _INDEX[key] = {}
+    got = _INDEX[key]
+    if name not in got:
+        got[name] = make(con)
+    return got[name]
+
+
+def _read_names(con):
+    files = [p for (p,) in con.execute("SELECT path FROM files")]
+    spans = [NSpan(*r) for r in con.execute(
+        "SELECT id, file, symbol, kind, start_line, end_line FROM spans WHERE kind != 'skeleton'")]
+    return NameTable(files, spans)
+
+
+def _read_refs(con):
+    """{file: [(line, name)]}: the refs table by file (it has no index on file)."""
+    out = {}
+    for f, line, name in con.execute("SELECT file, line, name FROM refs"):
+        out.setdefault(f, []).append((line, name))
+    return out
+
+
+def _read_touches(con):
+    """Channel H's history: events {path: [(sha, committer time, n)]} in changes.file_events' order and with its n;
+    the files of the map that commits touch, in classes of equal history (members [[path]]; class_of {path: class};
+    by_sha {sha: [(class, touch rows of one member in that commit)]}). Files with the same history get the same weight
+    from every start file but themselves, so H sums each class once."""
+    n = dict(con.execute("SELECT c.sha, (SELECT count(*) FROM touches u WHERE u.sha = c.sha) FROM commits c "
+                         "WHERE c.n_parents <= 1"))
+    events = {}
+    for path, sha, ctime in con.execute(
+            "SELECT t.path, c.sha, c.committer_time FROM touches t JOIN commits c ON c.sha = t.sha "
+            "WHERE c.n_parents <= 1 ORDER BY t.path, c.committer_time, c.sha"):
+        events.setdefault(path, []).append((sha, ctime, n[sha]))
+    tree = _index(con, "tree", _read_tree)
+    rows = {}
+    for sha, path in con.execute("SELECT sha, path FROM touches"):
+        if path in tree:
+            d = rows.setdefault(path, {})
+            d[sha] = d.get(sha, 0) + 1
+    classes = {}
+    for path in sorted(rows):
+        classes.setdefault(tuple(sorted(rows[path].items())), []).append(path)
+    members, class_of, by_sha = list(classes.values()), {}, {}
+    for x, (hist, paths) in enumerate(classes.items()):
+        class_of.update((p, x) for p in paths)
+        for sha, m in hist:
+            by_sha.setdefault(sha, []).append((x, m))
+    return events, members, class_of, by_sha
+
+
+def _read_tree(con):
+    return frozenset(p for (p,) in con.execute("SELECT path FROM files"))
+
+
+def _read_file_spans(con):
+    """{file: [(id, symbol, kind, start line, end line)]} by start line: the read cut's spans of a file."""
+    out = {}
+    for f, *r in con.execute("SELECT file, id, symbol, kind, start_line, end_line FROM spans ORDER BY file, start_line"):
+        out.setdefault(f, []).append(tuple(r))
+    return out
+
+
+def _read_links(con):
+    """{file: {linked file: largest n}} over channel G's ten kinds (the five stored link kinds, out and in)."""
+    names, out = {}, {}
+    for src, dst, n in con.execute(f"SELECT src, dst, n FROM edges WHERE kind IN ({','.join('?' * len(STORED))})",
+                                   STORED):
+        src, dst = names.setdefault(src, src), names.setdefault(dst, dst)
+        for a, b in ((src, dst), (dst, src)):
+            d = out.setdefault(a, {})
+            if b not in d or n > d[b]:
+                d[b] = n
+    return out
+
+
+_READERS = {
+    "names": _read_names,
+    "refs": _read_refs,
+    "tree": _read_tree,
+    "touches": _read_touches,
+    "links": _read_links,
+    "file_spans": _read_file_spans,
+    "skel": lambda con: dict(con.execute("SELECT file, id FROM spans WHERE kind = 'skeleton'")),
+    "span_file": lambda con: dict(con.execute("SELECT id, file FROM spans")),
+    "span_n": lambda con: dict(con.execute("SELECT n, id FROM spans")),
+    "word_rows": lambda con: con.execute("SELECT min(rowid), max(rowid) FROM words").fetchone(),
+    "blobs": lambda con: dict(con.execute("SELECT path, blob FROM files")),
+    "span_ids": span_ids,
+    "stable_hash": lambda con: dict(_index(con, "span_ids", span_ids).values()),
+}
+
+
+def cached(con, name):
+    """One of the map's index items (_READERS), read once per map file."""
+    return _index(con, name, _READERS[name])
+
+
+def warm(con):
+    """Reads every index item of the map now (the resident hook does this before its first event)."""
+    for name in _READERS:
+        cached(con, name)
 
 
 # ---------------------------------------------------------------- step 1: the question record
 
 def _names(con) -> NameTable:
-    # shortcut: the name table is read from the whole map at every call; cache it per map if 1.7's time per act asks.
-    files = [p for (p,) in con.execute("SELECT path FROM files")]
-    spans = [NSpan(*r) for r in con.execute(
-        "SELECT id, file, symbol, kind, start_line, end_line FROM spans WHERE kind != 'skeleton'")]
-    return NameTable(files, spans)
+    return cached(con, "names")
 
 
 def _rel(path, root, files):
@@ -61,8 +191,8 @@ def _symbols(con, rel, rng):
     lo, hi = rng or (1, 10 ** 9)
     d = con.execute("SELECT s.name FROM symbols s JOIN spans p ON p.id = s.span_id WHERE s.file = ? "
                     "AND p.start_line <= ? AND p.end_line >= ?", (rel, hi, lo))
-    r = con.execute("SELECT name FROM refs WHERE file = ? AND line BETWEEN ? AND ?", (rel, lo, hi))
-    return frozenset(x for (x,) in d) | frozenset(x for (x,) in r)
+    r = cached(con, "refs").get(rel, ())
+    return frozenset(x for (x,) in d) | frozenset(name for line, name in r if lo <= line <= hi)
 
 
 def question(act, con, scrub, manifest=Manifest()) -> Question:
@@ -166,12 +296,105 @@ def entry_candidates(q, store, con, rarity, score_floor):
     return bag
 
 
+def channel_h_fast(con, starts, asked_at) -> dict:
+    """filefind's channel_h(con, starts, asked_at), the same floats summed in the same order, from the map's history
+    read once (channel_h's joint_pairs runs a query per start file and event and keeps every pair: 5 to 30 s a call on
+    the trial map). Per start file s in sorted order: a partner's kernel summed over s's events in file_events' order,
+    once per touch row, then weighted by s and added to the partner's total; partners of one history class share
+    these sums, and a start file that is a partner itself gets its own total (s is never its own partner)."""
+    tree = cached(con, "tree")
+    for s, w in starts.items():
+        if s not in tree:
+            raise KeyError(f"start file {s} is not a file of this store")
+        if not (isinstance(w, (int, float)) and math.isfinite(w) and w > 0):
+            raise ValueError(f"weight of {s} must be a positive finite number, got {w!r}")
+    if asked_at is None:
+        raise ValueError("asked_at is required: every count is a view at the question's moment")
+    events, members, class_of, by_sha = cached(con, "touches")
+    ss = sorted(set(starts))
+    in_class = {}
+    for s in ss:
+        if s in class_of:
+            in_class.setdefault(class_of[s], []).append(s)
+    total, own = {}, {}
+    for s in ss:
+        acc = {}
+        for sha, ctime, n in events.get(s, ()):
+            k = kernel(n, age_days(asked_at, ctime))
+            for x, m in by_sha.get(sha, ()):
+                a = acc.get(x, 0.0)
+                for _ in range(m):
+                    a += k
+                acc[x] = a
+        w = starts[s]
+        for x, a in acc.items():
+            wa = w * a
+            total[x] = total.get(x, 0.0) + wa
+            for p in in_class.get(x, ()):
+                if p != s:
+                    own[p] = own.get(p, 0.0) + wa
+    out = {p: v for x, v in total.items() for p in members[x] if p not in starts}
+    out.update(own)
+    return dict(sorted(out.items()))
+
+
+def channel_l_fast(con, record, limit=TOP) -> list:
+    """filefind's channel_l(con, record): the spans best by FTS5's bm25 for the OR of the text's words, ties by span
+    id, the same scores. The word index is asked for its scores alone and the span ids come from the map read once:
+    words.search's join read the spans table (which holds the code) for every matching row, 1 to 6 s a call."""
+    terms = query_terms(record.text)
+    if not terms:
+        return []
+    ids, files = cached(con, "span_n"), cached(con, "span_file")
+    rows = _word_scores(con, " OR ".join(f'"{t}"' for t in terms), len(terms) >= L_SPLIT_TERMS)
+    best = sorted((score, ids[r]) for r, score in rows if r in ids)[:limit]
+    return [SpanHit(i, files[i], -score) for score, i in best]
+
+
+def _word_scores(con, match, split):
+    """[(rowid, bm25)] of the word index's rows that match. split: in L_THREADS rowid ranges at once, each on its own
+    connection; bm25's counts (rows, rows per word, mean length) are the whole table's, so the rows and the scores are
+    the same (test_steps.py; on the trial map, NOTES-1.2.md)."""
+    sql = "SELECT rowid, bm25(words) FROM words WHERE words MATCH ?"
+    f = _db_file(con)
+    lo, hi = cached(con, "word_rows") if f else (None, None)
+    if not split or lo is None:
+        return con.execute(sql, (match,)).fetchall()
+    step = (hi - lo) // L_THREADS + 1
+
+    def part(i):
+        c = sqlite3.connect(f"file:{f}?mode=ro", uri=True)
+        try:
+            return c.execute(sql + " AND rowid BETWEEN ? AND ?", (match, lo + i * step, lo + (i + 1) * step - 1)
+                             ).fetchall()
+        finally:
+            c.close()
+
+    with ThreadPoolExecutor(L_THREADS) as ex:
+        return [r for rows in ex.map(part, range(L_THREADS)) for r in rows]
+
+
+def channel_g_best(con, starts) -> dict:
+    """{neighbour file: its largest n} over filefind's channel_g(con, starts) hits: all span_candidates keeps of
+    them (a span's G is the largest n of its file's hits), from the map's links read once instead of ten queries per
+    start file."""
+    tree, links = cached(con, "tree"), cached(con, "links")
+    best = {}
+    for s in sorted(set(starts)):
+        if s not in tree:
+            raise KeyError(f"start file {s} is not a file of this store")
+        for nb, n in links.get(s, {}).items():
+            if nb not in best or n > best[nb]:
+                best[nb] = n
+    return best
+
+
 def span_candidates(q, rec, con, time):
     """Code by mb-CHAN's untrained channels E, L, H, G and P (P in word form, by BM25 over messages). A file-level hit
     (H, G, P, a named path) stands as the file's skeleton span."""
     innermost = "last" if "most recent call last" in rec.text else "first"
     e = channel_e(con, rec, innermost)
-    l_ = channel_l(con, rec) if rec.text.strip() else []
+    l_ = channel_l_fast(con, rec) if rec.text.strip() else []
     starts = {p: 1.0 for p in q.places}
     for n in rec.named:
         for p in n.paths:
@@ -180,13 +403,13 @@ def span_candidates(q, rec, con, time):
     for p in top_files([e_file_scores(e), file_scores(l_)], START_FILES) if (e or l_) else []:
         starts.setdefault(p, 1.0)
     asked = time.strftime(_TS)
-    h = channel_h(con, starts, asked) if starts else {}
-    g = channel_g(con, list(starts)) if starts else []
+    h = channel_h_fast(con, starts, asked) if starts else {}
+    g = channel_g_best(con, starts) if starts else {}
     sims = bm25_scores(con, rec.text) if rec.text.strip() else {}
     p = channel_p(con, sims, asked) if sims else {}
 
-    skel = dict(con.execute("SELECT file, id FROM spans WHERE kind = 'skeleton'"))
-    files = dict(con.execute("SELECT id, file FROM spans"))
+    skel = cached(con, "skel")
+    files = cached(con, "span_file")
     near = set().union(*(_linked(con, x) for x in q.places)) if q.places else set()
     bag = _Bag()
 
@@ -204,8 +427,8 @@ def span_candidates(q, rec, con, time):
         add(x.span_id, "L", x.score)
     for f, w in h.items():
         add(skel.get(f), "H", w)
-    for x in g:
-        add(skel.get(x.neighbor), "G", float(x.n))
+    for f, n in g.items():
+        add(skel.get(f), "G", float(n))
     for f, v in p.items():
         if v > 0:
             add(skel.get(f), "P", v)
@@ -257,9 +480,9 @@ def run(act, store, con, *, tree=None, manifest=Manifest(), rarity, score_floor,
     spans = span_candidates(q, rec, con, act.time)
 
     tree = tree if tree is not None else con
-    tree_blobs = dict(tree.execute("SELECT path, blob FROM files"))
-    stable = span_ids(con)
-    tree_spans = dict(span_ids(tree).values())
+    tree_blobs = cached(tree, "blobs")
+    stable = cached(con, "span_ids")
+    tree_spans = cached(tree, "stable_hash")
     binding, others, dropped = [], [], []
 
     for i, (file, routes, dist, feats) in sorted(ents.c.items()):

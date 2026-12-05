@@ -8,6 +8,9 @@
      (`lookup.lookup`, `lookup.deliver.deliver`), added to the session with the call's result;
   5. a whole-file Read is cut to the place (cut.py);
   6. every event is written to the read-event log, whatever happened above (an error included).
+What the window holds of the hook's own deliveries is read back from that log (manifest.held), not from the window's
+text. Everything the hook adds stays within the platform's cap (CAP); the one exception is a binding entry longer than
+the budget, which goes alone. A reply not ready by `deadline_ms` is not sent (NOTES-1.2.md, "Fixes after the trial").
 Fails open: an error is logged and the tool call goes on as if there were no hook.
 """
 from __future__ import annotations
@@ -21,15 +24,16 @@ import sqlite3
 import time
 
 import maps.core  # noqa: F401  (first: it makes filefind.stores load without numpy; the lookup needs it)
-from lookup import lookup
+from lookup import Manifest, lookup
 from lookup.scrub import Scrubber
 
 from . import cut, refuse
 from .act import READ_TOOLS, WRITE_TOOLS, act_of, rel
-from .manifest import marker, read_window
+from .manifest import held, read_window
 
 CAP = 10_000          # the platform's cap on a hook's added text (hooks page; checked in NOTES-1.2.md)
-RESERVE = 1_000       # kept out of the delivery budget for the cut's note and the marker
+RESERVE = 1_000       # kept out of the delivery budget for the read cut's note
+DEADLINE_MS = 20_000  # a reply later than this is not sent: below the settings file's hook timeout (30 s)
 
 
 @dataclasses.dataclass
@@ -43,6 +47,7 @@ class Config:
     store_loader: str = "store.jsonl:JsonlStore.load"   # 1.4's store (unit ct-store-read)
     budget_chars: int = CAP - RESERVE
     outcome_log: str = None         # deliver's outcome log (a path); default <log_dir>/outcome.jsonl
+    deadline_ms: int = DEADLINE_MS  # keep below the settings file's timeout, less the bridge's own time
 
     @classmethod
     def load(cls, path):
@@ -50,8 +55,27 @@ class Config:
             return cls(**json.load(f))
 
 
+_CONS = {}            # map path -> (file identity, connection), kept for the process's life
+_CONS_KEPT = 4
+CACHE_KIB = 262_144   # SQLite's page cache per kept map; a fresh connection rereads its pages through Colima's share
+
+
 def _connect(path):
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    """A read-only connection to the map at `path`, kept while the file is the same one, so the resident hook keeps
+    SQLite's page cache warm between events (one-shot, the process ends after one event anyway)."""
+    st = os.stat(path)
+    key = (st.st_ino, st.st_size, st.st_mtime_ns)
+    got = _CONS.get(path)
+    if got and got[0] == key:
+        return got[1]
+    if got:
+        got[1].close()
+    while len(_CONS) >= _CONS_KEPT:
+        _CONS.pop(next(iter(_CONS)))[1].close()
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    con.execute(f"PRAGMA cache_size = -{CACHE_KIB}")
+    _CONS[path] = (key, con)
+    return con
 
 
 def _default_deliver():
@@ -63,9 +87,13 @@ def _sid(ev):
     return "".join(c for c in str(ev.get("session_id") or "nosession") if c.isalnum() or c == "-")[:64]
 
 
+def _log_path(cfg, ev):
+    return os.path.join(cfg.log_dir, f"{_sid(ev)}.jsonl")
+
+
 def _log(cfg, ev, rec):
     os.makedirs(cfg.log_dir, exist_ok=True)
-    with open(os.path.join(cfg.log_dir, f"{_sid(ev)}.jsonl"), "a", encoding="utf-8") as f:
+    with open(_log_path(cfg, ev), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, sort_keys=True) + "\n")
 
 
@@ -122,23 +150,36 @@ def _kind(ev):
         tool, "write" if tool in WRITE_TOOLS else "other")
 
 
-def handle(ev, cfg, *, deliver=None, now=None, store=None):
-    """The hook's output (a dict to print as JSON) for the event `ev`, or None. Always logs one record."""
+def handle(ev, cfg, *, deliver=None, now=None, store=None, environ=None, started=None):
+    """The hook's output (a dict to print as JSON) for the event `ev`, or None. Always logs one record.
+    environ: the calling process's environment, for the scrubber (the resident server passes its client's; default
+    os.environ). started: time.time() when the call reached the daemon (default: now). A reply not ready
+    cfg.deadline_ms after `started` is not sent; the record keeps its ids under `late`, and they are not held."""
+    started = time.time() if started is None else started
     t0 = time.perf_counter()
     ti = ev.get("tool_input") or {}
     rec = {"t": (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="milliseconds"),
            "session": ev.get("session_id"), "event": ev.get("hook_event_name"), "tool": ev.get("tool_name"),
            "tool_use_id": ev.get("tool_use_id"), "kind": _kind(ev), "path": None, "asked": None, "given": None,
-           "held": None, "delivered": [], "chars": 0, "refused": None, "cut": None, "error": None}
+           "held": None, "delivered": [], "entries": [], "spans": [], "window": None, "chars": 0, "refused": None,
+           "cut": None, "error": None}
     if ev.get("tool_name") == "Read":
         from .act import read_range
         rec["asked"] = list(read_range(ti)) if read_range(ti) else "whole"
         rec["given"] = rec["asked"]
     out = None
     try:
-        out = _handle(ev, cfg, rec, deliver, now or dt.datetime.now(dt.timezone.utc), store)
+        out, save = _handle(ev, cfg, rec, deliver, now or dt.datetime.now(dt.timezone.utc), store, environ)
+        late = out is not None and (time.time() - started) * 1000 > cfg.deadline_ms
+        if late:   # the platform has killed the call or soon will: nothing reaches the session, nothing is held
+            rec["late"] = rec["entries"] + rec["spans"]
+            rec.update(delivered=[], entries=[], spans=[], chars=0)
+            out = None
+        if save is not None:
+            _save_pending(cfg, ev, save[1] if late else save[0])
     except Exception as e:   # fail open; the record says why
-        rec["error"] = f"{type(e).__name__}: {Scrubber.from_env(root=cfg.root)(str(e))[:300]}"
+        rec["error"] = f"{type(e).__name__}: {Scrubber.from_env(environ, root=cfg.root)(str(e))[:300]}"
+        rec.update(delivered=[], entries=[], spans=[], chars=0)
         out = None
     finally:
         rec["ms"] = round((time.perf_counter() - t0) * 1000, 1)
@@ -146,37 +187,44 @@ def handle(ev, cfg, *, deliver=None, now=None, store=None):
     return out
 
 
-def _handle(ev, cfg, rec, deliver, now, store):
+def _handle(ev, cfg, rec, deliver, now, store, environ):
+    """-> (the output or None, the waiting binding entries to keep (if the reply is sent, if it is not) or None)."""
     name, tool, ti = ev.get("hook_event_name"), ev.get("tool_name"), ev.get("tool_input") or {}
     act = act_of(ev, cfg.root, now)
     p = rel(ti.get("file_path") or ti.get("notebook_path") or ti.get("path"), cfg.root, ev.get("cwd"))
     rec["path"] = p
-    if store is None and (act is not None or tool in WRITE_TOOLS or tool == "Bash"):
+    checkable = name == "PreToolUse" and (tool in WRITE_TOOLS or tool == "Bash")
+    if act is None and not checkable:
+        return None, None
+    if store is None:
         store = _resolve(cfg.store_loader)(cfg.store)
-    scrub = Scrubber.from_env(root=cfg.root)
+    scrub = Scrubber.from_env(environ, root=cfg.root)
     os.makedirs(cfg.log_dir, exist_ok=True)
+    win = read_window(ev.get("transcript_path"), cfg.root)
+    rec["window"], rec["window_lines"] = win.window, win.lines
 
     # 2. refusal of a checkable binding
-    if name == "PreToolUse" and (tool in WRITE_TOOLS or tool == "Bash"):
+    if checkable:
         from .storefile import checks as load_checks
         hit = refuse.refusal(store, load_checks(cfg.store, cfg.checks), tool, ti, cfg.root, ev.get("cwd"))
         if hit:
             e, _check = hit
             rec["refused"] = e.id
+            rec["entries"] = [e.id]
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                           "permissionDecisionReason": refuse.reason(e, scrub, marker([e.id]))}}
+                                           "permissionDecisionReason": refuse.reason(e, scrub)}}, None
     if act is None:
-        return None
+        return None, None
 
-    # 3. the window's manifest
-    win = read_window(ev.get("transcript_path"), cfg.root)
-    rec["window_lines"] = win.lines
-    held = act.kind in ("place", "edit") and act.path in win.manifest.places
-    rec["held"] = held        # held: not the first touch of this place in the window; nothing is delivered again
+    # 3. the window's manifest: its places from the transcript, the hook's own deliveries in it from the log
+    got_e, got_s = held(_log_path(cfg, ev), win.window)
+    manifest = Manifest(entries=got_e, spans=got_s, places=win.manifest.places)
+    at_held = act.kind in ("place", "edit") and act.path in manifest.places
+    rec["held"] = at_held     # held: not the first touch of this place in the window; nothing is delivered again
 
     # 4a. binding entries left over from the last delivery come first (Pack.overflow; 1.1b's duty for the hook)
     budget = min(cfg.budget_chars, CAP - RESERVE)
-    pending = [(i, t) for i, t in _load_pending(cfg, ev) if i not in win.manifest.entries]
+    pending = [(i, t) for i, t in _load_pending(cfg, ev) if i not in manifest.entries]
     take, over = _take(pending, budget)
     parts = [t for _, t in take]
     ents, spans, upd = [i for i, _ in take], [], None
@@ -188,51 +236,45 @@ def _handle(ev, cfg, rec, deliver, now, store):
 
     con = _connect(cfg.map)
     tree = _connect(cfg.tree) if cfg.tree else None
-    try:
-        # 4b. the lookup and its delivery
-        if not held:
-            lk = lookup(act, store, con, tree=tree, manifest=win.manifest, scrubber=scrub)
-            pack = (deliver or _default_deliver())(
-                lk, budget_chars=room, log=cfg.outcome_log or os.path.join(cfg.log_dir, "outcome.jsonl"),
-                session=ev.get("session_id"), scrubber=scrub, calls_left=None)   # calls left: unknown to the hook
-            got = {c.id: c for c in lk.binding + lk.others}
-            ents += [it.id for it in pack.items if it.what == "entry"]
-            spans += [it.id for it in pack.items if it.what == "span"]
-            rec["delivered"] = [it.id for it in pack.items]
-            new_over = list(pack.overflow)
-            if pack.text and pack.text.strip():
-                parts.append(pack.text.strip())
-        else:
-            got = {}
+    # 4b. the lookup and its delivery
+    if not at_held:
+        lk = lookup(act, store, con, tree=tree, manifest=manifest, scrubber=scrub)
+        pack = (deliver or _default_deliver())(
+            lk, budget_chars=room, log=cfg.outcome_log or os.path.join(cfg.log_dir, "outcome.jsonl"),
+            session=ev.get("session_id"), scrubber=scrub, calls_left=None)   # calls left: unknown to the hook
+        got = {c.id: c for c in lk.binding + lk.others}
+        ents += [it.id for it in pack.items if it.what == "entry"]
+        spans += [it.id for it in pack.items if it.what == "span"]
+        delivered = [it.id for it in pack.items]
+        new_over = list(pack.overflow)
+        if pack.text and pack.text.strip():
+            parts.append(pack.text.strip())
+    else:
+        got, delivered = {}, []
 
-        # 5. the read cut
-        if tool == "Read" and act.range is None:
-            traces = [t for i in ents if i in got and got[i].entry is not None for t in got[i].entry.trace
-                      if t.path == act.path]
-            c = cut.plan(con, cfg.root, act.path, win.named, {t.span for t in traces if t.span},
-                         any(t.span is None for t in traces), win.edits.get(act.path))
-            if c:
-                rec["cut"] = {k: c[k] for k in ("first", "last", "total")}
-                rec["given"] = [c["first"], c["last"]]
-                upd = dict(ti, offset=c["first"], limit=c["last"] - c["first"] + 1)
-                parts.append(cut.note(act.path, c))
-    finally:
-        con.close()
-        if tree is not None:
-            tree.close()
-    waiting = pending[len(take):] + [x for x in new_over if x[0] not in {i for i, _ in pending}]
+    # 5. the read cut; its note within the cap or no cut (never beside an entry longer than the budget)
+    if tool == "Read" and act.range is None and not over:
+        traces = [t for i in ents if i in got and got[i].entry is not None for t in got[i].entry.trace
+                  if t.path == act.path]
+        c = cut.plan(con, cfg.root, act.path, win.named, {t.span for t in traces if t.span},
+                     any(t.span is None for t in traces), win.edits.get(act.path))
+        note = cut.note(act.path, c) if c else ""
+        if c and len("\n\n".join(parts + [note])) <= CAP:
+            rec["cut"] = {k: c[k] for k in ("first", "last", "total")}
+            rec["given"] = [c["first"], c["last"]]
+            upd = dict(ti, offset=c["first"], limit=c["last"] - c["first"] + 1)
+            parts.append(note)
+    new = [x for x in new_over if x[0] not in {i for i, _ in pending}]
+    waiting = pending[len(take):] + new
     rec["overflow_out"] = [i for i, _ in waiting]
-    if waiting or pending:
-        _save_pending(cfg, ev, waiting)
+    save = (waiting, pending + new) if waiting or pending else None   # (the reply sent, the reply not sent)
     if not parts:
-        return None
-    if ents or spans:
-        parts.append(marker(ents, spans))
+        return None, save
     text = "\n\n".join(parts)
-    if len(text) > CAP and not over:
-        raise AssertionError(f"added text {len(text)} chars over the cap {CAP}")
-    rec["chars"] = len(text)
+    if len(text) > CAP and not (over and len(parts) == 1):
+        raise AssertionError(f"added text {len(text)} chars over the cap {CAP}")   # deliver broke its budget
+    rec.update(chars=len(text), delivered=delivered, entries=ents, spans=spans)
     hso = {"hookEventName": name, "additionalContext": text}
     if upd is not None:
         hso.update(permissionDecision="allow", permissionDecisionReason="ctree read cut", updatedInput=upd)
-    return {"hookSpecificOutput": hso}
+    return {"hookSpecificOutput": hso}, save

@@ -98,9 +98,8 @@ def test_only_settled_binding_kinds_refuse_and_the_reason_carries_the_entry_scru
     checks = {i: {"kind": "write_path", "paths": ["kit/**"]} for i in ("a-unconf", "b-fact", "c-rule")}
     hit = refusal(store, checks, "Write", {"file_path": f"{R}/kit/a.py", "content": "x"}, R, R)
     assert hit and hit[0].id == "c-rule"
-    text = reason(hit[0], Scrubber([secret]), "[ctree held: e:c-rule]")
+    text = reason(hit[0], Scrubber([secret]))
     assert "c-rule" in text and "frozen" in text and "ask the owner first" in text and secret not in text
-    assert text.endswith("[ctree held: e:c-rule]")
     assert refusal(store, {k: v for k, v in checks.items() if k != "c-rule"}, "Write",
                    {"file_path": f"{R}/kit/a.py", "content": "x"}, R, R) is None
     assert refusal(store, checks, "Read", {"file_path": f"{R}/kit/a.py"}, R, R) is None

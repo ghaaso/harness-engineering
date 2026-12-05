@@ -14,6 +14,8 @@ import re
 SECRET_NAME = re.compile(r"(?i)(?:PASSWORD|PASSWD|PASS|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIALS?|DSN"
                          r"|AUTH)$")
 MIN_SECRET = 8  # an exact value shorter than this is not redacted everywhere (it would hit ordinary words and numbers)
+MEMO_LEN = 512  # texts up to this long (ids, paths, labels, headlines) keep their result: deliver scrubs thousands a call
+MEMO_MAX = 200_000
 
 _RULES = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), "<private-key>"),
@@ -58,9 +60,12 @@ def _dotenv_values(path):
 class Scrubber:
     """scrub = Scrubber(secrets); scrub(text) -> text. `secrets`: exact values to redact (their names are never kept)."""
 
+    _kept = {}   # one Scrubber per set of secrets, so the resident hook keeps the results between events
+
     def __init__(self, secrets=()):
         self._exact = sorted({s for s in secrets if isinstance(s, str) and len(s) >= MIN_SECRET}, key=len,
                              reverse=True)
+        self._memo = {}
 
     @classmethod
     def from_env(cls, environ=None, root=None):
@@ -71,11 +76,24 @@ class Scrubber:
             for name in sorted(os.listdir(root)):
                 if name == ".env" or name.startswith(".env."):
                     env.update({f"{name}:{k}": v for k, v in _dotenv_values(os.path.join(root, name)).items()})
-        return cls(v for k, v in env.items() if SECRET_NAME.search(k.split(":")[-1]))
+        new = cls(v for k, v in env.items() if SECRET_NAME.search(k.split(":")[-1]))
+        if len(cls._kept) > 8:
+            cls._kept.clear()
+        return cls._kept.setdefault(tuple(sorted(new._exact)), new)
 
     def __call__(self, text):
         if not text:
             return text
+        if len(text) > MEMO_LEN:
+            return self._scrub(text)
+        got = self._memo.get(text)
+        if got is None:
+            if len(self._memo) >= MEMO_MAX:
+                self._memo.clear()
+            got = self._memo[text] = self._scrub(text)
+        return got
+
+    def _scrub(self, text):
         for s in self._exact:
             text = text.replace(s, "<secret>")
         for rx, sub in _RULES:
