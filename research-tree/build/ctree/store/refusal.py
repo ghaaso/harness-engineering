@@ -15,11 +15,15 @@ A check refuses an act only after all four tests pass on the very check proposed
   selectivity   it refuses at most SELECTIVITY of the past writes and commands it is given (KS 3.3).
 
 An act is data: {"tool", "input" (repository-relative file_path or notebook_path), "cwd" (repository-relative,
-optional), "files" (repository-relative path: text as it stood before the act, optional)}. It is judged by the hook's
-own `fires` on a scratch folder holding its files, so a check is tested by the code that will refuse by it.
+optional), "files" (repository-relative path: text as it stood before the act, optional), "session" (optional:
+{"files": {path: text at the session's start}, "history": [{"command", "cwd"}, ...: its Bash calls before the act]})}.
+`<ROOT>` in the input, the cwd and the history stands for the repository's root (absolute paths, as a transcript
+holds them). It is judged by the hook's own `fires` on a scratch folder holding its files, the session's start
+committed there, so a check is tested by the code that will refuse by it.
 """
 from __future__ import annotations
 
+import json
 import os
 import posixpath
 import re
@@ -28,7 +32,7 @@ import subprocess
 import tempfile
 
 from hook.act import WRITE_TOOLS, edit_text
-from hook.refuse import fires
+from hook.refuse import SESSION_KINDS, fires
 from .journal_iface import CHECK_TESTS, canonical
 from .jsonl import StoreError
 
@@ -47,26 +51,50 @@ def act_check(check) -> dict:
     return {k: v for k, v in check.items() if k not in SPEC}
 
 
+def _put(root, files):
+    for p, text in files.items():
+        f = os.path.join(root, p)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, "w", encoding="utf-8") as out:
+            out.write(text)
+
+
+def _start(root, files) -> str:
+    """A repository at `root` whose one commit holds `files`: the session's start. -> its commit id."""
+    _put(root, files)
+    g = ["git", "-C", root, "-c", "user.name=ctree", "-c", "user.email=ctree@localhost"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "--allow-empty", "-m", "start"]):
+        subprocess.run(g + args, check=True, capture_output=True)
+    return _git(root, "rev-parse", "HEAD").strip()
+
+
 def fired(check, entry, act) -> bool:
-    """Whether the hook's `fires` refuses `act` by `check` for `entry`, on a scratch folder holding the act's files."""
+    """Whether the hook's `fires` refuses `act` by `check` for `entry`, on a scratch folder holding the act's files
+    (and, when the check reads the session, its start committed there)."""
     with tempfile.TemporaryDirectory() as root:
-        for p, text in (act.get("files") or {}).items():
-            f = os.path.join(root, p)
-            os.makedirs(os.path.dirname(f), exist_ok=True)
-            with open(f, "w", encoding="utf-8") as out:
-                out.write(text)
-        ti = dict(act["input"])
+        sub = lambda v: json.loads(json.dumps(v).replace("<ROOT>", root))   # noqa: E731
+        session = act.get("session")
+        if session is not None and check.get("kind") in SESSION_KINDS:
+            session = {"start": _start(root, session.get("files") or {}), "history": sub(session.get("history"))}
+        _put(root, act.get("files") or {})
+        ti = sub(act["input"])
         for k in ("file_path", "notebook_path"):
             if ti.get(k):
                 ti[k] = posixpath.join(root, ti[k])
-        return bool(fires(act_check(check), entry, act["tool"], ti, root, posixpath.join(root, act.get("cwd") or "")))
+        return bool(fires(act_check(check), entry, act["tool"], ti, root, posixpath.join(root, sub(act.get("cwd") or "")),
+                          session if check.get("kind") in SESSION_KINDS else None))
+
+
+def _text_regex(check):
+    """The pattern a check reads new text by: write_path's new_text_regex, or one_step's step_regex."""
+    return check.get("new_text_regex") or check.get("step_regex")
 
 
 def _quoted_line(check, act):
     """The line of a forbidden act a check keys on: a command, or the line of new text its regex matches."""
     if act["tool"] == "Bash":
         return " ".join((act["input"].get("command") or "").split())
-    rx = check.get("new_text_regex")
+    rx = _text_regex(check)
     if not rx or act["tool"] not in WRITE_TOOLS:
         return None
     text = edit_text(act["tool"], act["input"])
@@ -90,18 +118,27 @@ def _blanks(cmd):
     return "".join(p if i % 2 else p.replace(" ", "  ") for i, p in enumerate(parts))
 
 
+def _respelled(cmd):
+    """The command spelled three ways the hook's reader reads the same (choice 12)."""
+    return [f"LC_ALL=C {cmd}", _blanks(cmd), f"cd . && {cmd}"]
+
+
 def mutants(check, act, against):
-    """Semantics-keeping variants of an in-line act (KS 3.4's refactor mutants and comment injection, as acts)."""
+    """Semantics-keeping variants of an in-line act (KS 3.4's refactor mutants and comment injection, as acts); an act
+    in a session also with its session's earlier commands respelled (NOTES-2.3c.md)."""
+    hist = (act.get("session") or {}).get("history") or []
+    out = [{**act, "session": {**act["session"], "history": [{**h, "command": _respelled(h.get("command") or "")[i]}
+                                                             for h in hist]}} for i in range(3)] if hist else []
     if act["tool"] == "Bash":
         cmd = act["input"].get("command") or ""
-        out = [f"LC_ALL=C {cmd}", _blanks(cmd), f"cd . && {cmd}"]
+        cmds = _respelled(cmd)
         if check.get("kind") == "command":
-            out += [f"{cmd}  # {q}" for q in map(lambda x: _quoted_line(check, x), against) if q][:1]
-        return [{**act, "input": {**act["input"], "command": c}} for c in out]
+            cmds += [f"{cmd}  # {q}" for q in map(lambda x: _quoted_line(check, x), against) if q][:1]
+        return out + [{**act, "input": {**act["input"], "command": c}} for c in cmds]
     path = act["input"].get("file_path") or act["input"].get("notebook_path") or ""
     form = COMMENT.get(posixpath.splitext(path)[1])
     quotes = [q for q in (_quoted_line(check, x) for x in against if x["tool"] != "Bash") if q]
-    return [_with_text(act, "\n" + form.format(quotes[0]))] if form and quotes and check.get("new_text_regex") else []
+    return out + ([_with_text(act, "\n" + form.format(quotes[0]))] if form and quotes and _text_regex(check) else [])
 
 
 def _over(check, entry, acts):
