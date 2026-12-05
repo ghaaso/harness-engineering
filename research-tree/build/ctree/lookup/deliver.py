@@ -8,21 +8,36 @@
     pk.overflow  # (id, text): binding entries that did not fit whole; the hook delivers them next, never cut
     pk.left      # ids of the other candidates the budget left out (counted on the text's last line)
 
-Unit ct-deliver-iface lands the signature, the types and this minimal version (the lookup's own order, no score, no
-slot); unit ct-lookup-b adds the untrained score, J10's cut and J11's slot. NOTES-1.1b.md has the choices.
+Unit ct-deliver-iface landed the signature, the types and a minimal version; unit ct-lookup-b adds the untrained score
+(rank fusion over the candidates' features), the order (distance, then score), J10's cut where a chance is known, J11's
+slot with its fall-back, and the record's scores. NOTES-1.1b.md has the choices.
 """
 from __future__ import annotations
 
 import dataclasses
 import hashlib
 import json
+import math
 from typing import Mapping, Optional, Protocol, Sequence, runtime_checkable
+
+from . import steps as _steps  # noqa: F401  first: it makes filefind importable without numpy (steps.py's shim)
+from filefind.channels import channel_ranks, rrf
 
 from .iface import RARITY, SCORE_FLOOR, Candidate, Lookup
 from .scrub import Scrubber
 
 BUDGET_CHARS = 10000  # VERDICT-0.6 section 3: the platform's ceiling per delivery, about 2,500 tokens; D10 moves it
 RECORD_VERSION = 1
+MISS_TOKENS = 1908    # J10's M: C, the median tokens an agent spends finding a needed file alone (P count 3); an
+                      # entry's h is not measured, so C, its floor, stands for it
+CHARS_PER_TOKEN = 4   # 0.2's characters // 4
+DISTANCE_RANK = {"place": 0, "neighbour": 1, "beyond": 2}   # D4 point 5; D5 point 5, the neighbourhood first
+# An entry's "exact" feature (KS 4.1 step 4a, a strong exact hit; D4's Why, reach "a determination and not a
+# likeness"): brought by place, area, reach, met before or an exact handle. 'tmpl' alone is left out: 1.1a gives it
+# only to an ambiguous or unsettled template, which "never counts alone".
+EXACT_ROUTES = frozenset({"place", "area", "reach", "met_before", "frames", "ctx", "doc_ref", "action"})
+ENTRY_FEATURES = ("ident_score", "coverage")
+SPAN_FEATURES = ("E", "L", "H", "G", "P")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -55,6 +70,53 @@ class Slot(Protocol):
 
     def __call__(self, question, candidates: tuple) -> Optional[Sequence[float]]:
         ...
+
+
+# ---------------------------------------------------------------- the untrained score and the slot
+
+def _channels(c: Candidate) -> dict:
+    if c.what == "entry":
+        out = {k: c.features.get(k, 0.0) for k in ENTRY_FEATURES}
+        out["exact"] = 1.0 if c.routes & EXACT_ROUTES else 0.0
+        return out
+    return {k: c.features.get(k, 0.0) for k in SPAN_FEATURES}
+
+
+def untrained(cands) -> list:
+    """The untrained path's score per candidate, in order: rank fusion over the features as channels (entries: exact,
+    ident_score, coverage; spans: E, L, H, G, P), each ranked among these candidates, 1 / (RRF_K + rank) summed. The
+    fusion is mb-CHAN's own (filefind.channels: RRF_K 60, ties share the mean rank, a value of 0 is not in the
+    channel). A rank, not a chance: it orders and is logged; it is never a confidence (KS T-03)."""
+    feats = [_channels(c) for c in cands]
+    names = sorted({k for f in feats for k in f})
+    fused = rrf([channel_ranks([(i, f.get(k, 0.0)) for i, f in enumerate(feats)]) for k in names])
+    return [fused.get(i, 0.0) for i in range(len(cands))]
+
+
+def _ask(slot, question, cands):
+    """(chances or None, why not). The slot's answer is used only when it is one finite chance in [0, 1] per
+    candidate; anything else, or an error, falls back to the untrained path (J11: the untrained path always serves)."""
+    if slot is None or not cands:
+        return None, None
+    try:
+        out = slot(question, tuple(cands))
+    except Exception as e:  # a failing ranker must not stop delivery
+        return None, f"failed: {type(e).__name__}"
+    if out is None:
+        return None, "not admitted"
+    try:
+        ps = [float(p) for p in out]
+    except (TypeError, ValueError):
+        return None, "bad output"
+    if len(ps) != len(cands) or not all(math.isfinite(p) and 0.0 <= p <= 1.0 for p in ps):
+        return None, "bad output"
+    return ps, None
+
+
+def worth(p: float, tokens: int, calls_left: Optional[int]) -> bool:
+    """J10's rule (c): deliver if p * M >= t * w; w the residence weight, m counted (the calls left; 1 when unknown,
+    which is P7's form)."""
+    return p * MISS_TOKENS >= tokens * max(1, calls_left or 1)
 
 
 # ---------------------------------------------------------------- the lines of the text
@@ -97,31 +159,35 @@ def _over_line(n: int) -> str:
 
 # ---------------------------------------------------------------- the pack
 
-def _record(lk: Lookup, budget, session, scorer, offered, text):
+def _record(lk: Lookup, budget, session, scorer, offered, text, scrub, extra):
     q = lk.question
     rec = {"v": RECORD_VERSION, "time": q.time.isoformat(), "session": session, "kind": q.kind, "path": q.path,
            "range": list(q.range) if q.range else None, "places": list(q.places), "budget_chars": budget,
            "chars": len(text), "set_points": {"budget_chars": budget, "score_floor": SCORE_FLOOR, "rarity": RARITY},
-           "scorer": scorer, "offered": offered, "dropped": [list(d) for d in lk.dropped],
+           "scorer": scorer, **extra, "offered": offered, "dropped": [[scrub(i), scrub(w)] for i, w in lk.dropped],
            "text_sha256": hashlib.sha256(text.encode()).hexdigest()}
     rec["id"] = hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest()[:16]
     return rec
 
 
 def _offer(c, scrub, form, chars, score=None, chance=None):
-    return {"id": c.id, "what": c.what, "file": c.file, "hash": c.hash, "routes": sorted(c.routes),
+    return {"id": scrub(c.id), "what": c.what, "file": scrub(c.file), "hash": c.hash, "routes": sorted(c.routes),
             "distance": c.distance, "labels": [scrub(x) for x in c.labels],
             "features": {k: float(v) for k, v in sorted(c.features.items())}, "score": score, "chance": chance,
             "form": form, "chars": chars}
 
 
 def deliver(lookup: Lookup, *, budget_chars: int = BUDGET_CHARS, slot: Optional[Slot] = None, log=None,
-            session: Optional[str] = None, scrubber: Optional[Scrubber] = None) -> Pack:
-    """J9 step 5 over one Lookup. Binding entries whole and first, never scored or cut (one that does not fit goes to
-    `overflow`, whole); then one headline per other candidate while the budget holds; then a line counting what was
-    left. Every line passes the scrubber before it is measured. log: a path; the record is appended as one JSON line.
-    session: the session's id, kept in the record. scrubber: the one the hook gave the lookup (default: from the
-    process environment)."""
+            session: Optional[str] = None, scrubber: Optional[Scrubber] = None,
+            calls_left: Optional[int] = None) -> Pack:
+    """J9 step 5 over one Lookup. Binding entries whole and first, never scored, never sent to the slot and never cut
+    (one that does not fit goes to `overflow`, whole, and no headline goes while one waits). Then the others as one
+    headline each, by distance (place, neighbour, beyond) and then by score: the slot's chance when it is admitted and
+    answers well (J10's rule then cuts what is not worth its residence), else the untrained score. A headline that does
+    not fit is left and the next one tried. A last line counts what was left. Every line passes the scrubber before it
+    is measured, so the text never exceeds the budget. log: a path; the record is appended as one JSON line. session:
+    the session's id, kept in the record. scrubber: the one the hook gave the lookup (default: from the process
+    environment). calls_left: m of J10's residence weight (unknown: 1)."""
     if budget_chars < 0:
         raise ValueError("budget_chars must be >= 0")
     scrub = scrubber if scrubber is not None else Scrubber.from_env()
@@ -133,7 +199,10 @@ def deliver(lookup: Lookup, *, budget_chars: int = BUDGET_CHARS, slot: Optional[
     def fits(block, reserve):
         return used + 1 + len(block) + reserve <= budget_chars
 
-    reserve = 1 + len(_over_line(len(lookup.binding))) if lookup.binding else 0
+    others = list(lookup.others)
+    worst = {d: len(others) for d in DISTANCE_RANK}
+    tail_left = 1 + len(_left_line(worst)) if others else 0      # room kept for the last line, whichever it is
+    reserve = max(1 + len(_over_line(len(lookup.binding))), tail_left) if lookup.binding else 0
     for c in lookup.binding:
         block = scrub(whole(c))
         if fits(block, reserve):
@@ -145,35 +214,45 @@ def deliver(lookup: Lookup, *, budget_chars: int = BUDGET_CHARS, slot: Optional[
             overflow.append((c.id, block))
             offered.append(_offer(c, scrub, "overflow", 0))
 
-    others = list(lookup.others)
-    if not overflow:
-        worst = {d: len(others) for d in ("place", "neighbour", "beyond")}
-        reserve = 1 + len(_left_line(worst)) if others else 0
-        for c in others:
-            line = scrub(headline(c))
-            if fits(line, reserve):
-                lines.append(line)
-                used += 1 + len(line)
-                items.append(Item(c.id, c.what, "headline", 1 + len(line)))
-                offered.append(_offer(c, scrub, "headline", 1 + len(line)))
-            else:
-                left.append(c)
-                offered.append(_offer(c, scrub, "left", 0))
-    else:
-        left = others
-        offered += [_offer(c, scrub, "left", 0) for c in others]
+    score = untrained(others)
+    chance, why = _ask(slot, q, others)
+    value = chance if chance is not None else score
+    order = sorted(range(len(others)), key=lambda i: (DISTANCE_RANK[others[i].distance], -value[i], others[i].what,
+                                                      others[i].id))
+    reserve = tail_left
+    sent = []
+    for i in order:
+        c, p = others[i], (chance[i] if chance is not None else None)
+        line = scrub(headline(c))
+        if p is not None and not worth(p, max(1, len(line) // CHARS_PER_TOKEN), calls_left):
+            offered.append(_offer(c, scrub, "cut", 0, score[i], p))
+        elif not overflow and fits(line, reserve):
+            lines.append(line)
+            used += 1 + len(line)
+            items.append(Item(c.id, c.what, "headline", 1 + len(line)))
+            offered.append(_offer(c, scrub, "headline", 1 + len(line), score[i], p))
+            sent.append(value[i])
+        else:
+            left.append(c)
+            offered.append(_offer(c, scrub, "left", 0, score[i], p))
 
     if items:
         if overflow:
             lines.append(_over_line(len(overflow)))
         elif left:
-            by = {d: sum(1 for c in left if c.distance == d) for d in ("place", "neighbour", "beyond")}
-            lines.append(_left_line(by))
+            lines.append(_left_line({d: sum(1 for c in left if c.distance == d) for d in DISTANCE_RANK}))
         text = "\n".join([header] + lines)
     else:
         text = ""
     assert len(text) <= budget_chars
-    rec = _record(lookup, budget_chars, session, "untrained", offered, text)
+    covs = sorted((c.features.get("coverage", 0.0) for c in others if c.what == "entry"), reverse=True)
+    extra = {"slot": why, "calls_left": calls_left,
+             # KS 4.1 step 4c: the top coverage minus the second, among the non-binding entries
+             "margin": covs[0] - covs[1] if len(covs) > 1 else None,
+             # D10 point 5's brake: the value the budget actually held this delivery to (the last headline sent)
+             "brake": min(sent) if sent and left else None}
+    rec = _record(lookup, budget_chars, session, "slot" if chance is not None else "untrained", offered, text, scrub,
+                  extra)
     if log is not None:
         with open(log, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, sort_keys=True) + "\n")
