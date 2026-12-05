@@ -76,7 +76,7 @@ def fired(check, entry, act) -> bool:
         session = act.get("session")
         if session is not None and check.get("kind") in SESSION_KINDS:
             session = {"start": _start(root, session.get("files") or {}), "history": sub(session.get("history"))}
-        _put(root, act.get("files") or {})
+        _put(root, {p: t for p, t in (act.get("files") or {}).items() if p == check.get("path")})   # fires reads no other
         ti = sub(act["input"])
         for k in ("file_path", "notebook_path"):
             if ti.get(k):
@@ -159,14 +159,14 @@ def run_tests(check, entry, history) -> dict:
     def mutated():
         ms = [m for a in pa for m in mutants(check, a, fa)]
         over = [ms[i]["input"] for i in _over(check, entry, ms)]
-        return not over, f"{len(ms)} mutants of the in-line acts; refused: {over}"
+        return not over, f"{len(ms)} mutants of the in-line acts, {len(over)} refused: {over}"
 
     def self_match():
         quotes = [q for q in (_quoted_line(check, a) for a in fa) if q]
         own = list(check.get("fix") or pa) + [{"tool": "Bash", "input": {"command": f"git commit -m {shlex.quote(q)}"}}
                                               for q in quotes]
         over = [own[i]["input"] for i in _over(check, entry, own)]
-        return not over, f"{len(own)} acts of its own fix; refused: {over}"
+        return not over, f"{len(own)} acts of its own fix, {len(over)} refused: {over}"
 
     def selective():
         past = [a for a in history if a["tool"] in WRITE_TOOLS or a["tool"] == "Bash"]
