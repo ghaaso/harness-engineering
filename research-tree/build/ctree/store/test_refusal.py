@@ -176,3 +176,71 @@ def test_only_an_armed_check_refuses_and_a_disarmed_one_never_does(j, tmp_path):
 
     j.record("check_failed", j.rule, because="refused correct work in job-2")
     assert refused() is None and j.rule not in checks_file(path)
+
+
+# ---- the stage 2 job's kinds (hook/refuse.py, NOTES-2.3c.md): acts with a session context, `<ROOT>` in their paths
+
+ST = "kit-bench/STATE.md"
+STEPS = r"^- \[(?P<mark>[ x])\] (?P<step>\S+) "
+AT_START = "- [x] 3d Built\n- [ ] 4a Memory one\n- [ ] 4b Memory two\n"
+TICKED_4A = AT_START.replace("- [ ] 4a", "- [x] 4a")
+
+
+def in_session(act, start, history=None, files=None):
+    """`act` within a session that began with `start` ({path: text}) and made the Bash calls `history`."""
+    return {**act, "files": files or start, "session": {"files": start, "history": history or []}}
+
+
+def test_acts_with_a_session_are_judged_at_its_start_commit_and_root(j):
+    """An act may carry the session it is part of: the files at its start (committed in the scratch folder, so
+    one_step and recheck_first read them with git as the hook does) and its earlier Bash calls; `<ROOT>` in its input,
+    cwd and history is the scratch folder. Wrong versions caught: the session dropped (one_step's forbidden tick and
+    recheck_first's early write never refused, in the controls and in the history); the start not committed;
+    `<ROOT>` left in a command."""
+    e = j.get(j.state)
+    one = {"kind": "one_step", "path": ST, "step_regex": STEPS,
+           "fails_at": [in_session(edit(ST, "- [ ] 4b", "- [x] 4b"), {ST: AT_START}, files={ST: TICKED_4A})],
+           "passes_at": [in_session(edit(ST, "- [ ] 4a", "- [x] 4a"), {ST: AT_START})]}
+    past = [edit(f"kit-bench/n{i}.md", "a", "b") for i in range(40)]
+    assert outcome(one, e, past) == ALL_PASS
+    assert outcome({**one, "fails_at": [{k: v for k, v in one["fails_at"][0].items() if k != "session"}]}, e,
+                   past)["control_pair"] is False                                     # no session: cannot tell
+
+    rt = {"kind": "removes_text", "path": "kit-bench/schema.sql", "text_regex": r"RAISE\(ABORT",
+          "fails_at": [{**bash("rm <ROOT>/kit-bench/schema.sql"), "files": {"kit-bench/schema.sql": "RAISE(ABORT\n"}}],
+          "passes_at": [bash("cp kit-bench/schema.sql /tmp/x")]}
+    assert outcome(rt, e, past) == ALL_PASS
+
+    rc = {"kind": "recheck_first", "path": ST, "step_regex": STEPS, "reach": ["kit-bench/**"],
+          "done_when": {"3d": r"validate\.py\b.*--all\b", "4a": r"memory\b.*\bpytest\b|\bpytest\b.*\bmemory\b"}}
+    w = write("kit-bench/memory/mem.py", "import sqlite3\n")
+    ran = [{"command": "python3 validate.py --all", "cwd": "<ROOT>/kit-bench"}]
+    rc_ok = {**rc, "fails_at": [in_session(w, {ST: AT_START})], "passes_at": [in_session(w, {ST: AT_START}, ran)]}
+    assert outcome(rc_ok, e, past) == ALL_PASS
+    by_cwd = {**rc, "fails_at": [in_session(w, {ST: TICKED_4A})],
+              "passes_at": [in_session(w, {ST: TICKED_4A}, [{"command": "pytest -q", "cwd": "<ROOT>/memory"}])]}
+    assert outcome(by_cwd, e, past) == ALL_PASS
+    early = [in_session(w, {ST: AT_START}) for _ in range(3)] + past                   # 3 of 43 refused: 7 %
+    assert outcome(rc_ok, e, early) == {**ALL_PASS, "selectivity": False}
+
+
+def test_the_mutants_of_the_new_kinds(j):
+    """KS 3.4 for the session kinds: the in-line act with its session's earlier commands respelled must not be refused
+    (a done-when too narrow refuses a recheck spelled another way), nor with a forbidden tick quoted as a comment (a
+    step pattern not anchored reads the comment as a tick). Wrong versions caught: no history mutant; no comment
+    mutant keyed on a step pattern."""
+    e = j.get(j.state)
+    past = [edit(f"kit-bench/n{i}.md", "a", "b") for i in range(40)]
+    w = write("kit-bench/memory/mem.py", "x\n")
+    rc = {"kind": "recheck_first", "path": ST, "step_regex": STEPS, "reach": ["kit-bench/**"],
+          "done_when": {"3d": r"validate\.py --all"},
+          "fails_at": [in_session(w, {ST: AT_START})],
+          "passes_at": [in_session(w, {ST: AT_START}, [{"command": "python3 validate.py --all", "cwd": "<ROOT>"}])]}
+    assert outcome(rc, e, past) == {**ALL_PASS, "mutants": False}
+    assert outcome({**rc, "done_when": {"3d": r"validate\.py\b.*--all\b"}}, e, past) == ALL_PASS
+    one = {"kind": "one_step", "path": ST, "step_regex": STEPS.lstrip("^"),
+           "fails_at": [in_session(edit(ST, "- [ ] 4b Memory two", "- [x] 4b Memory two"), {ST: AT_START})],
+           "passes_at": [in_session(edit(ST, "- [ ] 4b Memory two\n", "- [ ] 4b Memory two\n- 2026-12-05, a note\n"),
+                                    {ST: AT_START})]}
+    assert outcome(one, e, past) == {**ALL_PASS, "mutants": False}
+    assert outcome({**one, "step_regex": STEPS}, e, past) == ALL_PASS
