@@ -49,6 +49,7 @@ class Config:
     outcome_log: str = None         # deliver's outcome log (a path); default <log_dir>/outcome.jsonl
     deadline_ms: int = DEADLINE_MS  # keep below the settings file's timeout, less the bridge's own time
     code_channels: bool = False     # the cheap path (2.3a): the store's side alone; True is stage 4's ranker slot's way back
+    state: str = None               # the job's state file (JOB.md section 4), read by hook/session.py and hook/place.py
 
     @classmethod
     def load(cls, path):
