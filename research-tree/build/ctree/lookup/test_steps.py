@@ -260,3 +260,52 @@ def test_nothing_held_is_offered_again(repo):
               path="pkg/a.py", text="beta", manifest=Manifest(entries=frozenset({"on_b"}), spans=frozenset({beta})))
     assert ids(res.binding) == ["on_a"] and ("on_b", "held") in res.dropped and (beta, "held") in res.dropped
     assert beta not in {c.id for c in res.others}
+
+
+# ---- the map's index (NOTES-1.2.md, "Fixes after the trial"): channels H and G from it, the same values
+
+def test_channels_h_and_g_from_the_index_give_filefinds_own_values(repo):
+    """Wrong versions caught: a partner's kernels summed in another order or weighted before summing (floats differ);
+    a link kind or a direction left out of G; G's largest n per neighbour taken from the first hit."""
+    from filefind.channels import channel_g, channel_h
+    from lookup.steps import channel_g_best, channel_h_fast
+    _r, con = repo
+    files = sorted(p for (p,) in con.execute("SELECT path FROM files"))
+    asked = "2026-12-05T12:00:00.000000Z"
+    starts = [{f: 1.0} for f in files] + [{f: 1.0 / (i + 1) for i, f in enumerate(files)}, {files[0]: 0.5}]
+    for st in starts:
+        assert channel_h_fast(con, st, asked) == channel_h(con, st, asked)
+        want = {}
+        for x in channel_g(con, list(st)):
+            want[x.neighbor] = max(want.get(x.neighbor, x.n), x.n)
+        assert channel_g_best(con, st) == want
+    assert any(channel_h(con, st, asked) for st in starts) and any(channel_g(con, list(st)) for st in starts)
+    with pytest.raises(KeyError):
+        channel_h_fast(con, {"no/such.py": 1.0}, asked)
+
+
+def test_channel_l_without_the_join_gives_filefinds_own_hits(repo):
+    """Wrong versions caught: ties not broken by span id; the best `limit` taken before the ids; scores not negated."""
+    import types
+    from filefind.channels import channel_l
+    from lookup.steps import channel_l_fast
+    _r, con = repo
+    for text in ("beta", "alpha beta gamma delta", "test beta pkg", "nothing here matches zzz", "return"):
+        rec = types.SimpleNamespace(text=text)
+        for limit in (1, 2, 200):
+            assert channel_l_fast(con, rec, limit) == channel_l(con, rec, limit)
+    assert len(channel_l(con, types.SimpleNamespace(text="return"), 200)) > 2
+
+
+def test_channel_l_split_over_threads_gives_the_same_hits(repo, monkeypatch):
+    """Wrong versions caught: a rowid range left out or counted twice at the parts' edges."""
+    import types
+    import lookup.steps as S
+    from filefind.channels import channel_l
+    _r, con = repo
+    monkeypatch.setattr(S, "L_SPLIT_TERMS", 1)
+    for k in (1, 2, 3, 4, 7):
+        monkeypatch.setattr(S, "L_THREADS", k)
+        for text in ("return beta", "alpha beta gamma delta test"):
+            rec = types.SimpleNamespace(text=text)
+            assert S.channel_l_fast(con, rec, 200) == channel_l(con, rec, 200)

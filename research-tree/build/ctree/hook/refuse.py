@@ -183,10 +183,10 @@ def refusal(store, checks, tool, ti, root, cwd):
     return None
 
 
-def reason(entry, scrub, marker):
+def reason(entry, scrub):
     """The refusal's text: it carries the entry whole (D5 point 2), scrubbed at return (KS 5.4)."""
     body = scrub(entry.body or "").strip()
     return (f"Refused by the binding {entry.kind} {entry.id} (settled): {scrub(entry.claim).strip()}"
             + (f"\n{body}" if body else "")
             + "\nThis call is against it as a program checks it. Do the work another way that keeps to it, or, if"
-              " the entry is wrong, say so and stop; do not try to get around the check.\n" + marker)
+              " the entry is wrong, say so and stop; do not try to get around the check.")

@@ -1,5 +1,6 @@
 """The hook end to end (`hook.handle`) on a hand-made repository, its map, a store file and transcripts, with a stub
 of 1.1b's deliver. Each invariant has a test a plausible wrong version fails (named in the test)."""
+import dataclasses
 import json
 import os
 import subprocess
@@ -8,9 +9,8 @@ import sys
 import pytest
 
 from hook import CAP, handle
-from hook.fixture import (BIG, NOW, Spy, config, entry, event, fn_lines, log_records, make_repo,
+from hook.fixture import (BIG, NOW, Spy, config, entry, event, fn_lines, log_records, make_repo, t_compact,
                           t_context, t_prompt, t_read_result, t_result, t_tool_use, write_jsonl)
-from hook.manifest import marker
 
 
 @pytest.fixture()
@@ -32,18 +32,25 @@ def ctx(out):
     return (out or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
 
 
+def held_before(cfg, entries=(), spans=(), window=0, session="s1"):
+    """A record of an earlier reply in the hook's log (what the window holds of its deliveries)."""
+    os.makedirs(cfg.log_dir, exist_ok=True)
+    with open(f"{cfg.log_dir}/{session}.jsonl", "a") as f:
+        f.write(json.dumps({"window": window, "entries": list(entries), "spans": list(spans)}) + "\n")
+
+
 # ---- delivery at the first touch of a place, once per window
 
-def test_first_touch_delivers_binding_whole_with_its_marker(tmp_path, repo):
+def test_first_touch_delivers_binding_whole_and_logs_its_ids(tmp_path, repo):
     root, _ = repo
     ents = [entry("e-small", places=["pkg/small.py"], body="the body of e-small")]
     out, d, cfg = run(tmp_path, repo, ("PreToolUse", "Read", {"file_path": f"{root}/pkg/small.py"}), ents)
     assert len(d.calls) == 1 and d.calls[0][1]["budget_chars"] <= CAP - 1000
     text = ctx(out)
-    assert "e-small" in text and "the body of e-small" in text
-    assert text.splitlines()[-1].startswith(marker(["e-small"])[:-1])   # the marker last; code spans may follow
+    assert "e-small" in text and "the body of e-small" in text and "held:" not in text
     assert "updatedInput" not in out["hookSpecificOutput"]          # small file: never cut
-    assert log_records(cfg)[-1]["delivered"][0] == "e-small"
+    rec = log_records(cfg)[-1]
+    assert rec["delivered"][0] == "e-small" and rec["entries"] == ["e-small"] and rec["window"] == 0
 
 
 def test_a_place_the_window_holds_gets_nothing_again(tmp_path, repo):
@@ -59,10 +66,11 @@ def test_a_place_the_window_holds_gets_nothing_again(tmp_path, repo):
 def test_what_the_window_holds_is_handed_to_the_lookup(tmp_path, repo):
     """Wrong version caught: the lookup called with an empty manifest, so an entry delivered at another place is
     delivered again."""
-    root, _ = repo
+    root, mp = repo
     ents = [entry("e-both", places=["pkg/small.py", "pkg/frozen.py"])]
+    held_before(config(tmp_path, root, mp, ents), ["e-both"])
     out, d, _ = run(tmp_path, repo, ("PreToolUse", "Read", {"file_path": f"{root}/pkg/small.py"}), ents,
-                    transcript=[t_prompt("go"), t_read_result(f"{root}/pkg/frozen.py"), t_context(marker(["e-both"]))])
+                    transcript=[t_prompt("go"), t_read_result(f"{root}/pkg/frozen.py")])
     lk = d.calls[0][0]
     assert "e-both" in lk.question.manifest.entries
     assert "e-both" not in [c.id for c in lk.binding + lk.others] and "e-both" not in ctx(out)
@@ -84,7 +92,7 @@ def test_prompts_and_errors_go_to_the_lookup_with_their_events_name(tmp_path, re
 
 def test_a_write_against_a_checkable_binding_is_refused_with_the_entry(tmp_path, repo):
     """Wrong versions caught: the refusal left to the lookup's delivery (the write goes through); the reason without
-    the entry; the refused entry not marked as held in the window."""
+    the entry; the refused entry not logged as held."""
     root, _ = repo
     ents = [entry("r-frozen", kind="ruling", places=["pkg/frozen.py"], claim="frozen.py is frozen",
                   body="change it only with the owner's word")]
@@ -94,8 +102,8 @@ def test_a_write_against_a_checkable_binding_is_refused_with_the_entry(tmp_path,
     h = out["hookSpecificOutput"]
     assert h["permissionDecision"] == "deny"
     assert "r-frozen" in h["permissionDecisionReason"] and "owner's word" in h["permissionDecisionReason"]
-    assert marker(["r-frozen"]) in h["permissionDecisionReason"]
-    assert log_records(cfg)[-1]["refused"] == "r-frozen" and d.calls == []
+    assert log_records(cfg)[-1]["refused"] == "r-frozen" and log_records(cfg)[-1]["entries"] == ["r-frozen"]
+    assert d.calls == []
     # the same write elsewhere, and a shell write to it
     out2, _, _ = run(tmp_path, repo, ("PreToolUse", "Edit", {"file_path": f"{root}/pkg/small.py",
                                                              "old_string": "1", "new_string": "3"}), ents, checks)
@@ -206,7 +214,7 @@ def test_the_added_text_stays_under_the_platform_cap(tmp_path, repo):
                     deliver=Spy(fill=8900))
     assert len(ctx(out)) <= CAP
     out2, _, cfg = run(tmp_path, repo, ("PreToolUse", "Read", {"file_path": f"{root}/pkg/small.py"}), ents,
-                       deliver=Spy(fill=CAP))
+                       deliver=Spy(fill=CAP + 1))   # deliver over its budget
     assert out2 is None and "over the cap" in log_records(cfg)[-1]["error"]
 
 
@@ -247,8 +255,8 @@ def test_binding_overflow_comes_first_in_the_next_delivery(tmp_path, repo):
                       tuid="tu2"), cfg, now=NOW)
     t2 = ctx(o2)
     assert "r3 b" in t2 and "r4 b" in t2 and t2.index("r3 b") < t2.index("r4 b")
-    assert t2.splitlines()[-1].startswith(marker(["r3", "r4"])[:-1])
-    assert log_records(cfg)[-1]["overflow_in"] == ["r3"] and log_records(cfg)[-1]["overflow_out"] == []
+    rec = log_records(cfg)[-1]
+    assert rec["entries"][:2] == ["r3", "r4"] and rec["overflow_in"] == ["r3"] and rec["overflow_out"] == []
 
 
 def test_a_waiting_entry_the_window_already_holds_is_not_sent_again(tmp_path, repo):
@@ -257,7 +265,8 @@ def test_a_waiting_entry_the_window_already_holds_is_not_sent_again(tmp_path, re
     os.makedirs(cfg.log_dir)
     with open(f"{cfg.log_dir}/s1.pending.json", "w") as f:
         json.dump([["r3", "## ruling r3: rule r3"]], f)
-    tr = write_jsonl(tmp_path / "t.jsonl", [t_prompt("go"), t_context(marker(["r3"]))])
+    held_before(cfg, ["r3"])
+    tr = write_jsonl(tmp_path / "t.jsonl", [t_prompt("go")])
     out = handle(event("UserPromptSubmit", transcript=tr, root=root, prompt="next"), cfg, now=NOW)
     assert "rule r3" not in ctx(out)
 
@@ -274,7 +283,7 @@ def test_a_binding_entry_longer_than_the_budget_goes_alone_and_whole(tmp_path, r
     o2 = handle(event("PreToolUse", "Read", {"file_path": f"{root}/pkg/frozen.py"}, transcript=tr, root=root,
                       tuid="tu2"), cfg, now=NOW)
     t2 = ctx(o2)
-    assert "rbig " + "b" * 9500 in t2 and "r4 b" not in t2 and t2.endswith(marker(["rbig"]))
+    assert "rbig " + "b" * 9500 in t2 and "r4 b" not in t2 and t2.endswith("b" * 9500)
     rec = log_records(cfg)[-1]
     assert rec["over_budget"] == "rbig" and rec["overflow_out"] == ["r4"]   # the act's own binding waits its turn
 
@@ -291,3 +300,92 @@ def test_one_scrubber_for_lookup_and_deliver_knows_the_roots_env_file(tmp_path, 
     sc = d.calls[0][1]["scrubber"]
     assert sc is not None and secret not in sc(f"key {secret}")
     assert d.calls[0][1]["session"] == "s1" and d.calls[0][1]["calls_left"] is None
+
+
+# ---- fixes after trial run 1 (NOTES-1.2.md, "Fixes after the trial (5 Dec)")
+
+def test_the_added_text_never_exceeds_the_cap_even_with_200_headlines(tmp_path, repo):
+    """Trial run 1: a list of the delivered ids came on top of a full delivery, so the added text went over the cap
+    and the whole delivery was dropped. Wrong version caught: anything the hook adds outside the budget."""
+    root, _ = repo
+    ents = [entry(f"entry-with-a-long-identifier-{i:03d}", state="unconfirmed", places=["pkg/small.py"])
+            for i in range(200)]
+    out, _, cfg = run(tmp_path, repo, ("PreToolUse", "Read", {"file_path": f"{root}/pkg/small.py"}), ents)
+    rec = log_records(cfg)[-1]
+    text = ctx(out)
+    assert rec["error"] is None and 0 < len(text) <= CAP
+    assert len(rec["delivered"]) >= 50 and all(i in text for i in rec["delivered"])
+    assert "held:" not in text
+
+
+def test_an_entry_longer_than_the_budget_goes_without_a_cut_or_its_note(tmp_path, repo):
+    """The one exception to the cap is a binding entry longer than the budget, alone. Wrong version caught: the read
+    cut's note added beside it (over the cap), or the read cut without its note."""
+    root, mp = repo
+    cfg = config(tmp_path, root, mp, [ruling("rbig", "pkg/small.py", 9900)])
+    tr = write_jsonl(tmp_path / "t.jsonl", PROMPT)
+    handle(event("PreToolUse", "Read", {"file_path": f"{root}/pkg/small.py"}, transcript=tr, root=root), cfg, now=NOW)
+    o2 = handle(event("PreToolUse", "Read", {"file_path": f"{root}/pkg/big.py"}, transcript=tr, root=root,
+                      tuid="tu2"), cfg, now=NOW)
+    h = o2["hookSpecificOutput"]
+    assert "updatedInput" not in h and "cut to lines" not in h["additionalContext"]
+    assert h["additionalContext"].startswith("## ruling rbig") and h["additionalContext"].endswith("b" * 9900)
+    assert log_records(cfg)[-1]["over_budget"] == "rbig"
+
+
+def test_ids_are_held_from_the_hooks_own_log_until_a_compaction(tmp_path, repo):
+    """D5 point 6 (once per window), read from the hook's log, not from text in the window. Wrong versions caught:
+    held ids read from the window's text (the hook writes none, so an entry comes again at the next place); held ids
+    kept across a compaction."""
+    root, mp = repo
+    cfg = config(tmp_path, root, mp, [entry("e-both", places=["pkg/small.py", "pkg/frozen.py"])])
+    lines = [t_prompt("go")]
+    tr = write_jsonl(tmp_path / "t.jsonl", lines)
+
+    def read(path, tuid):
+        return ctx(handle(event("PreToolUse", "Read", {"file_path": f"{root}/{path}"}, transcript=tr, root=root,
+                                tuid=tuid), cfg, now=NOW))
+
+    assert "e-both" in read("pkg/small.py", "tu1")
+    write_jsonl(tr, lines + [t_read_result(f"{root}/pkg/small.py")])
+    assert "e-both" not in read("pkg/frozen.py", "tu2")                   # held: delivered in this window
+    write_jsonl(tr, lines + [t_read_result(f"{root}/pkg/small.py"), t_read_result(f"{root}/pkg/frozen.py"),
+                             t_compact(), t_prompt("go on")])
+    assert "e-both" in read("pkg/small.py", "tu3")                         # a new window holds nothing
+    recs = log_records(cfg)
+    assert [r["window"] for r in recs] == [0, 0, 1] and recs[0]["entries"] == ["e-both"]
+
+
+def test_a_delivery_the_platform_timed_out_is_not_held(tmp_path, repo):
+    """A reply not ready by the deadline (set below the settings file's timeout, where the platform kills the call)
+    is not sent and its ids are not held. Wrong version caught: ids logged as delivered when nothing reached the
+    session, so they are never delivered."""
+    root, mp = repo
+    cfg = config(tmp_path, root, mp, [entry("e-both", places=["pkg/small.py", "pkg/frozen.py"])])
+    tr = write_jsonl(tmp_path / "t.jsonl", [t_prompt("go")])
+    slow = dataclasses.replace(cfg, deadline_ms=50)
+    o1 = handle(event("PreToolUse", "Read", {"file_path": f"{root}/pkg/small.py"}, transcript=tr, root=root), slow,
+                deliver=Spy(delay=0.3), now=NOW)
+    rec = log_records(cfg)[-1]
+    assert o1 is None and rec["late"][0] == "e-both" and rec["delivered"] == [] and rec["entries"] == []
+    o2 = handle(event("PreToolUse", "Read", {"file_path": f"{root}/pkg/frozen.py"}, transcript=tr, root=root,
+                      tuid="tu2"), cfg, now=NOW)
+    assert "e-both" in ctx(o2)
+
+
+def test_a_refusal_is_held_from_the_log_and_carries_no_id_list(tmp_path, repo):
+    root, mp = repo
+    ents = [entry("r-frozen", kind="ruling", places=["pkg/frozen.py"], claim="frozen.py is frozen")]
+    checks = [{"id": "r-frozen", "act_check": {"kind": "write_path", "paths": ["pkg/frozen.py"]}}]
+    cfg = config(tmp_path, root, mp, ents, checks)
+    tr = write_jsonl(tmp_path / "t.jsonl", [t_prompt("go")])
+    o1 = handle(event("PreToolUse", "Edit", {"file_path": f"{root}/pkg/frozen.py", "old_string": "2",
+                                             "new_string": "3"}, transcript=tr, root=root), cfg, now=NOW)
+    assert o1["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert "held:" not in o1["hookSpecificOutput"]["permissionDecisionReason"]
+    assert log_records(cfg)[-1]["entries"] == ["r-frozen"]
+    ask = "what about pkg/frozen.py"
+    o2 = handle(event("UserPromptSubmit", transcript=tr, root=root, prompt=ask, tuid="tu2"), cfg, now=NOW)
+    assert "r-frozen" not in ctx(o2)
+    o3 = handle(event("UserPromptSubmit", transcript=tr, root=root, prompt=ask, session_id="s2"), cfg, now=NOW)
+    assert "r-frozen" in ctx(o3)                                           # another session does not hold it

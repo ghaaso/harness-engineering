@@ -6,6 +6,7 @@ import dataclasses
 import datetime as dt
 import json
 import sqlite3
+import time
 
 import maps.core as core
 from maps import map_at
@@ -122,12 +123,13 @@ def event(name, tool=None, ti=None, transcript=None, cwd=None, root=None, tuid="
 
 class Spy:
     """1.1b's real deliver, with its calls kept (lookup, kwargs). fill: extra text added (to test the cap);
-    fail: raise instead (to test that the log still gets its record)."""
+    fail: raise instead (to test that the log still gets its record); delay: seconds slept first (a slow hook)."""
 
-    def __init__(self, fill=0, fail=False):
-        self.calls, self.fill, self.fail = [], fill, fail
+    def __init__(self, fill=0, fail=False, delay=0):
+        self.calls, self.fill, self.fail, self.delay = [], fill, fail, delay
 
     def __call__(self, lk, **kw):
+        time.sleep(self.delay)
         if self.fail:
             raise RuntimeError("deliver failed")
         from lookup.deliver import deliver
