@@ -120,3 +120,5 @@ Other keys: `boundary`, `handover_chars` (9000). Off when `arm` is absent: the h
 - `filed` time versus the commit's own time is logged but the 9,000-character hand-over's use is for 1.7/2.6 to count.
 - A claim that mentions a test name in prose is read as citing it (a loose rule); 2.6 may count how often.
 - 2.3c's `session` parameter is assumed by name; if it differs, `core._session_kw` is the one place to change.
+
+DONE 2026-12-05T15:49:12Z
