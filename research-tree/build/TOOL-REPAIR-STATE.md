@@ -35,8 +35,15 @@ starts them and cannot pass to a successor, so the quiet point is before wave 1.
 tool-under."` counted this session at 24.74 M at 23:25 UTC (phase A plus this hand-over); the successor counts its own
 session with the same script and its own marker, helpers included, and adds whatever tool-under spends after 23:25
 (the hand-over: under 1 M). Before every start: spent + the unused part of running limits + the new limit under 150 M.
-At 150 M stop with this file current. (If the top session reads the cap as including phase A, it says so; then the
-build has about 125 M and U10 waits.)
+At 150 M stop with this file current.
+
+The top session's ruling on the cap (2026-12-07, after 23:27 UTC): the cap stays at 150 M for phase B, the figure he
+agreed; only he can raise it. U10 is not dropped in advance. The cap is a line on what is spent, not on the sum of
+limits; the expected total is about 131 M. Build in the planned order and apply the rule at each start. Phase B's
+spend = the script's count minus phase A's 24.74 M (for a successor: its own count plus tool-under's count above
+24.74 M). Keep U12's limit (6 M) and the coordinator's share for it in reserve from the start, so the closing run can
+always run. If at its turn U10 or any other unit cannot start under the rule, stop there with this file current and
+send the top session the counted figures; it puts them to him.
 
 **For the coordinator of phase B (kind orchestrate, Opus):**
 - Read first: this file in full; `phaseA-process.md` P1 (how a unit is started, built, landed: `kit-unit start`, one
