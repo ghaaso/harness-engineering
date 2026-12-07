@@ -12,6 +12,55 @@ Phase: A (sizing) **done 2026-12-07 23:2x UTC** after a new limit of 25 M. Build
 agrees and for his word on the protected files of U11. The three readings behind every line below:
 `research-tree/build/tool-repair/phaseA-data.md` (D1-D6), `phaseA-actions.md` (A1-A6), `phaseA-process.md` (P1-P7).
 
+## Phase B: agreed, not started (written 2026-12-07 23:3x UTC by tool-under at its hand-over)
+
+Cap 150 M tokens
+
+His answers of 8 December in the question dialog (about 23:28 UTC, relayed by the top session), unedited: to the cap
+question he chose "150 M, all of it (Recommended)" (the option read: all twelve pieces with one coordinator from start
+to finish); to changing the protected requirement and check files he chose "Approve (Recommended)" (one small piece of
+work, about 4 M, inside the cap). So U11 is in; the top session adds the owner record for it through the journal tool
+and sends its id; no protected file is edited before that id is in this file. Owner record for U11: (not yet).
+
+**Why no wave was started by tool-under.** At the cap's arrival its window stood at 224 K (meter, 23:2x UTC), against
+the measured hand-over line of about 250 K (ORCHESTRATION.md section 5, r57-0171). Helpers belong to the session that
+starts them and cannot pass to a successor, so the quiet point is before wave 1. A fresh coordinator starts phase B.
+
+**How the cap is counted.** The 150 M is phase B's. `node research-tree/build/library-fix/count-tokens.mjs "Your name:
+tool-under."` counted this session at 24.74 M at 23:25 UTC (phase A plus this hand-over); the successor counts its own
+session with the same script and its own marker, helpers included, and adds whatever tool-under spends after 23:25
+(the hand-over: under 1 M). Before every start: spent + the unused part of running limits + the new limit under 150 M.
+At 150 M stop with this file current. (If the top session reads the cap as including phase A, it says so; then the
+build has about 125 M and U10 waits.)
+
+**For the coordinator of phase B (kind orchestrate, Opus):**
+- Read first: this file in full; `phaseA-process.md` P1 (how a unit is started, built, landed: `kit-unit start`, one
+  copy and one build folder per unit, `CARGO_TARGET_DIR`, `kit-queue` lane-cargo, the ready file, one `lander.mjs run`
+  process, its check); P4 (protected things); P5 (C-041, FM-10.rescan and FM-10.tail, C-040, C-042, C-043, C-044,
+  C-029 bound the units); P6 (20 GB disk and 4 GB memory free before each cargo builder; build folders reused one unit
+  at a time; nothing under C:/rust-work deleted). The unit's section of `phaseA-data.md` or `phaseA-actions.md` is its
+  builder's map (D1 = U2, D2 = U1, D3 + D4 = U3, D5 = U5, D6 = U4; A1 + A3 = U9, A2 = U8, A5 = U7, A6 = U6).
+- Every helper start: the description begins with its kind and a colon (tier hook); the model passed on the call; the
+  prompt names `Design case: build`, `SRS.md` and `FAILURE-MODES.md` (design and migration gates); the line `token
+  limit N M (expected about E M, basis r57-0173)` from the table; his words of 8 December with the line that they
+  outrank the brief; the unit's files and fail-first tests from the table; "a unit is done when its fail-first tests
+  pass and the whole Rust suite passes on the joined head; no review"; the hand-back file under
+  `research-tree/build/tool-repair/handback/<unit>.md` written last, under 150 words, with its tokens counted. Brief
+  by pointing at files. The meter read in a message of its own before each wave.
+- Wave 1 (U1, U2, U6, U7) can start at once: disjoint files. U2 alone may download, and only notify 8.2.2 and
+  notify-types 2.3.1 (approved); `CARGO_NET_OFFLINE=true` is lifted for that one fetch only.
+- Leave the installed program alone; the closing run (U12) uses its own copy and server ports. When U12 passes,
+  message the top session (local_efa8f11d): the swap is its to arrange with him.
+- No record is added by the build (the journal tool is mid-change); commits carry the line
+  `No record: the journal tool is mid-change, results are in the state file`; commit by explicit paths; never push;
+  no Fable anywhere.
+
+## Phase B progress
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| U1-U12 | not started | 0 | |
+
 ## The units
 
 Kinds and models by the tier routes. Sizes are the readers' guesses in changed lines; tokens are taken from the measured
