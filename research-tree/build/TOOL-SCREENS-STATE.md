@@ -1,0 +1,194 @@
+# Session tool repair, step 2 (the approved screens): state
+
+Sizing done 2026-12-07 23:4x UTC (clock read 23:43 before writing) by the helper "orchestrate: tool screens sizing" (Opus).
+Nothing is built, no code changed. Design case: build (fp1-0003).
+
+**His words outrank this file.** `docs/program/session-tool-picture-2026-12-08/OWNER-WORDS-2026-12-08.md` ("Yes, these"
+to the fourteen pictures; "its not only about memorizing and showcasing my sessions correctly, it should be able to
+correctly see and fetch correct and complete information and tools from anyones claude code, as a feature of the tool")
+and `research-tree/build/briefs/TOOL-REVIEW-2026-12-07.md` ("start the repair no rigorous adversarial reviews, only code
+tests i will see the tool myself", r58-1007). A unit is done when its fail-first tests pass and the whole suite passes on
+the joined head; no refuter, blind reading, review or audit of any kind.
+
+Behind every line: the fourteen screenshots in `docs/program/session-tool-picture-2026-12-08/shots/` (looked at by this
+helper, 01 to 11, 13 and 14; 12 is 14 without the older list), `TOOL-REPAIR-STATE.md` (step 1),
+`tool-repair/phaseA-process.md` (P1 to P6), and two readings made for this sizing:
+`tool-screens/code-map.md` (the picture crate, glue, index.html: files, views, keys, tests) and
+`tool-screens/data-map.md` (every item on every screen with its source and what the reader has).
+
+## The way the screens are built (derived, not a choice put to him)
+
+- The pictures are text pages: headlines, quoted reports, lists, tables, inputs, dialogs; only 01, 02, 12 and 13 hold a
+  tree with lines. Today everything inside `#pic` is an SVG drawn from the Wasm draw list; the head, side panel, answer
+  sheet and jump box are DOM (code-map Q2).
+- So: what each screen **says** is computed in Rust, in a new module `crates/picture/src/screens/` (one file per
+  screen), as plain data where every statement carries how it is known (R-090; the `truth` types the crate already
+  uses). The trees (01, 02, 12, 13) stay in the layout and draw list (`layout/boxes.rs`, `cards.rs`, `lines.rs`), where
+  geometry, no-overlap and no-jump floors already hold. The text screens are drawn by small DOM renderers, one file each
+  in `glue/js/`, from that data. Reasons: text wrapping, tables, inputs, focus and tab order are the browser's own
+  (the outside review's keyboard findings were cards outside the tab order); the statements stay in typed Rust where
+  "not known" cannot be passed off as a value; each screen becomes its own pair of files, so screen units do not share
+  a writer.
+- Tests follow the split: cargo tests of the picture crate on each screen's statements, from planted data and from the
+  frozen fixture; node tests (`node --test`) of each DOM renderer from a screen's data (none exist today, code-map Q5).
+- Expected values (FM-01): the picture session's `draw.mjs`, `measure.mjs` and `scan.mjs` are JavaScript run on real
+  files at one reading (8 December 02:58:38 local); their `facts.json` (237 statements, each with how known) is the
+  oracle for the statements on the frozen fixture of that reading. S1 freezes it under the protected checks.
+- Types first (FM-06): before the first screen unit the coordinator writes the data contract: the new fields of the
+  reader's `ToolData` (model.rs) and the picture's input (`layout/input.rs`), the new status variants, and the
+  signatures of `screens/*.rs`. Page units then build and test on planted data, so they wait on files, not on the
+  reader units; only the closing run needs everything.
+
+## The units
+
+Kinds and models by the tier routes. Lines are this helper's guesses from the code map, not from reading the code.
+Tokens: the measured units of the same codebase (`phaseA-process.md` P3, basis r57-0173): Opus build-invariant about
+17 K a changed line (fp-N5 11.5 M for 685, fp-N7 8.9 M for 531) and 29 K once (fp-N1 15.7 M for 550): 20 K a line used;
+Sonnet build about 18 K a line (fp-N6 3.75 M for 213); a floor of about 3 M for small units (fp-N2, N4, N9); a closing
+run 2.6 to 3.2 M (fp-F8d, F8e), here more for fourteen screens. Limit = expected x 1.3 (RUST-PHASE-A.md). M = million
+tokens. Paths: R = crates/reader/src, P = crates/picture/src, G = glue, S = crates/server/src, M = migration.
+
+| Unit | Builds | Files it writes | Fail-first tests | Kind, model | Lines | Expected / limit M |
+|---|---|---|---|---|---|---|
+| S1 requirements and oracle | the SRS and check changes his approve allows (list below); the fixture of the 8 Dec reading frozen; `screens-oracle.mjs` turning `facts.json` into expected statements per screen | M/SRS.md, M/CHECKS.md, M/checks/screens-oracle.mjs and screens.test.mjs (new), M/checks/first-page-oracle.mjs (new words), checks/protected.sha256, checks/oracle.sha256; the fixture under C:/rust-work/fixtures/ | the oracle run on today's build fails the new checks (no screen exists); the protected hash check passes after renewal | build-invariant, Opus | 250-350 | 6 / 8 |
+| S2 what a session said | each report in full with its time, question and offered answers (`wrap_up` recap, ask, actions); a question card's options; the text of his messages (last word, reason); first message per session; a terminal user's task list (`TodoWrite`) as the plan when no app plan exists | R/transcript.rs, R/model.rs, R/convert.rs, R/asks.rs | a planted `wrap_up` with actions gives the report, ask and answers in ToolData; a planted TodoWrite gives plan steps; the U1 cache test still gives a fresh read's result byte for byte | build, Sonnet | 250-350 | 5.4 / 7 |
+| S5 tokens, caps, refusals, commits, meter | tree token sums counted once per message id across files (the side chat's copied history counted once); a cap only where a record states one, quoted, else not known; refused calls from the transcript for anyone's hooks (the block's own words, `hookErrors`) and from hook logs where present (`why`, `found`), joined to the next allowed call of the same session; commits and test runs from shell calls and results; the last plan-meter reading any session made, with its time | R/transcript.rs, R/hooks.rs, R/model.rs, R/convert.rs, R/refusals.rs (new) | a forked file's copied messages add 0 tokens; a planted refusal and its retry give "passed N s later"; a hook block with no hook log still lists its words; no cap in the records gives not known | build-invariant, Opus | 350-450 | 8 / 10.5 |
+| S3 state words and the seen record | the pictures' words: working, asks you, stopped with no report, reported, new report, finished, not known; continued by as a relation, not a word; a report is new until he marks it seen or later writes in the project; "Mark as seen" kept in a file the program owns (FM-23) | R/status.rs, R/model.rs, R/convert.rs, S/seen.rs (new), S/app.rs (route only) | each word from planted records; a report after his last message is new and stops being new after a mark; the fold holds no session that works, asks or stopped; status not known stays not known | build-invariant, Opus | 300-400 | 7 / 9 |
+| S4 every session listed, find text | the 24-hour page cut lifted for a light list of every session of every project read (title, first and last record, starter, sessions under it, layers); the find text per session (title, first message cut, last report) kept in U1's cache | R/js.rs (`page_start`), R/convert.rs, R/model.rs, R/cache.rs, R/snapshot.rs | a session last active 6 days ago is listed with its last record; a second start parses only changed files and gives the same list; the cache test still passes | build-invariant, Opus | 250-350 | 6 / 8 |
+| S6 the frame | the head (project, scope, Now, While you were away with its count, Refused calls, Tokens, Find, Hand over, Live from U8), the footer of marks, the sheet of keys (`?`), routing between screens with the screen and place in the address (R-093); `screens/mod.rs` with one empty module per screen and one Wasm export `screen(name, args)`; one empty served script per screen (as U6 made slots) | P/screens/mod.rs (new), P/layout/input.rs, G/src/lib.rs, G/src/statements.rs, G/js/screens.js and screens.test.mjs (new), the slot files, S/app.rs (served list), index.html (head, mount, boot) | node: each head button opens its screen and Esc returns with the place kept; cargo: every statement of an empty screen has its mark; the served page holds the slots | build-invariant, Opus | 450-600 | 10.5 / 13.5 |
+| S7 Now: the tree on layers (01, 12, 13) | one box per session with its title (no code), state word, plan bar and current step; layers by `-`, `+` and the wheel on Now (1 of N to N of N); fold rows ("3 reports, 1 new", "3 earlier, continued by these", "2 finished sessions"); "Under it" on a closed box; drawing of the fold rule that exists without a drawer (boxes.rs:217) | P/layout/boxes.rs, P/layout/cards.rs, P/layout/mod.rs, P/logic/views.rs, P/logic/page.rs, P/tests/fp_now_layers.rs (new) | layer 1, 2, 3 on the fixture give the boxes of 12, 01 and 13; no code text in any box; 0 label overlaps and 0 px moves on refresh (R-006, R-041) at each layer; a fold never holds a working, asking or stopped session | build-invariant, Opus | 450-600 | 10.5 / 13.5 |
+| S8 Now: the block above the tree, and the narrow list (01, 10) | the headline of what needs him (asks you first, then stopped with no report), its buttons, "No session is asking you a question", the away link with its count, the Older button, the layer control; at 1000 px and less the tree as an indented list carrying the same words and bars (10 lacks them, HANDBACK) | P/screens/now.rs, G/js/screen-now.js and its test | cargo: the fixture's headline equals facts.json's for 01; node: at 1000 px the list has every session of the tree in order, each with its word and bar | build, Sonnet | 300-400 | 6.3 / 8.2 |
+| S9 one coordinator (02) | the tree of one coordinator with token bars against its cap, "continued by" dashed lines, the side panel: how the word is known, plan, last report, his last word, tokens of the tree against the cap | P/layout/boxes.rs, P/layout/cards.rs, P/layout/lines.rs, P/screens/tree.rs, G/js/screen-tree.js, tests | the fixture gives 02's boxes and panel statements; continued-by lines cross 0 boxes; a session with no cap shows not known | build-invariant, Opus | 300-400 | 7 / 9 |
+| S10 one session (05) | its report and earlier reports, files it wrote, commit, checks, helpers by label with model, time and tokens, refused calls with what followed, tokens against its cap, its plan as left | P/screens/session.rs, G/js/screen-session.js, tests | the fixture gives 05's statements; "files made by commands are not tracked" is drawn as not known | build, Sonnet | 300-400 | 6.3 / 8.2 |
+| S11 while you were away (04) and hand over (09) | the away stretch (two of his messages, or his last message to now), per tree newest first, each report quoted, refusals in the stretch, Mark all as seen; hand over as a checked list from the records with Copy as text and Save as a file, no model | P/screens/away.rs, P/screens/handover.rs, G/js/screen-away.js, G/js/screen-handover.js, tests | the fixture's stretch is Mon 19:28 to 02:52 with 5 entries; an unticked row is not in the copied text | build, Sonnet | 350-450 | 7.2 / 9.4 |
+| S12 refused calls (06) and tokens (07) | refusals grouped by reason with the hook's own words, sessions and what each did next; tokens per tree and per session against caps, 24-hour total, the meter reading with its time | P/screens/refused.rs, P/screens/tokens.rs, G/js/screen-refused.js, G/js/screen-tokens.js, tests | 25 refusals in 4 groups on the fixture; 98.1 M of 110 M for the stopped coordinator's tree; no meter reading gives not known | build, Sonnet | 350-450 | 7.2 / 9.4 |
+| S13 find (08) | loose find over title, first message and last report: exact, starts-with, one or two letters wrong, weights as `draw.mjs:501-523`; why each hit matched; the scope written; keys `/`, arrows, Enter, Esc; replaces the substring jump (`logic/jump.rs`) for sessions | P/logic/find.rs (new), P/screens/find.rs, G/js/screen-find.js, tests | "lost genetcs texts" on the fixture gives the five hits of 08 in that order; a query that matches nothing says so | build, Sonnet | 250-350 | 5.4 / 7 |
+| S14 a question (03) and stop (11) | the question in its own words, the report before it, the answers it offers, the answer box with the states of U9 (saved, delivered, applied); the stop dialog naming what stops and what stays | P/screens/question.rs, P/screens/stop.rs, G/js/screen-question.js, G/js/screen-stop.js, tests | the fixture's 19:22 reading gives 03's question and two offered answers; the dialog names the helpers still running; no state is shown before it happened | build, Sonnet | 200-300 | 4.5 / 5.9 |
+| S15 older sessions (14) and the keys | the older list under Now by the key O or the button (newest record first, sessions under each, the not-known count); `?` sheet of keys; `n` and `p` go to sessions that need him; boxes and list rows in the tab order | P/screens/older.rs, P/logic/page.rs (keys), G/js/screen-older.js, glue/js/glue.js (key wiring), tests | O shows the list and O again hides it; n from Now lands on the first session that asks or stopped; Tab reaches every box | build, Sonnet | 200-300 | 4.5 / 5.9 |
+| S16 titles in place of codes in the other views | the code badge and code words removed from the One session, Its files, Hooks and group views and from the side panel and sheet texts; the code stays an internal key only | P/layout/group.rs, helpers.rs, files.rs, labels.rs, wall.rs, lines.rs (tips), index.html (sheet, where, failure sentence) | no drawn text and no page text holds a session code on the fixture (a scan of the draw list and the DOM) | build, Sonnet | 150-250 | 3.6 / 4.7 |
+| S17 closing run | Wasm pair rebuilt once; B1 to B4; the page suite and the new screen checks on the joined head; fourteen screenshots at 1870 and 1000 px on the fixture beside the approved ones, for him | its own copy and a results file | the whole suite | run, Sonnet | none | 5 / 7 |
+
+Sum: expected 110 M, limits 144 M. Not sized: a successor coordinator's reading at a hand-over (about 1 M each, inside
+the coordinator's share).
+
+## The order (one writer per file at a time)
+
+Step 1's units that write the same files (from `TOOL-REPAIR-STATE.md`): U1, U3, U4, U5 the reader files; U3 `status.rs`;
+U6, U3, U9 `S/app.rs`; U9 `cards.rs`; U7, U8, U9, U10 `index.html`; U10 `glue/src/lib.rs`; U11 the protected
+requirement and check files; U12 the Wasm pair and `protected.sha256`. So step 2 starts when step 1 has landed U5, U9,
+U10 and U11 (its waves 4 and 5).
+
+- W0, the coordinator: the data contract (types and signatures, FM-06) in R/model.rs, P/layout/input.rs and the
+  signatures of P/screens; after U5 and U10 have landed.
+- W1: S1 (after U11 and his approve), S2 (after W0), S6 (after W0, U9, U10).
+- W2: S5 (after S2), S7 (after S6), S12, S14 (after S6: their own files).
+- W3: S3 (after S5; S/app.rs after U9), S8 (after S7), S10, S11 (after S6).
+- W4: S4 (after S3), S9 (after S7), S13 (after S6), S15 (after S7: page.rs).
+- W5: S16 (after S9: lines.rs; after S6: index.html).
+- W6: S17 (after all, and after step 1's U12).
+
+Width: four cargo units at a time, set by the build folders: one warm folder is 14 to 16 GB, nothing under
+C:/rust-work may be deleted, and four of the kept folders can be reused one unit each (P6). A cargo builder starts only
+with 20 GB of disk and 4 GB of memory free, read before each start. Landing as P1: one copy per unit by `kit-unit start`,
+one lander process, its check; the Wasm pair is rebuilt once, in S17.
+
+## Every screen: its data, where it comes from, what is missing
+
+Sources: **CC** Claude Code's own session files (`~/.claude/projects/<folder>/<id>.jsonl`, `subagents/*.jsonl` and
+`.meta.json`): titles, starters, messages, tool calls, helper labels and models, tokens, written files, hook blocks.
+**APP** the desktop app: its records (`<LOCALAPPDATA>/Claude-Data/<profile>/claude-code-sessions/.../local_*.json`:
+title, archived, spawned from, summary state) and its own tools written into the CC file (`wrap_up` = reports and
+questions, `update_plan` = plan steps, `get_usage` = the meter). **H** only his harness: hook logs under
+`.claude/logs/`, `token limit N M` in briefs, the kind word in titles. Found in data-map.md: reports, plans and the meter
+are the app's, so a terminal-only Claude Code has none of them.
+
+| Screen | Shows | Source | Step 1 gives | This build adds | Absent on another machine |
+|---|---|---|---|---|---|
+| 01 Now | what needs him; trees with words, plan bars, current step; folds; "2 of 28 you started"; scope | CC, APP | scope (U3, U10) | words (S3), report text (S2), counts and older (S4), box face and layers (S7), block (S8) | terminal-only: no reports or app plans: words fall to working, stopped, finished from records; the plan bar from TodoWrite (S2), else none; no app title or archived mark |
+| 02 One coordinator | tree, reports, plan, his last word, tokens against the cap | CC, APP, H (cap) | helper labels (U4) | report and last word (S2), tree tokens and cap (S5), page (S9) | without his harness: no cap: "No cap in its records" |
+| 03 A question | the question, the report before it, offered answers, answer box | APP (`wrap_up`), CC (question card) | action states (U9) | ask, report, answers (S2), page (S14) | terminal-only: only the CC question card; delivery of an answer unproven everywhere |
+| 04 Away | stretch between his messages, entries per tree, reports quoted, refusals | CC (his messages), APP (reports), H (refusals) | one failure list (U5) | open stretch and new (S3), reports (S2), refusals (S5), page (S11) | without hook logs: refusals from the transcript only |
+| 05 One session | report, files written, commit, checks, helpers, refusals, tokens, plan | CC, APP, H | labels and files (U4) | reports (S2), commits, checks, refusals, cap (S5), page (S10) | without his harness: no cap, no kind word; helper labels from the meta file |
+| 06 Refused calls | groups by reason, hook's words, what each did next | H (logs), CC (blocks) | one failure list (U5) | words from the transcript and logs, the next-try join (S5), page (S12) | without hook logs: the reason is the hook's own message in the transcript |
+| 07 Tokens | per tree and session against caps, 24-hour total, the meter | CC (usage), H (caps), APP (meter) | none | dedupe and caps (S5), page (S12) | no caps; the meter only as the last reading a session made, else not known |
+| 08 Find | five closest of all sessions, why each matched, scope | CC, APP (app title) | every project read (U3) | find text per session (S4), matcher and page (S13) | terminal-only: no app title to match |
+| 09 Hand over | needs a person, reported and not picked up, running, his last word, tokens, meter | as 02 to 07 | as above | page (S11) | as 02 to 07 |
+| 10 Now, narrow | the tree as an indented list | as 01 | as 01 | list with the new controls and bars (S8) | as 01 |
+| 11 Stop | what stops, helpers running, what stays | CC, APP (plan) | action states (U9) | page (S14) | delivery unproven everywhere |
+| 12, 13 Layers | one layer, every layer | as 01 | as 01 | layers (S7) | as 01 |
+| 14 Older | every older top session, newest first, sessions under it, not-known count | CC | every project read (U3), cache (U1) | the lifted cut (S4), list and key O (S15) | none beyond 01 |
+
+Every absence is drawn as not known, never as a value (R-090); the screens are tested with each source removed.
+Not covered by any picture and so by no unit: a screen of a person's own hooks, skills, helpers and connected tools
+("tools from anyones claude code"). It needs a picture before a build (his ruling of 2026-11-24).
+
+## What cannot be built as drawn, and why
+
+1. **Open in the app** (01, 02, 03, 05): nothing opens a session in the app (`phaseA-actions.md` A4). Built as a button
+   that says why it cannot act (R-094) until a live trial on a throwaway session shows a way: his word, outside this cap.
+2. **Send answer and Stop the turn** (03, 11): they reach a session only through the relay plugin, which polls every 2 s
+   and calls the app's prompt and abort; not proven in his desktop sessions. Built with U9's states, which show only
+   what happened.
+3. **The plan's meter** (07, 09): no live source exists in Claude Code's files or the app's records; only the last
+   reading some session made with `get_usage`. Built as drawn ("read by a session at 02:55"); live it cannot be.
+4. **Token caps**: only where a record states one (his briefs' `token limit N M`; a session's own words such as "under
+   your 110 M cap", quoted). Others see "No cap in its records".
+5. **Reports, questions and app plans on a terminal-only Claude Code**: they are the desktop app's tools and do not exist
+   there. S2 reads TodoWrite as the plan; the word "reported" cannot appear without a report.
+6. **The wheel**: on Now it changes layers (12, 13); today it moves between the four views (R-002, R-011). The old views
+   stay reachable from a session's page and by keys; the floors change by his approve (below).
+7. **Save as a file** (09): a download from the page works in Edge; inside the program's own window it is not tested.
+   Copy as text works in both.
+8. **Picture 10** was approved without the new controls and bars; S8 carries them over from 01 (HANDBACK).
+9. **Numbers on the pictures** are of one reading by a head-and-tail scan (for example 78 starters not known); the
+   reader reads whole files, so the built screens will show other counts on the same data. The fixture oracle uses the
+   picture session's own reading.
+
+## The cap proposed
+
+- Units: expected 110 M, limits 144 M (the table).
+- Coordinator: 35 % of a round in the measured rounds (P3), so about 0.54 x the units: about 59 M over six waves and
+  seventeen units, the types of W0 and one or two hand-overs included.
+- **Cap proposed: 205 M** (the units' limits plus the coordinator's expected share). Expected total about 170 M. Helper
+  estimates have run low here before (this sizing's code reader spent 5.44 M against a 4 M limit), so the cap is set from
+  the limits; at the cap the build stops with this file current.
+- Smaller if he wants a first screen sooner: W0, S1, S2, S3 (then straight after S2), S6, S7, S8 and a closing run give
+  Now (01, 10, 12, 13) alone, about 51 M expected, 66 M limits, about 93 M with the coordinator. Not a choice put to him: the full build is the
+  proposal; this is the stop point if the cap is lower.
+- When: after step 1's waves 4 and 5. The week stood at 75 % at 23:34 UTC with reset on 10 December 06:00 UTC.
+
+## His word needed besides the cap
+
+1. **His approve of changes to the protected requirement and check files** (S1; FM-02; as fp1-0011 did for the first
+   page): R-001 (the approved picture becomes the fourteen of 8 December); R-002 and R-011 (the wheel and the step control
+   on Now change layers; the four old views stay reachable); R-092 (the status words become working, asks you, stopped
+   with no report, reported, new report, finished, not known, by the rules of the pictures' README; the first-page oracle
+   with them); R-056, R-063 and R-064 against what he approved (the helper table on 05, the grouped counts on 06, the
+   "How this is known" lines on 02 and the dialog text on 11); new requirements for Away, Refused calls, Tokens, Find,
+   Hand over, Older, Layers and Stop, with floors from the frozen fixture; `facts.json` of the picture session as the
+   JavaScript expected values (FM-01). Without it S1 does not run and the screens are tested by their own code tests
+   only, while the level floors of the old picture fail on the new Now and the migration hook refuses the commits.
+2. A live trial of answer, stop and opening a session on a throwaway session (step 3): outside this cap.
+3. The swap of his installed program after S17: the top session's to arrange with him.
+
+No download is needed: the loose matching is written by hand (an edit distance of one or two), no new crate.
+Nothing under C:/rust-work is deleted. No Fable.
+
+## What is missing from this sizing
+
+- Line counts are guesses from the code map; no unit's code was read in full.
+- The design gate holds a show of the built screens until ux-audit then design-review are loaded (the build case of
+  fp1-0003); r58-1007 rules out audits, so no unit runs them; who shows him the screens decides that load.
+- Not measured: the page file size after the screens (R-047, at most 500,000 bytes for a page meant for the app's pane;
+  the bundled replay is in index.html today) and the frame floors with the new Now.
+- The meter's live source and the meaning of the app's `lastFocusedAt` (it might be a record of his last look) are not
+  known; S3 uses his messages and the seen mark.
+
+## Tokens of this sizing (counted with `tokens-self.mjs`)
+
+| Who | Tokens | Limit |
+|---|---|---|
+| this helper, at 23:43 UTC before writing this file | 4.75 M | 12 M |
+| read: tool screens code map (Sonnet) | 5.44 M | 4 M (over) |
+| read: tool screens data map (Sonnet) | 2.54 M | 4 M |
+| sizing in all at 23:43 UTC | 12.73 M | 20 M |
