@@ -35,6 +35,25 @@ unit is done when its fail-first tests pass and the whole Rust suite passes on t
 | U10 page side of the data | the page's half of O8, T6 and T2: events kept by (log, offset), not by arrival time; failures kept until seen and counted from the one list; the scope line until every project is read | index.html, glue/src/lib.rs | glue tests: a hook line in both snapshot and stream counted once; a failure stays past MARK_WINDOW until seen | build, Sonnet | 100-150 | 4 / 5.5 |
 | U12 closing run | Wasm pair rebuilt once; B1-B4, level 2, the page suite on the joined head; before and after by DECISION.md's method; C-041 and C-040 | its own copy only; a results file | the whole suite | run, Sonnet | none | 4 / 6 |
 
+**The first read after a start (added after the telemetry of 23:19 UTC).** Every project is 11.86 GB, five times
+today's 2.3 GB; at today's rate one full read would take about 45 to 75 s. U1's cache helps every read after the first,
+not the first. What each unit does about it:
+- U1: the typed parse that skips unused fields (message text is most of the bytes) cuts the parse, which is about 85 %
+  of a read today (DECISION.md: 1.4 s to read 2.46 GB against 9.4 to 15.2 s to read and parse it). Its floor for
+  11.86 GB is the time to read the bytes, about 7 s warm at that rate (an estimate). U1 also keeps the cache in a file
+  between starts (keyed by path, length, time and a check of the first bytes), so a start reads in full only what
+  changed since the last run. Added to U1: about 150 lines, a test that a second start parses only files changed
+  between the runs and gives the same result byte for byte. U1 becomes 16 / 20 M.
+- U3: the first read goes newest files first in batches, sends data after each batch, and the `scope` field says how
+  much is read (projects and files read out of the total) until it is whole, so nothing unread is shown as absent
+  (his ruling: never show unknown as fact). Test: on a store of many files the first data holds the newest sessions and
+  a scope short of the whole; the last equals a full read. U3 becomes 13 / 17 M.
+- Memory of a cache over 7,239 files is not known: it keeps fold state, not lines; C-044's floor (working set no larger
+  than today's) is read at the closing run. Measured at the close: the first read after a cold start and after a warm
+  start, by DECISION.md's method.
+- Limits change: the units' limits sum to 116 M; with the coordinator's expected 44 M the cap proposed becomes
+  **160 M** for phase B. If 150 M stands, U10 waits for a later round.
+
 Not in step 1, left for the screens or noted: O5 and O7 (Plan's selection and status words) and O9 (History's failure
 panel ignores the as-of time) are screen-side; helper labels and written files are drawn by step 2. Step 3's open fact
 is answered from the code (`phaseA-actions.md` A4): delivery only through the relay plugin, which polls every 2 s and
@@ -58,11 +77,12 @@ live trial on a throwaway session: his word, not in this cap.
 ## Tokens and the cap proposed
 
 - Phase A: 25 M (limit 25 M; 21.96 M at 23:19 UTC before this writing).
-- Units, expected: 83 M (sum of the table); their limits sum to 112 M.
+- Units, expected: 87 M (the table, with U1 at 16 M and U3 at 13 M after the first-read answer); their limits sum
+  to 116 M.
 - Coordinator: about 35 % of a round in the measured first-page rounds (`phaseA-process.md` P3), so about 44 M at the
   expected size over six waves.
-- **Cap proposed for phase B: 150 M** (the units' limits plus the coordinator's expected share, rounded down; the
-  expected total is 127 M). Step 1 in all: about 175 M with phase A. Helper estimates have run low here before (phase A's
+- **Cap proposed for phase B: 160 M** (was 150 M before the first-read answer above added 4 M to U1's and U3's limits;
+  the units' limits plus the coordinator's expected share; the expected total is about 132 M). Step 1 in all: about 175 M with phase A. Helper estimates have run low here before (phase A's
   readers spent three times theirs), so the cap is set from the limits, not the expectations; at the cap the build stops
   with the state file current.
 
@@ -126,6 +146,18 @@ Without the download, the poll can only be slowed, which breaks the hook-line de
 Before: the figures of 2026-12-07 on the installed program (process 36360): 52.4 % of one core with no byte appended in
 the 60 s before, 68.4 % while sessions wrote (process CPU time, two samples 30 s apart); one full read 15.2, 11.7,
 9.4 s (reader.exe of 2 December, three runs, 2.46 GB, 1,541 transcripts) against 1.4 s to read the bytes.
+
+Before, telemetry (taken by the top session, 23:19 to 23:23 UTC on 2026-12-07, a fresh start of the installed
+program, process 32904, closed at 23:24; the system's own counters over 232.9 s while sessions wrote 472,988 bytes):
+- process CPU 176.0 s = 76 % of one core; working set 254 MB; 11 threads;
+- file data read 77.9 MB a second, about 18 GB in the window: the project's 2.3 GB read again about every 30 s;
+- other file calls (metadata and the like) 23,428 a second; read calls 267 a second;
+- two steady threads at 17.1 % and 16.7 % of a core and one at 3 % (the 2 ms tail poll and the 1 s walk, inferred);
+  the other 39 points on threads that did not live through the window (the read's workers, inferred, names not read);
+- the store: 11.86 GB in 7,239 transcript files across 80 project folders; read today: 2.3 GB in about 1,500 files.
+
+After, the same counters as well: bytes read a second and file calls a second at rest should fall to about what is
+appended, and the steady threads to near zero.
 
 After, on the repaired build started beside the installed one (never replacing it; the swap is the top session's):
 1. Idle CPU: process CPU time sampled twice 30 s apart, with transcript and hook-log sizes summed before and after to
