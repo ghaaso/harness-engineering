@@ -12,7 +12,8 @@ Phase: A (sizing) **done 2026-12-07 23:2x UTC** after a new limit of 25 M. Build
 agrees and for his word on the protected files of U11. The three readings behind every line below:
 `research-tree/build/tool-repair/phaseA-data.md` (D1-D6), `phaseA-actions.md` (A1-A6), `phaseA-process.md` (P1-P7).
 
-## Phase B: agreed, not started (written 2026-12-07 23:3x UTC by tool-under at its hand-over)
+## Phase B: agreed, not started (written 2026-12-07 23:26 UTC by tool-under at its hand-over; tool-under's count
+then 25.86 M, so the hand-over cost 1.12 M after the 24.74 M of 23:25)
 
 Cap 150 M tokens
 
