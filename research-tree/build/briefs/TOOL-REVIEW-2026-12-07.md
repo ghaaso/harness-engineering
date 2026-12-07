@@ -1,0 +1,274 @@
+# Session tool: the owner's words of 2026-12-07 and the outside review (written by session e3838c4f)
+
+## His words, 2026-12-07, unedited (they outrank this file and every brief made from it)
+
+Sent with a pasted part of the outside review (below):
+
+"ALSO btw the usability and first page of the app are not good at all in terms of ux and how useful the app is for the
+user plus the weird ass session names unintelligablle"
+
+Earlier words that still stand: `research-tree/build/briefs/TOOL-REVIEW-2026-12-01.md` (nine points on the Rust tool),
+`docs/program/monitor/round9/first-page-poc/OWNER-WORDS-2026-12-01-EVENING.md` (the picture; sparse first screen; the
+design skills), `research-tree/build/SESSION-TOOL-NEXT-2026-12-03.md` (drag, overlap, the rules page, starter not known).
+
+## The outside review he pasted from
+
+Made on 6 and 7 December 2026 with another tool, outside this repository:
+`C:\Users\User\Documents\Codex\2026-12-06\i-made-a-tool-for-visualization\outputs\session-tool-complete-review.md`
+(text in lines 1 to 443, the rest is picture data), with the three pages it was compiled from, the component map and a
+source archive beside it. The reviewer's 21 screenshots of the tool:
+`...\i-made-a-tool-for-visualization\work\independent-ux\observer\01-arrival.png` to `21-next-day-history.png`.
+It reviewed commit 131a78c6 of `bilal/build` and the installed program, on made-up sessions, not on his own.
+
+What it holds (read in full by e3838c4f on 2026-12-07; the file is the source, this is the map):
+
+- Its main claim: the tool helped a fresh operator find the right sessions and hold a release, and did not help it
+  see why: a test had failed and the page showed only a status change. The reason to open the tool should be
+  "can we ship this change, and what should each agent do next", with the graph kept for orientation.
+- Eleven engineering findings with source places. The first five are marked high: History can send a live Answer or
+  Stop; the green Live mark outlasts the data connection; the reader misses new projects, archive changes and status
+  deadlines; a receipt can claim an Undo that did not happen; opening one session's Plan can show other sessions.
+- The shipped interface on four sessions: the wait count opened an answer box that quoted the wrong text; a waiting
+  card offered Answer and then said the session does not wait; a command with no recorded result was drawn as "ok".
+- A six-session trial by an operator that could not see the source: tasks completed, partial or queued, with what the
+  operator missed, its field notes and its four priorities (freshness beside each state; the wait count as an inbox
+  with the real question and a receipt; outcome and ownership evidence beside the session; a handoff made from
+  selected evidence).
+- Keyboard: what works and what does not (`n` and `p` reach no waiting session; Plan cards are not in the tab order;
+  focus is lost on return), and a proposed key layout.
+- Seven daily workflows, one worked example, a build order in three steps (make actions trustworthy; finish one daily
+  workflow; make it useful across shifts) and a test against the desktop app on matched work.
+- Not measured, by its own account: human preference, speed against the desktop app, delivery to a real session.
+
+## Checked here on 2026-12-07 (e3838c4f)
+
+- **The session names.** Read in the code and seen on the reviewer's screenshot 03: every session gets a short code
+  made of the first letters of the first four words of its title, upper case, a number added when two collide
+  (`crates/reader/src/convert.rs`, `make_tags`): "Coordinate job-status rollout" is CJSR, "Check rollout prerequisites"
+  is CRP. The code is the badge on each box and stands for the session in headings, buttons and messages ("One
+  session: CJSR", "Helpers of CJSR", "CRP does not wait for you now"). Not seen on his own sessions: the program was
+  not running. By the same rule a title such as "orchestrate: library round 2, R6, the board" gives LR2R.
+- **The first page.** Seen on the reviewer's screenshots 01 and 02: "You", one box per top session with its title and
+  one status word, a Hooks box, the rest of the screen empty. It shows who started what. It does not show what a
+  session asks, what changed since the last visit, or what to do next.
+- **What the first page has cost so far.** Version 3 of the picture was approved on 2026-12-01 (fp1-0006); the picture
+  session 81fb06d2 counted 17.76 M tokens; the build rounds that followed are recorded at about 750 M
+  (`research-tree/build/FIRST-PAGE-BUILD-STATE.md` line 20).
+
+## His words, 2026-12-07, later the same day (they outrank the section after this one; one word left out at the mark)
+
+Answering the offer of one design session for a new first-page picture:
+
+"no [...] first investigate and see all the dumbass shitty ux stuff in the app thats making it useless for the user its
+not just about one page, start a subsession on opus that doesnt know shit and simulates how useful it would be for
+someone running a complex agentic workflow and see where tf its lacking or its harder than normal claude code etc then
+we see how to fix"
+
+Done on his word: the trial session local_6a6f3f88 (tool-trial, kind analyse, Opus, effort high, limit 25 M counted by
+itself) started at 13:56 UTC (clock read at 13:57). It is told not to open this file, the review, the source or any earlier document
+on the tool; it works on the installed program's live screen (his real sessions) through its browser pane, by the
+table's two skills for a built screen (fp1-0003), each job done both in the program and the normal way in Claude Code.
+Its report: `docs/program/session-tool-trial-2026-12-07/REPORT.md`. Limit of its not knowing: the notes every session
+of this project loads at its start hold a few lines on the tool's past; it is told to set them aside and to give each
+point with its screen. No picture and no repair before he has read the report.
+
+## What follows from his rules (written before the words above; nothing started)
+
+- A new first page is a new approach: one picture from his real sessions, shown to him, before anything is built
+  (his ruling of 2026-11-24; r58 rulings of 2026-12-04 hold his words). The design skills by the round-8 table; the
+  design session reads this file, the review and his earlier words itself.
+- The names are one rule in one place; the picture decides what stands in the code's place.
+- Not yet a record: his words above are to be added as a ruling through the journal tool once that tool's
+  uncommitted changes (library round 2, the board session, stopped on 2026-12-04) are settled.
+
+## The trial's result and his next words (appended 2026-12-07 by e3838c4f)
+
+- The trial handed back: `docs/program/session-tool-trial-2026-12-07/REPORT.md` with 30 screenshots; 13.17 M tokens
+  counted (limit 25 M). Of fourteen everyday jobs the tool was easier for 2, about even on 2, harder than Claude Code
+  alone for 8 (two of those not tried in the tool), and neither did 2. Fifteen shortfalls, worst first. Its walk on the
+  screen took seven minutes; the Claude Code side was worked out, not clicked. The top session read the report in full
+  and looked at nine of the screenshots: they show what the report says. The owner's page:
+  https://claude.ai/artifact/M8uzmDjGWrj1bL4ZsC1gZV (`docs/program/session-tool-trial-2026-12-07/OWNER-PAGE.html`).
+- His words, sent while that page was being made, unedited: "if any parts of this tool would be better written in cpp
+  than in rust we should do that, independdant session for reviewing this and deciding, also if ai assitance inside the
+  tool itself would boost the tools ux we should consider that too another independant session for that"
+- Started on those words, both kind analyse, Opus, effort high, each counting itself: local_296531ff (tool-assist,
+  limit 10 M, report `docs/program/session-tool-assistant-2026-12-07/REPORT.md`), running; local_0ec393c3 (tool-lang,
+  limit 15 M, report `docs/program/session-tool-language-2026-12-07/DECISION.md`), waiting in the background until
+  18:12 UTC because the five-hour window stood at 73 % with four hours to its reset. Neither builds or rewrites anything.
+- Next, in his words "then we see how to fix": with the trial, the outside review and the two studies in hand.
+- 14:17 UTC, tool-assist handed back: `docs/program/session-tool-assistant-2026-12-07/REPORT.md`, 4.05 M counted
+  (limit 10 M). Its answer: build part, and only after the plain-code repairs: a model changes 2 of 19 jobs (a state
+  word for the quiet sessions that left no record, about one in nine; a hand-over note from picked evidence), plain
+  code does 15 as well or better. Its main finding for the repair: the tool's live data already holds each session's
+  tokens, plan steps with states, waits with their questions and each helper's tokens, and the screen shows none of
+  them. Checked by the top session on the live data: the session records carry `waits`, `steps`, `plan`, `tokens`,
+  `tokensTotal` and helpers with `tokens`. No model call was run; its waits are reasoned; public material was read
+  through search summaries only. tool-lang still waits for 18:12 UTC.
+- 18:23 UTC (clock read), tool-lang handed back: `docs/program/session-tool-language-2026-12-07/DECISION.md` with
+  `CRITERIA.md` (written first, 18:12 UTC by the file's time); 6.00 M counted (limit 15 M). Its answer: every part
+  stays in Rust; no part would be better in C++. What it measured on the installed program: 52.4 % of one core with
+  nothing being written and 68.4 % while sessions wrote; one full read of the session files 9.4 to 15.2 s against
+  1.4 s for reading the same 2.46 GB of bytes; requests about 1 ms. Causes, from the code: the hook logs are polled
+  every 2 ms and the session folders walked every second (`crates/server/src/live.rs`), and every read parses every
+  line again into a general JSON value (`crates/reader/src/lines.rs`). No C++ was built or run; which thread is
+  which is inferred; the read was timed with the reader built on 2 December, not inside the installed program.
+  Checked by the top session: `TAIL_POLL_MS = 2` and `WATCH_MS = 1_000` stand in `live.rs` (lines 308 and 24);
+  `lines.rs` parses each line with `serde_json::from_str::<Value>` (line 71); a 20 s sample of the installed
+  program (process 36360, started 13:54 UTC) gave 14.7 CPU-s, 73 % of one core, while sessions wrote; 4,312 CPU-s
+  in total since its start; working set 284 MB (the study's 89 MB was not reproduced). One fault in the study's
+  record: it gives its measuring time as "18:15 to 18:40 UTC" in a file last written at 18:23 UTC, so that range
+  was not read from the clock.
+
+## The order of repair put to him (2026-12-07, e3838c4f)
+
+From the trial's fifteen shortfalls (T1 to T15), the outside review's eleven findings (O1 to O11), the assistant
+study and the language study. A hypothesis about order, not a measured result; nothing is sized yet.
+
+1. Under the screen, no picture needed (these hold whatever the screen becomes): polling replaced by the system's
+   change reports and reads of only the added bytes (language study); every project read, the scope written on the
+   screen until then (T2, O3, O6); the reader's misses and double counts (O3, O8); the Live mark tied to the data
+   connection (O2); one failure count, shown when it happens (T6, the data side); receipts that claim only what
+   happened (O4); no live Answer or Stop from History (O1); the files a session wrote (T11); helper labels joined
+   from the hook log (T9, the data side); the two build faults (O10, O11).
+2. The screens, one picture from his real sessions before any build (his ruling of 2026-11-24), the whole tool's
+   everyday jobs and not one page (his words above): what works, waits or failed without opening anything (T1);
+   titles in place of codes (T5); state words that answer "does it need me" (T7, O7); the waiting question itself
+   with the right text (job 3, the review's shipped-interface findings); tokens per session and per tree, held in
+   the data today (T8); helpers by label (T9); what finished, failed, was refused or started since the last look
+   (T4); what a finished session left (job 9); plain words for getting around, the keyboard, narrower widths, the
+   refusal on any click (T10, T12 to T15, O5).
+3. A way in: open the session in the app, answer from the tool (T3; jobs 4 and 12). Not known whether the app lets
+   another program do either; the outside review did not measure delivery to a real session. Found out in step 1.
+4. The two model parts of the assistant study, last, each needing his word on where a model would run.
+
+Ordered by: what the tool says or does falsely first (his ruling: never show unknown as fact), then what makes it
+useless for the job it is opened for, then what makes it harder than Claude Code alone, then what a model adds.
+Step 1 and the picture for step 2 touch different things (code under the screen; no code), so they can run side by
+side. Not known: the size of step 1 (its coordinator proposes a budget first, as in library round 2); whether the
+tool can read the plan's limits. Cap for the picture: 30 M, from the 17.76 M counted for the one-screen picture of
+1 December, scaled for the several screens the jobs span (an estimate). The page shown to him: the same address as
+the trial's page, with this on top.
+
+## His words, 2026-12-07 21:5x UTC (8 December his time; they outrank everything in this file but his other words)
+
+Answering "Start step one?" under the page with the order of repair, unedited:
+
+"start the repair no rigorous adversarial reviews, only code tests i will see the tool myself"
+
+What it sets for every session of the repair: no refuter, blind reader, second-opinion helper, panel or audit of
+the work; a unit is done when its code tests pass; he judges the tool by opening it himself. Started on it (meter
+read at 21:55 UTC: five-hour window 71 %, reset 23:10 UTC; week 70 %, reset 10 December 06:00 UTC; Fable week 27 %):
+the picture of the screens (step 2; session tool-picture, kind design, Fable, effort high, limit 30 M, output
+`docs/program/session-tool-picture-2026-12-08/`) and the repairs under the screen (step 1; session tool-under,
+kind orchestrate, Opus, effort high: first sizes the units and proposes a cap in
+`research-tree/build/TOOL-REPAIR-STATE.md`, limit 9 M for that; builds only after the cap he agrees).
+Both started at about 22:00 UTC (the meter reading of 21:55 UTC stands before them): tool-picture is
+local_f79449b8-417b-4441-9e42-b7ba6142591b, tool-under is local_13b143c9-6fff-4e34-a583-e7f7c945f492. Their
+briefs are their first messages. Still to do by the top session: put tool-under's proposed cap to him, send it the
+agreed cap, and arrange the swap of the installed program once the build stands.
+- 22:09 UTC (clock read): tool-under stopped at its limit with the sizing unfinished: 16.91 M by the top session's
+  count against 9 M (three Sonnet readers started together, each far over its expected 1.2 to 1.5 M, and not
+  counted in before they started). Its commit ec54b861 holds the state file and two readings (how units were built
+  and costed; the action and build faults with sizes and fail-first tests). Missing: the data side, so no units,
+  order or cap yet. It names one download the polling repair needs: the crate notify 8.2.2 with notify-types 2.3.1,
+  89 KB from crates.io, not in the lock file, not downloaded; without it the poll can only be slowed, which breaks
+  the hook-line delay check. Meter at 22:09 UTC: five-hour window 87 % (reset 23:10 UTC), week 72 %, Fable week 29 %;
+  tool-picture counted 3.80 M. Decided by the top session: new limit 25 M in all for the sizing, to begin again only
+  after the reset (a background wait to 23:12 UTC), one reader of 6 M for the data side. The download is put to him.
+- 22:16 UTC (clock read): tool-picture ended its turn with eleven pictures drawn from one reading of his sessions
+  and looked at on real screenshots (`docs/program/session-tool-picture-2026-12-08/`, `screens/` and `shots/`);
+  7.88 M counted of 30 M. Not shown to him yet: it waits for him to type `/impeccable` in that session, as the
+  table requires. tool-under waits on its timer to 23:12 UTC. The top session has not opened the pictures.
+- 23:12 UTC (clock read), after the five-hour window reset (0 %; week 73 %, Fable week 32 %): tool-picture stood at
+  17.42 M, stopped by the usage limit at 22:59 UTC half-way through a redraw; he had typed `/impeccable` there, seen
+  the eleven pictures and given his words (`docs/program/session-tool-picture-2026-12-08/OWNER-WORDS-2026-12-08.md`:
+  layers by zoom, older sessions by a key, a work bar beside the token bar, loose matching in Find, acting on the app
+  from the tool; "The rest I am okay with. I like it."). Told at 23:14 UTC to carry on from that file's list.
+  tool-under stood at 17.26 M and resumed by its timer.
+
+## His words, 2026-12-07 about 23:10 UTC, on the processor and speed finding (unedited; they outrank what follows)
+
+"the cpu and speed problem documented from a subsession is a serious issue, isnt the whole point of rust very high
+real time speed and cpu efficiency?? I think we've made a critical mistake in development which needs to be
+investigated."
+
+## How the constant checking and the full re-reads got built (traced by e3838c4f, 23:12 to 23:16 UTC, first-hand)
+
+1. The move was judged against the old tool. `docs/program/monitor/round9/migration/SRS.md` section 5 (lines 90 to
+   97): every speed floor is "no worse than today", and "Better passes. Only falling under a floor fails." R-044
+   (line 619): a full read no slower than today's 7.1 and 8.6 s. R-043 (line 613): fresh within 40 s, "computed from
+   a read at most every 30 s plus 7 to 9 s a read". So the old design, every session file read again after a change,
+   was written into the floors and copied. No requirement names processor use (the one mention of CPU, line 589, is
+   the machine's load under a frame floor).
+2. The old tool was told by the system when a file changed: `docs/program/monitor/round9/tool/server.mjs` line 90
+   keeps `setInterval(checkAll, 500)` only as a "fallback: fs.watch on Windows can miss appends"; R-042 gives its
+   3 to 5 ms "by file watching". The Rust move's own design said the same: FAILURE-MODES.md FM-10 (lines 176 to
+   189) quotes the notify library and rules "events are hints: re-stat and read from the stored offset ... a
+   periodic rescan". The built server has no event source. `crates/server/src/live.rs` line 23: "How often the
+   session folders are looked at for a changed transcript (today's server is told by the system)", `WATCH_MS =
+   1_000`, in the record since the phase A base (f3fbccaa, 2026-11-30). The library is not in the lock file or the
+   cargo cache (tool-under), builders ran cargo offline, and a search of the hand-backs, briefs, plan rows, the
+   run, orchestration and top state files and the journal for the library's name gives only this brief: it was
+   never put to him.
+3. The 2 ms loop: commit 04d6a8dc (2026-12-02 06:28 UTC, a Sonnet builder), "Server: a hook line goes out within
+   milliseconds (C-041)": "The tail looked at the hook logs every 100 ms ... Known logs are now looked at every
+   2 ms". Its comment at `live.rs` line 306: "a look at a known log is one `metadata` call, so a short wait costs
+   little". Not measured. C-041 still fails (9 to 16 ms against 3 to 9, FIRST-PAGE-BUILD-STATE.md), and a later
+   unit judged the gap too small to see and left it.
+4. Why it stayed unseen until the language study measured it on 7 December: every speed check compares a timing
+   with the old tool; none looks at the running program at rest.
+Not known: the old tool's processor use at rest (never measured); how the half core divides between the 2 ms loop
+and the one-second walk (inferred from the code and thread times, not measured per loop).
+What it changes: the polling unit restores FM-10's design (it needs the library, 89 KB, his word); step 1 gains
+standing code tests for processor use at rest and for a steady read, which touch protected requirement files and
+so need his word with the cap. Sent to tool-under at 23:14 UTC.
+
+## His words, 2026-12-07 about 23:17 UTC, on the download (unedited)
+
+Answering "Approve downloading that library (`notify` 8.2.2 with `notify-types`, 89 KB, from crates.io)?":
+
+"approved, also do telemetry monitoring for further clues if that'd help, approved"
+
+- Passed to tool-under at 23:18 UTC: the approval covers notify 8.2.2 and notify-types 2.3.1 only.
+- Telemetry: the installed program was not running; the top session started it at 23:19:00 UTC (process 32904, data
+  ready after about 8 s, 17 sessions) to sample its threads, file calls and appended bytes with the system's own
+  counters, nothing installed. It closes that process again when the readings are in.
+- 23:23 UTC (clock read): tool-under's sizing is done, 24.30 M counted of 25 M (commit 289a3863,
+  `research-tree/build/TOOL-REPAIR-STATE.md`, read in full by the top session): 12 units in six waves, one writer
+  per file; expected 83 M for the units, their limits 112 M, the coordinator about 44 M at the measured 35 %;
+  cap proposed for the build 150 M, about 175 M for step 1 in all. It needs his word for the unit that changes the
+  protected requirement and check files (the standing rest and read checks); without it those tests stay as code
+  tests inside two other units. Step 3's fact, from the code: an answer reaches a session only through the relay
+  plugin and nothing opens a session in the app; a live trial on a throwaway session needs his word and is outside
+  this cap. tool-picture stood at 22.52 M of 30 M, working.
+- Telemetry readings (the top session, 23:19 to 23:23 UTC, the system's own counters, 232.9 s on process 32904
+  while sessions wrote 472,988 bytes; the process closed again at 23:24:21 UTC):
+  - process CPU 176.0 s = 76 % of one core; working set 254 MB; 11 threads, 319 handles;
+  - file data read 77.9 MB a second (about 18 GB in the window: the project's 2.3 GB read again about every 30 s);
+    other file calls 23,428 a second; read calls 267 a second;
+  - per thread: two steady threads at 17.1 % and 16.7 % of a core, one at 3 %; the remaining 39 points belong to
+    threads that did not live through the window (the read's workers; inferred, thread names not read; the
+    context-switch counters did not map to threads and are not used);
+  - the store: 11.86 GB in 7,239 transcript files across 80 project folders; the project read today is 2.3 GB in
+    about 1,500 files. Reading every project is five times the bytes, so it stands only on the read cache, and
+    the first read after a start needs its own answer.
+  What the readings add: with sessions writing, the full re-read is the larger half of the cost (about 39 of 76
+  points), the two loops about 34; at rest the language study's 52 % is not explained by the two loops alone
+  (about 37): not resolved. Sent to tool-under at 23:26 UTC. Meter at 23:25 UTC: five-hour 11 %, week 74 %,
+  Fable week 34 %.
+
+## His answers in the question dialog, 2026-12-07 about 23:26 UTC (unedited choices)
+
+- "cap: The repairs under the screen are sized at 12 pieces of work in six rounds, tested by code tests only.
+  Expected cost is about 127 M tokens; the build stops at the cap. The week's allowance is 74 % used with 2 days
+  6 hours to its reset. Agree a cap of 150 M tokens for this build?" He chose "150 M, all of it (Recommended)".
+- "approve: The session tool's requirement and check documents are protected files. They still hold the old floors
+  (a full re-read at most every 30 s) and have no check of processor use at all. Approve changing them so the test
+  suite itself fails a build that idles at half a core or re-reads everything?" He chose "Approve (Recommended)".
+- Sent to tool-under at 23:26 UTC: phase B starts, cap 150 M, U11 is in.
+- Records added at 23:27 UTC through the journal tool, which works for appends (`library/journal/2026-12-08/r58.jsonl`):
+  r58-1005 (his judgment of 7 December), r58-1006 (investigate the whole tool first), r58-1007 (code tests only),
+  r58-1008 (the mistake of the development and its trace), r58-1009 (the download and the telemetry), r58-1010 (the
+  cap and the protected files), r58-0120 (the telemetry figures). The ruling records "still to add" named higher
+  up in this file are these.

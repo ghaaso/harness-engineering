@@ -1,0 +1,280 @@
+<title>Session Tool Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column; a strip of fourteen job marks up top, then ranked shortfalls each beside its screen. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #1b2230; --muted: #5b6577; --line: #d9dee7;
+  --accent: #2f5fd0;
+  --good: #1f8a5b; --good-bg: #e3f4ec;
+  --even: #6b7483; --even-bg: #eceef2;
+  --bad: #b4441f; --bad-bg: #fbe9e1;
+  --none: #8a93a3;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12151b; --surface: #1a1f28; --fg: #e7ebf2; --muted: #a2acbd; --line: #2e3542;
+  --accent: #8fb0ff;
+  --good: #5fd09c; --good-bg: #173326;
+  --even: #aab3c2; --even-bg: #262c37;
+  --bad: #f09a78; --bad-bg: #3a2119;
+  --none: #7d8797; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12151b; --surface: #1a1f28; --fg: #e7ebf2; --muted: #a2acbd; --line: #2e3542;
+  --accent: #8fb0ff;
+  --good: #5fd09c; --good-bg: #173326;
+  --even: #aab3c2; --even-bg: #262c37;
+  --bad: #f09a78; --bad-bg: #3a2119;
+  --none: #7d8797; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.55;
+  padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px; }
+h1, h2 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; }
+h1 { font-size: 1.9rem; line-height: 1.2; }
+h2 { font-size: 1.3rem; }
+p { margin: 0; }
+.when { color: var(--muted); font-size: 0.9rem; }
+.lead { font-size: 1.15rem; max-width: 62ch; }
+.lead b { font-weight: 600; }
+header { display: flex; flex-direction: column; gap: 12px; }
+
+.jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
+.jobs li { border-radius: 8px; padding: 8px 12px; font-size: 0.9rem; line-height: 1.35; display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.jobs li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; transform: translateY(1px); }
+.jobs .better { background: var(--good-bg); } .jobs .better::before { background: var(--good); }
+.jobs .even { background: var(--even-bg); } .jobs .even::before { background: var(--even); }
+.jobs .worse { background: var(--bad-bg); } .jobs .worse::before { background: var(--bad); }
+.jobs .neither { border: 1px dashed var(--line); } .jobs .neither::before { border: 2px solid var(--none); box-sizing: border-box; }
+.jobs small { color: var(--muted); display: block; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--muted); font-size: 0.85rem; }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.key i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.section { display: flex; flex-direction: column; gap: 16px; }
+
+.falls { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; counter-reset: rank; }
+.falls > li { counter-increment: rank; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px;
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+.falls > li.plain { grid-template-columns: minmax(0, 1fr); }
+.falls .text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.falls h3 { font-family: var(--display); font-size: 1.05rem; font-weight: 600; margin: 0; line-height: 1.3; text-wrap: balance; }
+.falls h3::before { content: counter(rank) ". "; color: var(--bad); font-variant-numeric: tabular-nums; }
+.falls .seen, .falls .want { font-size: 0.95rem; max-width: 60ch; }
+.label { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: block; }
+figure { margin: 0; min-width: 0; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+figcaption { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
+.rest { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+
+.gives { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+.gives ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 8px; max-width: 60ch; }
+.gives li::marker { color: var(--good); }
+.limits ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 8px; max-width: 70ch; color: var(--fg); }
+.note { color: var(--muted); font-size: 0.9rem; max-width: 70ch; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; font-size: 0.95rem; }
+.card .answer { font-family: var(--display); font-size: 1.2rem; font-weight: 600; line-height: 1.3; }
+.card .untested, .steps .why { color: var(--muted); font-size: 0.9rem; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; counter-reset: step; }
+.steps > li { counter-increment: step; position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px 16px 58px; display: flex; flex-direction: column; gap: 6px; }
+.steps > li::before { content: counter(step); position: absolute; left: 18px; top: 15px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--surface); font-family: var(--display); font-weight: 600; font-size: 0.9rem; display: grid; place-items: center; }
+.steps h3 { font-family: var(--display); font-size: 1.05rem; font-weight: 600; margin: 0; line-height: 1.3; }
+.steps p { font-size: 0.95rem; max-width: 70ch; }
+@media (max-width: 760px) { .falls > li, .gives { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 1.5rem; } }
+</style>
+
+<main>
+  <header>
+    <p class="when">7 December 2026 · four looks at the installed tool: the trial below, the outside review of 6 December, and the two studies you asked for</p>
+    <h1>Session tool: what is wrong and the order of repair</h1>
+    <p class="lead">The tool already collects most of what you open it for, and <b>the screen does not show it</b>: each session's tokens, its plan steps, the question a waiting session asks, what each helper is doing. It also watches one project only, calls sessions by codes, gives no way into a session, and in places says things that are not so.</p>
+  </header>
+
+  <section class="section" aria-labelledby="asked-h">
+    <h2 id="asked-h">Your two questions</h2>
+    <div class="pair">
+      <article class="card">
+        <span class="label">Should some parts be in C++?</span>
+        <p class="answer">No. Every part stays in Rust.</p>
+        <p>The tool is slow in two places, and both come from how the code works, not from the language. It looks at its log files every 2 milliseconds, and after a change it reads all 2.4 GB of session files again, as often as every 30 seconds.</p>
+        <p><b>Measured:</b> it uses 52 % of one processor core with nothing being written, and 68 to 73 % while sessions write. One full read takes 9 to 15 seconds; reading the same bytes takes 1.4.</p>
+        <p>Both are repaired in Rust. C++ would carry the same two faults over, and would lose the compiler checks that keep "not known" from being shown as fact.</p>
+        <p class="untested">Not tested: no C++ was built or run. The one place where the language could still matter is the read at start-up, after the repair.</p>
+      </article>
+      <article class="card">
+        <span class="label">Would an assistant inside the tool help?</span>
+        <p class="answer">A small part, and last.</p>
+        <p>Of 19 jobs weighed, a model changes 2. Ordinary code does 15 as well or better, because the shortfalls are things not shown, not things not understood.</p>
+        <p><b>The two:</b> one word for a session that went quiet without saying whether it finished (about one in nine), and a hand-over note written from evidence you pick, each sentence carrying a quote that code checks.</p>
+        <p>No to a chat box in the tool, to a summary of every session, and to a model judging finished work.</p>
+        <p class="untested">Not tested: no model call was run; the costs are computed from our records.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="order-h">
+    <h2 id="order-h">The order of repair</h2>
+    <ol class="steps">
+      <li>
+        <h3>Under the screen: light and true</h3>
+        <p>Stop the constant looking and the full re-reads. Watch every project. Stop missing new projects and archived sessions. The Live mark, the failure counts and the receipts say only what is so. The History view can no longer send an Answer or a Stop to a running session.</p>
+        <p class="why">Needs no picture: these hold whatever the screens become.</p>
+      </li>
+      <li>
+        <h3>The screens, from one picture first</h3>
+        <p>Everything that is working, waiting or failed, without opening anything. Titles in place of codes. A word that says whether a session needs you. The waiting question itself. Tokens for each session and each tree. Helpers by what they do. What finished, failed or started since your last look.</p>
+        <p class="why">Drawn from your real sessions and shown to you before anything is built. It covers the everyday jobs across the tool, not one page.</p>
+      </li>
+      <li>
+        <h3>A way in</h3>
+        <p>Open a session in the app from the tool, and answer a waiting session from the tool.</p>
+        <p class="why">Not known yet whether the app lets another program do either. That is found out during step 1.</p>
+      </li>
+      <li>
+        <h3>The two small model parts</h3>
+        <p>The word for silent sessions and the hand-over note.</p>
+        <p class="why">Last, and only where the plain repairs leave a gap.</p>
+      </li>
+    </ol>
+    <p class="note">Step 1 and the picture for step 2 can run side by side: one changes code under the screen, the other changes no code. Nothing has been drawn, built or rewritten, and step 1 has not been sized yet.</p>
+  </section>
+
+  <section class="section" aria-labelledby="trial-h">
+    <h2 id="trial-h">The trial behind this</h2>
+    <p class="lead">One fresh operator that had never seen the tool did fourteen everyday jobs of someone running many agent sessions twice: in the tool, on your real sessions, and the normal way in Claude Code. <b>The tool was the easier way for 2 of the 14.</b> Claude Code alone was easier for 8.</p>
+  </section>
+
+  <section class="section" aria-labelledby="jobs-h">
+    <h2 id="jobs-h">The fourteen jobs</h2>
+    <ul class="jobs">
+      <li class="worse"><span>Come back after hours away</span></li>
+      <li class="even"><span>See what needs me now</span></li>
+      <li class="worse"><span>Read exactly what is asked<small>not tried in the tool: nothing was waiting</small></span></li>
+      <li class="worse"><span>Answer or steer a session</span></li>
+      <li class="better"><span>Follow a coordinator and its children</span></li>
+      <li class="even"><span>Find a session by what it does</span></li>
+      <li class="worse"><span>See why something stalled</span></li>
+      <li class="better"><span>See why a call was refused</span></li>
+      <li class="worse"><span>Judge what finished and whether it is right</span></li>
+      <li class="worse"><span>Tokens and limits</span></li>
+      <li class="worse"><span>Stop something going wrong<small>not tried in the tool: pressing Stop was off limits</small></span></li>
+      <li class="worse"><span>Open the full session</span></li>
+      <li class="neither"><span>See the day's whole picture</span></li>
+      <li class="neither"><span>Hand over to the next person</span></li>
+    </ul>
+    <p class="key">
+      <span><i style="background:var(--good)"></i>the tool was easier</span>
+      <span><i style="background:var(--even)"></i>about even</span>
+      <span><i style="background:var(--bad)"></i>Claude Code alone was easier</span>
+      <span><i style="border:2px solid var(--none);box-sizing:border-box"></i>neither does it</span>
+    </p>
+  </section>
+
+  <section class="section" aria-labelledby="falls-h">
+    <h2 id="falls-h">Where it falls short, worst first</h2>
+    <ol class="falls">
+      <li>
+        <div class="text">
+          <h3>The opening screen hides the work that is running</h3>
+          <p class="seen"><span class="label">Seen</span>Three boxes that say finished, quiet and quiet, while four sessions were working. They appear only after their parent is opened.</p>
+          <p class="want"><span class="label">Expected</span>A screen called "All sessions" shows every session that is working, waiting or failed without opening anything.</p>
+        </div>
+        <figure><img src="shots/19-now-all-sessions.jpg" alt="The opening screen with three boxes: finished, quiet, quiet" loading="lazy"><figcaption>The opening screen during the trial.</figcaption></figure>
+      </li>
+      <li>
+        <div class="text">
+          <h3>It shows one project only, and does not say so</h3>
+          <p class="seen"><span class="label">Seen</span>A session working in another project cannot be found ("nothing by that name"), and a coordinator there with over thirty children does not exist here. The header still says "0 sessions wait for you".</p>
+          <p class="want"><span class="label">Expected</span>Every session the app has, or the scope written on the screen.</p>
+        </div>
+        <figure><img src="shots/11-jump-FYP-nothing.jpg" alt="Search for a session in another project returns nothing by that name" loading="lazy"><figcaption>Searching for a session that was working in another project.</figcaption></figure>
+      </li>
+      <li>
+        <div class="text">
+          <h3>Nothing on it can be acted on</h3>
+          <p class="seen"><span class="label">Seen</span>No box to type to a working session. "Open in the app" answers that it is not connected yet. Stop sits beside it with no word on what it stops or what is lost.</p>
+          <p class="want"><span class="label">Expected</span>A way from the overview into the session; buttons that do nothing hidden; Stop saying what it stops.</p>
+        </div>
+        <figure><img src="shots/20-open-in-app-not-connected.jpg" alt="Message: opening the session in the app is not connected yet" loading="lazy"><figcaption>Pressing "Open in the app".</figcaption></figure>
+      </li>
+      <li>
+        <div class="text">
+          <h3>Coming back gives a timeline of absences, not news</h3>
+          <p class="seen"><span class="label">Seen</span>Bars of "you away" and "no record read for…", and a slider labelled as one day that runs back twelve. Nothing lists what finished, failed or started.</p>
+          <p class="want"><span class="label">Expected</span>A short list of what finished, failed, was refused or started since the last look, newest first.</p>
+        </div>
+        <figure><img src="shots/08-history-gaps.jpg" alt="History view made of bars saying you away and no record read" loading="lazy"><figcaption>The History view.</figcaption></figure>
+      </li>
+      <li>
+        <div class="text">
+          <h3>Sessions are called by four-letter codes</h3>
+          <p class="seen"><span class="label">Seen</span>HAVD, GAST, STRM, TOTS on box headers, hook chips and alerts. The names the app itself gives the same sessions are not found by the tool's search.</p>
+          <p class="want"><span class="label">Expected</span>The session's title, or the app's name for it, the same everywhere.</p>
+        </div>
+        <figure><img src="shots/30-HAVD-three-children.jpg" alt="A coordinator and three children, each headed by a four-letter code" loading="lazy"><figcaption>A coordinator opened, with its three children.</figcaption></figure>
+      </li>
+      <li>
+        <div class="text">
+          <h3>Failure alerts vanish, come late and disagree</h3>
+          <p class="seen"><span class="label">Seen</span>A failure alert in the header was gone within seconds. One view listed failures while another said "0 failed". Six failures showed about ten minutes after they happened, under a footer that promises "within a second".</p>
+          <p class="want"><span class="label">Expected</span>An alert that stays until it has been seen, one count everywhere, shown when it happens.</p>
+        </div>
+        <figure><img src="shots/27-tier-hook-failed-SC.jpg" alt="Header alert about a failed hook, and hook boxes with code chips" loading="lazy"><figcaption>The alert at the top right, seconds before it disappeared.</figcaption></figure>
+      </li>
+      <li>
+        <div class="text">
+          <h3>The status words do not say whether a session needs you</h3>
+          <p class="seen"><span class="label">Seen</span>"Quiet 12 min" for a session whose helpers were running, and for a coordinator whose reply sat unread in the app. Its next step, "Agree the cap with the owner", reads as a wait while the header says nothing waits.</p>
+          <p class="want"><span class="label">Expected</span>One word for each state that matters: needs you, working, done and unread, failed, stalled.</p>
+        </div>
+        <figure><img src="shots/14-GAST-under-HAVD.jpg" alt="A coordinator marked quiet 12 min above a working child" loading="lazy"><figcaption>"Quiet" on the coordinator, "working" on its child.</figcaption></figure>
+      </li>
+      <li class="plain">
+        <div class="text">
+          <h3>No tokens, cost or limits anywhere</h3>
+          <p class="seen">The app at least shows the plan's limits; the tool shows nothing per session, per tree or for the account.</p>
+        </div>
+      </li>
+      <li>
+        <div class="text">
+          <h3>Helpers are anonymous</h3>
+          <p class="seen"><span class="label">Seen</span>Four chips that say only the kind of job and the model. They cannot be opened, though the tool already holds each helper's label.</p>
+          <p class="want"><span class="label">Expected</span>Each helper's label, and whether it is running or done.</p>
+        </div>
+        <figure><img src="shots/15-GAST-helpers.jpg" alt="Four helper chips all reading collect, sonnet" loading="lazy"><figcaption>The helpers of one session.</figcaption></figure>
+      </li>
+      <li class="plain"><div class="text"><h3>The detail of a refusal is good but easy to miss</h3><p class="seen">A small chip opens the refusal; the box around it opens the hook's source code instead. Nothing says whether the session got past it.</p></div></li>
+      <li class="plain"><div class="text"><h3>The files view is wrong or hard to read</h3><p class="seen">It said a session had used no file after that session had written its report. Files appear as groups, not by name, and a click inside an opened box drops into this view unasked.</p></div></li>
+      <li class="plain"><div class="text"><h3>The layout breaks on narrower screens and while moving</h3><p class="seen">Below about 1400 px a box is cut off; text is printed over other text; for a second or two after each click boxes overlap and lines end in nothing.</p></div></li>
+      <li class="plain"><div class="text"><h3>Getting around uses the tool's own vocabulary</h3><p class="seen">"Narrower to…" changes meaning with the level, two view buttons swap as you go, a green badge counts something unnamed, and the key at the bottom is explained nowhere.</p></div></li>
+      <li class="plain"><div class="text"><h3>The keyboard reaches almost nothing</h3><p class="seen">Eight presses of Tab left the focus where it started; the boxes cannot be reached. The help key did nothing. Search and Escape work.</p></div></li>
+      <li class="plain"><div class="text"><h3>Small things</h3><p class="seen">The clock in the header ran a minute behind the hook reading. The hook names mean nothing to a new person.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="section" aria-labelledby="gives-h">
+    <h2 id="gives-h">What it gives that Claude Code alone does not</h2>
+    <div class="gives">
+      <ul>
+        <li>Every gate's decisions across all sessions in one place, each with the gate's own reason, within seconds. In the app these are buried in each transcript.</li>
+        <li>A coordinator's children side by side, each with its current step and its running helpers.</li>
+        <li>One count of sessions that wait for you, for this project.</li>
+        <li>The helpers of every session, not only of the one that is open.</li>
+      </ul>
+      <figure><img src="shots/10-refusal-panel-GAST.jpg" alt="Side panel listing a gate's refusals with their reasons and times" loading="lazy"><figcaption>The tool's best job: why a call was refused.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="section limits" aria-labelledby="limits-h">
+    <h2 id="limits-h">What this trial does not show</h2>
+    <ul>
+      <li>Answering a waiting session and reading its question: nothing was waiting during the trial. The outside review of 6 December covered that part and found the answer box quoting the wrong text.</li>
+      <li>Stop and Undo: off limits, since the sessions on screen were your running work.</li>
+      <li>The Claude Code side was worked out from what a session can read of the app and from its public guide, not clicked. Its counts of moves are estimates.</li>
+      <li>The walk on the screen took seven minutes and thirty screenshots. Speed measurements, the accessibility scan and the stress cases were left out.</li>
+      <li>The operator was not fully blind: every session of this project loads your standing notes, which hold a few lines on the tool's past.</li>
+    </ul>
+    <p class="note">One Opus session, about 13 M tokens. Nothing in the tool was changed and no repair was designed.</p>
+  </section>
+</main>
