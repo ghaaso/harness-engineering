@@ -336,7 +336,19 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   var D = window.TOOL_DATA, X = window.TOOL_EXTRA || { links: {}, files: {}, rw: {}, repo: '' };
   var NS = 'http://www.w3.org/2000/svg', Q = new URLSearchParams(location.search);
   var SERVED = /^http/.test(location.protocol), LIVE = SERVED && !Q.has('replay'), DRY = Q.has('dry');   // served: the tool's server can read files for the side panel
-  var BASE = new Date(2026, 10, 18).getTime(), DN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // O10 (R-026): a live window starts empty and never draws the bundled replay; the replay is only for `?replay` (or a page
+  // opened from the disk). The replay's data stays in this page for those, unchanged. The parts catalogue and the clock
+  // window stay; every session, event, wait and owner message of the replay goes before the first draw.
+  function emptyReplay(d) {
+    d.sessions = []; d.events = []; d.waiting = [];
+    d.owner = { messages: [], away: [] };
+    if (d.week) d.week.days = [];
+  }
+  if (LIVE) {
+    var emptied = JSON.parse(window.TOOL_RAW); emptyReplay(emptied); window.TOOL_RAW = JSON.stringify(emptied);
+    emptyReplay(D); window.TOOL_INDEX(D);
+  }
+  var BASE = new Date(2026, 10, 18).getTime(), DN =['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function $(id) { return document.getElementById(id); }
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -818,7 +830,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       early.forEach(applySet); early = [];
       sync(); header(); bar();
       loadPlanview();
-      if (LIVE) { loadLive(); startLive(); }
+      if (LIVE) { toast('Reading your sessions&hellip;', 6000); loadLive(); startLive(); }
       requestAnimationFrame(frame);
     } catch (e) { $('err').textContent = String((e && e.stack) || e).split('\n').slice(0, 3).join(' | '); }
   }

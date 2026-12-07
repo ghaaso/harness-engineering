@@ -11,8 +11,8 @@ use server::app::{self, Options};
 
 const PAGE: &str = "<!doctype html><title>Sessions: now</title>";
 
-fn folder() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("server-serve-{}", std::process::id()));
+fn folder(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("server-{name}-{}", std::process::id()));
     std::fs::remove_dir_all(&d).ok();
     for sub in [["home", ".claude"], ["repo", ".claude"], ["front", "live"]] {
         std::fs::create_dir_all(sub.iter().fold(d.clone(), |p, s| p.join(s))).ok();
@@ -70,7 +70,7 @@ fn get(port: u16, path: &str) -> String {
 
 #[test]
 fn the_server_answers_as_today() {
-    let d = folder();
+    let d = folder("serve");
     let port = start(&d);
 
     let page = get(port, "/");
@@ -166,5 +166,67 @@ fn the_server_answers_as_today() {
         ),
         "{seen}"
     );
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// O10 (R-026): the page the program serves holds the replay only for `?replay`. A live start empties the replay's
+/// sessions, events, waits and owner messages before the first draw, so the first state is "Reading your sessions".
+#[test]
+fn a_live_start_never_draws_the_bundled_replay() {
+    let real = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("app")
+        .join("src-tauri")
+        .join("front")
+        .join("index.html");
+    let page = std::fs::read_to_string(&real).unwrap_or_default();
+    assert!(page.len() > 100_000, "the real page is not at {real:?}");
+
+    let d = folder("replay");
+    assert!(std::fs::write(d.join("front").join("index.html"), &page).is_ok());
+    let port = start(&d);
+    let served = get(port, "/");
+    assert!(
+        served.ends_with(page.as_str()),
+        "the page is not served as it is"
+    );
+
+    let at = |needle: &str| served.find(needle);
+    let guard = at("if (LIVE) {\n    var emptied = JSON.parse(window.TOOL_RAW);");
+    assert!(guard.is_some(), "no live start empties the replay");
+    let guard = guard.unwrap_or(usize::MAX);
+    assert!(
+        served.contains("emptyReplay(emptied); window.TOOL_RAW = JSON.stringify(emptied);"),
+        "the first data text is not the emptied one"
+    );
+    assert!(served.contains("emptyReplay(D); window.TOOL_INDEX(D);"));
+    assert!(
+        served.contains("d.sessions = []; d.events = []; d.waiting = [];"),
+        "the replay's sessions, events and waits are not dropped"
+    );
+    // the guard runs before anything reads the replay's start, state or first draw
+    for first_use in [
+        "var T0 = D.replayStart",
+        "var rawState = D.stateAt",
+        "G.update(dataText(window.TOOL_RAW))",
+    ] {
+        let u = at(first_use);
+        assert!(u.is_some(), "{first_use} is gone");
+        assert!(guard < u.unwrap_or(0), "the guard comes after {first_use}");
+    }
+    assert!(served.contains("toast('Reading your sessions&hellip;'"));
+
+    // the replay itself is unchanged and still chosen by `?replay`
+    assert!(served.contains("LIVE = SERVED && !Q.has('replay')"));
+    assert_eq!(
+        served
+            .matches("window.TOOL_DATA = {\"generated\":\"2026-11-24\"")
+            .count(),
+        1
+    );
+    assert!(served.contains(
+        "window.TOOL_RAW = JSON.stringify(window.TOOL_DATA);\nwindow.TOOL_INDEX(window.TOOL_DATA);"
+    ));
     std::fs::remove_dir_all(&d).ok();
 }
