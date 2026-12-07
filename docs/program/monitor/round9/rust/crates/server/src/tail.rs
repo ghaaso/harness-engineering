@@ -1,18 +1,27 @@
 //! The tail of the hook logs (`<logs>/*.jsonl`), as today's server keeps it: each file's size is remembered; a file
 //! that grew is read from the stored offset, only its new bytes; a shorter or re-created file is read again from its
 //! first byte; a line is used only once its newline has arrived. Each new line a hook wrote becomes a `hook` event.
-//! The tail owns its buffers and is polled by one thread every [`RESCAN_MS`] (FAILURE-MODES.md FM-10).
+//! The tail owns its buffers and is looked at by one thread when the system reports a change of a log, and every
+//! [`RESCAN_MS`] in any case: a report is only a hint, each look re-reads the file's size (FAILURE-MODES.md FM-10).
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use crate::guard;
 use crate::js::{self, Json};
 
-/// How often every log is looked at again, in milliseconds.
-pub const RESCAN_MS: u64 = 100;
+/// How often every log is looked at again whether or not a change was reported, in milliseconds: the bound on a line
+/// whose report the system dropped, and on a log folder made after the start.
+pub const RESCAN_MS: u64 = 250;
+
+/// How many first bytes of a log are kept to know it again. A log whose first bytes changed was replaced, whatever its
+/// size and creation time say: Windows gives a file made again under a name removed moments before that name's old
+/// creation time (name tunnelling), so a delete and re-create can look like growth.
+const HEAD_BYTES: u64 = 64;
 
 const LOG_EXT: &str = ".jsonl";
 const TENTHS_OF_MINUTE_MS: f64 = 6000.0;
@@ -21,6 +30,8 @@ const TENTHS_OF_MINUTE_MS: f64 = 6000.0;
 struct FileState {
     size: u64,
     created: Option<SystemTime>,
+    modified: Option<SystemTime>,
+    head: Vec<u8>,
     rest: Vec<u8>,
 }
 
@@ -29,6 +40,7 @@ struct FileState {
 pub struct Tail {
     dir: PathBuf,
     files: HashMap<String, FileState>,
+    looks: Arc<AtomicU64>,
 }
 
 impl Tail {
@@ -36,12 +48,19 @@ impl Tail {
     pub fn start(dir: &Path) -> Self {
         let mut files = HashMap::new();
         for name in list_logs(dir) {
-            if let Ok(meta) = std::fs::metadata(dir.join(&name)) {
+            let path = dir.join(&name);
+            if let Ok(meta) = std::fs::metadata(&path) {
+                let head = std::fs::File::open(&path)
+                    .ok()
+                    .and_then(|mut f| read_at(&mut f, 0, HEAD_BYTES.min(meta.len())))
+                    .unwrap_or_default();
                 files.insert(
                     name,
                     FileState {
                         size: meta.len(),
                         created: meta.created().ok(),
+                        modified: meta.modified().ok(),
+                        head,
                         rest: Vec::new(),
                     },
                 );
@@ -50,12 +69,18 @@ impl Tail {
         Self {
             dir: dir.to_path_buf(),
             files,
+            looks: Arc::default(),
         }
     }
 
     /// How many logs are followed.
     pub fn count(&self) -> usize {
         self.files.len()
+    }
+
+    /// A counter of the looks at a log ([`Tail::check`] calls), shared so a test can read it while the tail runs.
+    pub fn looks(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.looks)
     }
 
     /// Looks at every log, listed now or seen before; the events of the new lines, in the order they were read.
@@ -68,32 +93,46 @@ impl Tail {
             .collect()
     }
 
-    /// The new lines of one log. A log that appeared after the start is read from its first byte.
+    /// The new lines of one log. A log that appeared after the start is read from its first byte; so is one that is
+    /// shorter than the stored offset, has another creation time, or begins with other bytes than before. A look that
+    /// finds size and times unchanged opens nothing.
     pub fn check(&mut self, name: &str) -> Vec<Json> {
+        self.looks.fetch_add(1, Ordering::Relaxed);
         let path = self.dir.join(name);
         let Ok(meta) = std::fs::metadata(&path) else {
             return Vec::new();
         };
         let size = meta.len();
         let created = meta.created().ok();
+        let modified = meta.modified().ok();
         let st = self
             .files
             .entry(name.to_string())
             .or_insert_with(|| FileState {
-                size: 0,
                 created,
-                rest: Vec::new(),
+                ..FileState::default()
             });
-        let replaced = st.created.is_some() && created.is_some() && st.created != created;
-        if size < st.size || replaced {
+        if size == st.size && created == st.created && modified == st.modified {
+            return Vec::new();
+        }
+        let Ok(mut file) = std::fs::File::open(&path) else {
+            return Vec::new();
+        };
+        let Some(head) = read_at(&mut file, 0, HEAD_BYTES.min(size)) else {
+            return Vec::new();
+        };
+        let recreated = st.created.is_some() && created.is_some() && st.created != created;
+        if size < st.size || recreated || !head.starts_with(&st.head) {
             st.size = 0;
             st.rest.clear();
-            st.created = created;
         }
+        st.created = created;
+        st.modified = modified;
+        st.head = head;
         if size == st.size {
             return Vec::new();
         }
-        let Some(got) = read_range(&path, st.size, size.saturating_sub(st.size)) else {
+        let Some(got) = read_at(&mut file, st.size, size.saturating_sub(st.size)) else {
             return Vec::new();
         };
         st.size = st
@@ -129,12 +168,17 @@ fn list_logs(dir: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// `len` bytes from `from`, or fewer when the file is shorter now; `None` when it cannot be opened or read.
-fn read_range(path: &Path, from: u64, len: u64) -> Option<Vec<u8>> {
-    let mut f = std::fs::File::open(path).ok()?;
+/// The name a hook log at `path` is followed by (its file name), when it is a `.jsonl` file.
+pub fn log_name(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    name.ends_with(LOG_EXT).then_some(name)
+}
+
+/// `len` bytes of the open file from `from`, or fewer when the file is shorter now; `None` when it cannot be read.
+fn read_at(f: &mut std::fs::File, from: u64, len: u64) -> Option<Vec<u8>> {
     f.seek(SeekFrom::Start(from)).ok()?;
     let mut buf = Vec::new();
-    f.take(len).read_to_end(&mut buf).ok()?;
+    f.by_ref().take(len).read_to_end(&mut buf).ok()?;
     Some(buf)
 }
 
@@ -254,6 +298,63 @@ mod tests {
             &format!("not json\r\n{{\"t\":5}}\n{{\"session\":\"cccccccc\"}}\n\n{LINE_B}"),
         );
         assert_eq!(sessions(&tail.check_all()), ["bbbbbbbb"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn tail_reads_appends_of_one_byte_each_once() {
+        let d = folder("bytes");
+        let log = d.join("tier-hook.jsonl");
+        append(&log, "");
+        let mut tail = Tail::start(&d);
+        let mut ev = Vec::new();
+        for c in format!("{LINE_A}{LINE_B}").chars() {
+            append(&log, c.encode_utf8(&mut [0; 4]));
+            ev.extend(tail.check_all());
+        }
+        assert_eq!(sessions(&ev), ["aaaaaaaa", "bbbbbbbb"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// A log replaced by a rename (written whole under another name, then moved over it) is read again from its first
+    /// byte, even when the new file is longer and Windows gives it the old one's creation time (name tunnelling).
+    #[test]
+    fn tail_reads_a_log_replaced_by_rename_from_its_first_byte() {
+        let d = folder("rename");
+        let log = d.join("tier-hook.jsonl");
+        append(&log, LINE_A);
+        let mut tail = Tail::start(&d);
+        let tmp = d.join("tier-hook.jsonl.tmp");
+        append(&tmp, &format!("{LINE_B}{LINE_A}"));
+        assert!(std::fs::rename(&tmp, &log).is_ok());
+        assert_eq!(sessions(&tail.check_all()), ["bbbbbbbb", "aaaaaaaa"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// A log deleted, looked at while absent, and made again under its name is read from its first byte.
+    #[test]
+    fn tail_reads_a_deleted_and_recreated_log_from_its_first_byte() {
+        let d = folder("recreate");
+        let log = d.join("tier-hook.jsonl");
+        append(&log, LINE_A);
+        let mut tail = Tail::start(&d);
+        assert!(std::fs::remove_file(&log).is_ok());
+        assert!(tail.check_all().is_empty());
+        append(&log, &format!("{LINE_B}{LINE_A}"));
+        assert_eq!(sessions(&tail.check_all()), ["bbbbbbbb", "aaaaaaaa"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// The same, with no look between the delete and the new file (the change seen in one look).
+    #[test]
+    fn tail_reads_a_log_recreated_between_two_looks_from_its_first_byte() {
+        let d = folder("recreate-unseen");
+        let log = d.join("tier-hook.jsonl");
+        append(&log, LINE_A);
+        let mut tail = Tail::start(&d);
+        assert!(std::fs::remove_file(&log).is_ok());
+        append(&log, &format!("{LINE_B}{LINE_A}"));
+        assert_eq!(sessions(&tail.check_all()), ["bbbbbbbb", "aaaaaaaa"]);
         std::fs::remove_dir_all(&d).ok();
     }
 

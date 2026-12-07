@@ -4,24 +4,27 @@
 //! thread; the stream's clients are owned by one hub thread and reached through a channel (FAILURE-MODES.md FM-06,
 //! FM-14).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+
 use crate::error::ServeError;
 use crate::js::{self, Json};
-use crate::tail::{RESCAN_MS, Tail};
+use crate::tail::{self, RESCAN_MS, Tail};
 
 /// At most one read step in this many milliseconds.
 pub const GAP_MS: u64 = 30_000;
 /// A `tick` event to every stream this often.
 pub const TICK_MS: u64 = 15_000;
-/// How often the session folders are looked at for a changed transcript (today's server is told by the system).
-pub const WATCH_MS: u64 = 1_000;
+/// How often the session folders are walked for a changed transcript the system did not report. A report tells the
+/// read thread at once; the walk only catches a report the system dropped (FAILURE-MODES.md FM-10), so it is rare.
+pub const WALK_MS: u64 = 10_000;
 /// How deep below a session folder transcripts are looked for (`<session>/subagents/<agent>.jsonl` is two).
 const WATCH_DEPTH: u32 = 4;
 
@@ -250,7 +253,9 @@ fn read_once(plan: &ReadPlan, feed: &Mutex<Feed>, hub: &Sender<HubMsg>) {
     }
 }
 
-/// Starts the watch of the session folders: a changed, new or removed `.jsonl` below them tells the read thread.
+/// Starts the watch of the session folders: a changed, new or removed `.jsonl` below them tells the read thread. The
+/// system reports such a change at once (the watch is made before this returns); every [`WALK_MS`] the folders are
+/// walked too, for a report the system dropped, and a folder not watched yet (made after the start) is watched.
 ///
 /// # Errors
 /// `ServeError::Thread` when the thread cannot start.
@@ -258,19 +263,90 @@ pub fn spawn_watcher(
     folders: Vec<PathBuf>,
     signal: Sender<()>,
 ) -> Result<JoinHandle<()>, ServeError> {
+    let (tx, rx) = mpsc::channel();
+    let mut watch = FolderWatch::new(&tx);
+    watch.arm(&folders);
+    let every = Duration::from_millis(WALK_MS);
     spawn("watch", None, move || {
         let mut seen = scan(&folders);
         loop {
-            std::thread::sleep(Duration::from_millis(WATCH_MS));
-            let now = scan(&folders);
-            if now != seen {
-                seen = now;
-                if signal.send(()).is_err() {
-                    break;
+            let changed = match rx.recv_timeout(every) {
+                Ok(()) => {
+                    while rx.try_recv().is_ok() {}
+                    true
                 }
+                Err(RecvTimeoutError::Timeout) => {
+                    watch.arm(&folders);
+                    let now = scan(&folders);
+                    let changed = now != seen;
+                    seen = now;
+                    changed
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
+            if changed && signal.send(()).is_err() {
+                break;
             }
         }
     })
+}
+
+/// The system's change reports for the session folders, each watched with everything below it.
+struct FolderWatch {
+    tx: Sender<()>,
+    watcher: Option<RecommendedWatcher>,
+    armed: Vec<PathBuf>,
+}
+
+impl FolderWatch {
+    fn new(tx: &Sender<()>) -> Self {
+        Self {
+            tx: tx.clone(),
+            watcher: None,
+            armed: Vec::new(),
+        }
+    }
+
+    /// Watches every folder that exists and is not watched yet. A watched folder that is gone is let go (the system
+    /// ends its watch), so it is watched again when it comes back.
+    fn arm(&mut self, folders: &[PathBuf]) {
+        if self.watcher.is_none() {
+            let tx = self.tx.clone();
+            self.watcher =
+                notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+                    let wanted = match res {
+                        Ok(ev) => {
+                            ev.need_rescan()
+                                || ev
+                                    .paths
+                                    .iter()
+                                    .any(|p| p.extension().is_some_and(|x| x == "jsonl"))
+                        }
+                        Err(_) => true,
+                    };
+                    if wanted {
+                        tx.send(()).ok();
+                    }
+                })
+                .ok();
+            self.armed.clear();
+        }
+        let Some(w) = self.watcher.as_mut() else {
+            return;
+        };
+        self.armed.retain(|f| {
+            let there = f.is_dir();
+            if !there {
+                w.unwatch(f).ok();
+            }
+            there
+        });
+        for f in folders {
+            if !self.armed.contains(f) && w.watch(f, RecursiveMode::Recursive).is_ok() {
+                self.armed.push(f.clone());
+            }
+        }
+    }
 }
 
 type Seen = HashMap<PathBuf, (u64, Option<SystemTime>)>;
@@ -303,55 +379,107 @@ fn walk(dir: &Path, depth: u32, seen: &mut Seen) {
     }
 }
 
-/// How often the logs already followed are looked at for new bytes. Today's server is told by the system within a few
-/// milliseconds (C-041); a look at a known log is one `metadata` call, so a short wait costs little.
-pub const TAIL_POLL_MS: u64 = 2;
-
-/// The names of the `.jsonl` logs in `dir` now.
-fn log_names(dir: &Path) -> Vec<String> {
-    std::fs::read_dir(dir)
-        .map(|rd| {
-            rd.filter_map(Result::ok)
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .filter(|n| n.ends_with(".jsonl"))
-                .collect()
-        })
-        .unwrap_or_default()
+/// What the change reports of the logs folder tell the tail thread.
+#[derive(Debug)]
+enum Hint {
+    /// This log was reported changed.
+    Log(String),
+    /// The watch failed or lost reports: look at every log and watch again.
+    Lost,
 }
 
-/// Starts the tail of the hook logs in `dir`. A hook line goes out on this thread alone, never behind a read (FM-14):
-/// every [`TAIL_POLL_MS`] the logs known are looked at; every [`RESCAN_MS`] the folder is listed again for new logs.
-/// New lines go to the hub as `hook`.
+/// Watches the logs folder (not below it) and turns the system's reports into hints; `None` when it cannot be watched
+/// now (for one, while it does not exist).
+fn watch_logs(dir: &Path, hints: &Sender<Hint>) -> Option<RecommendedWatcher> {
+    let tx = hints.clone();
+    let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
+        Ok(ev) if !ev.need_rescan() => {
+            for name in ev.paths.iter().filter_map(|p| tail::log_name(p)) {
+                tx.send(Hint::Log(name)).ok();
+            }
+        }
+        Ok(_) | Err(_) => {
+            tx.send(Hint::Lost).ok();
+        }
+    })
+    .ok()?;
+    w.watch(dir, RecursiveMode::NonRecursive).ok()?;
+    Some(w)
+}
+
+/// Whether the tail uses the system's change reports. `Dropped` stands for a system that drops every report: only
+/// the look every [`RESCAN_MS`] finds the lines (FM-10's dropped events).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reports {
+    Used,
+    #[cfg(test)]
+    Dropped,
+}
+
+/// Starts the tail of the hook logs in `dir`. A hook line goes out on this thread alone, never behind a read (FM-14).
+/// The system's change reports are hints: a reported log is looked at at once, from its stored offset; every
+/// [`RESCAN_MS`] every log is looked at in any case and the folder listed again, for a report the system dropped or a
+/// folder made after the start (FM-10). At rest nothing else is looked at. New lines go to the hub as `hook`.
 ///
 /// # Errors
 /// `ServeError::Thread` when the thread cannot start.
 pub fn spawn_tail(
-    mut tail: Tail,
+    tail: Tail,
     dir: PathBuf,
     hub: Sender<HubMsg>,
 ) -> Result<JoinHandle<()>, ServeError> {
+    follow(tail, dir, hub, Reports::Used)
+}
+
+fn follow(
+    mut tail: Tail,
+    dir: PathBuf,
+    hub: Sender<HubMsg>,
+    reports: Reports,
+) -> Result<JoinHandle<()>, ServeError> {
+    let (tx, rx) = mpsc::channel();
+    let mut watch = (reports == Reports::Used)
+        .then(|| watch_logs(&dir, &tx))
+        .flatten();
+    let every = Duration::from_millis(RESCAN_MS);
     spawn("tail", None, move || {
-        let mut names: Vec<String> = Vec::new();
-        let mut listed: Option<Instant> = None;
+        let mut next = Instant::now().checked_add(every);
         loop {
-            let mut found =
-                if listed.is_none_or(|at| at.elapsed() >= Duration::from_millis(RESCAN_MS)) {
-                    listed = Some(Instant::now());
-                    let events = tail.check_all();
-                    names = log_names(&dir);
-                    events
-                } else {
-                    Vec::new()
-                };
-            for name in &names {
-                found.extend(tail.check(name));
-            }
+            let wait = next.map_or(every, |n| n.saturating_duration_since(Instant::now()));
+            let found: Vec<Json> = match rx.recv_timeout(wait) {
+                Ok(first) => {
+                    let mut names = BTreeSet::new();
+                    for hint in std::iter::once(first).chain(rx.try_iter()) {
+                        match hint {
+                            Hint::Log(name) => {
+                                names.insert(name);
+                            }
+                            Hint::Lost => {
+                                watch = None;
+                                next = Some(Instant::now());
+                            }
+                        }
+                    }
+                    names.iter().flat_map(|n| tail.check(n)).collect()
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    next = Instant::now().checked_add(every);
+                    if reports == Reports::Used {
+                        if !dir.is_dir() {
+                            watch = None;
+                        } else if watch.is_none() {
+                            watch = watch_logs(&dir, &tx);
+                        }
+                    }
+                    tail.check_all()
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
             for e in found {
                 if hub.send(HubMsg::Event("hook", e)).is_err() {
                     return;
                 }
             }
-            std::thread::sleep(Duration::from_millis(TAIL_POLL_MS));
         }
     })
 }
@@ -477,6 +605,152 @@ mod tests {
         took.sort();
         let median = took.get(took.len() / 2).copied().unwrap_or_default();
         assert!(median < Duration::from_millis(15), "median {median:?}");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    fn fresh(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("server-live-{}-{name}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::create_dir_all(&d).ok();
+        d
+    }
+
+    fn append(path: &Path, text: &str) -> Instant {
+        let at = Instant::now();
+        let wrote = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .and_then(|mut f| f.write_all(text.as_bytes()));
+        assert!(wrote.is_ok(), "{wrote:?}");
+        at
+    }
+
+    fn hook_line(k: u64) -> String {
+        format!(
+            "{{\"t\":{},\"session\":\"abcdef0123\",\"decision\":\"allow\"}}\n",
+            1_795_000_000_000_u64.saturating_add(k)
+        )
+    }
+
+    /// The standing "rest" test: with nothing written, the tail looks at each log at most once per [`RESCAN_MS`].
+    #[test]
+    fn an_idle_tail_does_not_poll_each_log() {
+        let d = fresh("idle");
+        for n in ["tier-hook", "plan-gate", "fanout-gate"] {
+            append(&d.join(format!("{n}.jsonl")), "");
+        }
+        let tail = Tail::start(&d);
+        let looks = tail.looks();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        assert!(spawn_tail(tail, d.clone(), tx).is_ok());
+        let before = looks.load(std::sync::atomic::Ordering::Relaxed);
+        std::thread::sleep(Duration::from_secs(1));
+        let calls = looks
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .saturating_sub(before);
+        let most = (1000 / RESCAN_MS).saturating_mul(3);
+        assert!(
+            calls <= most,
+            "{calls} looks in 1 s at rest, at most {most}"
+        );
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// C-041 (a): every one of 12 hook lines reaches the hub within 20 ms of its append, and none twice.
+    #[test]
+    fn a_hook_line_arrives_within_20_ms() {
+        let d = fresh("twenty");
+        let log = d.join("tier-hook.jsonl");
+        append(&log, "");
+        let (tx, rx) = std::sync::mpsc::channel();
+        assert!(spawn_tail(Tail::start(&d), d.clone(), tx).is_ok());
+        let mut worst = Duration::ZERO;
+        for k in 0..12 {
+            std::thread::sleep(Duration::from_millis(37));
+            let at = append(&log, &hook_line(k));
+            let got = rx.recv_timeout(Duration::from_secs(2));
+            worst = worst.max(at.elapsed());
+            assert!(matches!(got, Ok(HubMsg::Event("hook", _))), "{got:?}");
+        }
+        let again = rx.recv_timeout(Duration::from_millis(RESCAN_MS.saturating_mul(2)));
+        assert!(again.is_err(), "a line came twice: {again:?}");
+        assert!(worst <= Duration::from_millis(20), "worst {worst:?}");
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    fn sessions_within(rx: &Receiver<HubMsg>, wait: Duration) -> Vec<String> {
+        let mut got = Vec::new();
+        while let Ok(HubMsg::Event(_, e)) = rx.recv_timeout(wait) {
+            got.extend(e.get("session").map(Json::to_js_string));
+        }
+        got
+    }
+
+    const LINE_A: &str = "{\"t\":1795000000000,\"session\":\"aaaaaaaa-1\",\"decision\":\"deny\"}\n";
+    const LINE_B: &str =
+        "{\"t\":1795000060000,\"session\":\"bbbbbbbb-2\",\"decision\":\"allow\"}\n";
+
+    /// FM-10, events dropped on purpose: with no report used, the look every [`RESCAN_MS`] alone brings every line of a
+    /// half-written pair and of a log made after the start, each once.
+    #[test]
+    fn tail_finds_every_line_once_when_every_report_is_dropped() {
+        let d = fresh("dropped");
+        let log = d.join("tier-hook.jsonl");
+        append(&log, "");
+        let (tx, rx) = std::sync::mpsc::channel();
+        assert!(follow(Tail::start(&d), d.clone(), tx, Reports::Dropped).is_ok());
+        let (front, back) = LINE_A.split_at(20);
+        append(&log, front);
+        std::thread::sleep(Duration::from_millis(RESCAN_MS.saturating_add(50)));
+        append(&log, &format!("{back}{LINE_B}"));
+        append(&d.join("plan-gate.jsonl"), LINE_A);
+        let wait = Duration::from_millis(RESCAN_MS.saturating_mul(3));
+        let mut got = sessions_within(&rx, wait);
+        got.sort();
+        assert_eq!(got, ["aaaaaaaa", "aaaaaaaa", "bbbbbbbb"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// FM-10 through the reports: a log deleted and made again under its name, with a longer text, is read whole and
+    /// no line comes twice.
+    #[test]
+    fn tail_follows_a_deleted_and_recreated_log_through_the_reports() {
+        let d = fresh("recreate");
+        let log = d.join("tier-hook.jsonl");
+        append(&log, "");
+        let (tx, rx) = std::sync::mpsc::channel();
+        assert!(spawn_tail(Tail::start(&d), d.clone(), tx).is_ok());
+        append(&log, LINE_A);
+        let first = sessions_within(&rx, Duration::from_millis(100));
+        assert!(std::fs::remove_file(&log).is_ok());
+        append(&log, &format!("{LINE_B}{LINE_A}"));
+        let wait = Duration::from_millis(RESCAN_MS.saturating_mul(3));
+        let all: Vec<String> = first
+            .into_iter()
+            .chain(sessions_within(&rx, wait))
+            .collect();
+        assert_eq!(all, ["aaaaaaaa", "bbbbbbbb", "aaaaaaaa"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// C-042: a line appended to a helper's transcript two folders below a session folder tells the read thread
+    /// within 100 ms.
+    #[test]
+    fn a_transcript_append_signals_the_reader_within_100_ms() {
+        let d = fresh("watch");
+        let project = d.join("C--some-project");
+        let helpers = project.join("s1").join("subagents");
+        std::fs::create_dir_all(&helpers).ok();
+        let transcript = helpers.join("agent-1.jsonl");
+        append(&transcript, "{}\n");
+        let (tx, rx) = std::sync::mpsc::channel();
+        assert!(spawn_watcher(vec![project], tx).is_ok());
+        std::thread::sleep(Duration::from_millis(50));
+        while rx.try_recv().is_ok() {}
+        let at = append(&transcript, "{}\n");
+        let got = rx.recv_timeout(Duration::from_millis(100));
+        assert!(got.is_ok(), "no signal {:?} after the append", at.elapsed());
         std::fs::remove_dir_all(&d).ok();
     }
 }
