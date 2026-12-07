@@ -8,16 +8,78 @@ tests i will see the tool myself". No refuter, blind reader, second opinion, pan
 code tests pass and the whole suite passes on the joined head. His other words and the order of repair:
 `research-tree/build/briefs/TOOL-REVIEW-2026-12-07.md`.
 
-Phase: A (sizing), **stopped at its token limit, not finished.** Building waits for the cap he agrees.
+Phase: A (sizing) **done 2026-12-07 23:2x UTC** after a new limit of 25 M. Building (phase B) waits for the cap he
+agrees and for his word on the protected files of U11. The three readings behind every line below:
+`research-tree/build/tool-repair/phaseA-data.md` (D1-D6), `phaseA-actions.md` (A1-A6), `phaseA-process.md` (P1-P7).
 
-## Stop at the limit (2026-12-07 22:08 UTC, clock read)
+## The units
 
-Phase A's limit was 9 M. At 22:07 UTC the count (`count-tokens.mjs`, helpers included) stood at 15.16 M; at 22:08,
-16.02 M. Three Sonnet read helpers were started at 22:0x UTC with limits 3, 3 and 2.5 M; each spent far more than its
-expected 1.2-1.5 M (the record of helper estimates running low held again), and the coordinator did not count the
-helpers in before starting them. The data-side reader was stopped at 22:08 before writing its file.
+Kinds and models by the tier routes. Sizes are the readers' guesses in changed lines; tokens are taken from the measured
+first-page units of the same codebase (`phaseA-process.md` P3: fp-N1 15.7 M for 479 lines and fp-N5 11.5 M for 639
+lines, Opus; fp-N7 8.9 M for 511 lines, Opus; fp-N6 3.75 M for 201 lines, Sonnet; fp-N2 3.35 M and fp-N9 2.4 M for
+small fixes; closing runs fp-F8d 2.6 M and fp-F8e 3.22 M), with the build's record r57-0173 as the basis line. Every
+unit is done when its fail-first tests pass and the whole Rust suite passes on the joined head; no review of any kind.
 
-What exists:
+| Unit | Repairs | Files it writes | Fail-first tests (fail today, pass after) | Kind, model | Lines | Expected / limit M |
+|---|---|---|---|---|---|---|
+| U1 read cache | reading only added bytes (language study); a typed parse of the used fields only | R/cache.rs (new), R/transcript.rs (fold split into start, line, finish), R/lines.rs, R/snapshot.rs, R/hooks.rs, R/lib.rs (`read_all_cached`) | `R/tests/fp_cache.rs`: after 3 appended lines the cached result equals a fresh full read byte for byte, and the bytes parsed equal the 3 lines' length (the standing "a steady read costs what was appended" test) | build-invariant, Opus | 450-650 | 14 / 18 |
+| U2 change reports | the 2 ms poll and the 1 s folder walk replaced by `notify` events, FM-10's own design (file events as hints, read from the stored offset, rescan at most 500 ms); downloads notify 8.2.2 and notify-types 2.3.1 (approved) | S/live.rs (`spawn_tail`, `spawn_watcher`), S/tail.rs (RESCAN_MS 250), server Cargo.toml, Cargo.lock | in S/live.rs: `an_idle_tail_does_not_poll_each_log` (calls in 1 s idle at most 1000/RESCAN_MS per log, about 1,500 today: the standing "rest" test in code); `a_hook_line_arrives_within_20_ms`; a transcript append signals the reader within 100 ms (up to 1,000 ms today); FM-10.tail's missing cases (rename, delete and recreate, dropped events) | build-invariant, Opus | 130-190 | 7 / 10 |
+| U6 build checks and script slots | O11: the committed Wasm pair checked for freshness at build; the target folder left in its protected file, `CARGO_TARGET_DIR` named as the override; two served script slots for U8 and U9 so their logic can be tested in node | app/src-tauri/build.rs, a stamp module or script with its test, S/app.rs (served-script list only), glue/js/connection.js and receipts.js (empty) | stamp test: a changed picture source fails the check and names the file; unchanged passes | build, Sonnet | 110-170 | 4 / 5.5 |
+| U7 replay out of the live start | O10: a live window starts empty ("Reading your sessions") and never draws the bundled replay; the replay only with `?replay` | app/src-tauri/front/index.html (boot only) | served page at `/` in a live start holds no replay data in its first state (S/tests/serve.rs); `?replay` still loads (C-001 to C-006, C-025 unchanged) | build, Sonnet | 30-40 | 2.5 / 3.5 |
+| U3 every project, no misses | T2, O3, O6 and O8's data side: every project folder under the store read and watched, folders made after start found, the app's session records watched, a re-read at the next status deadline, each hook line carrying (log, offset) in both snapshot and stream; a `scope` field so the screen states what is read | S/app.rs, S/live.rs (store-root watch, record folders, deadline timer, the cache of U1 wired into the read thread), S/guard.rs (folder loop), S/tail.rs (offset), R/status.rs (`next_deadline`), R/model.rs, R/convert.rs, R/hooks.rs | `a_project_folder_created_after_start_is_read`; `an_event_carries_its_log_and_offset` = `a_hook_line_carries_its_log_and_offset`; `next_deadline_is_the_first_threshold_after_now`; an archive-only record change triggers a read; `session_folders` with three unrelated projects reads all three | build-invariant, Opus | 280-450 | 11 / 15 |
+| U8 connection state | O2: Connecting, Live, Disconnected from the stream's open, error and a 30 s silence; a newer snapshot stamp on a tick reloads | glue/js/connection.js, index.html (bar and start of the stream) | `connection.test.mjs` (node): open, tick, error, 31 s of silence gives connecting, live, disconnected, and "Live" never shows while disconnected; an older snapshot is ignored | build, Sonnet | 90-120 | 3.5 / 5 |
+| U9 actions that say only what happened | O1: History offers and sends no Answer, Stop or Undo; the server refuses an action whose wait is gone (409). O4: each action gets an id and the states saved, accepted, refused, too late, delivered, applied, failed; the relay's result is no longer thrown away; the plugin finds the port the program really bound | crates/picture/src/layout/cards.rs, index.html (answer, stop, undo, post), glue/js/receipts.js, S/answer.rs, S/outbox.rs, S/guard.rs, S/app.rs (relay wiring), S/live.rs (receipt event), app/src-tauri/src/main.rs (port file), plugin/hooks/relay.mjs | `fp_history.rs`: no answer or stop in the draw list at a History minute; `relay.rs`: an answer to a session not waiting gets 409 and nothing queued; `a_refused_item_is_not_reported_as_queued`; `an_undo_after_delivery_says_too_late`; `receipts.test.mjs` (node) | build-invariant, Opus | 430-650 | 15 / 20 |
+| U4 helper labels, files written | T9 and T11, data side: each helper's label joined from the Agent call (hook log `desc` and `tu`, meta file as fallback, with how it is known); every Write, Edit and shell redirect kept by path whatever the parts index says | R/transcript.rs, R/snapshot.rs, R/hooks.rs, R/model.rs, R/convert.rs | `a_write_to_an_unnamed_file_is_kept`; `fp_snapshot.rs`: a helper's label equals the hook log's `desc` | build, Sonnet | 150-250 | 4.5 / 6 |
+| U5 one failure count | T6, data side: one rule for "failed" (the reader's), the three copies in S/guard.rs and S/tail.rs call it; one deduplicated failures list in the data; a failure kept until seen | R/hooks.rs, R/convert.rs, R/model.rs, S/guard.rs, S/tail.rs | `fp_failures.rs`: a hook-log failure and the transcript's hookErrors for the same hook within a minute give one failure; the same count at Now and at a History minute after it | build-invariant, Opus | 250-400 | 9 / 12 |
+| U11 standing checks of rest and read | the top session's point of 8 December: the suite was blind to processor use at rest; a check of the program's CPU over 30 s at rest (0 bytes appended) and of a steady read after one appended line, failing on today's installed build | migration checks script and baseline, CHECKS.md, SRS.md (R-043 and R-044 write the full re-read into the floors: a read at most every 30 s, 7 to 9 s a read), protected.sha256 | the check itself, run on today's build (fails) and on the joined head (passes) | build, Sonnet | 100-150 | 4 / 5.5 |
+| U10 page side of the data | the page's half of O8, T6 and T2: events kept by (log, offset), not by arrival time; failures kept until seen and counted from the one list; the scope line until every project is read | index.html, glue/src/lib.rs | glue tests: a hook line in both snapshot and stream counted once; a failure stays past MARK_WINDOW until seen | build, Sonnet | 100-150 | 4 / 5.5 |
+| U12 closing run | Wasm pair rebuilt once; B1-B4, level 2, the page suite on the joined head; before and after by DECISION.md's method; C-041 and C-040 | its own copy only; a results file | the whole suite | run, Sonnet | none | 4 / 6 |
+
+Not in step 1, left for the screens or noted: O5 and O7 (Plan's selection and status words) and O9 (History's failure
+panel ignores the as-of time) are screen-side; helper labels and written files are drawn by step 2. Step 3's open fact
+is answered from the code (`phaseA-actions.md` A4): delivery only through the relay plugin, which polls every 2 s and
+calls the app's prompt and abort; nothing opens a session in the app. Whether it works in his desktop sessions needs a
+live trial on a throwaway session: his word, not in this cap.
+
+## Order (one writer per file at a time)
+
+- Wave 1, together: U1 (reader files), U2 (S/live.rs, S/tail.rs, Cargo files), U6 (build.rs, S/app.rs list, glue/js),
+  U7 (index.html).
+- Wave 2: U3 after U1, U2, U6 (S/app.rs, S/live.rs, S/guard.rs, S/tail.rs, R/status.rs, model, convert, hooks);
+  U8 after U6, U7 (index.html, connection.js).
+- Wave 3: U9 after U3, U8 (server action files, index.html, cards.rs, main.rs, relay.mjs); U4 after U3 (reader files).
+- Wave 4: U5 after U4, U9; U11 after U3 (protected files only, on his word).
+- Wave 5: U10 after U5, U9. Wave 6: U12 after all.
+- Landing as `phaseA-process.md` P1 says: one copy per unit through `kit-unit start`, one lander process, its check
+  (clippy and cargo test of the touched crates), one landing at a time; the Wasm pair is rebuilt once, in U12. A cargo
+  builder starts only with 20 GB of disk and 4 GB of memory free, read before each start; build folders are reused one
+  unit at a time; nothing under C:/rust-work is deleted.
+
+## Tokens and the cap proposed
+
+- Phase A: 25 M (limit 25 M; 21.96 M at 23:19 UTC before this writing).
+- Units, expected: 83 M (sum of the table); their limits sum to 112 M.
+- Coordinator: about 35 % of a round in the measured first-page rounds (`phaseA-process.md` P3), so about 44 M at the
+  expected size over six waves.
+- **Cap proposed for phase B: 150 M** (the units' limits plus the coordinator's expected share, rounded down; the
+  expected total is 127 M). Step 1 in all: about 175 M with phase A. Helper estimates have run low here before (phase A's
+  readers spent three times theirs), so the cap is set from the limits, not the expectations; at the cap the build stops
+  with the state file current.
+
+## His word needed besides the cap
+
+1. U11 changes protected files: `docs/program/monitor/round9/migration/SRS.md` (R-043, R-044, a new rest-CPU
+   requirement), `CHECKS.md` (a new check), `checks/**` (the script and its baseline) and `checks/protected.sha256`
+   (FAILURE-MODES.md FM-02). Without his word U11 is left out and the rest and read tests stay as code tests in U1 and U2.
+2. Nothing else: no other crate from the network is planned.
+
+## The first stop (2026-12-07 22:08 UTC, clock read)
+
+Phase A first stopped at 16.02 M against its 9 M limit: three Sonnet readers spent about three times what was expected,
+and the coordinator had not counted them in before starting them. The top session set a new limit of 25 M from
+23:12 UTC; one data reader then finished the data side. What follows replaces the notes written at the stop.
+
+What existed at the stop:
 - `research-tree/build/tool-repair/phaseA-process.md` (done): how units were built, tested and landed; per-unit cost
   (median 3.26 M over the last 12 units; 8.9-15.7 M for diffs of 480-640 lines; coordinator about 35 % of a round);
   the bounding checks (C-041 already fails at 9-16 ms; FM-10.rescan needs `RESCAN_MS` at most 500; no check covers
@@ -28,13 +90,17 @@ What exists:
   session in the app, unknown without a live trial on a throwaway session; O10 30-110; O11 110-170 (the target folder
   line is in a protected file: left as is, `CARGO_TARGET_DIR` already overrides it). `index.html` is touched by O1, O2,
   O4 and O10: one writer, order O10, O2, then O1 with O4 as one unit.
-- Not done: the data side (polling to change reports, reading only added bytes, every project read, the reader's misses
-  and double counts, one failure count, helper labels, the files a session wrote). Nothing of it was written.
+- The data side: `research-tree/build/tool-repair/phaseA-data.md` (done after the new limit).
 
-To finish phase A: read the data side (one Sonnet reader, about 4-5 M by what these readers spent), then cut the units,
-order and cap here. Needs a new limit from the top session.
+## Downloads this step would need
 
-## Downloads this step would need (nothing downloaded; needs his word)
+**Approved by him, 8 December (relayed by the top session), answering "Approve downloading that library (notify 8.2.2
+with notify-types, 89 KB, from crates.io)?", unedited: "approved, also do telemetry monitoring for further clues if
+that'd help, approved".** The approval covers notify 8.2.2 and notify-types 2.3.1 only. The Mac-only crate below
+is fetched only by a Mac build and is asked for before one; the Linux and BSD crates are entries in the lock file, never
+fetched here. The download belongs to the
+polling unit in phase B, after the cap. Any other crate from the network still needs asking first. The telemetry
+readings of the running program are taken by the top session; not repeated here.
 
 Looked up on crates.io's public API on 2026-12-07 22:0x UTC (metadata only, no project data sent).
 

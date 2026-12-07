@@ -1,0 +1,166 @@
+# Phase A data side: repair items D1-D6 (file-and-line facts)
+RW = docs/program/monitor/round9/rust. Read only; nothing run.
+
+Paths: S = RW/crates/server/src, R = RW/crates/reader/src, FE = RW/app/src-tauri/front/index.html, G = RW/glue/src/lib.rs.
+Facts marked (measured) were counted on this PC by me (`ls`, `du`, `find`); the rest is read from code. Nothing was run.
+
+## Findings that most change the size of the work
+1. D3 cannot be done alone: `~/.claude/projects` holds 80 project folders, 7239 `.jsonl` files, 13 GB (measured); the three folders read now are about 2.7 GB (harness-engineering 2.4 GB, research-runs 282 MB, measured). Today a full read of those takes 7-9 s (process file P5, C-040). Reading all is about five times the bytes (about 35 s by proportion, an estimate, not a run); it is only workable if D2's per-file cache exists first. Order: D2 before D3.
+2. A read is only started by the file watcher (S/live.rs:257-277) and one signal at start; no timer, so status deadlines (D4) and the app-record folder never trigger a read.
+3. The hook-log `desc` (Agent call label) is in the logs on disk (tier-hook, fanout-gate, creep-gate jsonl in `.claude/logs`: `{"session","tu","agent_id","desc",...}`, seen by grep) but `hook_line` (R/hooks.rs:10; S/tail.rs:143 via guard) keeps only session, result, time: it needs a new field, not just a new join.
+4. The reader has two separate hook-log reads: `R/hooks.rs:46` (the `--logs` folder, whole files) and `R/snapshot.rs:445-463` (`<repo>/.claude/logs/<hook>.jsonl` per HOOKS name, whole files, for marks). Both are full rereads on every read.
+
+## D1 Polling
+
+Facts
+- Threads started in `S/app.rs:394-404`: hub (S/live.rs:116), tail (live.rs:328), read thread (live.rs:178), watcher (live.rs:257).
+- Tail thread: loop with `sleep(TAIL_POLL_MS=2)` (live.rs:308, 354); each pass calls `tail.check(name)` for every known log name (live.rs:346-348), one `metadata` call per log: about 500 stat calls a second per log, always, even idle.
+- Every `RESCAN_MS` (tail.rs:15, = 100) the same thread calls `tail.check_all()` (lists the logs folder, tail.rs:62-70) and `log_names` (live.rs:311-320) (live.rs:338-345). RESCAN_MS is also the "new log file" delay.
+- A hook line reaches the stream only on that thread: `Tail::check` (tail.rs:72-118) reads bytes from `st.size`, keeps a half line in `rest`; `hook_event` (tail.rs:143) builds `{t, ms, session, part, result}`; `hub.send(HubMsg::Event("hook", e))` (live.rs:349-352); the hub writes SSE (live.rs:116-141). Starts at the end of each existing log (`Tail::start`, tail.rs:36-54); a log appearing later is read from byte 0 (tail.rs:83-87); truncation or a changed creation time resets (tail.rs:88-93).
+- Watcher thread: `sleep(WATCH_MS=1000)` (live.rs:24, 264); `scan` walks every `.jsonl` under the folders to depth `WATCH_DEPTH=4` (live.rs:26, 279-306), compares size+mtime maps, sends `()` on any difference (live.rs:265-271). Nothing else triggers a read except one signal at start (app.rs:405).
+- Read thread: `signal.recv()`, sleeps so reads are at least `GAP_MS=30000` apart (live.rs:20, 184-196), drains signals, runs `read_once` (live.rs:202-254): a full `reader::read_all`, result JSON text into `Feed`, then a `data` event.
+- So a transcript line shows after: up to 1 s watcher + up to 30 s gap + the full read (7-9 s). C-042 allows 40 s (process file P5): little room.
+- `notify` is in no Cargo.toml or Cargo.lock (not found by grep).
+- FM-10.rescan (the FM check script in the migration checks folder, lines 260-262) greps `const RESCAN_MS` in `RW/crates/server/src` and passes at or under 500; the first match counts. FM-10.tail = `cargo test -p server tail_` (process file P5).
+
+What changes
+- live.rs `spawn_tail`: replace the 2 ms sleep by `rx.recv_timeout(RESCAN_MS)` on a channel fed by a `notify::RecommendedWatcher` (non-recursive) on the logs folder. On an event for a `.jsonl` path call `tail.check(name)` at once; on timeout call `tail.check_all()` (the safety net: dropped events, a folder not yet existing). Remove `TAIL_POLL_MS` and `log_names` (live.rs:308-320, 354). `Tail::{start,check,check_all,count}` and `hook_event` stay unchanged.
+- live.rs `spawn_watcher`: replace `scan`, `walk`, `Seen`, `WATCH_MS` (live.rs:24, 257-306) by a recursive notify watch on the project folders (D3: the store) that sends `()`; keep `scan` only on a slow timeout (a few seconds) as the fallback for dropped events. `spawn_reader` and `read_once` stay.
+- Keep `RESCAN_MS` at or below 500 (e.g. 250) in tail.rs:15 as the fallback timeout: FM-10.rescan stays met by the constant. C-041 stays met if an event wakes the thread at once (today 2 ms poll gives 9-16 ms against a 3-9 ms baseline, so it is not met today).
+- The notify callback runs on its own thread; it only sends on the channel, so `Tail` stays single-owner.
+- Cargo: `notify = "8.2.2"` in the server Cargo.toml and Cargo.lock: a download, needs the owner's word (rule 3).
+- Files written: RW/crates/server/Cargo.toml, RW/Cargo.lock, S/live.rs, S/tail.rs (constant only), S/app.rs (only if watcher arguments change for D3).
+
+Test that fails today and passes after
+- S/live.rs tests, new `an_idle_tail_does_not_poll_each_log`: temp logs folder with 3 logs, `spawn_tail` with a counting hook on `Tail::check`; idle for 1 s; assert at most `1000/RESCAN_MS * logs + 10` calls. Today about 1500, so it fails. Plus `a_hook_line_arrives_within_20_ms`: append a line, assert the hub event within 20 ms.
+- New watcher test: append to a transcript in a temp folder; assert the signal within 100 ms (today up to 1000 ms).
+
+Existing tests that touch it: S/tail.rs:188-274 (six `tail_` tests: end start, half line, truncation, late log, bad lines, time scale); S/live.rs `a_hook_line_reaches_the_hub_at_once` (sleeps 37 ms); S/tests/serve.rs and relay.rs (not read); checks C-041, FM-10.rescan, FM-10.tail, FM-14.load. FM-10.tail also asks for rename, delete-and-recreate and dropped events; the six tests cover truncation and late appearance only (open fact: whether rename and recreate are tested elsewhere).
+Changed lines guessed: 120-180 live.rs, 10 tail.rs, 3 Cargo.
+Open facts: whether notify delivers a 1-byte append within the 3-6 ms baseline on this PC; event overflow under bench-feed.
+
+## D2 Reading only added bytes
+
+Facts
+- The read is one function of the disk: `reader::read_all` (R/lib.rs:65-67) -> `read_all_from` (R/lib.rs:79-103): `app_records::read_records` (all `local_*.json`), `snapshot::read_snapshot_with`, `hooks::read_hook_logs` (all hook log files), `asks::read_asks`, `convert::to_tool_data`. No state is kept between calls; `read_once` (S/live.rs:202) builds `Args` anew each time. Inputs are the files plus `args.now`: a pure function of all lines of all files and of `now` (the first-page status uses `now`: R/convert.rs:1020-1022).
+- Per transcript: `read_job` (R/snapshot.rs:224-239) -> `read_transcript_seen` (R/transcript.rs:656-860) -> `transcript_text` reads the whole file into a String (transcript.rs:556); `numbered_lines` makes one `serde_json::Value` per line via `parse_line_nesting` (R/lines.rs:71-92, `Value` at lines.rs:73). `JsonLines::open` also reads whole (lines.rs:111-121). Files are read on up to `MAX_READERS=8` threads (snapshot.rs:163, `par_map` 1024).
+- `read_transcript_seen` is a left fold over lines. Its state: `usage` (message id -> tokens), `pend`, `cur` place, `raw_calls`, `msgs`, `msg_ix` (transcript.rs:662-671) and the `Transcript` being filled; after the loop only `r.tokens = usage.values().sum()` and `r.visits = visits_of(&raw_calls, &msgs, &usage)` are computed over the end state (transcript.rs near 855). Line numbers (`Place::SessionLine{file,line}`) are the 1-based line index: appending keeps old numbers.
+- The first page reads the same lines a second way through `Pulse::read` (snapshot.rs:226-232, `Pulse` at 862), only when `Nesting::Within`. Fields it uses: type, timestamp, message.content, turnOrigin, origin, isMeta, customTitle, agentName.
+- Line fields the transcript fold reads (transcript.rs:683-855): `timestamp`, `type`, `subtype`, `hookErrors`, `message.{id,content[].{type,name,input,id,tool_use_id,content},usage.{input_tokens,cache_creation_input_tokens,cache_read_input_tokens,output_tokens},stop_reason,model}`, `cwd`, `customTitle`, `agentName`, `sessions[]` (`derived-from`: via, id, started), `sessionId`, `turnOrigin`, `origin`, `isMeta`, `toolDenialKind`, `permissionDecision.source`. Tool inputs are walked by `place_call`, `touch_parts`, `update_plan` (`file_path`, `notebook_path`, `command`, `title`, `recap`, `ask`, plan items): inputs stay untyped values.
+- Whole-set steps after the per-file reads: sort sessions by t0 (snapshot.rs near 719); `find_parents` (snapshot.rs:297, needs every id); `first_page_input` / `join_files` (snapshot.rs:1119, 387; files and app records, starters, take-over); `status::times` thresholds from every session's silences and pauses (R/convert.rs:1020; R/status.rs:82) then `status_at(..., now, now)` and `changes`; `base = min t0` (snapshot.rs near 724) turns every time to seconds; `marks_of` needs the whole hook logs (snapshot.rs:481). These run over the set each read and are cheap against parsing, which is the 7-9 s.
+- Per-read extras not tied to one transcript: `hooks_in_settings` reads the cwd's Claude settings file per session (snapshot.rs:123-127); `list_session` reads each helper's `.meta.json` (snapshot.rs:166-190); `asks::last_ask` already reads only the file tail (R/asks.rs:24-35), the one place that is not a full read.
+
+What changes
+- New `R/cache.rs` (reader): `FileCache` = `HashMap<PathBuf, Entry>`, `Entry { len, modified, offset_done (end of last whole line), prefix check, state: FoldState, pulse: Pulse, t: Transcript }`. `FoldState` is the fold state listed above. Rule: file longer and the first bytes unchanged -> parse only bytes from `offset_done`; shorter, rewritten, or unseen -> read whole. Key (path, length, offset) as briefed, plus a prefix check, since a rewritten file that grew would pass a length check alone.
+- `R/transcript.rs`: split `read_transcript_seen` into `fold_start(ctx,px)`, `fold_line(&mut state,&line)` and `fold_finish(&state) -> Transcript` (the post-loop `tokens` and `visits_of`). `Pulse::read` driven from the same loop.
+- `R/lines.rs`: new `parse_line_typed` into a struct of the fields above with `serde(default)`; serde skips the rest (message text bodies are most of the bytes). Tool `input` kept as a value only for `tool_use` items. The `depth_of` fallback for deep lines stays.
+- `R/snapshot.rs`: `read_all_files` takes `&mut FileCache`, `read_jobs` consults it; whole-set steps unchanged. `R/lib.rs`: `read_all_cached(args, &mut Cache, diag)`; `read_all` stays for the checks' reader command (empty cache each call).
+- `S/live.rs` `spawn_reader`/`read_once`: the read thread owns the cache (a local in the closure, live.rs:178-200) and passes it (live.rs:202-222). `catch_unwind` needs `AssertUnwindSafe`; on a panic drop the cache.
+- Hook logs: same idea for `hooks::read_hook_logs` and `read_hook_logs_of` (snapshot.rs:445): offset per file, lines kept, and the minimum `t` ("installed") carried.
+- Files written: R/cache.rs (new), R/transcript.rs, R/lines.rs, R/snapshot.rs, R/hooks.rs, R/lib.rs, S/live.rs; R/model.rs only if state types move. R/convert.rs and R/status.rs are not touched.
+
+Test that fails today and passes after
+- RW/crates/reader/tests/fp_cache.rs (new): temp store, two session files of 200 lines each. Read once with a `FileCache`; append 3 lines to one file; read again; assert (a) the `to_tool_data` JSON equals a fresh uncached `read_all` of the same files, byte for byte; (b) `cache.bytes_parsed()` for the second read equals the length of the 3 new lines. Today no cache type exists, so it fails. Second test: rewrite a file to a longer length with a different prefix; the cached read must equal the fresh one.
+Existing tests that touch it: R tests fp_snapshot.rs, fp_convert.rs, fp_join.rs, fp_oracle.rs, fp_status*.rs, fp_app_records.rs (oracle against the JavaScript read: the equivalence check); unit tests in R/transcript.rs (from about line 862), R/lines.rs, R/hooks.rs; checks C-040, FM-08.reader, C-042.
+Changed lines guessed: 450-650 (cache.rs about 250, transcript.rs 150, lines.rs 80, snapshot.rs 80, hooks.rs 40, live.rs 20).
+Open facts: size of `Pulse` state per file (snapshot.rs:862-900 not read); whether Claude Code only ever appends to a transcript (assumed, not checked); memory of a cache over 7239 files (not measured; C-044 sets the floor).
+
+## D3 Every project read
+
+Facts
+- One repository plus two named extras, fixed at start: `session_folders(repo, home)` (S/app.rs:163-171) = `store/dash(repo)`, `store/dash(library path)`, `store/C--research-runs-2026-11-harness-leads` (constant `RESEARCH_FOLDER`, app.rs:41, a folder name specific to this PC), each kept only if it exists now (`.filter(|p| p.exists())`, app.rs:170). Called once, `serve_with` (app.rs:382).
+- The list goes to four places: `ReadPlan.folders` (app.rs:400; live.rs:~120 struct), the watcher (app.rs:404), `Config.folders` for `/fail` (app.rs:413; S/guard.rs:118-119, used at guard.rs:505), and `Ctx.folders` for `/plan.json` (app.rs:408, 425; `transcripts` app.rs:489).
+- `reader_folders` (live.rs:165-171) passes `NO_FOLDER` when the list is empty, so an empty list reads no session. The reader itself reads every folder under the store when `Args.folders` is empty (R/lib.rs:36-37; `chosen`, R/snapshot.rs:37-40); `read_all_files` lists the store with `read_dir` each read (snapshot.rs:691-700) so a new project folder is read at once when it is chosen.
+- The repository in the window program: `options` (RW/app/src-tauri/src/main.rs:246-275): `--repo` if given, else the repository root of the start folder if it has sessions, else `last_project` (S/app.rs:211-229: newest session file's `cwd`). Default hook logs folder `<repo>/.claude/logs` (app.rs:132-134). `RW/app/src-tauri/src/main.rs:318` starts the server once with these options (line 318 is the `options(data.clone())` call in `setup`).
+- The reader's hook-log reads are tied to `args.repo` too (snapshot.rs:445 `read_hook_logs_of(repo)`), and `args.logs` is one folder (R/lib.rs:94). So hook marks and the "hook calls" events cover one repository's logs even if all sessions were read.
+- The page says nothing about scope: the header count reads "0 sessions wait for you" (G/lib.rs:2543 text; review finding 2). No text naming the folders was found in the front page or glue by grep (not a full search).
+- Size: 80 folders, 7239 jsonl, 13 GB; 166 files changed in the last day (measured). Reading all uncached is the cost of D2's finding 1.
+
+What changes
+- S/app.rs: `session_folders` returns the store folder list as `Scope::All(store)` (or an empty vec meaning all, with `reader_folders` no longer turning empty into `NO_FOLDER` when the store exists). Drop `RESEARCH_FOLDER`. `Config.folders`/`Ctx.folders` for `/fail` and `/plan.json` become "every folder under the store, listed at call time" (a function `store_folders(home)` in app.rs called in `transcripts` and guard.rs:505).
+- S/live.rs: `spawn_watcher` watches the store root recursively (D1 notify), depth 5 for the scan fallback (store/project/id/subagents/file).
+- The screen must say the scope until then: the header chip row (FE:~436-450 `header()`) shows "Reading: <repository name> and its library" while the folder list is not the whole store; a data field `scope: {folders:[names], all:bool}` in `ToolData` (R/model.rs, R/convert.rs) so the page does not guess. Until D2 is in, keep the scope text and the three folders.
+- Files written: S/app.rs, S/live.rs, S/guard.rs (line 505 loop only), R/model.rs and R/convert.rs (the `scope` field; unit order must not overlap D2's R/snapshot.rs edits), FE (one chip), RW/app/src-tauri/src/main.rs (only if `repo` stops being a fixed argument).
+
+Test that fails today and passes after
+- S/app.rs tests: `session_folders` with a home holding three project folders (names unrelated to the repo) and a repo; assert all three are read (a `read_all` on the result lists the sessions of all three). Today it returns only the repo's own folder, so the other two are missing. Also: a folder created after the call is found by the next `read_once` (D4).
+Existing tests that touch it: S/live.rs `no_session_folder_reads_no_session` (line ~420; this asserts the old rule, so it changes) and `sessions_read`; S/app.rs tests of `session_folders`/`last_project` (grep `session_folders` in S tests, not opened); S/tests/serve.rs.
+Changed lines guessed: 80-150 (app.rs 40, live.rs 20, guard.rs 10, model/convert 30, front 10).
+Open facts: whether the owner wants the hook logs of other repositories too (they live in each repository's `.claude/logs`, not in the store: a different discovery by each session's `cwd`); the folder names for worktrees (`--claude-worktrees-...` folders exist in the store, measured) would show as separate projects.
+
+## D4 Misses and double counts
+
+Facts
+- Project folders created after start: `session_folders` keeps only folders existing at the call (app.rs:170), the watcher gets a fixed vec (live.rs:257-263), `ReadPlan.folders` is fixed (app.rs:400). A new project folder is never read nor watched. With D3 (empty list = whole store, `read_dir` per read) the read side picks it up, but the watcher must watch the store root, since the signal only comes from the watcher.
+- Desktop record JSON (the app's `local_*.json` under `<home>/AppData/Local/Claude-Data/<profile>/claude-code-sessions`, `record_folders` R/app_records.rs:83-96; `read_records` 98-130, three levels) is read on every read (lib.rs:90) but no watcher watches it (the watcher's folders are session folders only: live.rs:279-283). A change (archive flag, `archiveSetAtMs`) alone triggers no read; it shows at the next read caused by a transcript change, up to the next such change.
+- Status deadlines: `status_at(&facts,&times,now,now)` (R/convert.rs:1021) evaluates once per read with `now = plan.clock.now_ms()` at read start (live.rs:210). `Rules.past`/`in_turn_ms` (R/status.rs:125-140; in-turn default 16 min, picked-up 60 min: status.rs:67-69) are time thresholds; the glue shows the reader's status as is "from the read on" (G/lib.rs:712-725, `state_in_force`). A session going quiet crosses its deadline with no file change, so no read is triggered and the word stays until the next change. The `tick` event (live.rs:94-100, every `TICK_MS=15000`) carries no data and starts no read.
+- A hook line in snapshot and stream: the snapshot holds hook-log lines with their log time `ms` (R/hooks.rs:55-66, `HookLine.ms`) and `convert` makes `Event`s from them (R/convert.rs:477-490). The stream event has the same line's `ms` (S/tail.rs:143-156 sets `"ms": t`) but no id. The page ignores `e.ms` and stamps `ms: Date.now()` (FE:~724-728: `var c = { t: ..., ms: Date.now() }`), keeps it in `pending`, and after each `data` event drops `pending` entries with `c.ms > liveMade` kept, others removed (FE:~708-713, `liveMade = j.madeMs`). `madeMs` is the read's start time (live.rs:210 `now`; `f.made_ms = data.made_ms`, live.rs:~236). A line written after the read started but read after the tail saw it: the tail stamps it at receipt (> madeMs, kept) and the snapshot (read later than its start?) may also hold it: a double. A line seen by the tail before madeMs but written after the read read the file: dropped from pending, absent from the snapshot: a miss. (Reasoned from the code, not reproduced.)
+- The read at `now` reads the log files at some later moment than `now`, so the snapshot's end of file is not the `now` it is stamped with.
+
+What changes (what an id or offset needs)
+- Hook line identity: log file name + byte offset of the line start. `Tail::check` knows `st.size` before the read (tail.rs:90-97), so each event gets `"off": <offset>` and `"log": name`; `hooks::read_hook_logs` and the reader record the same pair per `HookLine` (a new field, R/model.rs:210 area), and the snapshot carries per-log `high_water` = bytes read. The page keeps stream events whose (log, off) >= high_water of that log in the snapshot and drops the others (FE:~708-713 replaces the `c.ms > liveMade` test; `Event` JSON in R/convert.rs gets `log`,`off`). Needs `Event` shape change: coordinate with the glue (G/lib.rs parses events).
+- New project folders: with D3 plus the store-root watch (D1) nothing more; test below.
+- App records: add the record folders (`record_folders(app_data_of(home))`) to the watcher paths (live.rs `spawn_watcher` argument, app.rs:404) and also match `.json` there.
+- Deadlines: the read thread also gets a timer: send `()` at the next deadline. The reader exposes `next_deadline(facts, now) -> Option<f64>` (R/status.rs, the minimum over sessions of `last_t + in_turn_ms` greater than now, and picked-up thresholds); `read_once` stores it in `Feed`; the watcher thread (or `spawn_reader` with `recv_timeout`) signals when it passes. With D2's cache the re-read is cheap; without it a deadline read costs a full read. Alternative: re-run only `status_at` on cached facts (D2 state).
+- Files written: R/status.rs (next_deadline), R/convert.rs and R/model.rs (event fields), R/hooks.rs (offset), S/tail.rs (offset in event), S/live.rs (watch list, timer), S/app.rs (watch list), FE (dedupe; one writer), G/lib.rs (only if event parsing needs `log`/`off`).
+
+Test that fails today and passes after
+- S/live.rs: `a_project_folder_created_after_start_is_read`: start `spawn_watcher`+`spawn_reader` on an empty store, create `store/new-project/<id>.jsonl` with 2 lines, assert a `data` event whose data has that session within 3 s. Today the folder is not in the list, so no read.
+- S/tail.rs: `an_event_carries_its_log_and_offset`; R/hooks.rs: `a_hook_line_carries_its_log_and_offset`; assertion: the same line's (log, off) from the tail and from `read_hook_logs` are equal; fails today (no such fields).
+- R/status.rs: `next_deadline_is_the_first_threshold_after_now`.
+Existing tests that touch it: S/tail.rs tests; S/live.rs `a_hook_line_reaches_the_hub_at_once`; R/tests fp_status_live.rs, fp_status.rs, fp_status_changes.rs; R/hooks.rs unit tests; checks C-029, C-092, C-021.
+Changed lines guessed: 200-300.
+Open facts: how the front handles a `hook` event without `session` in `D.sessionById` (FE:~722 drops it: a hook line for a session not yet in the page is lost, and counted in neither stream nor snapshot until the next data); exact `FE` line numbers are from a grep window, not read in full; whether the page tolerates `Event` fields added.
+
+## D5 One failure count, shown when it happens
+
+Facts: where failures are made and counted
+- Four separate places make a "failed":
+  1. Hook log lines: `hook_line` in R/hooks.rs:10-45 (result `failed` for decision/ev `error|fail|failed|crash` or a truthy `error`, hooks.rs:33-34). There are two more copies of the same rule: S/guard.rs:937-960 (for `/fail`) and S/tail.rs:143 (stream, calls guard's). Snapshot copy goes to `Event`s (R/convert.rs:477-490, `result: h.result`).
+  2. Transcript marks: `stop_hook_summary` with `hookErrors` gives `hook_fail_t` (R/transcript.rs:686-695) -> mark kind `hookfail` (R/snapshot.rs:493-500) -> `Event` with `result: "failed"` and `kind` (R/convert.rs:505-520). Also marks `window` and `unchecked` become "failed" events the same way. Refusals (`deny_t`, transcript.rs:~770) are excluded there (convert.rs:~497 `if mk.kind == "refused" { continue; }`).
+  3. Server `/fail?session&part&result` (S/guard.rs:423-460): rereads the log (`log_items` 462-500) and the transcript (`transcript_items`, 502-): a third path, answering from the files at click time, which is why the failure panel can say "No record of it was found" (it filters `h.session == sid`, `field_truthy(o,"t")`, and only transcripts of `self.folders`: guard.rs:505, the three folders of D3).
+  4. The page: `failFacts()` (FE:427-438) counts nothing; it reads the failed marks drawn in the picture (`#pic [data-ev^="failed|"]`) for the current view, so it counts what the current level draws. In the glue, a mark shows for `MARK_WINDOW = 180` minutes (G/lib.rs:92), and only `e.t > last_owner` (G:646), so a failure disappears after the owner speaks or three hours later: "gone within seconds" after any message. A pass counts 10 minutes (`PASS_WINDOW`, G:93). The Hooks box and the history layer use different windows (History draws all events of the day).
+- Streamed live hook events with result `failed` enter the picture only as pushed calls (`G.tool.push`, FE:~725; glue `the_jump_list_the_pushed_calls...` test G:2232) and are not in `D.events`; the next data reload (`loadLive`, FE:~712) removes pending ones with `ms <= liveMade`, replaces them by the snapshot's version. `FE:745-748` counts base calls per `D.events` only. So Now and History can disagree.
+- Lateness: failures of kind `hookfail` exist only in transcripts (a crashed hook may write no log line). Those need a transcript read: watcher up to 1 s, read gap up to 30 s, read 7-9 s, then the page loads data (D1 figures). The review saw 6 failures show about 11 minutes late (REPORT shortfall 6); this code path adds up to 40 s by design (C-042 limit), so the 11 minutes is not explained by the stated delays alone: open fact (maybe a skipped read, the 15 s tick not triggering a read, or an unwatched folder, D4).
+
+What changes
+- One rule in one place: a `failure` count made by the reader from the three sources, deduplicated by (session, hook, minute) — new function `R/convert.rs::failures(&events) -> Vec<Failure>` with fields `session, part, t, source (log|transcript)`, serialised in `ToolData` as one list; hooks.rs becomes the only `hook_line` (S/guard.rs and S/tail.rs call `reader::hooks::hook_line`; they hold `Json` of the server's own type `js::Json`, so a thin adapter or the shared function takes `serde_json::Value` is needed: a real change of S/js.rs usage, open fact).
+- Stream: a failed hook event (S/tail.rs:143) has `result` already; the page keeps the failure until seen (state held in the page: an "unseen failures" list cleared by opening the panel), and the header count (`failFacts`, FE:427) reads this list instead of the drawn marks.
+- Failure alerts are fleeting by `MARK_WINDOW`/`last_owner` (G:642-650): the alert state must not come from that window; add `unseen: bool` to the glue's state fed by the list. G/lib.rs edits are one writer.
+- Files written: R/hooks.rs, R/convert.rs, R/model.rs, S/guard.rs, S/tail.rs, G/lib.rs, FE. (FE and G also touched by D4: order D4/D5 after one another.)
+
+Test that fails today and passes after
+- R/tests/fp_convert.rs (or new fp_failures.rs): a fixture with one hook-log `failed` line and one transcript `stop_hook_summary` `hookErrors` entry for the same session and hook within one minute; assert `ToolData.failures.len() == 1`; today `events` holds two `failed` events and no `failures` list. A second: same failure listed once in History and Now (G test: `state` at now and at an earlier minute return the same count of unseen failures).
+Existing tests that touch it: R/hooks.rs unit tests (the `failed` test at about line 108), R/tests/fp_convert.rs, S/guard.rs tests of `/fail` (not listed), G/lib.rs tests around 2232 (pushed calls), checks C-021, C-029, C-092.
+Changed lines guessed: 250-400.
+Open facts: the real cause of the 11 min delay; which of the log line and transcript entry arrives first for a crashed hook; hook names in `hookErrors` text (`hook_name(px, ...)`, transcript.rs:539).
+
+## D6 Helper labels (T9) and files a session wrote (T11)
+
+Facts: labels
+- Helpers are built by `list_session` (R/snapshot.rs:166-215): from `<session>/subagents/*.meta.json`; `desc = meta.description`, `kind = word_before_colon(desc)` (snapshot.rs:183-185; R/transcript.rs:202), or "build" when none. Only `kind` is kept: `HelperFiles{name, meta, kind, job}`; then `Helper{id, kind, model, finished, t, stamps}` (snapshot.rs:267-278); `SnapHelper{id (6 chars), kind, model, finished, t0, t1, tokens, ev}` (R/model.rs:134-146); `Helper` in the page data has `id, kind, model, start, end, tokens, parts` (R/model.rs:330-339), built in R/convert.rs:363-380. No label field exists; the full `desc` is dropped at snapshot.rs:184.
+- The hook log's label: tier-hook, fanout-gate and creep-gate log lines hold `desc`, `tu` (the tool-use id), `session`, `agent_id` (seen in `.claude/logs/tier-hook.jsonl`: e.g. `"desc":"Collect cell biology texts"`, `"tu":"toolu_..."`, `"agent_id":null`). `hook_line` (R/hooks.rs:10-45) reads session, sess, decision, ev, error only: the `desc` and `tu` are not read anywhere in R or S (grep for `"desc"` not run; hook_line shows none).
+- A join key exists on the transcript side: the Agent call is a `tool_use` with `id` in the parent transcript (R/transcript.rs:~812-815: `cid = display(get(c,"id"))`, `is_agent(name)` pushes only a time into `r.agents`; its `input.description` is not kept). The helper's own `.meta.json` may hold the same description (it is the source of `kind` today); whether it holds the label's full text, not just a prefix, was not checked: open fact (the owner's report says labels are in the hook log, so the meta file may have the same text or none).
+Facts: files a session wrote
+- Write calls: `is_write_tool` = Write, Edit, MultiEdit, NotebookEdit (R/transcript.rs:226-228). In the fold, for `touch_parts` (transcript.rs:395-397) a write is `ids_by_path(px, line_text(file_path))` = parts of the embedded parts index whose path rules match (`PartsIndex::by_path`, R/embedded.rs:209-211). A file that no part rule matches (such as a report in `research-tree/build/` or under an arbitrary folder) yields no id and is counted nowhere; `place_call` (transcript.rs:299-310) likewise needs `steps_in` or a research/check kind to place it. So a Write to a file the parts index does not name is not counted (the T11 fault: "has used no file yet").
+- `FirstPageFacts.files` (R/model.rs:471) is the session's transcript files (ids), not written files; `FileFacts` (snapshot.rs:1066) has no written-path list. The page's "Its files" view draws `uses` of parts (snapshot.rs `merged_uses`, 589-610).
+
+What changes
+- Labels: keep `desc` in `HelperFiles` (snapshot.rs:166-215) and add `label: String` to `Helper`, `SnapHelper` (R/model.rs:134, 330), `convert.rs:363-380`. Join with the hook log: `hooks::read_hook_logs`/tail keep `desc`, `tu` in `HookLine` (adds fields; same change as D4's offset: one writer for R/hooks.rs and R/model.rs `HookLine`); match the parent's Agent `tool_use` id (add `agent_calls: Vec<(id, t, description)>` to `Transcript`, transcript.rs near 812) to the log's `tu`, then the helper to the call by time and the meta file order; where there is no join, label = `desc` of the meta file, else the kind: shown as "from the meta file" or "from the hook log" with how it is known (owner rule: never show unknown as fact).
+- Files written: `Transcript.wrote: Vec<(String path, f64 t, &'static str tool)>` filled in the fold for each write tool call whatever `px` says (transcript.rs:395-397 region); passed through `Full`->`SnapSession` (`wrote` paths, shortened) -> `Session` in model.rs; `touch_parts` unchanged. A Bash redirect (`redirects`, transcript.rs:243) is added with kind `shell`. With D2's `FoldState` this is one more vec.
+- Files written: R/transcript.rs, R/snapshot.rs, R/hooks.rs, R/model.rs, R/convert.rs, FE and G (display; separate unit).
+
+Test that fails today and passes after
+- R/transcript.rs unit test `a_write_to_an_unnamed_file_is_kept`: transcript with one `Write` tool_use `file_path: "C:/x/report.md"`; assert `t.wrote == [("C:/x/report.md", t, "Write")]`; today no field exists, and `uses` is empty for it (assert shown).
+- R/tests/fp_snapshot.rs: a session with one helper whose meta description is "Collect cell biology texts: ..." and a hook log line `{"session":"<id8>","tu":"<id>","desc":"Collect cell biology texts"}`; assert `helpers[0].label == "Collect cell biology texts"`; fails today (no label).
+Existing tests touching it: R/transcript.rs unit tests (from line 862), R/tests/fp_snapshot.rs, fp_convert.rs, fp_join.rs; the plan.rs readers (R/plan.rs:830, 1040, 1677: separate transcript reads, not changed).
+Changed lines guessed: 150-250.
+Open facts: what the helper meta file holds besides `description`; whether `agent_id` in the log is set for helper-made calls (null in the line seen) and so whether the join by `tu` suffices.
+
+## Files each item writes (one writer per file when ordered)
+- R/hooks.rs: D2, D4, D5, D6. R/model.rs: D3, D4, D5, D6 (D2 maybe). R/convert.rs: D3, D4, D5, D6. R/snapshot.rs: D2, D6. R/transcript.rs: D2, D6. R/lines.rs: D2. R/lib.rs: D2. R/cache.rs: D2. R/status.rs: D4.
+- S/live.rs: D1, D2, D3, D4. S/tail.rs: D1, D4, D5. S/app.rs: D3, D4. S/guard.rs: D3, D5. S/Cargo.toml and RW/Cargo.lock: D1.
+- FE and G/lib.rs: D3 (chip), D4 (dedupe), D5, D6.
+- Suggested order: D2 (cache, transcript.rs split) -> D6 reader fields (same files, after D2) -> D1 (live.rs, tail.rs, Cargo) -> D3 (live.rs, app.rs, model/convert scope) -> D4 -> D5; FE/G edits as one last unit per round.
+
+DONE phaseA-data
