@@ -272,3 +272,29 @@ Answering "Approve downloading that library (`notify` 8.2.2 with `notify-types`,
   r58-1008 (the mistake of the development and its trace), r58-1009 (the download and the telemetry), r58-1010 (the
   cap and the protected files), r58-0120 (the telemetry figures). The ruling records "still to add" named higher
   up in this file are these.
+- Committed by the top session: 58aa136b (this brief, the records, the three investigations' files); not pushed.
+- 23:28 UTC: tool-under proposed 160 M after the telemetry changed U1 (the cache kept between starts) and U3
+  (newest first, a partial scope until the read is whole). The top session's answer: 150 M stands, the figure he
+  agreed; it is a line on what is spent (expected about 131 M), no unit is dropped in advance, the closing run's
+  share is kept in reserve, and a unit that cannot start under the rule stops the build with counted figures.
+- 23:31 UTC (clock read): tool-under handed over before wave 1 with nothing started: its window stood at 224 K
+  against a hand-over line of about 250 K (25.86 M counted: 24.74 M of sizing, 1.12 M of hand-over). The turn was
+  begun by its message, so no session could be started; the next coordinator runs as an Opus helper of the top
+  session (the way recorded on 2026-11-25), started at 23:30 UTC from the state file's section "For the coordinator
+  of phase B": own limit 26 M, helpers counted by their descriptions with `research-tree/build/tools/tokens-self.mjs`,
+  hand-back at a quiet point near 220 K of window. No state file under `research-tree/build/` names the top
+  session, so the fan-out gate holds no cap for it: the 150 M is kept by the coordinator's count, checked by the top
+  session at each hand-back.
+
+## His yes on the pictures and his words on anyone's Claude Code (2026-12-08; recorded by tool-picture, unedited)
+
+- "its not only about memorizing and showcasing my sessions correctly, it should be able to correctly see and fetch
+  correct and complete information and tools from anyones claude code, as a feature of the tool" (record r58-1011).
+- Asked "Are these the screens you want built?" under the page of fourteen pictures: "Yes, these" (record r58-1012;
+  recorded by tool-picture at 23:19 UTC). The pictures, their data, his words on them and the hand-back:
+  `docs/program/session-tool-picture-2026-12-08/` (tool-picture counted 22.52 M of 30 M; it built nothing).
+- 23:33 UTC (clock read; record r58-1011's note says 23:35, which was not read from the clock): his words on anyone's
+  Claude Code sent to the coordinator of step 1 (a test set laid out as another person's machine, nothing resting on
+  his set-up); the sizing of the screens' build started as an Opus helper of the top session (own limit 12 M, at most
+  two readers of 5 M at a time, 20 M in all), writing `research-tree/build/TOOL-SCREENS-STATE.md`. Meter at 23:32 UTC:
+  five-hour 17 %, week 75 %, Fable week 35 %. The top session's window stood at 388 K of its 500 K line.
