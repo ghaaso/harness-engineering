@@ -293,6 +293,9 @@ const WASM_PICTURE: &[u8] = include_bytes!("../../../app/src-tauri/front/wasm/pi
 const WASM_GLUE_JS: &[u8] = include_bytes!("../../../glue/js/glue.js");
 /// The plan view's script (the glue's second half; the page loads it once, after glue.js).
 const WASM_PLANVIEW_JS: &[u8] = include_bytes!("../../../glue/js/planview.js");
+/// The two slots for later units (the connection line and the receipts); empty until their units fill them.
+const WASM_CONNECTION_JS: &[u8] = include_bytes!("../../../glue/js/connection.js");
+const WASM_RECEIPTS_JS: &[u8] = include_bytes!("../../../glue/js/receipts.js");
 
 /// `GET /wasm/<name>`: the module and its scripts; any other script of the page (the plan view) is read from
 /// `<front>/wasm/<name>` when the name is plain (letters, digits, `_`, `-`, `.`, no folder).
@@ -315,6 +318,8 @@ fn serve_wasm<W: std::io::Write>(stream: &mut W, ctx: &Ctx, name: &str) -> std::
         "picture_bg.wasm" => Some(std::borrow::Cow::Borrowed(WASM_PICTURE)),
         "glue.js" => Some(std::borrow::Cow::Borrowed(WASM_GLUE_JS)),
         "planview.js" => Some(std::borrow::Cow::Borrowed(WASM_PLANVIEW_JS)),
+        "connection.js" => Some(std::borrow::Cow::Borrowed(WASM_CONNECTION_JS)),
+        "receipts.js" => Some(std::borrow::Cow::Borrowed(WASM_RECEIPTS_JS)),
         _ => std::fs::read(ctx.front.join("wasm").join(name))
             .ok()
             .map(std::borrow::Cow::Owned),
