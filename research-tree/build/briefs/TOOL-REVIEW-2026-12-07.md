@@ -393,3 +393,37 @@ of it start a successor" (record r58-1014).
 
 - To tell him when he is back: what landed and the counted tokens; the test data (restored or not, and what is owed);
   that the folders' removal is unexplained; the screens' first stage if started; the 205 M question still his.
+
+## The successor top session, tool-top2 (8 December, from 06:52 UTC; times read from the clock)
+
+- 06:52: read in (this file, the two state files, the standing brief, his records). Meter: five-hour 17 %, week 83 %,
+  Fable week 43 %. Caps as handed over: 45 M under the screen (phase C), 205 M for the screens.
+- 06:55: phase C written into `research-tree/build/tool-repair/COORDINATOR-BRIEF.md` (units tr-L2 the look at the newly
+  failing level-2 checks, tr-U10, tr-U13 the cache between starts, tr-U14 the two floors, tr-U15 the closing run; no
+  mechanism added to pass a check, r58-1014) and coordinator C1 started as an Opus helper. The screens' standing brief
+  written: `research-tree/build/tool-screens/COORDINATOR-BRIEF.md`.
+- 06:57: three findings of his on the running program, relayed by the old top session, recorded as rulings tt2-0001
+  (a Hooks row of this repository's hooks under a project that has none), tt2-0002 (the answer panel shows too little,
+  the output file cannot be seen, the files view says none) and tt2-0003 (starter not known over seven sessions):
+  `docs/program/session-tool-owner-findings-2026-12-08/OWNER-WORDS.md` with the three screenshots.
+- 06:59 to 07:03: three Sonnet look-ins, nothing changed, 4.79 M together (1.00, 2.72, 1.07), counted inside the
+  205 M: `research-tree/build/tool-screens/findings/F1-starters.md`, `F2-files-and-output.md`, `F3-hooks-row.md`
+  (records tt2-0100 to tt2-0102). Causes: one app session on two transcript files read as two starters; a files view
+  that draws only this repository's indexed parts, reads kept nowhere; a Hooks row drawn from a fixed table tied to
+  no session. Cut as units ts-F1, ts-F2, ts-F3 (limits 6.5, 13, 13 M), built first in the screens' build.
+- 07:04: the screens' coordinator D1 started (Opus helper, limit 14 M): ts-F1 at once; ts-F2, ts-F3, ts-S0 when
+  tr-U10 has landed; ts-S1 when tr-U14 has landed. Step 1's last units and the screens run side by side with one
+  lander and one cargo lane; the closing run measures its timings behind a marker file while no other unit compiles.
+- 07:05: C1 handed back early (4.58 M). Landed: tr-U14 (c449cec7, 4.70 M, record tc1-0100). **The steady read's floor
+  was NOT moved:** the 788,267 bytes are mostly 61 re-reads of one 8,280-byte settings file (496,800 bytes) that the
+  design does not call for; the design's own reads come to 291,467 bytes, under the floor of 292,235. So C-053 keeps
+  failing, CHECKS.md names the re-read as accepted by him (r58-1014), no code changed. The hook line's floor (C-041)
+  is now 20 ms, the line tr-U2's design set before anything was measured, in place of the old tool's 3 ms.
+  **tr-L2 was not run:** the creep gate refused its read helper (the word "checks" in its description), and the app's
+  permission classifier refused a renamed start; neither was worked round. In its place the closing run lists every
+  failing level-2 check with its cause (`tool-repair/tr-L2/FINDINGS.md` says so). tr-U10's first builder stopped on
+  the cargo-loop gate at 1.17 M; a second builder and tr-U13 were still running.
+- 07:06: coordinator C2 started (Opus helper, limit 6 M) for the rest of phase C: the two running units' landings,
+  then tr-U15. Phase C counted 14.6 M of 45 M at 07:05. Meter at 07:05: five-hour 31 %, week 85 %, Fable week 44 %.
+- A slip of the top session, put right: commit ff42c683 of 06:58 named `library/INDEX.md` in its path list and so took in
+  the uncommitted board of the library round; commit 9e0c4e14 put the committed file back, the working file untouched.

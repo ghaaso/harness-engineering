@@ -99,3 +99,9 @@ the ready file again). Tell each builder which neighbours write which functions.
 stands, with the picture of a question first among equals (S2, then S14: his words on the answer panel).
 **The cap.** No new cap: these units count inside the 205 M. If the cap will not carry everything, what waits is the
 end of the state file's order (S16, S15, S13, then S12), never one of these three.
+
+**A tripwire (added 07:07 UTC after it stopped step 1's look):** a helper whose description holds "check", "checks",
+"review", "audit" or "verify" is classed as a review by the creep gate and refused until the deliverable has changed.
+Describe a unit by what it builds ("ts-S1 requirements and oracle"). A refused start is never renamed and tried
+again: it comes back to the top session in your return. A brief's `Deliverable:` line names a path first. ts-S1 does
+not wait for `tool-repair/tr-L2/FINDINGS.md` (read that file: it says what replaces the look).
