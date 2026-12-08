@@ -638,7 +638,29 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     if (!SERVED) return setBody(d, '<div class="pmsg">' + HOWTO + '</div>');
     getJson('/file?path=' + encodeURIComponent(rel)).then(function (j) { setBody(d, fileHtml(rel, j), j.ok && !j.dir ? rel + ' · ' + j.text.split('\n').length + ' lines' + (d.first ? ' · the first of this part’s files' : '') : ''); });
   }
+  // a file known by its path (id 'path:' and the path): the session that read or wrote it by a call, and its text from the
+  // server's /session-file, which serves only a path that session's data lists
+  function openPathFile(id) {
+    var want = id.slice(5), hit = null;
+    (D.sessions || []).some(function (s) {
+      return ['wrote', 'read'].some(function (k) {
+        return (s[k] || []).some(function (u) { if (u.tool !== 'shell' && String(u.path).replace(/\/g, '/') === want) { hit = { sid: s.id, path: u.path }; return true; } return false; });
+      });
+    });
+    if (!hit) return;
+    var name = hit.path.split(/[\/]/).pop();
+    openPane({ key: 'f:' + id, kind: 'file', title: name, rel: hit.path, sub: hit.path, sid: hit.sid, load: loadSessionFile });
+  }
+  function loadSessionFile(d) {
+    if (!SERVED) return setBody(d, '<div class="pmsg">' + HOWTO + '</div>');
+    getJson('/session-file?session=' + encodeURIComponent(d.sid) + '&path=' + encodeURIComponent(d.rel)).then(function (j) {
+      var when = j.ok && j.mtime ? '<div class="pmsg">The file as it is now (last changed ' + esc(new Date(j.mtime).toLocaleString()) + '); the session read or wrote it by a tool call.</div>' : '';
+      setBody(d, when + fileHtml(d.rel, j), j.ok ? d.rel + ' · ' + j.text.split('
+').length + ' lines' : '');
+    });
+  }
   function openPart(id) {
+    if (id.indexOf('path:') === 0) return openPathFile(id);
     var p = D.partById[id]; if (!p) return;
     var rel = relOf(id), one = rel && !/[{*<]/.test(rel);
     openPane({ key: 'f:' + id, kind: p.group === 'Hooks' ? 'hook' : 'file', title: p.name, rel: one ? rel : '', sub: rel || p.file || '', first: !!X.files[id] && X.files[id] !== p.file, load: loadPart });
@@ -748,7 +770,8 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   window.addEventListener('resize', resized);
 
   // ---------- live: the same page fed by the server ----------
-  var MEASURED = { links: { parts: {} }, rw: X.rw || {} };
+  // reads and writes come from each session's own read and wrote lists in the data (the glue); no table of the page's own
+  var MEASURED = { links: { parts: {} } };
   Object.keys(X.links || {}).forEach(function (from) {
     var rows = []; X.links[from].forEach(function (l) { for (var i = 0; i < (l[1] || 1); i++) rows.push({ to: l[0], file: l[2], line: l[3] }); });
     MEASURED.links.parts[from] = rows;

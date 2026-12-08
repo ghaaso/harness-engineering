@@ -6,7 +6,7 @@
 
 use super::draw::{Attr, Layer, Seg, Tag, Val};
 use super::hits::FileAnchor;
-use super::input::{Link, ReadWrite};
+use super::input::{Link, Part, PathUse, ReadWrite, Session};
 use super::js;
 use super::parts::{part_has_file, part_is_file};
 use super::shapes::{TextSpec, colors, icon, text};
@@ -39,6 +39,9 @@ pub struct FileSlot {
     pub self_used: bool,
     pub helpers: f64,
     pub rw: Option<ReadWrite>,
+    /// The path as the session's call gave it, for a file known by its path and named by no part (its id is
+    /// [`path_id`] of it); `None` for a part's file.
+    pub path: Option<String>,
     pub extra: Extra,
     /// Index into `Files::folders`.
     pub folder: usize,
@@ -108,6 +111,119 @@ pub fn folder_of(file: &str) -> String {
     match head.rfind('/').and_then(|i| head.get(..i)) {
         None => "repository root".to_string(),
         Some(dir) => dir.split('/').take(2).collect::<Vec<_>>().join("/"),
+    }
+}
+
+/// The id of a file known by its path, not by a part: `path:` and the path with forward slashes.
+#[must_use]
+pub fn path_id(path: &str) -> String {
+    format!("path:{}", path.replace('\\', "/"))
+}
+
+/// The last name of a path and the folder it lies in, slashes either way.
+fn split_path(path: &str) -> (&str, &str) {
+    let p = path.trim_end_matches(['/', '\\']);
+    match p.rfind(['/', '\\']) {
+        Some(i) => (
+            p.get(i.saturating_add(1)..).unwrap_or(p),
+            p.get(..i).unwrap_or(""),
+        ),
+        None => (p, ""),
+    }
+}
+
+/// The part a path names, by the rule "the path is the part's file, or ends with `/` and it" (worked out): only a part
+/// that is one file of at least two names (`a/b.md`, no pattern), so a bare name in another project is not taken for it.
+fn part_of_path<'a>(parts: &'a BTreeMap<String, Part>, path: &str) -> Option<&'a str> {
+    let p = path.replace('\\', "/");
+    parts
+        .iter()
+        .find(|(_, part)| {
+            part.file.as_deref().is_some_and(|f| {
+                f.contains('/')
+                    && !f.contains(['{', '*', '<', ','])
+                    && (p == f || p.ends_with(&format!("/{f}")))
+            })
+        })
+        .map(|(id, _)| id.as_str())
+}
+
+/// One file a session read or wrote, by path: its key (a part id or [`path_id`]), the path (`None` for a part), its
+/// reads and writes, its last use.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PathRw {
+    pub key: String,
+    pub path: Option<String>,
+    pub rw: ReadWrite,
+    pub last: f64,
+}
+
+/// A session's reads and writes by file, from its own `read` and `wrote` lists (recorded in its transcript), first used
+/// first; only uses that began by `until`. One rule for the picture and the glue.
+#[must_use]
+pub fn session_rw(parts: &BTreeMap<String, Part>, s: &Session, until: f64) -> Vec<PathRw> {
+    let mut out: Vec<(f64, PathRw)> = Vec::new();
+    let mut add = |u: &PathUse, write: bool| {
+        if u.path.is_empty() || u.start > until {
+            return;
+        }
+        let (key, path) = match part_of_path(parts, &u.path) {
+            Some(id) => (id.to_owned(), None),
+            None => (path_id(&u.path), Some(u.path.clone())),
+        };
+        let at = match out.iter().position(|(_, x)| x.key == key) {
+            Some(at) => at,
+            None => {
+                out.push((
+                    u.start,
+                    PathRw {
+                        key,
+                        path,
+                        rw: ReadWrite::default(),
+                        last: u.end,
+                    },
+                ));
+                out.len().saturating_sub(1)
+            }
+        };
+        if let Some((first, x)) = out.get_mut(at) {
+            if write {
+                x.rw.write += u.n;
+            } else {
+                x.rw.read += u.n;
+            }
+            *first = js::min(*first, u.start);
+            x.last = js::max(x.last, u.end);
+        }
+    };
+    for u in &s.read {
+        add(u, false);
+    }
+    for u in &s.wrote {
+        add(u, true);
+    }
+    js_sort(out, |a, b| js::cmp_num(a.0, b.0))
+        .into_iter()
+        .map(|(_, x)| x)
+        .collect()
+}
+
+/// The folder box of a file known by its path: the name of the folder it lies in, or that folder's whole path when
+/// another drawn path lies in a different folder of the same name.
+fn path_folder(path: &str, all: &[&str]) -> String {
+    let (_, dir) = split_path(path);
+    let (last, _) = split_path(dir);
+    if dir.is_empty() {
+        return "no folder named".to_owned();
+    }
+    let clash = all.iter().any(|o| {
+        let (_, d) = split_path(o);
+        d != dir && split_path(d).0 == last
+    });
+    if clash {
+        dir.replace('\\', "/")
+    } else {
+        last.to_owned()
     }
 }
 
@@ -198,6 +314,21 @@ impl Gather<'_> {
         Some(i)
     }
 
+    /// The file of a path no part names, made when there is none.
+    fn get_path(&mut self, id: &str, path: &str) -> usize {
+        if let Some(&i) = self.at.get(id) {
+            return i;
+        }
+        let i = self.slots.len();
+        self.slots.push(FileSlot {
+            id: id.to_string(),
+            path: Some(path.to_owned()),
+            ..FileSlot::default()
+        });
+        self.at.insert(id.to_string(), i);
+        i
+    }
+
     fn slot(&mut self, i: Option<usize>) -> Option<&mut FileSlot> {
         i.and_then(|i| self.slots.get_mut(i))
     }
@@ -221,6 +352,14 @@ fn links_of(ctx: &Ctx<'_>, from: Option<&Vec<Link>>) -> Vec<(String, Link)> {
 
 fn part_name<'a>(ctx: &'a Ctx<'_>, id: &str) -> &'a str {
     ctx.day.parts.get(id).map_or("", |p| p.name.as_str())
+}
+
+/// The name a file slot shows: its part's name, or the last name of its path.
+fn slot_name<'a>(ctx: &'a Ctx<'_>, e: &'a FileSlot) -> &'a str {
+    match &e.path {
+        Some(p) => split_path(p).0,
+        None => part_name(ctx, &e.id),
+    }
 }
 
 fn part_file<'a>(ctx: &'a Ctx<'_>, id: &str) -> &'a str {
@@ -276,6 +415,31 @@ pub fn lay_files(ctx: &Ctx<'_>, tree: &Tree, hs: &[HelperSlot]) -> Files {
             }
         }
     }
+    // every file the session (and the files joined into it) read or wrote by a call, whatever project it lies in
+    let own = ctx.day.sessions.get(foc.session);
+    let joined = own.and_then(|s| s.joined.as_deref());
+    for s in ctx.day.sessions.iter().filter(|s| {
+        own.is_some_and(|o| std::ptr::eq(*s, o))
+            || (joined.is_some() && s.joined.as_deref() == joined)
+    }) {
+        for u in session_rw(&ctx.day.parts, s, ctx.cfg.now) {
+            let i = match &u.path {
+                Some(p) => Some(g.get_path(&u.key, p)),
+                None => g.get(&u.key, true),
+            };
+            let lit = ctx.cfg.now - u.last <= 10.0;
+            if let Some(e) = g.slot(i) {
+                let mut rw = e.rw.unwrap_or_default();
+                rw.read = js::max(rw.read, u.rw.read);
+                rw.write = js::max(rw.write, u.rw.write);
+                e.rw = Some(rw);
+                e.self_used = true;
+                if lit {
+                    e.lit = true;
+                }
+            }
+        }
+    }
     let mut lout: Vec<(String, Link)> = Vec::new();
     let mut lin: Vec<(String, Link)> = Vec::new();
     let mut n_fold = 0.0;
@@ -315,10 +479,14 @@ pub fn lay_files(ctx: &Ctx<'_>, tree: &Tree, hs: &[HelperSlot]) -> Files {
     } else {
         part_name(ctx, sel)
     };
+    let paths: Vec<&str> = slots.iter().filter_map(|e| e.path.as_deref()).collect();
     let first: Vec<String> = slots
         .iter()
         .map(|e| match e.extra {
-            Extra::No => folder_of(part_file(ctx, &e.id)),
+            Extra::No => match &e.path {
+                Some(p) => path_folder(p, &paths),
+                None => folder_of(part_file(ctx, &e.id)),
+            },
             Extra::Sel => format!("picked, not used by {}", foc.tag),
             Extra::Out => format!("{sn} names these too (not used by {})", foc.tag),
             Extra::In => format!("these name {sn} (not used by {})", foc.tag),
@@ -335,7 +503,7 @@ pub fn lay_files(ctx: &Ctx<'_>, tree: &Tree, hs: &[HelperSlot]) -> Files {
         .map(|(e, n)| {
             let few = count.get(n.as_str()).is_some_and(|&c| c < 3);
             let slash = n.find('/').is_some_and(|i| i > 0);
-            if e.extra == Extra::No && slash && few {
+            if e.extra == Extra::No && e.path.is_none() && slash && few {
                 n.split('/').next().unwrap_or("").to_string()
             } else {
                 n.clone()
@@ -389,7 +557,7 @@ pub fn lay_files(ctx: &Ctx<'_>, tree: &Tree, hs: &[HelperSlot]) -> Files {
     let (mut frow, mut fci, mut all_w) = (0_usize, 0_usize, 0.0);
     for (fi, f) in folders.iter_mut().enumerate() {
         let by_name = |a: &usize, b: &usize| {
-            let name = |i: &usize| slots.get(*i).map_or("", |e| part_name(ctx, &e.id));
+            let name = |i: &usize| slots.get(*i).map_or("", |e| slot_name(ctx, e));
             js::cmp_str_lt(name(a), name(b))
         };
         f.files = js_sort(std::mem::take(&mut f.files), by_name);
@@ -525,6 +693,16 @@ fn rel_of(files: &Files, id: &str, sn: &str) -> String {
     }
 }
 
+/// The tooltip of a file known by its path: the path, how it is known, its reads and writes in the session's run.
+fn path_tip(path: &str, rw: Option<ReadWrite>) -> String {
+    let rw = rw.unwrap_or_default();
+    format!(
+        "{path} · recorded: the session's tool calls read it {} times and wrote it {} times in its run · double-click shows it at the side",
+        num_str(rw.read),
+        num_str(rw.write)
+    )
+}
+
 /// The tooltip of a file: its path, its reads and writes, its links.
 fn file_tip(e: &FileSlot, path: &str, lo: Option<&Link>, li: Option<&Link>) -> String {
     let mut tip = path.to_string();
@@ -621,12 +799,18 @@ pub fn draw_files(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, files: &mut Files, ou
                 continue;
             };
             let part = ctx.day.parts.get(&e.id);
-            let pname = part.map_or("", |p| p.name.as_str());
-            let pfile = part.and_then(|p| p.file.as_deref()).unwrap_or("");
+            let pname = slot_name(ctx, e);
+            let pfile = match &e.path {
+                Some(p) => p.as_str(),
+                None => part.and_then(|p| p.file.as_deref()).unwrap_or(""),
+            };
             let group = part.map_or("", |p| p.group.as_str());
             let bx = x0 + e.dx;
             let by = f.y + e.dy;
-            let tail = pfile.strip_prefix(&format!("{}/", f.name)).unwrap_or(pfile);
+            let tail = match &e.path {
+                Some(p) => split_path(p).1,
+                None => pfile.strip_prefix(&format!("{}/", f.name)).unwrap_or(pfile),
+            };
             let is_sel = e.id == sel;
             let lo = files.lout.iter().find(|(k, _)| *k == e.id).map(|(_, l)| l);
             let li = files.lin.iter().find(|(k, _)| *k == e.id).map(|(_, l)| l);
@@ -658,7 +842,10 @@ pub fn draw_files(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, files: &mut Files, ou
                 h: e.h,
                 act: &format!("f:{}", e.id),
                 back: false,
-                tip: &file_tip(e, pfile, lo, li),
+                tip: &match &e.path {
+                    Some(p) => path_tip(p, e.rw),
+                    None => file_tip(e, pfile, lo, li),
+                },
             });
             if dim {
                 out.list.open(Tag::G, &[(Attr::Opacity, Val::Num(0.38))]);

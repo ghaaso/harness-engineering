@@ -155,6 +155,26 @@ pub struct Session {
     /// it ([`SessionFiles::owners`]). `None` where none or several name it: the file is its own session (R-090: a join is
     /// never guessed from tags, names or times). Set when the day is read, never by the data's session itself.
     pub joined: Option<String>,
+    /// Every file it or its helpers wrote by a call, by path, whatever project it lies in (the reader's `wrote`;
+    /// recorded in its transcript). Empty when the data carries none.
+    pub wrote: Vec<PathUse>,
+    /// Every file or folder it or its helpers read by a call (`Read`, `Grep`, `Glob`), by path (the reader's `read`).
+    pub read: Vec<PathUse>,
+}
+
+/// One path a session read or wrote by calls, as the reader joins them: the path as the first call gave it, the first
+/// and the last call (minutes), how many calls, the first call's tool.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct PathUse {
+    pub path: String,
+    #[serde(default)]
+    pub start: f64,
+    #[serde(default)]
+    pub end: f64,
+    #[serde(default)]
+    pub n: f64,
+    #[serde(default)]
+    pub tool: String,
 }
 
 /// A session as the data writes it: `start` and `end` (`null` while it runs) where its times are known, else a
@@ -172,6 +192,10 @@ struct SessionWire {
     segs: Vec<[f64; 2]>,
     helpers: Vec<Helper>,
     waits: Vec<Wait>,
+    #[serde(default)]
+    wrote: Vec<PathUse>,
+    #[serde(default)]
+    read: Vec<PathUse>,
 }
 
 impl From<SessionWire> for Session {
@@ -185,6 +209,8 @@ impl From<SessionWire> for Session {
             helpers: w.helpers,
             waits: w.waits,
             joined: None,
+            wrote: w.wrote,
+            read: w.read,
         }
     }
 }
@@ -446,11 +472,13 @@ pub struct Config {
     pub places: BTreeMap<String, [f64; 2]>,
 }
 
-/// What the files view reads that does not change with the minute: `cfg.links` and `cfg.rw`.
+/// What the files view reads that does not change with the minute: `cfg.links`, and `rw`: each session's reads and
+/// writes by file, made from the session's own `read` and `wrote` lists ([`super::files::session_rw`]), never from a
+/// table frozen into the page.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct FileFacts {
     pub links: Links,
-    /// `cfg.rw(sessionId)`: per session, its files' reads and writes in their key order.
+    /// Per session, its files' reads and writes in their key order: a part id, or `path:` and the path.
     pub rw: BTreeMap<String, Vec<(String, ReadWrite)>>,
 }
 
@@ -462,7 +490,7 @@ pub struct FileUse {
 }
 
 /// Reads and writes of one file today (`rw[part]`).
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
 pub struct ReadWrite {
     #[serde(default)]
     pub read: f64,
