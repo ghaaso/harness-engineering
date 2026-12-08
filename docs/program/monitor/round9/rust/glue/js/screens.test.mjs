@@ -147,3 +147,30 @@ test('every screen has its slot script, served and naming its own screen', () =>
   Screens.slot('away', null);
   assert.equal(Screens.renderer('away'), null, 'an empty slot: the plain renderer draws it');
 });
+
+test('every control that sends screens:open opens its screen or says it is not built; none does nothing (R-094)', () => {
+  const now = fs.readFileSync(path.join(HERE, 'screen-now.js'), 'utf8');
+  for (const t of ['question', 'tree', 'away', 'older']) assert.ok(now.includes("'" + t + "'") || now.includes('data-open="' + t + '"'), 'screen-now.js sends ' + t);
+  const html = fs.readFileSync(path.join(HERE, '../../app/src-tauri/front/index.html'), 'utf8');
+  assert.ok(html.includes("addEventListener('screens:open'"), 'the page listens for screens:open');
+  assert.ok(html.includes('Screens.answer(SCR, ev.detail)'), 'and answers it through the frame');
+  assert.ok(html.includes('id="scrnote"'));
+  for (const name of Screens.NAMES) {
+    const p = page(), before = p.r.depth();
+    const a = Screens.answer(p.r, { screen: name, args: name === 'session' ? { session: 'a1' } : {} });
+    if (Screens.BUILT.includes(name)) {
+      assert.equal(a.opened, true, name);
+      assert.equal(p.on, name === 'now' ? 'now' : name, name + ' opens');
+      assert.equal(a.message, '');
+    } else {
+      assert.equal(a.opened, false, name);
+      assert.match(a.message, /is not built yet/, name + ' says so');
+      assert.ok(a.message.includes(Screens.TITLES[name]), 'names the screen');
+      assert.equal(p.r.depth(), before, name + ' does nothing else');
+      assert.equal(p.on, 'now');
+    }
+  }
+  for (const name of ['tree', 'away', 'handover', 'refused', 'tokens', 'find', 'older']) assert.ok(!Screens.BUILT.includes(name), name + ' is not built in this round');
+  assert.equal(Screens.answer(page().r, { screen: 'nowhere' }).opened, false);
+  assert.match(Screens.answer(page().r, null).message, /cannot open anything/);
+});

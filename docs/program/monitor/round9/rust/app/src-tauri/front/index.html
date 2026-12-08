@@ -50,6 +50,8 @@ button { font: inherit; color: inherit; }
 .cnt.mk-nk { background: #fff; color: #566272; border: 1px dashed #8691a0; font-weight: 400; }
 /* a screen other than Now: drawn over the picture, which stays as he left it behind it */
 #screen { position: absolute; inset: 0; z-index: 3; overflow: auto; background: #fff; padding: 22px 48px 40px; box-sizing: border-box; font-size: 16px; line-height: 1.45; }
+#scrnote { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 6; margin: 0; padding: 8px 14px; background: #1b1b1b; color: #fff; border-radius: 6px; font-size: 15px; max-width: 90vw; }
+#scrnote[hidden] { display: none; }
 #screen h2 { font-size: 21px; margin: 0 0 14px; }
 #screen .sts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 #screen .serr { color: #b3261e; }
@@ -258,6 +260,7 @@ text.nk { font-style: italic; fill: #566272; }
 </svg>
 </div>
 <div id="side" hidden></div>
+<p id="scrnote" role="status" aria-live="polite" hidden></p>
 <section id="screen" hidden tabindex="-1" aria-label="Screen"></section>
 </div>
 <div id="replay">
@@ -897,7 +900,8 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       if (s === 'now') { stg.scrollTop = p.y || 0; stg.scrollLeft = p.x || 0; } else scrEl.scrollTop = p.sy || 0;
     },
     show: function (e) {
-      var now = e.screen === 'now';
+      var now = e.screen === 'now', nt = $('scrnote');
+      if (nt) nt.hidden = true;
       scrEl.hidden = now;
       if (!now) { scrDraw(e); scrEl.focus({ preventScroll: true }); }
       scrHead(); document.title = scrTitle() || (page === 'history' ? 'Sessions: history' : 'Sessions: now');
@@ -919,6 +923,12 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     SCR.start(location.hash);
     function go(ev) { var b = ev.target.closest && ev.target.closest('[data-screen]'); if (b) { closeSheet(); jumpClose(); SCR.open(b.getAttribute('data-screen')); } }
     $('screens').addEventListener('click', go); $('screensEnd').addEventListener('click', go);
+    // the controls inside a screen (See its sessions, the away link, Older) send screens:open: a built screen opens, any other
+    // says in plain words that it is not built yet (R-094)
+    document.addEventListener('screens:open', function (ev) {
+      var a = window.Screens.answer(SCR, ev.detail), n = $('scrnote');
+      if (n) { n.textContent = a.message; n.hidden = !a.message; }
+    });
     document.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('[data-keys]')) { if (keysEl.hidden) keysOpen(); else keysClose(); } });
     scrEl.addEventListener('scroll', function () { if (!scrMoveT) scrMoveT = setTimeout(function () { scrMoveT = 0; SCR.moved(); }, 250); });
     // before the picture's keys (glue.js listens on the document): ?, and Esc on a screen other than Now; on such a
