@@ -33,6 +33,11 @@ function stand(queue = [], opts = {}) {
         calls.fetches.push({ url, method: init?.method ?? 'GET' })
         if (opts.down) throw new Error('connect ECONNREFUSED 127.0.0.1:7419')
         const u = new URL(url)
+        if (opts.port && u.port !== String(opts.port)) {
+          // another program holds 7419; nobody listens on the ports between it and the program's
+          if (u.port === '7419') return { status: 200, ok: true, headers: {}, text: '<html>another program</html>' }
+          throw new Error('connect ECONNREFUSED 127.0.0.1:' + u.port)
+        }
         if (u.pathname === '/relay') {
           const items = queue.splice(0)
           return { status: 200, ok: true, headers: {}, text: JSON.stringify({ ok: true, items }) }
@@ -168,4 +173,17 @@ test('the reports carry no times of the mod: the program stamps each line with i
     assert.equal(r.at, undefined)
     assert.equal(r.ms, undefined)
   }
+})
+
+test('with 7419 held by another program it finds the program on the port it bound, and reports there', async () => {
+  const { calls, tick } = await loaded([{ id: 'r10', kind: 'answer', text: 'Go on' }], { port: 7421 })
+  await tick()
+  await tick()
+  await tick()
+  const ports = calls.fetches.map((f) => new URL(f.url).port)
+  assert.deepEqual(ports.slice(0, 3), ['7419', '7420', '7421'])
+  assert.deepEqual(calls.submits, [{ text: 'Go on', asUser: true }])
+  assert.ok(calls.fetches.filter((f) => f.method === 'POST').every((f) => new URL(f.url).port === '7421'))
+  await tick()
+  assert.equal(new URL(calls.fetches.at(-1).url).port, '7421')
 })

@@ -282,7 +282,8 @@ impl<L: Launcher> Fences<L> {
         }
     }
 
-    /// The fences with the live relay: each entry the outbox writes is also queued for its session's mod.
+    /// The fences with the live relay: an entry that fits its session now is written to the outbox and queued for the
+    /// session's mod, and the reply says what the relay did with it; one that does not fit is refused unwritten.
     #[must_use]
     pub fn with_relay(mut self, relay: Arc<Relay>) -> Self {
         self.relay = Some(relay);
@@ -315,9 +316,12 @@ impl<L: Launcher> Fences<L> {
             Route::Fail => self.fail(req.query),
             Route::Open => self.open(req.query),
             Route::Outbox => match relay {
-                Some(r) => outbox::queue_then(&self.outbox, req.body, |e| {
-                    r.accept(e);
-                }),
+                Some(r) => outbox::queue_then(
+                    &self.outbox,
+                    req.body,
+                    |e| r.check(e),
+                    |e| r.accept(e).receipt(),
+                ),
                 None => outbox::queue(&self.outbox, req.body),
             },
             Route::RelayTake(r) => r.take_reply(req.query),

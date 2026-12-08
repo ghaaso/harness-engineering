@@ -6,7 +6,8 @@
 //! Without `--repo` the repository is the folder the program was started in (the plugin starts it in the project);
 //! without `--front` the outbox lives in the program's own data folder.
 //!
-//! FM-33: when 7419 is taken by another program, the server takes another free port on 127.0.0.1 and the window loads
+//! FM-33: when 7419 is taken by another program, the server takes the next free port of `server::app::PORTS` on
+//! 127.0.0.1 (the sessions' relay mod asks the same list, so it finds the program there) and the window loads
 //! that. The page's origin then differs, so what the page keeps in `localStorage` also lives in a file the program
 //! owns (`page-settings.json` in its data folder): restored into the page before its scripts run, saved on each change.
 //!
@@ -274,11 +275,28 @@ fn options(front: PathBuf) -> Result<Options, Box<dyn std::error::Error>> {
     )?)
 }
 
-/// Binds `port` on 127.0.0.1; when another program holds it, another free port there (FM-33).
+/// Binds `port` on 127.0.0.1; when another program holds it, the first free port of [`app::PORTS`] (FM-33), the list the
+/// plug-in's relay mod asks in the same order, so the mod finds the program wherever it is; when every one is held, any
+/// free port (the window still opens; the mod cannot find it, and the log says so).
 fn bind_or_free(port: u16) -> Result<TcpListener, ServeError> {
     app::bind(port).or_else(|taken| {
-        live::log(&format!("{taken}; the server takes another free port"));
-        app::bind(0)
+        live::log(&format!(
+            "{taken}; the server takes the first free port of {:?}",
+            app::PORTS
+        ));
+        app::PORTS
+            .iter()
+            .filter(|&&p| p != port)
+            .find_map(|&p| app::bind(p).ok())
+            .map_or_else(
+                || {
+                    live::log(
+                        "every port of the list is held: the server takes any free port, which the sessions' relay cannot find",
+                    );
+                    app::bind(0)
+                },
+                Ok,
+            )
     })
 }
 
@@ -418,6 +436,10 @@ mod tests {
         let other = port_of(&got);
         assert_ne!(other, taken);
         assert_ne!(other, 0);
+        assert!(
+            app::PORTS.contains(&other),
+            "{other} is not in the list the relay mod asks"
+        );
         drop(held);
         drop(got);
         let free = app::bind(0).map(|l| port_of(&l));

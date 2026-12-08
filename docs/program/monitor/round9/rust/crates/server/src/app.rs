@@ -2,7 +2,8 @@
 //!
 //! - `GET /` and `GET /index.html`: the page (`<front>/index.html`, read fresh each time).
 //! - `GET /data.json`: the latest page data; 503 until the first read step has finished.
-//! - `GET /live`: server-sent events: `data {madeMs}`, `hook {t, ms, session, part, result}`, `tick` every 15 s.
+//! - `GET /live`: server-sent events: `data {madeMs}`, `hook {t, ms, session, part, result}`, `receipt {id, session,
+//!   state, at, reason?}` (what became of an answer or a stop, `answer.rs`), `tick` every 15 s.
 //! - `GET /file`, `GET /fail`, `GET /open`, `POST /outbox`: the fences ([`Fences::handle`]).
 //! - `GET /relay`, `POST /relay/report`: the live answer and stop for the sessions' mods ([`Relay`]), behind the same
 //!   fence; its log is `<front>/live/relay.jsonl`, next to the outbox.
@@ -30,6 +31,10 @@ use crate::tail::Tail;
 
 /// The port in release use.
 pub const PORT: u16 = 7419;
+/// The ports the window program takes, in order, when [`PORT`] is held by another program (FM-33). The plug-in's relay
+/// mod (`plugin/hooks/relay.mjs`, its `PORTS`) asks the same list in the same order, so it finds the port the program
+/// really bound on any machine, with no file and no setting.
+pub const PORTS: [u16; 10] = [7419, 7420, 7421, 7422, 7423, 7424, 7425, 7426, 7427, 7428];
 /// The address listened on: this computer only.
 pub const HOST: &str = "127.0.0.1";
 /// A connection that sends nothing for this long is closed.
@@ -423,7 +428,12 @@ fn serve_with(
         folders: Vec::new(),
         outbox: opts.front.join("live").join("outbox.jsonl"),
     };
-    let relay = Relay::new(clock, Some(opts.front.join("live").join("relay.jsonl")));
+    let relay = Relay::new(
+        clock,
+        Some(opts.front.join("live").join("relay.jsonl")),
+        Arc::clone(&feed),
+    )
+    .with_hub(hub_tx.clone());
     let ctx = Arc::new(Ctx {
         fences: Fences::new(config, VsCode).with_relay(Arc::new(relay)),
         page,

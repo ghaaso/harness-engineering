@@ -1246,19 +1246,26 @@ fn box_is_going(b: &WorkBox) -> bool {
     going(status_word(&b.status)) || b.works_inside || !b.waits_inside.is_empty()
 }
 
-/// Answer, Open in the app and Stop beside the opened session, and its times in history.
+/// Answer, Open in the app and Stop beside the opened session, and its times in history. History is a record (O1,
+/// R-028): its status is the one at the History minute, and an answer or a stop would reach the session as it is now,
+/// so History offers neither; Open in the app stays.
 pub fn draw_focus_ops(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
     let Some(foc) = tree.focus.and_then(|i| tree.all.get(i)) else {
         return;
     };
+    let now = !ctx.cfg.history;
     let foc_status = status_value(ctx, foc);
-    let in_box = box_of_session(ctx, foc.session);
     let mut ops: Vec<(&str, &str, bool)> = Vec::new();
-    if foc_status == Some(Status::WaitsForYou) {
+    if now && foc_status == Some(Status::WaitsForYou) {
         ops.push(("answer", "Answer", true));
     }
     ops.push(("app", "Open in the app", false));
-    if going(foc_status) || in_box.as_ref().is_some_and(box_is_going) {
+    if now
+        && (going(foc_status)
+            || box_of_session(ctx, foc.session)
+                .as_ref()
+                .is_some_and(box_is_going))
+    {
         ops.push(("stop", "Stop", false));
     }
     let mut oy = foc.y + 2.0;

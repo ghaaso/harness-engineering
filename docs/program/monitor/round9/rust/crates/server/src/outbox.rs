@@ -1,8 +1,11 @@
 //! `POST /outbox`: an answer, a stop, an undo of a stop or a prompt for a session, queued as one JSON line in
 //! `tool/live/outbox.jsonl` for the app to pick up. The checks and the line are today's; what differs: a write that
 //! another program blocks for a moment (Windows errors 5, 32 and 33) is tried again, and a write that still fails is
-//! answered with 500 and its cause, where today's server ends. With a relay attached to the fences, an entry written
-//! here is also handed to it ([`queue_then`], `answer.rs`); the reply stays today's.
+//! answered with 500 and its cause, where today's server ends. With a relay attached to the fences ([`queue_then`],
+//! `answer.rs`) an entry is first put to the relay's check (does the session wait, or run, now?); an entry it refuses is
+//! not written, and the reply says refused with the reason. An entry written is handed to the relay, and the reply
+//! says what the relay did with it ([`Receipt`]: accepted under an id, undone, too late, refused), never more. Without a
+//! relay the reply stays today's.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -30,7 +33,7 @@ const RETRY_GAP: Duration = Duration::from_millis(40);
 
 /// One entry the page queued, after the body's checks: `kind` is one of answer, stop, undo-stop and prompt; `text` is
 /// empty when the body had none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Entry<'a> {
     /// answer, stop, undo-stop or prompt.
     pub kind: &'a str,
@@ -38,55 +41,143 @@ pub struct Entry<'a> {
     pub session: &'a str,
     /// The answer's or prompt's text.
     pub text: &'a str,
+    /// The start of the wait an answer was written for (the page's minute of `wait.from`), when the body gave one.
+    pub wait: Option<f64>,
+}
+
+/// What the page is told became of its entry: the HTTP status, the relay's id for it (none when it was not queued), its
+/// state and, when it was not taken as asked, why. The reply is `{ok, queued, id?, state, reason?}`; `ok` and `queued`
+/// are true only for a 2xx status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Receipt {
+    /// 200 when taken; 400 for an entry the relay cannot carry; 409 for one that does not fit the session now.
+    pub status: u16,
+    /// The relay's id of the item (`r<n>`), or of the stop an undo was about.
+    pub id: Option<String>,
+    /// `saved`, `accepted`, `undone`, `too-late` or `refused`.
+    pub state: &'static str,
+    /// Why it was not taken as asked.
+    pub reason: Option<String>,
+}
+
+impl Receipt {
+    /// The reply to the page.
+    pub fn reply(&self) -> Reply {
+        let taken = (200..300).contains(&self.status);
+        let mut fields = vec![("ok", Json::Bool(taken)), ("queued", Json::Bool(taken))];
+        if let Some(id) = &self.id {
+            fields.push(("id", Json::Str(id.clone())));
+        }
+        fields.push(("state", Json::Str(self.state.to_string())));
+        if let Some(why) = &self.reason {
+            fields.push(("reason", Json::Str(why.clone())));
+        }
+        answer(self.status, fields)
+    }
 }
 
 /// Today's outbox handler: the body's checks, then one appended line `{"t","kind","session","text"}` and
 /// `{"ok":true,"queued":true}`.
 pub fn queue(outbox: &Path, body: &[u8]) -> Reply {
-    queue_then(outbox, body, |_| ())
+    let parsed = match parse(body) {
+        Ok(p) => p,
+        Err(reply) => return reply,
+    };
+    match write(outbox, parsed.entry()) {
+        Ok(()) => answer(
+            200,
+            vec![("ok", Json::Bool(true)), ("queued", Json::Bool(true))],
+        ),
+        Err(reply) => reply,
+    }
 }
 
-/// [`queue`], and `then` is given the entry once its line is written (never for a refused body or a failed write).
-pub fn queue_then(outbox: &Path, body: &[u8], then: impl FnOnce(Entry<'_>)) -> Reply {
+/// [`queue`] with a relay: after the body's checks `check` may refuse the entry (it is then not written, and the
+/// reply is that refusal); else the line is written and `then` is given the entry and says what became of it. Never
+/// called for a refused body; `then` never for a failed write.
+pub fn queue_then(
+    outbox: &Path,
+    body: &[u8],
+    check: impl FnOnce(Entry<'_>) -> Option<Receipt>,
+    then: impl FnOnce(Entry<'_>) -> Receipt,
+) -> Reply {
+    let parsed = match parse(body) {
+        Ok(p) => p,
+        Err(reply) => return reply,
+    };
+    let entry = parsed.entry();
+    if let Some(refused) = check(entry) {
+        return refused.reply();
+    }
+    match write(outbox, entry) {
+        Ok(()) => then(entry).reply(),
+        Err(reply) => reply,
+    }
+}
+
+/// A body that passed the checks, owned.
+struct Parsed {
+    kind: &'static str,
+    session: String,
+    text: String,
+    wait: Option<f64>,
+}
+
+impl Parsed {
+    fn entry(&self) -> Entry<'_> {
+        Entry {
+            kind: self.kind,
+            session: &self.session,
+            text: &self.text,
+            wait: self.wait,
+        }
+    }
+}
+
+/// The body's checks, as today's: the entry, or the reply that refuses the body. A `wait` that is not a number is left
+/// out (today's server read no such field).
+fn parse(body: &[u8]) -> Result<Parsed, Reply> {
     let text = String::from_utf8_lossy(body);
     if js::utf16_len(&text) > LIMIT_UTF16 {
-        return Reply::CloseWithoutAnswer;
+        return Err(Reply::CloseWithoutAnswer);
     }
     let Some(j) = js::parse(&text) else {
-        return refuse(400, "not JSON");
+        return Err(refuse(400, "not JSON"));
     };
     let (Some(Json::Str(kind)), Some(Json::Str(session))) = (j.get("kind"), j.get("session"))
     else {
-        return refuse(400, NEED);
+        return Err(refuse(400, NEED));
     };
-    if !KINDS.contains(&kind.as_str()) {
-        return refuse(400, NEED);
-    }
+    let Some(kind) = KINDS.into_iter().find(|k| *k == kind.as_str()) else {
+        return Err(refuse(400, NEED));
+    };
     let said = match j.get("text") {
-        None => "",
-        Some(Json::Str(s)) => s.as_str(),
-        Some(_) => return refuse(400, NEED),
+        None => String::new(),
+        Some(Json::Str(s)) => s.clone(),
+        Some(_) => return Err(refuse(400, NEED)),
     };
+    let wait = match j.get("wait") {
+        Some(Json::Num(n)) if n.is_finite() => Some(*n),
+        _ => None,
+    };
+    Ok(Parsed {
+        kind,
+        session: session.clone(),
+        text: said,
+        wait,
+    })
+}
+
+/// Appends the entry's line `{"t","kind","session","text"}`; the reply for a write that failed.
+fn write(outbox: &Path, entry: Entry<'_>) -> Result<(), Reply> {
     let line = js::stringify(&Json::Obj(vec![
         ("t".to_string(), Json::Num(now_ms())),
-        ("kind".to_string(), Json::Str(kind.clone())),
-        ("session".to_string(), Json::Str(session.clone())),
-        ("text".to_string(), Json::Str(said.to_string())),
+        ("kind".to_string(), Json::Str(entry.kind.to_string())),
+        ("session".to_string(), Json::Str(entry.session.to_string())),
+        ("text".to_string(), Json::Str(entry.text.to_string())),
     ]));
-    match append_line(outbox, &line) {
-        Ok(()) => {
-            then(Entry {
-                kind,
-                session,
-                text: said,
-            });
-            answer(
-                200,
-                vec![("ok", Json::Bool(true)), ("queued", Json::Bool(true))],
-            )
-        }
-        Err(e) => refuse(500, &format!("the outbox could not be written: {e}")),
-    }
+    append_line(outbox, &line)
+        .map_err(|e| refuse(500, &format!("the outbox could not be written: {e}")))
 }
 
 /// `Date.now()`.

@@ -241,6 +241,62 @@ fn at_600_px_the_band_and_its_chip_stay_inside_the_page() -> Res {
     }
 }
 
+/// The keys of the operations drawn beside TMB2, opened alone while it waits for him, in History (`history`) or at Now.
+fn ops_beside_a_waiting_session(history: bool) -> Result<Vec<String>, String> {
+    let (day, files) = (day()?, FileFacts::default());
+    let mut st = state();
+    for s in &mut st.sessions {
+        if s.tag == "TMB2" {
+            s.state = "waiting".into();
+            s.status = Known::worked_out(Status::WaitsForYou, Rule::AskedYou);
+        }
+    }
+    let cfg = Config {
+        now: NOW,
+        level: Level::Session,
+        open: "TMB2".into(),
+        history,
+        max_w: Some(max_width(1870.0)),
+        ..Config::default()
+    };
+    let ctx = Ctx {
+        day: &day,
+        state: &st,
+        cfg: &cfg,
+        files: &files,
+        measure: &ApproxMeasure,
+    };
+    let p = layout_picture(&ctx, &mut Memory::default()).map_err(|e| format!("{e:?}"))?;
+    Ok(nodes(&p)?
+        .into_iter()
+        .map(|n| n.k)
+        .filter(|k| k.starts_with("op:"))
+        .collect())
+}
+
+/// O1 (R-028, R-026): History is a record. A session that waited at the History minute is not offered Answer or Stop
+/// there: an answer or a stop given from History would reach the session as it is now, not as it was then. Open in the
+/// app stays. At Now the same waiting session is offered Answer (the case holds).
+#[test]
+fn history_offers_no_answer_or_stop_at_a_past_minute() -> Res {
+    let now = ops_beside_a_waiting_session(false)?;
+    if !now.iter().any(|k| k == "op:answer") {
+        return Err(format!(
+            "at Now the waiting session is offered {now:?}: the case does not hold"
+        ));
+    }
+    let past = ops_beside_a_waiting_session(true)?;
+    let acts: Vec<&String> = past
+        .iter()
+        .filter(|k| *k == "op:answer" || *k == "op:stop")
+        .collect();
+    if acts.is_empty() && past.iter().any(|k| k == "op:app") {
+        Ok(())
+    } else {
+        Err(format!("History offers {past:?} beside a past wait"))
+    }
+}
+
 #[test]
 fn a_band_says_no_record_was_read_not_that_nothing_ran() -> Res {
     for stage_w in [1870.0, 600.0] {
