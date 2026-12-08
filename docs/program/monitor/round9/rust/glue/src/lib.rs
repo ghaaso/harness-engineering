@@ -54,7 +54,7 @@ use picture::layout::cards::waiting_on_box;
 use picture::layout::hits::{Bounds, BoxKind, HitBox};
 use picture::layout::input::Part;
 use picture::layout::input::{
-    Config, Day, FileFacts, FileUse, Level, Memory, SessionState, State, Times,
+    Config, Day, FileFacts, FileUse, Level, Memory, ScreensInput, SessionState, State, Times,
 };
 use picture::layout::js;
 use picture::layout::parts::{part_has_file, part_is_file};
@@ -71,6 +71,7 @@ use picture::logic::jump::{JumpItem, jump_go, jump_items, session_using};
 use picture::logic::page::{Key, KeyOutcome, Overlays, Page};
 use picture::logic::query::{self, Answer, StatusChange};
 use picture::logic::views::{Effect, PageName, Pick};
+use picture::screens;
 use serde_json::{Map, Value, json};
 use truth::{Basis, Known, Place, Rule, Starter, Statement, Status, Why};
 use wasm_bindgen::prelude::*;
@@ -271,6 +272,9 @@ struct Data {
     lines: BTreeSet<(String, u64)>,
     /// The data's one list of failures, each once (`failures`); empty when the data has none.
     failures: Vec<FailureRec>,
+    /// Whether the data carries the list at all: the replay's data and data made before the list have none, and their
+    /// failures are the failed marks the picture draws (`Data::unseen_failures`).
+    failures_listed: bool,
     /// The ids of the failures he has seen (the panel was opened): kept across reads.
     seen: BTreeSet<String>,
     /// How much of the store the read covers (`scope`); `None` when the data does not say.
@@ -644,6 +648,7 @@ fn parse_data(text: &str) -> Result<Data, String> {
     Ok(Data {
         lines,
         failures,
+        failures_listed: d.get("failures").is_some_and(Value::is_array),
         seen: BTreeSet::new(),
         scope: d.get("scope").and_then(ScopeFacts::read),
         files: file_facts(d.get("measured"))?,
@@ -666,9 +671,25 @@ fn parse_data(text: &str) -> Result<Data, String> {
 }
 
 impl Data {
-    /// The failures not yet seen, from the data's one list: each (session, hook) once, with the count of failures.
-    fn unseen_failures(&self) -> Value {
+    /// The failures not yet seen, from the data's one list: each (session, hook) once, with the count of failures. Data
+    /// with no list (the replay's) has its failures only as events: they are the failed marks `drawn` of the last
+    /// layout (`[tag, part]`, the picture's own), each once.
+    fn unseen_failures(&self, drawn: &[(String, String)]) -> Value {
         let mut items: Vec<Value> = Vec::new();
+        if !self.failures_listed {
+            for (tag, part) in drawn {
+                let session = self
+                    .raw
+                    .iter()
+                    .find(|s| s.tag == *tag)
+                    .map_or_else(String::new, |s| s.id.clone());
+                let item = json!({ "session": session, "tag": tag, "part": part });
+                if !items.contains(&item) {
+                    items.push(item);
+                }
+            }
+            return json!({ "n": drawn.len(), "items": items });
+        }
         let mut n = 0.0;
         for f in self.failures.iter().filter(|f| !self.seen.contains(&f.id)) {
             n += 1.0;
@@ -1061,6 +1082,13 @@ struct Glue {
     asks: Vec<Ask>,
     /// The waiting sessions the boxes on show account for and those not on show, at the last layout of the first page.
     waits_split: Option<(usize, usize)>,
+    /// What the screens read of the last data (`screen(name, args)`); every fact not known before the first data.
+    screens: ScreensInput,
+    /// Why the last data could not be read for the screens, when it could not (then `screens` is empty).
+    screens_error: Option<String>,
+    /// The screen part of the page's address (`screen=away`, `screen=session&s=<id>`), empty on Now: written after the
+    /// picture's own part, so the address names the screen and the place (R-093).
+    screen_address: String,
 }
 
 impl Default for Glue {
@@ -1084,8 +1112,45 @@ impl Default for Glue {
             widths: None,
             reads: ReadTimes::default(),
             asks: Vec::new(),
+            screens: ScreensInput::default(),
+            screens_error: None,
+            screen_address: String::new(),
         }
     }
+}
+
+/// The keys the screen part of the address may hold: the screen, and its arguments (session, query, layer) and the
+/// place on it (`sy`, the screen's scroll top).
+const SCREEN_KEYS: [&str; 5] = ["screen", "s", "q", "layer", "sy"];
+
+/// The screen part of an address (`screen=<name>&s=..&q=..&layer=..&sy=..`) checked: its screen is one the page has,
+/// every key is one of [`SCREEN_KEYS`]; Now, or no screen, is the empty part.
+fn screen_part(text: &str) -> Result<String, String> {
+    let mut screen = None;
+    let mut keep = Vec::new();
+    for kv in text
+        .trim_start_matches(['#', '?'])
+        .split('&')
+        .filter(|p| !p.is_empty())
+    {
+        let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
+        if !SCREEN_KEYS.contains(&k) {
+            return Err(format!(
+                "input screen: {k:?} is not a key of a screen's address"
+            ));
+        }
+        if k == "screen" {
+            screen = Some(
+                screens::ScreenName::from_name(v)
+                    .ok_or_else(|| format!("input screen: no screen is named {v:?}"))?,
+            );
+        }
+        keep.push(kv.to_owned());
+    }
+    Ok(match screen {
+        None | Some(screens::ScreenName::Now) => String::new(),
+        Some(_) => keep.join("&"),
+    })
 }
 
 thread_local! {
@@ -1242,7 +1307,54 @@ impl Glue {
         }
         self.pushed_lines.clear();
         self.data = Some(data);
+        // the screens read the same text: data they cannot read leaves every screen's fact not known, with the reason
+        match serde_json::from_str::<ScreensInput>(text) {
+            Ok(s) => {
+                self.screens = s;
+                self.screens_error = None;
+            }
+            Err(e) => {
+                self.screens = ScreensInput::default();
+                self.screens_error =
+                    Some(format!("the data could not be read for the screens: {e}"));
+            }
+        }
         Ok(())
+    }
+
+    /// The page's address: the picture's view and opened boxes, then the screen on show and its place when it is not
+    /// Now (R-093).
+    fn address(&self) -> String {
+        let a = self.page.address();
+        if self.screen_address.is_empty() {
+            a
+        } else {
+            format!("{a}&{}", self.screen_address)
+        }
+    }
+
+    /// `screen(name, args)`: what the screen `name` (a screen's name or a picture's number) says on the last data, as
+    /// `{"screen", "statements": [...], "head": [...], "error"?}`; the head's statements are the count beside "While
+    /// you were away" (`screens::head`).
+    fn screen(&self, name: &str, args: &str) -> Result<Value, String> {
+        let args: screens::ScreenArgs = if args.trim().is_empty() {
+            screens::ScreenArgs::default()
+        } else {
+            serde_json::from_str(args)
+                .map_err(|e| format!("screen: the arguments are not read: {e}"))?
+        };
+        let (screen, says) = screens::say(name, &self.screens, &args)
+            .ok_or_else(|| format!("screen: no screen is named {name:?}"))?;
+        let head = screens::head(&self.screens);
+        let mut out = json!({
+            "screen": screen.name(),
+            "statements": statements::screen_value(&says),
+            "head": statements::screen_value(screens::Says::statements(&head)),
+        });
+        if let (Some(e), Some(o)) = (&self.screens_error, out.as_object_mut()) {
+            o.insert("error".into(), Value::String(e.clone()));
+        }
+        Ok(out)
     }
 
     /// `__tool.set` and the layout test's configuration: the page put into a state, in one call.
@@ -1873,10 +1985,15 @@ impl Glue {
             "address" => {
                 // the start state from the address (N13); with no text, the address the page is in
                 if text.is_empty() {
-                    return Ok(json!({ "address": self.page.address() }));
+                    return Ok(json!({ "address": self.address() }));
                 }
                 self.page.apply_address(text)?;
-                return Ok(json!({ "redraw": true, "address": self.page.address() }));
+                return Ok(json!({ "redraw": true, "address": self.address() }));
+            }
+            "screen" => {
+                // the screen the page shows, as its part of the address (screens.js); empty or screen=now is Now
+                self.screen_address = screen_part(text)?;
+                return Ok(json!({ "address": self.address() }));
             }
             "jump" => return self.jump_items(text),
             "jumpgo" => {
@@ -2003,7 +2120,7 @@ impl Glue {
         }
         let mut out = json!({ "working": count_json(&c.working), "waits": waits, "notKnown": count_json(&c.not_known) });
         if let (Some(o), Some(d)) = (out.as_object_mut(), self.data.as_ref()) {
-            o.insert("failures".into(), d.unseen_failures());
+            o.insert("failures".into(), d.unseen_failures(&self.pic.header.fails));
             if let Some(line) = d.scope.as_ref().and_then(ScopeFacts::line) {
                 o.insert("scope".into(), json!({ "line": line }));
             }
@@ -2132,6 +2249,18 @@ pub fn state() -> Result<String, JsError> {
 #[wasm_bindgen]
 pub fn counts() -> Result<String, JsError> {
     with_glue(|g| Ok(g.counts().to_string()))
+}
+
+/// What a screen says on the last data (R-090, R-093): `name` is a screen's name (`"away"`) or one of the fourteen
+/// pictures' numbers (`"04"`); `args` the JSON of `picture::screens::ScreenArgs` (`{"now", "tzMinutes", "layer",
+/// "session", "query"}`, any key left out). Returns `{"screen", "statements": [{"says", "how", "quote", "record",
+/// "under", ...}], "head": [...], "error"?}` as JSON text; every statement carries its mark.
+///
+/// # Errors
+/// A JavaScript error value for a name no screen has, arguments that are not read, or a busy page.
+#[wasm_bindgen]
+pub fn screen(name: &str, args: &str) -> Result<String, JsError> {
+    with_glue(|g| g.screen(name, args).map(|v| v.to_string()))
 }
 
 #[cfg(test)]
@@ -2300,6 +2429,113 @@ mod tests {
         // a new read keeps what was seen
         g.update(&text)?;
         assert_eq!(at(&g.counts(), &["failures", "n"]).as_f64(), Some(0.0));
+        Ok(())
+    }
+
+    #[test]
+    fn the_replays_data_with_no_failures_list_lists_the_failures_the_picture_draws()
+    -> Result<(), String> {
+        // C-010: the red chip of the head reads counts().failures; the replay's data has no list, so its failures are
+        // the failed marks the picture draws at the minute on show (UX at 03:29)
+        let mut g = glue()?;
+        g.input(
+            "set",
+            0.0,
+            0.0,
+            0.0,
+            r#"{"page":"now","level":0,"t":"03:29","paused":true}"#,
+        )?;
+        g.frame(1.0, 1870.0, 1000.0, 1000.0)?;
+        let drawn = g.pic.header.fails.clone();
+        assert!(!drawn.is_empty(), "the replay draws a failure at 03:29");
+        let counts = g.counts();
+        let items = items(&counts, &["failures", "items"])?;
+        let got: Vec<(String, String)> = items
+            .iter()
+            .map(|i| (str_of(i, "tag"), str_of(i, "part")))
+            .collect();
+        let mut want = drawn.clone();
+        want.dedup();
+        assert_eq!(got, want);
+        assert!(
+            items.iter().all(|i| !str_of(i, "session").is_empty()),
+            "each names its session: {items:?}"
+        );
+        assert_eq!(
+            at(&counts, &["failures", "n"]).as_f64(),
+            Some(js::num(drawn.len()))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn every_screen_and_picture_through_the_glue_says_its_statements_with_their_marks()
+    -> Result<(), String> {
+        let g = glue()?;
+        let args = r#"{"now": 1765144718452, "tzMinutes": 300}"#;
+        let names = screens::ScreenName::ALL
+            .iter()
+            .map(|s| s.name().to_owned())
+            .chain((1..=14).map(|n| format!("{n:02}")));
+        for name in names {
+            let out = g.screen(&name, args)?;
+            let all = items(&out, &["statements"])?;
+            assert!(!all.is_empty(), "{name} says nothing");
+            for s in all {
+                assert!(
+                    matches!(field_str(s, "how"), "recorded" | "worked out" | "not known")
+                        && !field_str(s, "says").is_empty()
+                        && s.get("quote").is_some_and(Value::is_boolean)
+                        && s.get("record").is_some(),
+                    "{name}: {s}"
+                );
+            }
+            assert!(at(&out, &["screen"]).as_str().is_some(), "{name}");
+            assert_eq!(items(&out, &["head"])?.len(), 1, "{name}: the head's count");
+        }
+        assert!(g.screen("history", "{}").is_err());
+        assert!(g.screen("04", "not json").is_err());
+        assert_eq!(at(&g.screen("04", "")?, &["screen"]).as_str(), Some("away"));
+        Ok(())
+    }
+
+    fn field_str<'a>(v: &'a Value, k: &str) -> &'a str {
+        v.get(k).and_then(Value::as_str).unwrap_or("")
+    }
+
+    #[test]
+    fn the_address_names_the_screen_and_its_place_after_the_view() -> Result<(), String> {
+        let mut g = glue()?;
+        let view = g.page.address();
+        let out = g.input("screen", 0.0, 0.0, 0.0, "screen=session&s=a1&sy=240")?;
+        assert_eq!(
+            at(&out, &["address"]).as_str(),
+            Some(format!("{view}&screen=session&s=a1&sy=240").as_str())
+        );
+        let again = g.input("address", 0.0, 0.0, 0.0, "")?;
+        assert_eq!(at(&again, &["address"]), at(&out, &["address"]));
+        // back on Now the address is the view's alone
+        let now = g.input("screen", 0.0, 0.0, 0.0, "screen=now")?;
+        assert_eq!(at(&now, &["address"]).as_str(), Some(view.as_str()));
+        assert!(g.input("screen", 0.0, 0.0, 0.0, "screen=nowhere").is_err());
+        assert!(
+            g.input("screen", 0.0, 0.0, 0.0, "screen=away&level=2")
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn data_the_screens_cannot_read_says_so_and_every_statement_is_not_known() -> Result<(), String>
+    {
+        let (text, _, _) = data_with(&json!({ "madeMs": "not a time" }))?;
+        let mut g = Glue::default();
+        g.update(&text)?;
+        let out = g.screen("now", "{}")?;
+        assert!(at(&out, &["error"]).as_str().is_some(), "{out}");
+        for s in items(&out, &["statements"])? {
+            assert_eq!(field_str(s, "how"), "not known", "{s}");
+        }
         Ok(())
     }
 

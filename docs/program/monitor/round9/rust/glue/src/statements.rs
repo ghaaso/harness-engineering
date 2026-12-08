@@ -57,6 +57,28 @@ pub fn statements_json<'a>(list: impl IntoIterator<Item = &'a Statement>) -> Str
     statements_value(list).to_string()
 }
 
+/// A screen's statements as a JSON list (`screen(name, args)`, R-090): each as [`statements_value`] writes it, plus
+/// `says` (its text, the name the screens oracle reads) and `quote` (true when it is a session's own words,
+/// `picture::screens::is_quote`).
+#[must_use]
+pub fn screen_value<'a>(list: impl IntoIterator<Item = &'a Statement>) -> Value {
+    Value::Array(
+        list.into_iter()
+            .map(|st| {
+                let mut v = statement_value(st);
+                if let Some(o) = v.as_object_mut() {
+                    o.insert("says".to_string(), Value::String(st.text.clone()));
+                    o.insert(
+                        "quote".to_string(),
+                        Value::Bool(picture::screens::is_quote(st)),
+                    );
+                }
+                v
+            })
+            .collect(),
+    )
+}
+
 /// `__tool.statements()`: the statements of the last layout drawn: the picture's, the header's counts and the asks
 /// the answer sheet quotes (`Glue::statements`), each with its mark and records.
 ///
@@ -197,6 +219,50 @@ mod tests {
                 Some("not known"),
                 Some("not known"),
                 Some("not known")
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_screens_statement_says_its_text_its_mark_and_whether_it_is_quoted() -> Result<(), String> {
+        let line = Place::SessionLine {
+            file: "a.jsonl".to_string(),
+            line: 9,
+        };
+        let list = vec![
+            Statement::new(
+                "\u{201c}Tests pass\u{201d}",
+                vec![Known::recorded((), line.clone())],
+            ),
+            Statement::new("3 of 6 steps", vec![Known::recorded((), line)]),
+            Statement::new("Tokens: not known", vec![Known::not_known(Why::NotSent)]),
+        ];
+        let got = match screen_value(&list) {
+            Value::Array(a) => a,
+            other => return Err(format!("not a list: {other}")),
+        };
+        let row = |v: &Value| {
+            (
+                field(v, "says").map(str::to_owned),
+                field(v, "how").map(str::to_owned),
+                v.get("quote").and_then(Value::as_bool),
+                v.get("record").is_some(),
+            )
+        };
+        let rows: Vec<_> = got.iter().map(row).collect();
+        let s = |t: &str| Some(t.to_owned());
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    s("\u{201c}Tests pass\u{201d}"),
+                    s("recorded"),
+                    Some(true),
+                    true
+                ),
+                (s("3 of 6 steps"), s("recorded"), Some(false), true),
+                (s("Tokens: not known"), s("not known"), Some(false), true),
             ]
         );
         Ok(())
