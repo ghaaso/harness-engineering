@@ -35,3 +35,9 @@ carries the session that started it.
 ## 4. The Hooks row is of little use (typed to the top session tool-top2, about 11:45 UTC; record tt2-0006)
 
 "Also, I was thinking the whole hook box down there, the only purpose it's serving is giving me an idea of how many hooks there are and how many there are. The positioning, I guess the positioning doesn't matter. And when they're called, if it happens in front of me when the tool is open, by the way, the arrow goes and touches the hook. So like this is very little purpose and very little helpfulness. Like a simple list would do the same job, I suppose. So I think we could work much better here and convey more information about the harness or some other complex agentic AI workflow that a user may be doing instead of just listing out the names of hooks."
+
+## 5. Orphan nodes still on the page (typed to the top session tool-top2, about 17:20 UTC; record tt2-0010)
+
+On the program with the new screens, opened at port 7463:
+
+"By the way, I opened that open local hosted page, and it still had orphan nodes there. So I think the algorithm is still not up to par. It might still be shitty. If I'm wrong, let me know."

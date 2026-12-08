@@ -565,3 +565,11 @@ of it start a successor" (record r58-1014).
   lines of the protected list); last ts-S23, the closing run, with the rows that needed the one-copy port judged if
   it is free, the page loaded on the real store, program in `C:/rust-work/ts-S23-program/`. Line for the screens
   305 M; counted about 196.4 M.
+- 17:22: his words on orphan nodes still on the page (record tt2-0010; OWNER-WORDS section 5). Read from the running
+  program's data: every starter recorded (7 by him, 22 by a session in the data, none not known); the old top session
+  is in the data twice (e3838c4f and 2b55d274). The page itself was not seen by the top session. Unit ts-F4 given to
+  D5 by message: a look at the live page first, then the repair of the drawing. D5 so far: ts-S15 landed (fbf71ac6,
+  4.92 M); ts-S22 started on its second try with the step's skill named, as the migration gate asked; ts-S9, ts-S5,
+  ts-S11 running. **Meter at 17:22: five-hour 73 % (9 % at 17:04), week 76 % (69 % at 17:04): the windows fill
+  several times faster than this morning; why is not known.** D5 told to stop starts at 90 % of the five-hour window
+  and carry on after its reset at 22:00 UTC.
