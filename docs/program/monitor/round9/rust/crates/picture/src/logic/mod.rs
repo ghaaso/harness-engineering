@@ -26,6 +26,7 @@ pub mod arrows;
 pub mod calls;
 pub mod camera;
 pub mod clock;
+pub mod find;
 pub mod jump;
 pub mod page;
 pub mod query;

@@ -50,7 +50,9 @@
   ];
   // the screens that are built in this round (a renderer of their own); the rest are drawn plainly from the head's buttons
   // but a control inside a screen that sends "screens:open" for them says that the screen is not built yet (R-094)
-  var BUILT = ['now', 'session', 'question', 'stop', 'older', 'away', 'handover', 'tree'];
+  var BUILT = ['now', 'session', 'question', 'stop', 'older', 'away', 'handover', 'tree', 'find'];
+  // a screen whose words are typed on it: new words on the screen on show replace its arguments, they are not a new place to go back to
+  var REFINES = ['find'];
   var ARG_KEYS = { s: 'session', q: 'query', layer: 'layer' };
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -92,6 +94,7 @@
       var cur = at();
       if (cur.screen === name && same(cur.args, args)) return cur;
       cur.place = io.place(cur.screen);
+      if (name === cur.screen && REFINES.indexOf(name) >= 0) { cur.args = args || {}; cur.place = null; return settle(); }
       if (name === 'now') stack = [stack[0]];
       else stack.push({ screen: name, args: args || {}, place: null });
       return settle();
