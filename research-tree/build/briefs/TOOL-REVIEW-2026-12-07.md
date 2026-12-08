@@ -506,3 +506,10 @@ of it start a successor" (record r58-1014).
   only). The background wait for the reset was stopped. Coordinator D4 was resumed by a message with his words (its
   context kept, no fresh coordinator): ts-S18, then ts-S17 as kind run naming step 4.8. Meter at 12:03: five-hour
   32 %, week 95 %, Fable week 56 %.
+- 12:05: relayed by the old top session, his words on the stop at the week's line, unedited: "dont stop keep going"
+  (record tt2-0008). The old top session's reading: after the program stands, the eight units not started are built
+  too. The top session follows that reading and tells him its figure: limits at 1.65 times the expected figures come
+  to about 81 M for S5, S9, S11, S12, S4, S13, S15, S16, with coordination and a second closing run about 110 M more,
+  so about 305 M for the screens in all against the 205 M first set. They start only after ts-S17 has reported (the
+  closing run needs a quiet build line), which leaves him time to correct the reading. If the plan's allowance runs
+  out, the report says so.
