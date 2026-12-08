@@ -27,6 +27,7 @@ button { font: inherit; color: inherit; }
 .chip { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; font-family: inherit; }
 .chip.wait { color: #9a3a06; background: none; border: 0; padding: 4px 0; cursor: pointer; }
 .chip.wait .dot { background: #e07b00; }
+.chip.scope { color: #5b6574; font-size: 14px; font-weight: 500; padding: 4px 0 4px 14px; }
 .chip.wait:hover span { text-decoration: underline; }
 .chip.fail { color: #b3261e; background: none; border: 0; padding: 4px 0 4px 14px; cursor: pointer; font-size: 14px; font-weight: 600; min-width: 0; max-width: 34vw; }
 .chip.fail i { font-style: normal; font-size: 12px; flex: none; }
@@ -443,17 +444,14 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     var c = booted ? G.input('counts', 0, 0, 0, '') : null, w = c && c.waits;
     return w && typeof w.n === 'number' ? { known: true, n: w.n, text: w.text, tags: w.sessions || [] } : { known: false, n: 0, text: '', tags: [] };
   }
-  // the failure tags the picture draws now (what failed, where): read from the picture, nothing counted
+  // the failures not yet seen, from the glue's one list (counts().failures): nothing is read from the picture or counted here
   function failFacts() {
-    var pairs = [], hooks = [], tags = [], seen = {};
-    each('#pic [data-ev^="failed|"]', function (e) {
-      var q = (e.getAttribute('data-ev') || '').split('|');
-      (q[2] || '').split(',').filter(Boolean).forEach(function (h) {
-        if (!D.partById[h] || seen[q[1] + '|' + h]) return; seen[q[1] + '|' + h] = 1; pairs.push([q[1], h]);
-        if (hooks.indexOf(h) < 0) hooks.push(h); if (tags.indexOf(q[1]) < 0) tags.push(q[1]);
-      });
+    var c = booted ? G.input('counts', 0, 0, 0, '') : null, f = c && c.failures, pairs = [], hooks = [], tags = [];
+    ((f && f.items) || []).forEach(function (it) {
+      if (!D.partById[it.part] || !it.tag) return; pairs.push([it.tag, it.part]);
+      if (hooks.indexOf(it.part) < 0) hooks.push(it.part); if (tags.indexOf(it.tag) < 0) tags.push(it.tag);
     });
-    return { pairs: pairs, text: pairs.length ? hooks.map(function (h) { return D.partById[h].name; }).join(', ') + ' failed on ' + tags.join(', ') : '' };
+    return { pairs: pairs, text: pairs.length ? hooks.map(function (h) { return D.partById[h].name; }).join(', ') + ' failed on ' + tags.join(', ') : '', scope: c && c.scope && c.scope.line ? String(c.scope.line) : '' };
   }
   var failPairs = [];
   function header() {
@@ -461,6 +459,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     // the count is the glue's (counts(), one set of facts with the boxes); a page that has none says nothing about waits
     var chips = W.known ? (W.n ? '<button class="chip wait" data-ans="' + esc(W.tags[0] || '') + '" title="Answer here"><i class="dot" aria-hidden="true"></i><span>' + esc(W.text) + '</span></button>' : '<span class="chip nowait">' + esc(W.text) + '</span>') : '';
     var F = failFacts(); failPairs = F.pairs;
+    if (F.scope) chips += '<span class="chip scope" title="How much of the store is read so far">' + esc(F.scope) + '</span>';
     if (F.pairs.length) chips += '<button class="chip fail" data-evs title="Open what failed"><i aria-hidden="true">&#9650;</i><span>' + esc(F.text) + '</span></button>';
     var nar = window.innerWidth <= 1150, key = chips + level + open + group.join() + page + nar;
     if (key !== headKey) {
@@ -694,7 +693,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   });
   toastEl.addEventListener('click', function (ev) { var u = ev.target.closest('[data-undo]'); if (u) undoStop(u.getAttribute('data-undo')); });
 
-  $('chips').addEventListener('click', function (ev) { if (ev.target.closest('[data-evs]')) { openEv('failed', failPairs); return; } var b = ev.target.closest('[data-ans]'); if (b && b.getAttribute('data-ans')) openAnswer(b.getAttribute('data-ans')); });
+  $('chips').addEventListener('click', function (ev) { if (ev.target.closest('[data-evs]')) { openEv('failed', failPairs); if (booted) G.input('seen', 0, 0, 0, ''); return; } var b = ev.target.closest('[data-ans]'); if (b && b.getAttribute('data-ans')) openAnswer(b.getAttribute('data-ans')); });
   // ---------- jump: press / and type a session, a hook or a file (the list and what a choice does are the module's) ----------
   var jumpEl = $('jump'), jumpIn = $('jumpin'), jumpList = $('jumplist'), jumpIt = [], jumpSel = 0;
   function jumpDraw() {
@@ -786,7 +785,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       if (CONN) CONN.heard();
       var e; try { e = JSON.parse(ev.data); } catch (x) { return; }
       var sid = String(e.session || '').slice(0, 8), s = D.sessionById[sid]; if (!s || !e.part) return;
-      var c = { t: Math.max(e.t || 0, nowM() + TRAVEL * rate, lastHookT), sid: sid, tag: s.tag, part: e.part, result: e.result, ms: Date.now() };
+      var c = { t: Math.max(e.t || 0, nowM() + TRAVEL * rate, lastHookT), sid: sid, tag: s.tag, part: e.part, result: e.result, ms: Date.now(), log: e.log, off: e.off };
       lastHookT = c.t; pending.push(c); HOOKC.push(c); pushed++; G.tool.push(c);
     });
   }

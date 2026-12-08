@@ -47,7 +47,7 @@ pub mod statements;
 pub mod widths;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use picture::layout::boxes::{BoxId, box_level_at, box_level_with};
 use picture::layout::cards::waiting_on_box;
@@ -266,6 +266,66 @@ struct Data {
     made_ms: Option<f64>,
     /// The asks of the data's `waiting` list, by session id, in its order (R-027).
     asks: BTreeMap<String, Vec<WaitAsk>>,
+    /// The hook-log lines the data holds, each by its identity (log, byte offset), not by when it arrived: a pushed
+    /// call carrying the same pair is the same line (U10).
+    lines: BTreeSet<(String, u64)>,
+    /// The data's one list of failures, each once (`failures`); empty when the data has none.
+    failures: Vec<FailureRec>,
+    /// The ids of the failures he has seen (the panel was opened): kept across reads.
+    seen: BTreeSet<String>,
+    /// How much of the store the read covers (`scope`); `None` when the data does not say.
+    scope: Option<ScopeFacts>,
+}
+
+/// One entry of the data's failures list.
+#[derive(Debug, Clone)]
+struct FailureRec {
+    id: String,
+    session: String,
+    part: String,
+    t: f64,
+}
+
+/// The data's scope: what part of the store was read, and what could not be read.
+#[derive(Debug, Clone)]
+struct ScopeFacts {
+    projects_read: f64,
+    projects: f64,
+    files_read: f64,
+    files: f64,
+    whole: bool,
+    not_read: Vec<(String, String)>,
+}
+
+impl ScopeFacts {
+    fn read(v: &Value) -> Option<Self> {
+        v.is_object().then(|| Self {
+            projects_read: num_of(v, "projectsRead"),
+            projects: num_of(v, "projects"),
+            files_read: num_of(v, "filesRead"),
+            files: num_of(v, "files"),
+            whole: v.get("whole").and_then(Value::as_bool).unwrap_or(false),
+            not_read: list_of(v, "notRead")
+                .iter()
+                .map(|n| (str_of(n, "what"), str_of(n, "why")))
+                .collect(),
+        })
+    }
+
+    /// The line the page shows until every project is read; `None` once the read is whole and nothing is unread.
+    fn line(&self) -> Option<String> {
+        let mut parts: Vec<String> = Vec::new();
+        if !self.whole {
+            parts.push(format!(
+                "Read {} of {} projects ({} of {} session files so far)",
+                self.projects_read, self.projects, self.files_read, self.files
+            ));
+        }
+        for (what, why) in &self.not_read {
+            parts.push(format!("Not read: {what} ({why})"));
+        }
+        (!parts.is_empty()).then(|| parts.join(". "))
+    }
 }
 
 /// One session's starter and status now, each with how it is known.
@@ -568,7 +628,24 @@ fn parse_data(text: &str) -> Result<Data, String> {
             .or_default()
             .push(e.clone());
     }
+    let lines: BTreeSet<(String, u64)> = list_of(&d, "events")
+        .iter()
+        .filter_map(|e| Some((e.get("log")?.as_str()?.to_owned(), e.get("off")?.as_u64()?)))
+        .collect();
+    let failures: Vec<FailureRec> = list_of(&d, "failures")
+        .iter()
+        .map(|f| FailureRec {
+            id: str_of(f, "id"),
+            session: str_of(f, "session"),
+            part: str_of(f, "part"),
+            t: num_of(f, "t"),
+        })
+        .collect();
     Ok(Data {
+        lines,
+        failures,
+        seen: BTreeSet::new(),
+        scope: d.get("scope").and_then(ScopeFacts::read),
         files: file_facts(d.get("measured"))?,
         raw,
         t0: num_of(&d, "replayStart"),
@@ -589,6 +666,25 @@ fn parse_data(text: &str) -> Result<Data, String> {
 }
 
 impl Data {
+    /// The failures not yet seen, from the data's one list: each (session, hook) once, with the count of failures.
+    fn unseen_failures(&self) -> Value {
+        let mut items: Vec<Value> = Vec::new();
+        let mut n = 0.0;
+        for f in self.failures.iter().filter(|f| !self.seen.contains(&f.id)) {
+            n += 1.0;
+            let tag = self
+                .raw
+                .iter()
+                .find(|s| s.id == f.session)
+                .map_or_else(String::new, |s| s.tag.clone());
+            let item = json!({ "session": f.session, "tag": tag, "part": f.part });
+            if !items.contains(&item) {
+                items.push(item);
+            }
+        }
+        json!({ "n": n, "items": items })
+    }
+
     /// `D.stateAt(m)`: what runs at that minute, as the layout reads it.
     fn state_json(&self, m: f64) -> Value {
         struct Row {
@@ -649,6 +745,14 @@ impl Data {
                         e.t,
                         json!({ "tag": s.tag, "part": e.part, "result": e.result }),
                     ));
+                }
+            }
+            // a failure stays on show until he has seen it, however long ago and whatever he said since (U10)
+            for f in self.failures.iter().filter(|f| f.session == s.id) {
+                let mark = json!({ "tag": s.tag, "part": f.part, "result": "failed" });
+                if f.t <= m && !self.seen.contains(&f.id) && !own.contains(&mark) {
+                    own.push(mark.clone());
+                    marks.push((f.t, mark));
                 }
             }
             if state == "working" {
@@ -947,6 +1051,8 @@ struct Glue {
     flags: f64,
     /// Live: the replay minute at the page's time zero (`now_ms` 0), so the wall clock's minute is this plus `now_ms`.
     live_offset: Option<f64>,
+    /// The (log, offset) of every line pushed since the last read: a line pushed twice counts once.
+    pushed_lines: BTreeSet<(String, u64)>,
     /// The page's text measure (`widths`), given once when the page loads; until then the approximate one.
     widths: Option<widths::Widths>,
     /// The read times of every data the page has had: the stale limit rests on them (B12).
@@ -974,6 +1080,7 @@ impl Default for Glue {
             layout_version: 0.0,
             flags: 0.0,
             live_offset: None,
+            pushed_lines: BTreeSet::new(),
             widths: None,
             reads: ReadTimes::default(),
             asks: Vec::new(),
@@ -1129,6 +1236,11 @@ impl Glue {
             self.reads.add(made);
         }
         self.mems.clear();
+        let mut data = data;
+        if let Some(old) = &self.data {
+            data.seen.clone_from(&old.seen);
+        }
+        self.pushed_lines.clear();
         self.data = Some(data);
         Ok(())
     }
@@ -1702,6 +1814,17 @@ impl Glue {
                 if !t.is_finite() {
                     return Err("input push: t is not a minute".to_owned());
                 }
+                // a line the data already holds, or one pushed before, is the same line (log, byte offset)
+                if let (Some(log), Some(off)) = (
+                    c.get("log").and_then(Value::as_str),
+                    c.get("off").and_then(Value::as_u64),
+                ) {
+                    let key = (log.to_owned(), off);
+                    let held = self.data.as_ref().is_some_and(|d| d.lines.contains(&key));
+                    if held || !self.pushed_lines.insert(key) {
+                        return Ok(json!({ "same": true }));
+                    }
+                }
                 let result = match str_of(&c, "result").as_str() {
                     "refused" => CallResult::Refused,
                     "failed" => CallResult::Failed,
@@ -1720,6 +1843,15 @@ impl Glue {
                 return Ok(json!({}));
             }
             "counts" => return Ok(self.counts()),
+            "seen" => {
+                // he opened the failure panel: what is listed now is seen
+                if let Some(d) = self.data.as_mut() {
+                    let ids: Vec<String> = d.failures.iter().map(|f| f.id.clone()).collect();
+                    d.seen.extend(ids);
+                    self.page.dirty = true;
+                }
+                return Ok(json!({}));
+            }
             "statements" => {
                 return Ok(
                     json!({ "statements": statements::statements_value(self.statements()) }),
@@ -1869,7 +2001,14 @@ impl Glue {
                 Value::Array(self.asks.iter().map(Ask::json).collect()),
             );
         }
-        json!({ "working": count_json(&c.working), "waits": waits, "notKnown": count_json(&c.not_known) })
+        let mut out = json!({ "working": count_json(&c.working), "waits": waits, "notKnown": count_json(&c.not_known) });
+        if let (Some(o), Some(d)) = (out.as_object_mut(), self.data.as_ref()) {
+            o.insert("failures".into(), d.unseen_failures());
+            if let Some(line) = d.scope.as_ref().and_then(ScopeFacts::line) {
+                o.insert("scope".into(), json!({ "line": line }));
+            }
+        }
+        out
     }
 
     /// Every statement of the last layout: the picture's, then the header's counts and the asks (C-090's page half).
@@ -2045,6 +2184,149 @@ mod tests {
         let mut g = Glue::default();
         g.update(&data_text()?)?;
         Ok(g)
+    }
+
+    /// The replay data with events, failures and scope added: a session of the data and a hook part of the data.
+    fn data_with(extra: &Value) -> Result<(String, String, String), String> {
+        data_with_at(extra, None)
+    }
+
+    /// As `data_with`, the session being the first one that runs for longer than `span` minutes (so it is on show
+    /// that long after it began), when `span` is given.
+    fn data_with_at(extra: &Value, span: Option<f64>) -> Result<(String, String, String), String> {
+        let mut d: Value = serde_json::from_str(&data_text()?).map_err(|e| e.to_string())?;
+        let long = |s: &&Value| match span {
+            None => true,
+            Some(n) => num_of(s, "end") - num_of(s, "start") > n,
+        };
+        let sid = str_of(
+            list_of(&d, "sessions")
+                .iter()
+                .find(long)
+                .ok_or("no session")?,
+            "id",
+        );
+        let part = list_of(&d, "parts")
+            .iter()
+            .map(|p| str_of(p, "id"))
+            .find(|p| p.starts_with("hook:"))
+            .ok_or("no hook part")?;
+        let o = d.as_object_mut().ok_or("not an object")?;
+        let fill = |s: &str| s.replace("SID", &sid).replace("PART", &part);
+        let extra: Value =
+            serde_json::from_str(&fill(&extra.to_string())).map_err(|e| e.to_string())?;
+        for (k, v) in extra.as_object().ok_or("extra is not an object")? {
+            o.insert(k.clone(), v.clone());
+        }
+        Ok((d.to_string(), sid, part))
+    }
+
+    #[test]
+    fn a_hook_line_in_the_snapshot_and_the_stream_counts_once() -> Result<(), String> {
+        let call = |log: &str, off: u64| json!({ "t": 215.0, "sid": "SID", "tag": "X", "part": "PART", "result": "passed", "log": log, "off": off });
+        let (text, sid, part) = data_with(&json!({ "events": [
+            { "t": 100.0, "ms": 1.0, "session": "SID", "part": "PART", "result": "passed", "log": "tier-hook", "off": 40 }
+        ] }))?;
+        let mut g = Glue::default();
+        g.update(&text)?;
+        let fix = |c: Value| c.to_string().replace("SID", &sid).replace("PART", &part);
+        let before = g.page.calls.hook.len();
+        // the same line as the snapshot holds: not added
+        g.input("push", 0.0, 0.0, 0.0, &fix(call("tier-hook", 40)))?;
+        assert_eq!(
+            g.page.calls.hook.len(),
+            before,
+            "a line of the snapshot is not counted again"
+        );
+        // a new line is added once, however often the stream says it
+        g.input("push", 0.0, 0.0, 0.0, &fix(call("tier-hook", 90)))?;
+        g.input("push", 0.0, 0.0, 0.0, &fix(call("tier-hook", 90)))?;
+        assert_eq!(g.page.calls.hook.len(), before + 1);
+        // another log with the same offset is another line
+        g.input("push", 0.0, 0.0, 0.0, &fix(call("other-hook", 90)))?;
+        assert_eq!(g.page.calls.hook.len(), before + 2);
+        Ok(())
+    }
+
+    #[test]
+    fn a_failure_stays_past_the_mark_window_until_seen_and_counts_from_the_list()
+    -> Result<(), String> {
+        let span = MARK_WINDOW + 60.0;
+        let first = data_with_at(&json!({}), Some(span))?.1;
+        let began = list_of(
+            &serde_json::from_str::<Value>(&data_text()?).map_err(|e| e.to_string())?,
+            "sessions",
+        )
+        .iter()
+        .find(|s| str_of(s, "id") == first)
+        .map_or(0.0, |s| num_of(s, "start"));
+        let (t, late) = (began + 1.0, began + 1.0 + MARK_WINDOW + 40.0);
+        let (text, sid, _) = data_with_at(
+            &json!({ "failures": [
+            { "id": "SID|PART|1", "session": "SID", "part": "PART", "kind": "hook", "t": t, "ms": 1.0, "from": ["hook log"] }
+        ] }),
+            Some(span),
+        )?;
+        let mut g = Glue::default();
+        g.update(&text)?;
+        let failed_marks = |g: &Glue| -> Result<usize, String> {
+            let d = g.data.as_ref().ok_or("no data")?;
+            let state = d.state_json(late);
+            Ok(items(&state, &["marks"])?
+                .iter()
+                .filter(|m| str_of(m, "result") == "failed")
+                .count())
+        };
+        // the data without the failure shows what its own events show at that minute; the failure adds one mark
+        let mut plain = Glue::default();
+        plain.update(&data_text()?)?;
+        let others = failed_marks(&plain)?;
+        assert_eq!(
+            failed_marks(&g)?,
+            others + 1,
+            "the failure is still shown after the mark window"
+        );
+        let counts = g.counts();
+        assert_eq!(at(&counts, &["failures", "n"]).as_f64(), Some(1.0));
+        assert_eq!(
+            at(&counts, &["failures", "items"])
+                .get(0)
+                .map(|i| str_of(i, "session")),
+            Some(sid)
+        );
+        g.input("seen", 0.0, 0.0, 0.0, "")?;
+        assert_eq!(failed_marks(&g)?, others, "seen, it is no longer shown");
+        assert_eq!(at(&g.counts(), &["failures", "n"]).as_f64(), Some(0.0));
+        // a new read keeps what was seen
+        g.update(&text)?;
+        assert_eq!(at(&g.counts(), &["failures", "n"]).as_f64(), Some(0.0));
+        Ok(())
+    }
+
+    #[test]
+    fn the_scope_line_shows_until_every_project_is_read() -> Result<(), String> {
+        let scope = |whole: bool, read: u64| {
+            json!({ "scope": { "projectsRead": read, "projects": 80, "filesRead": 300, "files": 7239,
+                "whole": whole, "notRead": [] } })
+        };
+        let (part, _, _) = data_with(&scope(false, 3))?;
+        let mut g = Glue::default();
+        g.update(&part)?;
+        let line = at(&g.counts(), &["scope", "line"])
+            .as_str()
+            .map(str::to_owned)
+            .ok_or("no scope line")?;
+        assert!(line.contains("3 of 80 projects"), "{line}");
+        let (whole, _, _) = data_with(&scope(true, 80))?;
+        g.update(&whole)?;
+        assert!(
+            g.counts().get("scope").is_none(),
+            "no line once the read is whole"
+        );
+        // data that says nothing of its scope claims nothing
+        g.update(&data_text()?)?;
+        assert!(g.counts().get("scope").is_none());
+        Ok(())
     }
 
     fn oracle_input() -> Result<Value, String> {
