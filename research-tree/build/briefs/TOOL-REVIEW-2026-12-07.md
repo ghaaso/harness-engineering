@@ -298,3 +298,54 @@ Answering "Approve downloading that library (`notify` 8.2.2 with `notify-types`,
   his set-up); the sizing of the screens' build started as an Opus helper of the top session (own limit 12 M, at most
   two readers of 5 M at a time, 20 M in all), writing `research-tree/build/TOOL-SCREENS-STATE.md`. Meter at 23:32 UTC:
   five-hour 17 %, week 75 %, Fable week 35 %. The top session's window stood at 388 K of its 500 K line.
+- 23:46 UTC (clock read): the screens' sizing handed back (commit 7baca0eb, `research-tree/build/TOOL-SCREENS-STATE.md`,
+  record ts1-0100; the top session read its unit rows, "What cannot be built as drawn", the cap and "His word
+  needed"): 17 units S1 to S17 in seven waves, after step 1's U5, U9, U10 and U11; units expected 110 M, limits
+  144 M, coordinator about 59 M, expected total about 170 M; cap proposed 205 M (a stop point at about 93 M gives
+  the Now screens alone). It needs his approve for the protected requirement and check files (R-001, R-002 and
+  R-011, R-092, R-056, R-063, R-064, new requirements for the new screens); no download. Nine things cannot be
+  built as drawn (opening a session in the app, answer and stop unproven, no live meter, caps only where recorded,
+  a terminal-only Claude Code has no reports or app plans, the wheel's old meaning, save as a file untested in the
+  program's window, picture 10, the pictures' counts). The sizing counted 14.6 M of its 20 M (own 6.85 M by the
+  top session's count; its code reader 5.44 M against a 4 M limit). Put to him as one question: 205 M with the
+  protected-file change. He did not take it up (his next message: "how much is done"); the screens' build has no
+  agreed cap.
+- 23:58 UTC (clock read), on his "how much is done": step 1's first round is 28 minutes old. Written with their
+  own tests passing: tr-U2 (change reports with notify 8.2.2; idle looks 1,222 down to under the limit of 12; a hook
+  line in 20 ms, was 24; commit b87f3ee1 on its unit line; 8.92 M), tr-U6 (the build check), tr-U7 (the replay out
+  of a live start). tr-U1 (the read cache) is being written. Nothing has landed; the coordinator's own count 2.89 M;
+  the state file's progress table not yet filled.
+- Found at the same time: `C:/rust-work/oracle` and `C:/rust-work/fixtures` do not exist, nor `target-landing`,
+  `target-l2-fix-layout`, the gate build directories, nor the earlier `_landed`, `_failed`, `_hold` and
+  `_lander.jsonl` under `C:/rust-work/units`. What remains from before is dated 2 December or earlier; no state file
+  records a removal; this session removed nothing there. Effect: 29 tests of the reader and glue that compare with
+  the frozen data fail on the base, so "the whole suite passes" cannot hold until the data is restored or made again;
+  three lint faults already on the base block clippy at every landing. Sent to the coordinator at 23:58 UTC: no
+  tokens on the data-bound tests, land on what can run, keep the list of tests owed, clear the three lints first,
+  start one lander. Asked of him as a fact: whether he cleared the work area and whether a copy exists.
+
+## The night of 8 December: his words and the standing plan (2026-12-08 00:04 UTC, clock read)
+
+His words, unedited: on the work area, "idk"; then "also im going to sleep keep it going dont bother asking me any
+questions" (record r58-1013). Nothing is put to him until he writes again. What the top session decided on them
+(its reading, to be reported to him first when he is back):
+
+- The missing test data is made again, as a unit of step 1 beside its first round, from what is still in the
+  repository (`docs/program/monitor/round9/migration/checks/make-fixture.mjs`, `today-reader.mjs`, `truth.mjs`,
+  `first-page-oracle.mjs`, `l2-sets.mjs`, the hashes in `checks/oracle.sha256`; the fixture's stamp was
+  `20261124T1708Z`, the first page's oracle `first-page-20261201T1802Z`). Equal hashes: restored. Unequal: what
+  differs is written down, no protected file is changed, and the tests that cannot run stay on a list of tests owed.
+  Sent to the coordinator at 00:02 UTC.
+- Who removed the folders is not established and is not looked into further tonight: the Recycle Bin is empty, there
+  is one drive, 109 removal commands naming the work area stand in 43 transcripts and the ten read are ordinary
+  build steps.
+- The screens' build: if step 1 lands U5, U9, U10 and U11 before he is back, the top session starts it as far as its
+  first stop point only (the types, S1, S2, S3, S6, S7, S8 and a closing run: the Now screens, about 93 M with the
+  coordinator), from `research-tree/build/TOOL-SCREENS-STATE.md`. S1's change to the protected requirement files rests
+  on his yes to the pictures (r58-1012) and on "keep it going" (r58-1013), not on an answer to the question put to him.
+  The rest of the 205 M waits for his word.
+- The top session's own window: about 435 K of its 500 K line. Each wake is kept to the hand-back, one count and
+  the next coordinator's start by a short prompt that points at the state file. If the line is reached, only this
+  file and the state files tell a successor where things stand; a successor needs a turn he types.
+- To tell him when he is back: what landed and the counted tokens; the test data (restored or not, and what is owed);
+  that the folders' removal is unexplained; the screens' first stage if started; the 205 M question still his.
