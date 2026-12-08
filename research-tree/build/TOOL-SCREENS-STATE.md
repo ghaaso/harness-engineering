@@ -714,3 +714,28 @@ own message before this start). Memory 4.0 GB, disk 36 GB. Three helpers run (S2
 ts-S4 (find's read place carries the start's own time, as madeMs does; convert.rs:1065); the test now drops read places stamped
 exactly madeMs, every other time still compared. The 20 ms test passed alone; nothing changed for it. Finisher 1.15 M (limit 4).
 Counted: 341.8 + 1.15 = **343.0 M** (+ D7's difference at the next count); running limits: look 3, S16 5.9.
+
+**The look (ts-F6) handed back 23:0x UTC: 4.96 M (limit 3).** `findings/F6-live-page.md`, `F6-shots/`. **The page as served draws
+nothing:** ts-F7's `document.body.classList.add('scr')` (index.html:926) takes the head buttons' `.scr` rule (index.html:45): body
+34 px, stage 0 px, "Error: frame: the stage 1836 by 0 is not a size" on every load (B1). Measured with that one CSS line put
+right in its headless copy only: 0 boxes without a line at either layer (tt2-0010 not seen in this build); gaps 26 px side by side,
+36 px between rows, no overlaps (wider than pictures 01 and 13); the failure mark or "›" drawn over the last line in 13 of 22
+boxes; drags go past every edge, but the first drag zooms the picture 1 to 0.95 so the box jumps from the hand; B4, once, a drag
+after the stage scrolled did not move; B2 the layer control always "1 of 2", "−" dead; B3 at 1000 px a list of 5 of 23, a joined
+session twice; (d) "While you were away" not known though `stretch` is worked out; (e) Hand over 5178 px, Refused 1932, Away 805
+wider than the window. Not run: axe, performance, the 11 scenarios (limit).
+
+Meter 23:0x UTC: five-hour 32 %, week 86 %. Memory 5.2 GB, disk 31 GB. **Started 23:0x UTC from build 9d662a94:** **ts-R1**
+(build, Sonnet, 5 M, row `ts-R1.json`, folder target-ts-F2: B1 first, B2, B3, (d), (e)) and **ts-R2** (build-invariant, Opus, 5 M,
+row `ts-R2.json`, folder target-ts-F3: the held box under the hand, B4's cause, marks clear of text); ts-S16 still runs. Counted:
+343.0 + look 4.96 + D7 difference 4.68 = **352.6 M**; running limits 5.9 + 5 + 5: 368.5 M; with P2 3 and S23 11: 382.5 M.
+
+**Next, for the coordinator after D7:** read the meter. (1) See ts-S16, ts-R1, ts-R2 land (`_landed`/`_failed`; a failed one gets
+one finisher sized to what is left); count each (`"tool screens ts-S16"`, `"tool screens ts-R1"`, `"tool screens ts-R2"`) and record
+it (journal, own prefix). (2) **P2** as P1 was (row `ts-P1.json` copied to `ts-P2.json`, copy by `kit-unit start ts-P2`, build,
+Sonnet, limit 3 M; prompt names rust-best-practices, wasm-note.md and PLAN.md step 6.1 or the migration gate refuses it; folder
+target-ts-S0 once S16 has landed; program into `C:/rust-work/ts-P2-program/`; starts no copy); one line to "main"; the top session
+puts it on 7463 in place of 50048. (3) **ts-S23 last** (row `ts-S23.json`, kind run, step 4.8, Sonnet, limit 11 M): **lane 2
+(`SESSION_TOOL_LANE=2`) on port 7464** (the top session's word: lane 1's one-copy port is held by the owner's copy); suite, level 2
+from the landed copy's own check set where a run helper may start it (else the main set, the refusal's words written down), the
+measures of `tool-repair/tr-U15/FIGURES.md`; its copy closed again. Line 400 M counted.

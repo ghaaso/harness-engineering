@@ -1,0 +1,49 @@
+{
+ "unit": "ts-R2",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "parent": "tt2-0010, tt2-0011, tt2-0012, tt2-0013; r58-1012, r58-1011, r58-1007, r58-1014, r58-1008",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "basis": "r57-0173; findings/F6-live-page.md",
+ "skills": [
+  "R",
+  "N"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-006",
+  "R-090",
+  "R-095"
+ ],
+ "map": "research-tree/build/tool-screens/findings/F6-live-page.md and F6-shots/",
+ "note": "coordinator D7, 2026-12-08 23:0x UTC: the live look F6: the first drag zooms the picture out so the box jumps from the hand; B4 a drag after the stage scrolled does not move the box; the failure mark and chevron drawn over the last line of 13 of 22 boxes",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "ts-P1"
+ ],
+ "expected_M": 3,
+ "limit_M": 5,
+ "plan_step": "5.9",
+ "files": [
+  "crates/picture/src/logic/page.rs (camera while held, drop)",
+  "crates/picture/src/layout/cards.rs (last line shortened by the mark and chevron)",
+  "glue/js/glue.js pointer handlers (press point with the stage scroll)",
+  "tests"
+ ],
+ "neighbours": "ts-R1 (index.html, glue/js screens, glue/src/lib.rs state export, screens/now.rs); ts-S16 (picture layout labels, lines tips)",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "node --test docs/program/monitor/round9/rust/glue/js/page-parses.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "a box held and moved past the edge stays under the hand (scale unchanged while held); with the stage scrolled a drag moves the box by the hand distance over the scale; the step text ends before the mark",
+ "target": "C:/rust-work/target-ts-F3",
+ "copy": "C:/rust-work/units/ts-R2"
+}

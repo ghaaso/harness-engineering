@@ -1,0 +1,50 @@
+{
+ "unit": "ts-R1",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "parent": "tt2-0010, tt2-0011, tt2-0012, tt2-0013; r58-1012, r58-1011, r58-1007, r58-1014, r58-1008",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "basis": "r57-0173; findings/F6-live-page.md",
+ "skills": [
+  "R",
+  "N"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-006",
+  "R-090",
+  "R-095"
+ ],
+ "map": "research-tree/build/tool-screens/findings/F6-live-page.md and F6-shots/",
+ "note": "coordinator D7, 2026-12-08 23:0x UTC: the live look F6 breaking points on the page: B1 (body.scr, nothing drawn), B2 (layer control), B3 (1000 px list), (d) away not known, (e) screens wider than the window",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "ts-P1"
+ ],
+ "expected_M": 3,
+ "limit_M": 5,
+ "plan_step": "6.1",
+ "files": [
+  "app/src-tauri/front/index.html",
+  "glue/js/screens.js, screen-now.js, screen-handover.js, screen-refused.js and their tests",
+  "glue/src/lib.rs (the state export: view.layer)",
+  "crates/picture/src/screens/now.rs (rows of a joined session once; away from stretch)"
+ ],
+ "neighbours": "ts-S16 (index.html sheet, where, failure sentence; picture labels); ts-R2 (picture logic/page.rs, layout/cards.rs, glue.js pointer handlers)",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "node --test docs/program/monitor/round9/rust/glue/js/page-parses.test.mjs",
+  "node --test docs/program/monitor/round9/rust/glue/js/screen-now.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "the page draws: stage height > half the window, session boxes drawn, #err empty; the layer control counts the layer on show; the 1000 px list follows the layer and lists a joined session once; away not not-known when stretch is worked out; no screen wider than the window",
+ "target": "C:/rust-work/target-ts-F2",
+ "copy": "C:/rust-work/units/ts-R1"
+}
