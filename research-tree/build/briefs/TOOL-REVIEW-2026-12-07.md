@@ -620,3 +620,12 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
 - The top session cannot open the page in the browser pane (design gate) unless the table's two skills are loaded;
   read `/data.json` of the running program instead, or have a helper with the skills look.
 - Commits: explicit paths; never name `library/INDEX.md` (it carries another session's uncommitted board).
+- 17:35 to 17:37 (clock read 17:35): **no successor was started; tool-top2 carries on.** Its start of a fresh top
+  session on his typed turn was refused three times by hooks: the tier hook twice for what the start lacked (the kind
+  at the head of the title; the model passed), both supplied; then the migration gate: "a migration helper or session
+  on Fable is refused (r57-0082: no Fable in the move to Rust)". That is a rule, not a missing part, so the start was
+  not sent again in another form. tool-top2 goes on in its own session past the 500 K of its brief: his ruling
+  r58-0001 withdrew the fixed 500 K line for a Fable session, and the window hook holds this one only at about 899 K.
+  The hand-over section above stays as the brief for a successor when he wants one.
+  Coordinator D6 started (Opus helper, limit 14 M) with the order of the hand-over: ts-S5's landing, ts-F5, its
+  repairs, ts-S23, then the rest. Meter at 17:35: five-hour 9 % (reset 22:30), week 72 %, Fable week 2 %.
