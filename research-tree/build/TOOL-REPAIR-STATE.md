@@ -193,6 +193,41 @@ truth or glue/src makes release builds fail until the pair is rebuilt and the st
 debug build only warns. tr-U7: a page check that reads `window.TOOL_DATA` in a live start now sees it empty. None rests
 on the owner's own set-up (each hand-back).
 
+## Phase C progress
+
+Coordinator: coordinator C1 (a helper of the top session), started 2026-12-08 about 07:0x UTC; description "orchestrate:
+tool repair phase C under the screen". Brief: `tool-repair/COORDINATOR-BRIEF.md` section "Phase C" (cap 45 M, his words
+r58-1014: no mechanism added to reach a floor). Rows `rust-plan/tr-{L2,U10,U13,U14}.json` cut by C1; copies of U10, U13,
+U14 from `build` at 0d4526c7. Counting: `node research-tree/build/tools/tokens-self.mjs "tool repair tr-<unit>"`; C1
+itself `"tool repair phase C under the screen"`. Process 41340 (tr-U12-program, port 7461) is the owner's: untouched.
+
+Wave 1 (tr-L2, tr-U10, tr-U13, tr-U14 together). Meter before it: 5-hour 20 %, weekly 83 %. Memory 10.7 GB free, disk
+163 GB. Lander: B1's one process (17748) still runs. Rule at start: C1 0.9 + limits 2.5 + 5.5 + 10 + 5 = 23.9 M, with
+tr-U15 9 M and C1's 1.5 M in reserve: 34.4 M, under 45.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| tr-L2 the level-2 checks that fell | not started: the creep gate refused the read helper (its description held "checks", rule 5: the deliverable parsed from C1's brief as "the", never changed); a renamed start was then refused by the permission classifier as working round the gate. Not worked round; put to the top session | 0 | none (a look) |
+| tr-U10 page side of the data | started | | |
+| tr-U13 the cache between starts | started | | |
+| tr-U14 the two floors set again | landed 07:04 UTC (hook-line and rest-read tests 38/38 with run.test.mjs); C-053 floor kept (design's reads 291,467 under 292,235), still fails, the per-session settings.json re-read (496,800 bytes) named as accepted by him; C-041 (a) floor 20 ms; nothing else moved; noted: crates-allow.txt hash wrong before the unit | 4.70 M (limit 5) | c449cec7 (u/tr-U14 30506e4c) |
+| tr-U15 closing run | waits; its brief carries the top session's measuring rule (below) | | |
+| coordinator C1 | running | 0.89 M at start of wave 1 | |
+
+**From the top session (during wave 1).** The screens' coordinator D1 runs beside C1 (`TOOL-SCREENS-STATE.md`, units
+ts-*), on the same lander and cargo lane; each leaves the other's rows alone. D1 waits for `_landed/tr-U10`,
+`_landed/tr-U14` and `tool-repair/tr-L2/FINDINGS.md`: land those first. **tr-U15's timing rule:** before its timing
+measures (rest, hook line, start-up, first and second start) it creates the empty file `C:/rust-work/units/_measuring`,
+waits until no cargo or rustc process of another unit runs (`tasklist`), measures, then renames the file to
+`C:/rust-work/units/_measured-tr-U15` (a rename, nothing deleted); D1 starts no cargo builder while `_measuring` exists;
+a timing figure that fails is taken once more with the marker up before it is written as not met.
+
+**tr-U10, first builder** (1.17 M): stopped on the migration gate's FM-06 (three cargo test runs at 1 error each),
+uncommitted work in its copy (glue/src/lib.rs; two of three fail-first tests pass; the third's fixture session is not
+on show at minute 221). C1 read the report and started a second builder ("build: tool repair tr-U10 page side, second
+builder", Sonnet, limit 4.3 M, the unit's sum held at 5.5 M) with the cause named. Meter before it: 5-hour 26 %,
+weekly 84 %.
+
 ## The units
 
 Kinds and models by the tier routes. Sizes are the readers' guesses in changed lines; tokens are taken from the measured

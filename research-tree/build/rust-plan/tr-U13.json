@@ -1,0 +1,38 @@
+{
+ "unit": "tr-U13",
+ "phase": "C",
+ "level": "repair",
+ "basis": "r57-0173; COORDINATOR-BRIEF.md Phase C table",
+ "lane": "Rust cargo",
+ "parent": "r58-1014 (cap 45 M for phase C, no mechanism to pass a check), r58-1007 (code tests only), r58-1011, r58-1008",
+ "note": "coordinator C1, 2026-12-08",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "tr-U12"
+ ],
+ "expected_M": 7,
+ "limit_M": 10,
+ "skills": [
+  "R"
+ ],
+ "srs_rows": [
+  "R-043",
+  "R-044"
+ ],
+ "fm_rows": [
+  "FM-10"
+ ],
+ "files": [
+  "reader src/cache.rs, server src/live.rs and what the cause names; COORDINATOR-BRIEF.md Phase C row tr-U13"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show",
+  "cd docs/program/monitor/round9/rust && cargo test -p server --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p server --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "server-level test: a second start on an unchanged store parses no transcript again, counted in bytes; result equal to a fresh read byte for byte",
+ "target": "C:/rust-work/target-tr-U13",
+ "copy": "C:/rust-work/units/tr-U13"
+}
