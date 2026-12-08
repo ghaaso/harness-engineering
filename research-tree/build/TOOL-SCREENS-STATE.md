@@ -709,3 +709,8 @@ over stopped sessions; picture 02's last-record time and side-chat line and pict
 them, else listed as owed with the missing field). Meter as read for the look (five-hour 20 %, week 85 %; not read again in its
 own message before this start). Memory 4.0 GB, disk 36 GB. Three helpers run (S21 finisher, look, S16). Rule: 348.8 + 5.9 =
 354.7 M.
+
+**ts-S21 landed 22:51 UTC as 9d662a94** (finisher d3d69776; record td7-0101): the second-start test failed on the head since
+ts-S4 (find's read place carries the start's own time, as madeMs does; convert.rs:1065); the test now drops read places stamped
+exactly madeMs, every other time still compared. The 20 ms test passed alone; nothing changed for it. Finisher 1.15 M (limit 4).
+Counted: 341.8 + 1.15 = **343.0 M** (+ D7's difference at the next count); running limits: look 3, S16 5.9.
