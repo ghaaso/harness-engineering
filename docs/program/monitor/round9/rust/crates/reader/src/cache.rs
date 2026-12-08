@@ -40,8 +40,8 @@ const FORMAT: u64 = 6;
 /// The keys of a hook log's line the reader reads (`hooks::hook_line`, `read_hook_logs`, `snapshot::marks_of`; the
 /// words of a refusal, `refusals::log_words`).
 const HOOK_KEYS: [&str; 16] = [
-    "t", "session", "sess", "decision", "ev", "error", "agent", "ctx", "line", "what", "tu", "desc", "why",
-    "reason", "message", "found",
+    "t", "session", "sess", "decision", "ev", "error", "agent", "ctx", "line", "what", "tu",
+    "desc", "why", "reason", "message", "found",
 ];
 
 /// The folder where the program keeps its cache for the user whose home folder is `home`, found the way the desktop

@@ -86,31 +86,129 @@ fn files(has: Has) -> (Vec<Value>, Vec<Value>) {
     let mut a = vec![
         json!({"type": "user", "timestamp": at(3600), "sessionId": A, "cwd": "C:\\proj",
                "message": {"role": "user", "content": first}}),
-        call(A, 3500, "m1", 100, "r1", "Read", &json!({"file_path": "C:\\proj\\a.md"})),
-        call(A, 3400, "m2", 200, "g1", "Agent", &json!({"description": "say OK"})),
+        call(
+            A,
+            3500,
+            "m1",
+            100,
+            "r1",
+            "Read",
+            &json!({"file_path": "C:\\proj\\a.md"}),
+        ),
+        call(
+            A,
+            3400,
+            "m2",
+            200,
+            "g1",
+            "Agent",
+            &json!({"description": "say OK"}),
+        ),
         denial(A, 3399, "g1"),
-        call(A, 3387, "m3", 300, "g2", "Agent", &json!({"description": "collect: say OK"})),
-        call(A, 3000, "m4", 400, "c1", "Bash", &json!({"command": "git add . && git commit -m \"Fix the reader\""})),
-        result(A, 2999, "c1", &json!("[main abc1234] Fix the reader\n 1 file changed"), false),
-        call(A, 2900, "m5", 500, "t1", "Bash", &json!({"command": "cargo test -p reader"})),
-        result(A, 2800, "t1", &json!("test result: FAILED. 1 passed; 1 failed"), true),
+        call(
+            A,
+            3387,
+            "m3",
+            300,
+            "g2",
+            "Agent",
+            &json!({"description": "collect: say OK"}),
+        ),
+        call(
+            A,
+            3000,
+            "m4",
+            400,
+            "c1",
+            "Bash",
+            &json!({"command": "git add . && git commit -m \"Fix the reader\""}),
+        ),
+        result(
+            A,
+            2999,
+            "c1",
+            &json!("[main abc1234] Fix the reader\n 1 file changed"),
+            false,
+        ),
+        call(
+            A,
+            2900,
+            "m5",
+            500,
+            "t1",
+            "Bash",
+            &json!({"command": "cargo test -p reader"}),
+        ),
+        result(
+            A,
+            2800,
+            "t1",
+            &json!("test result: FAILED. 1 passed; 1 failed"),
+            true,
+        ),
     ];
     if has.app_tools {
-        a.push(call(A, 2700, "m6", 600, "u1", "mcp__ccd_session_mgmt__get_usage", &json!({})));
+        a.push(call(
+            A,
+            2700,
+            "m6",
+            600,
+            "u1",
+            "mcp__ccd_session_mgmt__get_usage",
+            &json!({}),
+        ));
         let text = json!({"plan": {"windows": [
             {"label": "5-hour limit", "percentUsed": 71, "resetsAt": "2026-12-01T21:09:59.708Z"},
             {"label": "Weekly", "percentUsed": 70, "resetsAt": "2026-12-03T06:00:00.708Z"}]}});
-        a.push(result(A, 2699, "u1", &json!([{"type": "text", "text": text.to_string()}]), false));
-        a.push(call(A, 2600, "m7", 700, "w1", "mcp__ccd_turn__wrap_up", &json!({"recap": "Done."})));
+        a.push(result(
+            A,
+            2699,
+            "u1",
+            &json!([{"type": "text", "text": text.to_string()}]),
+            false,
+        ));
+        a.push(call(
+            A,
+            2600,
+            "m7",
+            700,
+            "w1",
+            "mcp__ccd_turn__wrap_up",
+            &json!({"recap": "Done."}),
+        ));
     }
     let b = vec![
         json!({"type": "derived-from", "sessionId": B, "timestamp": at(1800),
                "sessions": [{"via": "fork", "id": A, "started": B}]}),
-        call(B, 3500, "m1", 100, "r1", "Read", &json!({"file_path": "C:\\proj\\a.md"})),
-        call(B, 3400, "m2", 200, "g1", "Agent", &json!({"description": "say OK"})),
+        call(
+            B,
+            3500,
+            "m1",
+            100,
+            "r1",
+            "Read",
+            &json!({"file_path": "C:\\proj\\a.md"}),
+        ),
+        call(
+            B,
+            3400,
+            "m2",
+            200,
+            "g1",
+            "Agent",
+            &json!({"description": "say OK"}),
+        ),
         json!({"type": "user", "timestamp": at(1700), "sessionId": B, "cwd": "C:\\proj",
                "message": {"role": "user", "content": "Go on in the side chat"}}),
-        call(B, 1600, "m9", 50, "r9", "Read", &json!({"file_path": "C:\\proj\\b.md"})),
+        call(
+            B,
+            1600,
+            "m9",
+            50,
+            "r9",
+            "Read",
+            &json!({"file_path": "C:\\proj\\b.md"}),
+        ),
     ];
     (a, b)
 }
@@ -182,13 +280,20 @@ fn session<'a>(data: &'a Value, id: &str) -> Res<&'a Value> {
 
 /// The refusals of the day, as (hook, words, how the words are known, next try's seconds after, from).
 fn refusals(data: &Value) -> Vec<(String, String, String, Option<f64>, String)> {
-    let s = |v: &Value, p: &[&str]| at_path(v, p).and_then(Value::as_str).unwrap_or("").to_string();
+    let s = |v: &Value, p: &[&str]| {
+        at_path(v, p)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
     at_path(data, &["refusals", "value"])
         .and_then(Value::as_array)
         .map(|list| {
             list.iter()
                 .map(|r| {
-                    let ms = at_path(r, &["ms"]).and_then(Value::as_f64).unwrap_or(f64::NAN);
+                    let ms = at_path(r, &["ms"])
+                        .and_then(Value::as_f64)
+                        .unwrap_or(f64::NAN);
                     let next = at_path(r, &["next", "value", "ms"]).and_then(Value::as_f64);
                     (
                         s(r, &["hook"]),
@@ -282,13 +387,23 @@ fn a_log_adds_only_the_refusals_the_transcript_does_not_hold() -> Res<()> {
 fn a_brief_gives_the_cap_quoted_and_no_cap_in_the_records_gives_not_known() -> Res<()> {
     let with = data_of("cap", ALL)?;
     let a = session(&with, A)?;
-    expect(at_path(a, &["cap", "value", "tokens"]), &json!(5.5e6), "the cap")?;
+    expect(
+        at_path(a, &["cap", "value", "tokens"]),
+        &json!(5.5e6),
+        "the cap",
+    )?;
     expect(
         at_path(a, &["cap", "value", "quote"]),
         &json!("token limit 5.5 M"),
         "its words",
     )?;
-    let without = data_of("nocap", Has { brief: false, ..ALL })?;
+    let without = data_of(
+        "nocap",
+        Has {
+            brief: false,
+            ..ALL
+        },
+    )?;
     let a = session(&without, A)?;
     expect(at_path(a, &["cap", "how"]), &json!("not known"), "no cap")?;
     expect(
@@ -333,8 +448,18 @@ fn the_meter_is_the_last_reading_and_without_the_apps_tools_it_is_not_known() ->
         "the week",
     )?;
     expect(at_path(&with, &["meter", "how"]), &json!("recorded"), "how")?;
-    let without = data_of("nometer", Has { app_tools: false, ..ALL })?;
-    expect(at_path(&without, &["meter", "how"]), &json!("not known"), "no meter")?;
+    let without = data_of(
+        "nometer",
+        Has {
+            app_tools: false,
+            ..ALL
+        },
+    )?;
+    expect(
+        at_path(&without, &["meter", "how"]),
+        &json!("not known"),
+        "no meter",
+    )?;
     expect(
         at_path(&without, &["meter", "why", "source"]),
         &json!("app_tools"),
@@ -344,7 +469,13 @@ fn the_meter_is_the_last_reading_and_without_the_apps_tools_it_is_not_known() ->
 
 #[test]
 fn with_no_store_nothing_spent_or_refused_is_known() -> Res<()> {
-    let data = data_of("nostore", Has { store: false, ..ALL })?;
+    let data = data_of(
+        "nostore",
+        Has {
+            store: false,
+            ..ALL
+        },
+    )?;
     for key in ["refusals", "meter", "tokens24h"] {
         expect(at_path(&data, &[key, "how"]), &json!("not known"), key)?;
     }

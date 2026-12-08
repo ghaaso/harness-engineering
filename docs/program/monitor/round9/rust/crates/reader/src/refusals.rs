@@ -513,10 +513,18 @@ pub fn states_a_cap(s: &SnapSession) -> bool {
 
 // ---- the page's facts --------------------------------------------------------------------------------------------------
 
+/// Each session's own tokens and message count, and every message once with its time and tokens (`owned`).
+type Owned<'a> = (Vec<(f64, usize)>, HashMap<&'a str, (f64, f64)>);
+
+/// Whether the read counted any message of the session's file: without one, its file gave no record to count from.
+fn has_records(s: &SnapSession) -> bool {
+    !s.ran.msg_tokens.is_empty()
+}
+
 /// Each message's tokens, counted once over the read: a message id belongs to the first session (in the read's order)
 /// whose files hold it, so a side chat's or a fork's copy of earlier messages adds nothing. Gives each session's own
 /// count and how many messages it owns (in the order of `sessions`), and every message once with its time and tokens.
-fn owned(sessions: &[SnapSession]) -> (Vec<(f64, usize)>, HashMap<&str, (f64, f64)>) {
+fn owned(sessions: &[SnapSession]) -> Owned<'_> {
     let mut seen: HashMap<&str, (f64, f64)> = HashMap::new();
     // a file that continues another is taken after those that do not: a copy of a message is never its owner
     let mut order: Vec<usize> = (0..sessions.len()).collect();
@@ -593,9 +601,13 @@ pub fn tokens_24h(sessions: &[SnapSession], made: f64) -> Known<f64> {
     Known::worked_out(sum, Rule::CountedFromFacts)
 }
 
-/// A session's commits, from its shell calls and their results (its helpers' with them).
+/// A session's commits, from its shell calls and their results (its helpers' with them). Not known when its file
+/// gave no message.
 #[must_use]
 pub fn commits_of(s: &SnapSession) -> Known<Vec<Commit>> {
+    if !has_records(s) {
+        return Known::not_known(Why::NoRecord);
+    }
     Known::worked_out(
         s.ran
             .commits
@@ -610,9 +622,13 @@ pub fn commits_of(s: &SnapSession) -> Known<Vec<Commit>> {
     )
 }
 
-/// A session's tests and checks, each with its result as recorded or not known.
+/// A session's tests and checks, each with its result as recorded or not known. Not known when its file gave no
+/// message.
 #[must_use]
 pub fn checks_of(s: &SnapSession) -> Known<Vec<CheckRun>> {
+    if !has_records(s) {
+        return Known::not_known(Why::NoRecord);
+    }
     Known::worked_out(
         s.ran
             .checks
@@ -664,7 +680,11 @@ fn next_of(r: &RawRefusal) -> Known<NextTry> {
     next.map_or_else(
         || Known::not_known(Why::NoRecord),
         |(ms, what)| {
-            let what = if what.is_empty() { r.tool.clone() } else { what };
+            let what = if what.is_empty() {
+                r.tool.clone()
+            } else {
+                what
+            };
             Known::worked_out(NextTry { ms, what }, Rule::NextAllowedCall)
         },
     )
@@ -711,7 +731,7 @@ fn log_refusal(h: &HookLine, hooks: &[HookLine], made: f64) -> Refusal {
 /// Every refused call of the sessions on show and of the day before `made`: from each session's file (its helpers'
 /// with it) for anyone's hooks, and from hook logs where a repository keeps them. A log's refusal that the transcript
 /// records too (the same call, or the same session and hook within [`SAME_REFUSAL_MS`]) is one refusal, the
-/// transcript's. Not known when the read holds no session.
+/// transcript's. Not known when no session of the read gave a message.
 #[must_use]
 pub fn refusals_of(
     sessions: &[SnapSession],
@@ -719,7 +739,7 @@ pub fn refusals_of(
     hooks: &[HookLine],
     made: f64,
 ) -> Known<Vec<Refusal>> {
-    if sessions.is_empty() {
+    if !sessions.iter().any(has_records) {
         return Known::not_known(Why::NoRecord);
     }
     let wanted = |id: &str, ms: f64| shown.contains(id) || ms > made - DAY_MS;
@@ -944,7 +964,10 @@ mod tests {
 
     #[test]
     fn a_text_with_no_cap_states_none() {
-        assert_eq!(cap_in("We capped the list at 4 items; 30 M tokens spent."), None);
+        assert_eq!(
+            cap_in("We capped the list at 4 items; 30 M tokens spent."),
+            None
+        );
     }
 
     #[test]
@@ -1021,7 +1044,12 @@ mod tests {
         r.denial(&denial("a1"), 1_000.0, &at(1));
         r.call("Agent", "a2", &json!({"description": "say OK"}), 2_000.0);
         r.denial(&denial("a2"), 2_500.0, &at(3));
-        r.call("Agent", "a3", &json!({"description": "collect: say OK"}), 9_000.0);
+        r.call(
+            "Agent",
+            "a3",
+            &json!({"description": "collect: say OK"}),
+            9_000.0,
+        );
         let first = r.refusals.first().map(next_of);
         assert_eq!(
             first,
