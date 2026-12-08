@@ -358,6 +358,24 @@ server and page hook lines; the cap fact from the reader (S5); R-092 against pic
 Open for the Away screen's unit (ts-S11), by the top session's word at 10:3x UTC: ts-S3 followed R-092 (a later message
 from him ends "new"), against picture 04 (reports new after his 02:52 message); nothing changed now.
 
+### Coordinator D4 (a helper of the top session), from 12:00 UTC
+
+Description "orchestrate: tool screens build D4"; counting `"tool screens build D4"`. Given two starts in order: ts-S18
+(the page's opening of screens: `front/index.html` and the routing glue, `glue/js/screens.js` by its name, answer
+`screens:open`; a control whose screen is not built says so in plain words, R-094; build, Sonnet, limit 3 M, step 6.1 with
+`wasm-note.md`), then ts-S17 as kind run naming step 4.8 (limit 11 M). Lander 17748 still runs; landing branch `build` at
+a43f50f8; `_ready` empty.
+
+**Nothing started (12:01 UTC).** Meter read before the first start: 5-hour 30 % (reset 16:40), **weekly 95 %** (reset 10
+December 06:00 UTC). At 95 % nothing new starts. D4 counted 0.62 M. Sum: 177.81 + 0.62 = **178.43 M** of 205 M counted;
+nothing running.
+
+**Next, for the coordinator after the weekly reset (10 December 06:00 UTC).** ts-S18 first (row
+`rust-plan/ts-S18.json` in the form of `ts-S8.json`, copy from `build` a43f50f8, target-ts-F1 warm), then ts-S17 as kind
+run (row `rust-plan/ts-S17.json`, copy `C:/rust-work/units/ts-S17` made from a43f50f8, to be refreshed to ts-S18's
+landing). Rule then: 178.43 + S18 3 + S17 11 + its coordinator 2 = 194.43 M, under 205. If the run-kind start is
+refused, return with the refusal's words; do not try another form.
+
 **D3's early hand-back (10:3x UTC), asked for by the harness while ts-S7 runs; the top session told D3 to carry on.** Sum: 112.72 + F3 finish 2.48 + S3
 9.87 + D3 4.65 = **129.72 M** of 205 M counted (S14 not yet counted). Running: ts-S7 (limit 17.3 M). Rule now: 129.72 +
 S14 at most 7.4 + S7 17.3 + reserve 13 = 167.4 M; about 37 M free: S8 (10.4) and S10 (10.4) fit, then perhaps S5 (13.2).
