@@ -478,3 +478,13 @@ of it start a successor" (record r58-1014).
   ts-S3, ts-S14 and ts-S7 landed (`build` at 1c5ea159), ts-S8 and ts-S10 running, the screens about 160 M of 205 M;
   meter at 11:46: five-hour 7 % (reset 16:40), week 93 %, Fable week 51 %. At 95 % nothing new starts, so the closing
   run ts-S17 may have to wait for the week's reset on 10 December 06:00 UTC.
+- 11:58: D3 returned (12.49 M). Landed in its run: ts-F3's finish (2.48 M), ts-S3 state words (9.87 M), ts-S14 the
+  question and stop (5.31 M), ts-S7 the Now tree on layers (21.18 M and a 0.54 M finish), ts-S10 one session (4.99 M),
+  ts-S8 the block above the tree and the narrow list (8.23 M). `build` at a43f50f8. Screens 177.81 M of 205 M. Built:
+  F1, F2, F3, H1, S0, S1, S2, S3, S6, S7, S8, S10, S14. Not started in this round (the cap rule refused S5): S4, S5,
+  S9, S11, S12, S13, S15, S16. The closing run ts-S17 did not start: the migration gate refused kind build for step
+  4.8 ("runs as run"). Found owed: the page lacks the line acting on `screens:open`, so three controls do nothing;
+  the body of C-101.b. Open: ts-S3 followed R-092, which differs from picture 04 on when a report stops being new.
+- 12:01: coordinator D4 started (Opus helper, limit 5 M): ts-S18 (the page opens built screens; a control of an
+  unbuilt screen says so; limit 3 M), then ts-S17 as kind run naming step 4.8, as the gate's words ask (limit 11 M);
+  a refusal comes back, nothing is re-sent in another form. Meter at 11:59: five-hour 21 %, week 94 %, Fable 53 %.
