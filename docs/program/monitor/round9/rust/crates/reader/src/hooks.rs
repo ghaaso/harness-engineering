@@ -3,7 +3,6 @@
 use crate::cache::{self, Cache};
 use crate::error::Diag;
 use crate::js::{self, display_or_empty, get, truthy};
-use crate::lines::read_jsonl;
 use crate::model::HookLine;
 use serde_json::Value;
 use std::path::Path;
@@ -41,6 +40,8 @@ pub fn hook_line(name: &str, line: &Value) -> Option<HookLine> {
         part: format!("hook:{name}"),
         session: sid,
         result: result.to_string(),
+        log: name.to_string(),
+        off: 0,
     })
 }
 
@@ -71,19 +72,80 @@ pub fn read_hook_logs_with(
         let path = dir.join(f);
         let objects = match cache.as_deref_mut() {
             Some(c) => cache::log_objects(c, &path, diag),
-            None => read_jsonl(&path, diag),
+            None => read_log(&path, diag),
         };
-        for o in objects {
+        for (off, o) in objects {
             let ms = js::num(get(&o, "t"));
             if let Some(h) = hook_line(name, &o)
                 && js::num_truthy(ms)
             {
-                out.push(HookLine { ms, ..h });
+                out.push(HookLine { ms, off, ..h });
             }
         }
     }
     out
 }
+
+/// One line of a hook log: the byte offset of its start in the file, and its object.
+pub type LogLine = (u64, Value);
+
+/// The objects of a hook log, each with the byte offset of its line, read as `lines::read_jsonl` reads them. A missing
+/// file yields none; a file that cannot be read is noted.
+fn read_log(path: &Path, diag: &mut Diag) -> Vec<LogLine> {
+    match std::fs::read(path) {
+        Ok(bytes) => log_lines(&bytes, 0, 1, path, diag),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => {
+            diag.note(format!("{}: not read: {e}", path.display()));
+            Vec::new()
+        }
+    }
+}
+
+/// The objects of a part of a hook log that starts at byte `at` of the file with line `first` (from 1), each with the
+/// byte offset of its line's start in the file: the same objects `lines::parse_lines` gives for the same text (a
+/// byte-order mark at the file's start stripped, a carriage return at a line's end stripped, bytes that are not UTF-8
+/// replaced, a bad line skipped and counted with its file and line). The offset is the one the server's tail gives the
+/// same line, so a line is known by (log, offset) in the page's data and in the stream alike.
+pub fn log_lines(
+    bytes: &[u8],
+    at: u64,
+    first: usize,
+    path: &Path,
+    diag: &mut Diag,
+) -> Vec<LogLine> {
+    let mut out = Vec::new();
+    let mut next = at;
+    for (n, raw) in bytes.split(|b| *b == b'\n').enumerate() {
+        let off = next;
+        let len = u64::try_from(raw.len()).unwrap_or(u64::MAX);
+        next = next.saturating_add(len).saturating_add(1);
+        let raw = if off == 0 {
+            raw.strip_prefix(BYTE_ORDER_MARK).unwrap_or(raw)
+        } else {
+            raw
+        };
+        let text = String::from_utf8_lossy(raw);
+        let line = text.trim_end_matches('\r');
+        if line.trim().is_empty() {
+            continue;
+        }
+        match crate::lines::parse_line(line) {
+            Ok(v) if v.is_object() => out.push((off, v)),
+            Ok(_) => {}
+            Err(e) => Diag::skip(
+                diag,
+                path,
+                n.saturating_add(first),
+                &format!("bad JSON line: {e}"),
+            ),
+        }
+    }
+    out
+}
+
+/// A UTF-8 byte-order mark.
+const BYTE_ORDER_MARK: &[u8] = &[0xEF, 0xBB, 0xBF];
 
 #[cfg(test)]
 mod tests {
@@ -122,6 +184,26 @@ mod tests {
     fn an_error_field_fails_the_call() {
         let h = hook_line("x", &json!({"session": "s", "error": "boom"}));
         assert!(h.is_some_and(|h| h.result == "failed"));
+    }
+
+    /// Each object comes with the byte offset of its line's start in the file, past a byte-order mark, a line ended by
+    /// `\r\n`, a line that is not UTF-8 and a line that is not JSON; read from a later byte, the offsets go on from it.
+    #[test]
+    fn each_log_line_carries_its_byte_offset() {
+        let mut bytes = b"\xEF\xBB\xBF{\"a\":1}\r\n".to_vec();
+        bytes.extend_from_slice(b"{\"b\":\"\xFF\"}\nnot json\n\n{\"c\":3}");
+        let mut d = Diag::default();
+        let got: Vec<u64> = log_lines(&bytes, 0, 1, Path::new("x.jsonl"), &mut d)
+            .into_iter()
+            .map(|(off, _)| off)
+            .collect();
+        assert_eq!(got, [0, 12, 32]);
+        assert_eq!(d.skipped, 1);
+        let later: Vec<u64> = log_lines(b"{\"c\":3}", 32, 5, Path::new("x.jsonl"), &mut d)
+            .into_iter()
+            .map(|(off, _)| off)
+            .collect();
+        assert_eq!(later, [32]);
     }
 
     #[test]

@@ -463,6 +463,24 @@ fn change_points(facts: &[StatusFacts], times: &StatusTimes, read_ms: f64) -> Ve
     points
 }
 
+/// The first time after `now_ms` at which a status can change with no record written: a dated time of the facts plus
+/// the in-turn time (a turn or a helper goes quiet) or plus the picked-up time (a quiet session is abandoned). These
+/// are the change points of [`changes`] that lie ahead; a read at that time gives the word in force from then on, where
+/// a read only after a file change would keep the old word while nothing is written. `None` when no such time lies
+/// ahead.
+#[must_use]
+pub fn next_deadline(facts: &[StatusFacts], times: &StatusTimes, now_ms: f64) -> Option<f64> {
+    let in_turn_ms = times.in_turn.minutes * MIN_MS;
+    let picked_up_ms = times.picked_up.minutes * MIN_MS;
+    facts
+        .iter()
+        .flat_map(dated)
+        .filter(|t| js::num_truthy(*t))
+        .flat_map(|t| [t + in_turn_ms, t + picked_up_ms])
+        .filter(|t| t.is_finite() && *t > now_ms)
+        .min_by(f64::total_cmp)
+}
+
 /// Whether two statuses are the same status: the same word known the same way, or both not known for the same reason
 /// (a "not known by then" names the time it was asked at, which is not part of the status).
 fn same_status(a: &Known<Status>, b: &Known<Status>) -> bool {
@@ -476,5 +494,70 @@ fn same_status(a: &Known<Status>, b: &Known<Status>) -> bool {
             },
         ) => true,
         _ => a == b,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn times_of(in_turn: f64, picked_up: f64) -> StatusTimes {
+        StatusTimes {
+            in_turn: Threshold {
+                minutes: in_turn,
+                samples: 0,
+            },
+            picked_up: Threshold {
+                minutes: picked_up,
+                samples: 0,
+            },
+        }
+    }
+
+    fn near(a: Option<f64>, b: f64) -> bool {
+        a.is_some_and(|a| (a - b).abs() < 1e-6)
+    }
+
+    /// A session in a turn whose last record is 10 minutes old goes quiet at 16 minutes and is abandoned at 60: the
+    /// next deadline is the first of those after now, and a helper's later record moves it on.
+    #[test]
+    fn next_deadline_is_the_first_threshold_after_now() {
+        let t0 = 1_795_000_000_000.0;
+        let now = t0 + 10.0 * MIN_MS;
+        let f = StatusFacts {
+            id: "a".to_string(),
+            start_ms: t0 - 120.0 * MIN_MS,
+            turn_open: true,
+            last: Some((
+                t0,
+                Place::SessionLine {
+                    file: "a.jsonl".to_string(),
+                    line: 2,
+                },
+            )),
+            ..StatusFacts::default()
+        };
+        let times = times_of(16.0, 60.0);
+        assert!(near(
+            next_deadline(std::slice::from_ref(&f), &times, now),
+            t0 + 16.0 * MIN_MS
+        ));
+        assert!(near(
+            next_deadline(std::slice::from_ref(&f), &times, t0 + 20.0 * MIN_MS),
+            t0 + 60.0 * MIN_MS
+        ));
+        let with_helper = StatusFacts {
+            helpers: vec![HelperSpan {
+                last_ms: t0 + 5.0 * MIN_MS,
+                finished: false,
+            }],
+            ..f.clone()
+        };
+        assert!(near(
+            next_deadline(&[with_helper], &times, t0 + 17.0 * MIN_MS),
+            t0 + 21.0 * MIN_MS
+        ));
+        assert_eq!(next_deadline(&[f], &times, t0 + 61.0 * MIN_MS), None);
+        assert_eq!(next_deadline(&[], &times, now), None);
     }
 }

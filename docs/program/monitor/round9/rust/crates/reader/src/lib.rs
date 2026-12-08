@@ -70,7 +70,7 @@ pub fn read_all(args: &Args, diag: &mut Diag) -> Result<ToolData, ReadError> {
 /// # Errors
 /// A `ReadError` when the embedded inputs or the sessions folder cannot be read.
 pub fn read_all_from(args: &Args, app_data: &Path, diag: &mut Diag) -> Result<ToolData, ReadError> {
-    read_all_with(args, app_data, None, diag)
+    read_all_with(args, app_data, None, None, diag)
 }
 
 /// [`read_all`] with the read cache (`cache.rs`): each session file and hook log is parsed only from where `cache`'s
@@ -85,8 +85,30 @@ pub fn read_all_cached(
     cache: &mut cache::Cache,
     diag: &mut Diag,
 ) -> Result<ToolData, ReadError> {
+    read_newest_cached(args, cache, None, diag)
+}
+
+/// [`read_all_cached`] of the `newest` session files of the store only (all when `None`): the first read after a start
+/// reads the newest files first, in batches, and sends each batch's data (`snapshot::read_snapshot_part`). The data's
+/// `scope` says how many session files and project folders were read of how many, and is whole when all were; a read of
+/// all of them gives the same data as [`read_all`].
+///
+/// # Errors
+/// A `ReadError` when the embedded inputs or the sessions folder cannot be read.
+pub fn read_newest_cached(
+    args: &Args,
+    cache: &mut cache::Cache,
+    newest: Option<usize>,
+    diag: &mut Diag,
+) -> Result<ToolData, ReadError> {
     cache.begin();
-    let data = read_all_with(args, &app_data_of(&args.home), Some(&mut *cache), diag);
+    let data = read_all_with(
+        args,
+        &app_data_of(&args.home),
+        Some(&mut *cache),
+        newest,
+        diag,
+    );
     cache.end();
     data
 }
@@ -95,6 +117,7 @@ fn read_all_with(
     args: &Args,
     app_data: &Path,
     mut cache: Option<&mut cache::Cache>,
+    newest: Option<usize>,
     diag: &mut Diag,
 ) -> Result<ToolData, ReadError> {
     let replay = embedded::replay()?;
@@ -105,12 +128,19 @@ fn read_all_with(
         repo: args.repo.clone(),
         only: args.folders.clone(),
     };
-    let records = app_records::read_records(&app_records::record_folders(app_data), diag);
-    let snap = match cache.as_deref_mut() {
-        Some(c) => snapshot::read_snapshot_cached(&sources, &records, args.now, &px, diag, c)?,
-        None => snapshot::read_snapshot_with(&sources, &records, args.now, &px, diag)?,
-    };
+    let record_folders = app_records::record_folders(app_data);
+    let records = app_records::read_records(&record_folders, diag);
+    let mut snap = snapshot::read_snapshot_part(
+        &sources,
+        &records,
+        args.now,
+        &px,
+        diag,
+        cache.as_deref_mut(),
+        newest,
+    )?;
     let hook_lines = hooks::read_hook_logs_with(&args.logs, cache, diag);
+    snap.scope.not_read = not_read(&store, &args.logs, app_data, &record_folders);
     let asks = asks::read_asks(&snap.sessions, &store, args.now - ASK_WINDOW_MS);
     Ok(convert::to_tool_data(
         &snap,
@@ -120,6 +150,46 @@ fn read_all_with(
         args.now,
         diag.skipped,
     ))
+}
+
+/// What a read finds absent of the user's Claude Code data, each with why, so the page says it instead of showing it as
+/// nothing (R-090, R-052): the sessions store, the hook logs, the desktop app's records. Each is looked for the way
+/// Claude Code and the desktop app place it for any user; an absent one is a fact of this machine, not a fault.
+fn not_read(
+    store: &Path,
+    logs: &Path,
+    app_data: &Path,
+    record_folders: &[PathBuf],
+) -> Vec<model::NotRead> {
+    let mut out = Vec::new();
+    let mut say = |what: &str, why: String| {
+        out.push(model::NotRead {
+            what: what.to_string(),
+            why,
+        });
+    };
+    if !store.is_dir() {
+        say("sessions", format!("no folder {}", store.display()));
+    }
+    let has_log = std::fs::read_dir(logs).is_ok_and(|rd| {
+        rd.filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().ends_with(".jsonl"))
+    });
+    if !logs.is_dir() {
+        say("hook logs", format!("no folder {}", logs.display()));
+    } else if !has_log {
+        say("hook logs", format!("no log in {}", logs.display()));
+    }
+    if record_folders.is_empty() {
+        say(
+            "desktop app records",
+            format!(
+                "none under {}: who started a session and whether it is archived rest on the session files alone",
+                app_data.join("Claude-Data").display()
+            ),
+        );
+    }
+    out
 }
 
 /// Reads the program's arguments: `--now <ms> --home <dir> --repo <dir> --logs <dir>`.

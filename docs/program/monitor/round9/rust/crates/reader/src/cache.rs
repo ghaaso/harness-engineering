@@ -9,6 +9,7 @@
 //! when it is read is read again whole. The result of a read with the cache equals a read without it.
 
 use crate::error::{Diag, ReadError};
+use crate::hooks::LogLine;
 use crate::snapshot::JobCache;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -26,7 +27,7 @@ const NEAR_BYTES: u64 = 64;
 /// The cache file's first bytes.
 const MAGIC: &[u8; 4] = b"U1RC";
 /// The cache file's layout; a file of another layout or another build of the program is not used.
-const FORMAT: u64 = 1;
+const FORMAT: u64 = 2;
 /// The keys of a hook log's line the reader reads (`hooks::hook_line`, `read_hook_logs`, `snapshot::marks_of`).
 const HOOK_KEYS: [&str; 10] = [
     "t", "session", "sess", "decision", "ev", "error", "agent", "ctx", "line", "what",
@@ -404,7 +405,8 @@ struct LogEntry {
     mark: Mark,
     /// The whole lines read (the number of the last one).
     lines: u64,
-    objects: Vec<Value>,
+    /// Each line's object with the byte offset of the line's start (`hooks::log_lines`).
+    objects: Vec<LogLine>,
     skipped: u64,
     notes: Vec<String>,
 }
@@ -421,7 +423,8 @@ impl LogEntry {
         self.mark.put(e);
         e.u64(self.lines);
         e.len(self.objects.len());
-        for o in &self.objects {
+        for (off, o) in &self.objects {
+            e.u64(*off);
             e.value(Some(o));
         }
         e.u64(self.skipped);
@@ -432,7 +435,7 @@ impl LogEntry {
         Some(Self {
             mark: Mark::take(d)?,
             lines: d.u64()?,
-            objects: d.list(|d| d.value().flatten())?,
+            objects: d.list(|d| Some((d.u64()?, d.value().flatten()?)))?,
             skipped: d.u64()?,
             notes: d.strs()?,
         })
@@ -447,30 +450,23 @@ fn slim_hook(mut o: Value) -> Value {
     o
 }
 
-/// The objects of a JSON-lines text of whole lines (and, last, the file's unended line) whose first line is line
-/// `first`: as `lines::read_jsonl` reads them (a byte-order mark at the file's start stripped, `\r` stripped, a bad line
-/// skipped and counted with its file and line).
-fn log_objects_of(text: &[u8], first: u64, path: &Path, diag: &mut Diag) -> Vec<Value> {
-    let text = String::from_utf8_lossy(text);
-    let text = if first == 1 {
-        text.strip_prefix('\u{feff}').unwrap_or(&text)
-    } else {
-        &text
-    };
-    crate::lines::parse_lines_at(text, to_usize(first), path, diag)
+/// The objects of a JSON-lines text of whole lines (and, last, the file's unended line) that starts at byte `at` of the
+/// file with line `first`: as `lines::read_jsonl` reads them (`hooks::log_lines`), each with its line's offset.
+fn log_objects_of(text: &[u8], at: u64, first: u64, path: &Path, diag: &mut Diag) -> Vec<LogLine> {
+    crate::hooks::log_lines(text, at, to_usize(first), path, diag)
         .into_iter()
-        .map(slim_hook)
+        .map(|(off, o)| (off, slim_hook(o)))
         .collect()
 }
 
 /// The objects of the hook log at `path` as `lines::read_jsonl` gives them (with only the keys the reader reads),
 /// parsing only what was added since the cache's last read of it; its skipped lines and notes go to `diag`.
-pub(crate) fn log_objects(cache: &mut Cache, path: &Path, diag: &mut Diag) -> Vec<Value> {
+pub(crate) fn log_objects(cache: &mut Cache, path: &Path, diag: &mut Diag) -> Vec<LogLine> {
     cache.logs_read.insert(path.to_path_buf());
     let last = cache.logs.remove(path);
     let got = read_since(path, last.as_ref().map(|l| &l.mark));
     let mark = got.mark(last.as_ref().map(|l| &l.mark));
-    let (mut entry, bytes, whole) = match got {
+    let (mut entry, bytes, whole, at) = match got {
         Got::Missing => return Vec::new(),
         Got::Failed(e) => {
             diag.note(format!("{}: not read: {e}", path.display()));
@@ -485,14 +481,18 @@ pub(crate) fn log_objects(cache: &mut Cache, path: &Path, diag: &mut Diag) -> Ve
             }
             None => return Vec::new(),
         },
-        Got::Added(b, _) => (last.unwrap_or_default(), b, false),
-        Got::Whole(b, _) => (LogEntry::default(), b, true),
+        Got::Added(b, _) => {
+            let l = last.unwrap_or_default();
+            let at = l.mark.offset;
+            (l, b, false, at)
+        }
+        Got::Whole(b, _) => (LogEntry::default(), b, true, 0),
     };
     cache.stats.count(to_u64(bytes.len()), whole);
     let cut = whole_lines(&bytes);
     let (done, rest) = bytes.split_at(cut.min(bytes.len()));
     let mut d = entry.diag();
-    let more = log_objects_of(done, entry.lines.saturating_add(1), path, &mut d);
+    let more = log_objects_of(done, at, entry.lines.saturating_add(1), path, &mut d);
     entry.objects.extend(more);
     entry.lines = entry
         .lines
@@ -506,6 +506,7 @@ pub(crate) fn log_objects(cache: &mut Cache, path: &Path, diag: &mut Diag) -> Ve
     if !rest.is_empty() {
         out.extend(log_objects_of(
             rest,
+            at.saturating_add(to_u64(done.len())),
             entry.lines.saturating_add(1),
             path,
             &mut d,

@@ -135,6 +135,8 @@ impl Tail {
         let Some(got) = read_at(&mut file, st.size, size.saturating_sub(st.size)) else {
             return Vec::new();
         };
+        // the byte of the file where the kept half line (or else the bytes just read) starts
+        let start = st.size.saturating_sub(to_u64(st.rest.len()));
         st.size = st
             .size
             .saturating_add(u64::try_from(got.len()).unwrap_or(u64::MAX));
@@ -147,12 +149,49 @@ impl Tail {
             None => return Vec::new(),
         };
         let hook = name.strip_suffix(LOG_EXT).unwrap_or(name);
-        complete
-            .split(|&b| b == b'\n')
-            .filter(|l| !l.is_empty())
-            .filter_map(|l| js::parse(&String::from_utf8_lossy(l)))
-            .filter_map(|o| hook_event(hook, &o))
-            .collect()
+        let mut next = start;
+        let mut out = Vec::new();
+        for l in complete.split(|&b| b == b'\n') {
+            let off = next;
+            next = next.saturating_add(to_u64(l.len())).saturating_add(1);
+            if l.is_empty() {
+                continue;
+            }
+            if let Some(e) = js::parse(&String::from_utf8_lossy(l))
+                .and_then(|o| hook_event(hook, &o))
+                .map(|e| with_place(e, hook, off))
+            {
+                out.push(e);
+            }
+        }
+        out
+    }
+}
+
+fn to_u64(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+/// A hook event with the line's identity added: `log` (the log's name without `.jsonl`) and `off` (the byte where the
+/// line starts in it), the pair the reader gives the same line in the page's data (`reader::hooks::log_lines`). They
+/// follow `t` and `ms`, so today's fields keep their order after them: `{t, ms, log, off, session, part, result}`.
+fn with_place(e: Json, log: &str, off: u64) -> Json {
+    match e {
+        Json::Obj(fields) => {
+            let (head, rest) = fields.split_at(fields.len().min(2));
+            let place = [
+                ("log".to_string(), Json::Str(log.to_string())),
+                ("off".to_string(), Json::Num(js::count_to_number(off))),
+            ];
+            Json::Obj(
+                head.iter()
+                    .cloned()
+                    .chain(place)
+                    .chain(rest.iter().cloned())
+                    .collect(),
+            )
+        }
+        other => other,
     }
 }
 
@@ -355,6 +394,54 @@ mod tests {
         assert!(std::fs::remove_file(&log).is_ok());
         append(&log, &format!("{LINE_B}{LINE_A}"));
         assert_eq!(sessions(&tail.check_all()), ["bbbbbbbb", "aaaaaaaa"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// A hook line is known by (log, offset) alike in the stream and in the page's data: the tail's event for a line and
+    /// the reader's hook call for the same line carry the same log name and byte offset, with and without the reader's
+    /// cache, past a line that is not JSON and a line half written when the tail first looked.
+    #[test]
+    fn a_hook_line_carries_its_log_and_offset() {
+        let d = folder("place");
+        let log = d.join("tier-hook.jsonl");
+        append(&log, LINE_A);
+        let mut tail = Tail::start(&d);
+        append(&log, "not json\n");
+        let (front, back) = LINE_B.split_at(20);
+        append(&log, front);
+        let mut stream = tail.check_all();
+        append(&log, &format!("{back}{LINE_A}"));
+        stream.extend(tail.check_all());
+        let place = |e: &Json| {
+            (
+                e.get("log").map(Json::to_js_string),
+                e.get("off").map(Json::to_number),
+            )
+        };
+        let streamed: Vec<_> = stream.iter().map(place).collect();
+        let len = |s: &str| js::count_to_number(to_u64(s.len()));
+        let name = Some("tier-hook".to_string());
+        let second = len(LINE_A) + 9.0;
+        assert_eq!(
+            streamed,
+            [
+                (name.clone(), Some(second)),
+                (name, Some(second + len(LINE_B)))
+            ]
+        );
+        let mut diag = reader::error::Diag::default();
+        let mut cache = reader::cache::Cache::default();
+        for read in [
+            reader::hooks::read_hook_logs(&d, &mut diag),
+            reader::hooks::read_hook_logs_with(&d, Some(&mut cache), &mut diag),
+        ] {
+            let read: Vec<_> = read
+                .iter()
+                .filter(|h| h.off > 0)
+                .map(|h| (Some(h.log.clone()), Some(js::count_to_number(h.off))))
+                .collect();
+            assert_eq!(read, streamed);
+        }
         std::fs::remove_dir_all(&d).ok();
     }
 
