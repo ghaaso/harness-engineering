@@ -780,3 +780,17 @@ the owner's copy draws nothing until P2). **ts-P2 started 23:1x UTC** (build, So
 `C:/rust-work/units/ts-P2` from 296471d6, folder target-ts-S0; stops if the disk would read under 21 GB). Rule: 384.8 + 3 = 387.8 M.
 **ts-P2 landed 23:1x UTC as 9fdb4e1c** (u/ts-P2 0acbc3bc; stamp test 6 of 6); program stands in `C:/rust-work/ts-P2-program/`
 (four exes); P2 tokens 0.50 M. One line to "main" sent. D7 tokens 16.96 M. Disk 22 GB.
+
+**P2 runs for the owner (23:2x UTC):** process 24780, `C:/rust-work/ts-P2-program/session-tool.exe` on 7463 (answers 200); it is the
+owner's copy now. **Meter 23:2x UTC: five-hour 88 % (reset 03:30 UTC), week 93 %: at the 85 % line, so ts-S23 was NOT started.**
+Its copy is made: `C:/rust-work/units/ts-S23` from 9fdb4e1c by `kit-unit start`. D7 tokens 18.03 M. Counted: 388.2 M (+ D7's last
+difference); ts-S23's 11 M fits under 405. Disk 22 GB: ts-S23 builds in target-ts-S0 and must read the disk before each build (20 GB stays free).
+
+**Next, for whoever starts ts-S23 (after 03:30 UTC, or on the top session's word):** read the meter. ts-S23 (row `ts-S23.json`, kind run,
+step 4.8, Sonnet, limit 11 M; the prompt names rust-best-practices, wasm-note.md and step 4.8, the table fp1-0003 if it names a skill):
+copy `C:/rust-work/units/ts-S23`, folder target-ts-S0; the Wasm pair as landed by ts-P2 is current (stamp test only, no rebuild;
+`checks/protected.sha256` is renewed only by a build-invariant helper); suite on the joined head; level 2 from the copy's own check set
+where a run helper may start it (else the main set, the refusal's words written down); the measures of `tool-repair/tr-U15/FIGURES.md`;
+its own program into `C:/rust-work/ts-S23-program/` run in **lane 2 (`SESSION_TOOL_LANE=2`) on port 7464**, closed again after; it
+also opens http://127.0.0.1:7463/ once (the owner's copy, 24780: never stopped), reads the console, and says in its first lines whether
+the Now tree draws and whether each screen opens from the head. One line to "main" when it starts; its hand-back goes to the top session.
