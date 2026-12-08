@@ -461,3 +461,13 @@ of it start a successor" (record r58-1014).
   line as a small unit, the four broken head rows given to ts-S6, a unit tr-U16 for the start cache in the built
   program (cause first; counted under phase C's 45 M), then the order by what he needs first under the 205 M.
   Meter at 09:48: five-hour 65 % (reset 11:40), week 88 %, Fable week 47 %. The screens stood still from 07:56 to 09:49.
+- 10:14: D2 returned at its window line (10.50 M). Landed: ts-H1 the hash line (0.39 M), ts-F2 (its finish 0.50 M),
+  ts-S2 what a session said (6.91 M), ts-S6 the frame and head with the four rows tr-U10 broke repaired (17.57 M),
+  tr-U16 the start cache (4.82 M; phase C now 35.97 M of 45 M): one cache file per home was shared by every build and
+  rewritten by the older program left running for him, hence 6.23 GB read; now one file per build, 0.25 GB read at a
+  second start; the second start's 13 to 19 s stay unexplained. `build` at f7e61148. Screens 112.72 M of 205 M.
+  Still running: ts-S3 (state words) and ts-F3's finish. Meter at 10:14: five-hour 83 % (reset 11:40), week 90 %.
+- 10:16: coordinator D3 started (Opus helper, limit 14 M): the two running units' landings; ts-S7 and ts-S14 now;
+  ts-S8 and ts-S10 after the five-hour reset; later units only as far as the cap rule lets each start; ts-S17 the
+  closing run last, 11 M in reserve. By the top session's sum the cap carries the Now screens (S7, S8), the question
+  (S14), one session (S10) and the closing run; S5, S9, S11, S12, S4, S13, S15, S16 probably wait.
