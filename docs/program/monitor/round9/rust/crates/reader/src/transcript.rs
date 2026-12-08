@@ -28,6 +28,17 @@ pub struct StartCall {
     pub ok: bool,
 }
 
+/// A call that starts a helper: the id of the call (the key a helper's meta file and a hook log's line name it by), when
+/// it was made, the description it gave and the line of the file it was read in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentCall {
+    pub id: String,
+    pub t: f64,
+    /// Empty when the call gave none.
+    pub description: String,
+    pub place: Place,
+}
+
 /// A stay at one place of the map, before the base is known: times in epoch ms.
 #[derive(Debug, Clone, Default)]
 pub struct RawVisit {
@@ -57,6 +68,11 @@ pub struct Transcript {
     pub starts: Vec<StartCall>,
     /// The times of the calls that start a helper.
     pub agents: Vec<f64>,
+    /// The calls that start a helper, each with its id and description (the label of the helper it started).
+    pub agent_calls: Vec<AgentCall>,
+    /// Every file the session wrote by a call, whatever the parts index names: (path as the call gave it, time, the
+    /// tool: `Write`, `Edit`, `MultiEdit`, `NotebookEdit` or `shell` for a redirection of a command).
+    pub wrote: Vec<(String, f64, &'static str)>,
     /// The times of every tool call.
     pub calls: Vec<f64>,
     pub plan: Vec<PlanEntry>,
@@ -229,6 +245,20 @@ fn ends_with_any(name: &str, suffix: &str) -> bool {
 
 fn is_write_tool(name: &str) -> bool {
     matches!(name, "Write" | "Edit" | "MultiEdit" | "NotebookEdit")
+}
+
+/// The tool names a `wrote` entry carries: a write tool's, or `shell` for a redirection.
+pub(crate) const WROTE_TOOLS: [&str; 5] = ["Write", "Edit", "MultiEdit", "NotebookEdit", "shell"];
+
+/// The entry of [`WROTE_TOOLS`] for a tool's name.
+fn wrote_tool(name: &str) -> Option<&'static str> {
+    WROTE_TOOLS.iter().copied().find(|t| *t == name)
+}
+
+/// A redirection target that is not a file written: the null device.
+fn is_null_device(target: &str) -> bool {
+    let l = target.to_lowercase();
+    l == "/dev/null" || l == "nul"
 }
 
 fn is_read_tool(name: &str) -> bool {
@@ -953,6 +983,28 @@ impl Fold {
                 let cid = display(get(c, "id"));
                 if is_agent(name) {
                     self.r.agents.push(t);
+                    self.r.agent_calls.push(AgentCall {
+                        id: cid.clone(),
+                        t,
+                        description: first_truthy(&[get(i, "description")]),
+                        place: Place::SessionLine {
+                            file: at.file.to_string(),
+                            line,
+                        },
+                    });
+                }
+                if let Some(tool) = wrote_tool(name) {
+                    let path = first_truthy(&[get(i, "file_path"), get(i, "notebook_path")]);
+                    if !path.is_empty() {
+                        self.r.wrote.push((path, t, tool));
+                    }
+                } else if is_shell(name) {
+                    let cmd = js::text(get(i, "command")).unwrap_or("");
+                    for target in redirects(px, cmd) {
+                        if !is_null_device(&target) {
+                            self.r.wrote.push((target, t, "shell"));
+                        }
+                    }
                 }
                 if name.ends_with("start_session") {
                     self.pend
@@ -1075,6 +1127,19 @@ fn put_transcript(e: &mut Enc, r: &Transcript) {
         e.bool(s.ok);
     }
     e.f64s(&r.agents);
+    e.len(r.agent_calls.len());
+    for c in &r.agent_calls {
+        e.str(&c.id);
+        e.f64(c.t);
+        e.str(&c.description);
+        put_place(e, &c.place);
+    }
+    e.len(r.wrote.len());
+    for (path, t, tool) in &r.wrote {
+        e.str(path);
+        e.f64(*t);
+        e.str(tool);
+    }
     e.f64s(&r.calls);
     e.len(r.plan.len());
     for p in &r.plan {
@@ -1138,6 +1203,15 @@ fn take_transcript(d: &mut Dec<'_>) -> Option<Transcript> {
             })
         })?,
         agents: d.f64s()?,
+        agent_calls: d.list(|d| {
+            Some(AgentCall {
+                id: d.str()?,
+                t: d.f64()?,
+                description: d.str()?,
+                place: take_place(d)?,
+            })
+        })?,
+        wrote: d.list(|d| Some((d.str()?, d.f64()?, wrote_tool(&d.str()?)?)))?,
         calls: d.f64s()?,
         plan: d.list(|d| {
             Some(PlanEntry {
@@ -1371,6 +1445,81 @@ mod tests {
             file: file.to_string(),
             line,
         }
+    }
+
+    fn tool_line(id: &str, name: &str, input: &Value) -> String {
+        json!({"type": "assistant", "timestamp": "2026-12-01T10:00:00.000Z",
+               "message": {"id": format!("m{id}"), "role": "assistant", "model": "claude-x",
+                           "content": [{"type": "tool_use", "id": id, "name": name, "input": input}],
+                           "stop_reason": "tool_use"}})
+        .to_string()
+    }
+
+    #[test]
+    fn a_write_to_an_unnamed_file_is_kept() {
+        let line = tool_line("u1", "Write", &json!({"file_path": "C:/x/report.md"}));
+        let got = read_lines("wrote", &[&line]);
+        assert!(got.is_some());
+        let Some((t, _, _)) = got else {
+            return;
+        };
+        let at_ms = js::ms_of(Some(&json!("2026-12-01T10:00:00.000Z")));
+        assert_eq!(
+            t.wrote,
+            vec![("C:/x/report.md".to_string(), at_ms, "Write")]
+        );
+        // the parts index names no part for it, so nothing else counts it
+        assert!(t.uses.values().all(|u| js::feq(u[1], 0.0)));
+    }
+
+    #[test]
+    fn an_edit_and_a_shell_redirect_are_kept_by_path_and_the_null_device_is_not() {
+        let edit = tool_line("u1", "Edit", &json!({"file_path": "/home/a/notes.txt"}));
+        let nb = tool_line(
+            "u2",
+            "NotebookEdit",
+            &json!({"notebook_path": "/n/b.ipynb"}),
+        );
+        let sh = tool_line(
+            "u3",
+            "Bash",
+            &json!({"command": "echo hi > /tmp/out.txt && ls > /dev/null"}),
+        );
+        let got = read_lines("wrote2", &[&edit, &nb, &sh]);
+        assert!(got.is_some());
+        let Some((t, _, _)) = got else {
+            return;
+        };
+        let seen: Vec<(&str, &str)> = t.wrote.iter().map(|(p, _, k)| (p.as_str(), *k)).collect();
+        assert_eq!(
+            seen,
+            vec![
+                ("/home/a/notes.txt", "Edit"),
+                ("/n/b.ipynb", "NotebookEdit"),
+                ("/tmp/out.txt", "shell"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_agent_call_keeps_its_id_description_and_line() {
+        let a = tool_line("toolu_a", "Agent", &json!({"description": "Collect texts"}));
+        let b = tool_line("toolu_b", "Task", &json!({"prompt": "no description"}));
+        let got = read_lines("agents", &[&a, &b]);
+        assert!(got.is_some());
+        let Some((t, file, _)) = got else {
+            return;
+        };
+        let got: Vec<(&str, &str, &Place)> = t
+            .agent_calls
+            .iter()
+            .map(|c| (c.id.as_str(), c.description.as_str(), &c.place))
+            .collect();
+        let (p1, p2) = (at(&file, 1), at(&file, 2));
+        assert_eq!(
+            got,
+            vec![("toolu_a", "Collect texts", &p1), ("toolu_b", "", &p2)]
+        );
     }
 
     #[test]

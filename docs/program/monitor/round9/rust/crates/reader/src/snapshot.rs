@@ -5,20 +5,23 @@ use crate::app_records::{AppIndex, AppRecord};
 use crate::cache::{self, Cache, Dec, Enc, Got, Mark as FileMark};
 use crate::embedded::PartsIndex;
 use crate::error::{Diag, ReadError};
+use crate::hooks;
 use crate::js::{self, display_or_empty, get, truthy};
-use crate::lines::{Nesting, read_jsonl};
+use crate::lines::Nesting;
 use crate::model::{
-    FileFacts, FileSession, FirstPageInput, Launch, LaunchVia, Mark, Scope, SnapHelper,
-    SnapSession, Snapshot, Visit,
+    FileFacts, FileSession, FirstPageInput, Known, Launch, LaunchVia, Mark, Scope, SnapHelper,
+    SnapSession, SnapWrote, Snapshot, Visit,
 };
 use crate::status::HelperSpan;
-use crate::transcript::{Fold, FoldAt, RawVisit, Transcript, TranscriptCtx, word_before_colon};
+use crate::transcript::{
+    AgentCall, Fold, FoldAt, RawVisit, Transcript, TranscriptCtx, word_before_colon,
+};
 use regex::Regex;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use truth::{AppField, Place};
+use truth::{AppField, Place, Why};
 
 /// Where the read starts.
 #[derive(Debug, Clone)]
@@ -41,7 +44,7 @@ fn chosen(dir: &Path, only: &[PathBuf]) -> bool {
 }
 
 /// The hooks whose logs the read step looks at.
-const HOOKS: [&str; 9] = [
+const HOOKS: [&str; 10] = [
     "library-start",
     "tier-hook",
     "record-guard",
@@ -51,6 +54,7 @@ const HOOKS: [&str; 9] = [
     "fanout-gate",
     "owner-report",
     "journal-watch",
+    "creep-gate",
 ];
 
 /// The place of the map each hook stands at.
@@ -83,6 +87,12 @@ struct Helper {
     t: Transcript,
     /// The times of its dated messages and replies, as the first page reads them (`Pulse::stamps`).
     stamps: Vec<f64>,
+    /// The id of the call that started it, as its meta file names it (empty when it names none).
+    tool_use: String,
+    /// The description its meta file holds (empty when none).
+    meta_desc: String,
+    /// The meta file's name.
+    meta_name: String,
 }
 
 struct Full {
@@ -100,6 +110,8 @@ struct Full {
 struct HookLog {
     lines: Vec<Value>,
     installed: f64,
+    /// The log's path as the reader shows it.
+    file: String,
 }
 
 fn sorted_names(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<String> {
@@ -516,6 +528,9 @@ fn assemble_session(
             finished: truthy(get(&hf.meta, "finished")),
             t: h,
             stamps: hp.stamps,
+            tool_use: display_or_empty(get(&hf.meta, "toolUseId").filter(|v| truthy(Some(v)))),
+            meta_desc: display_or_empty(get(&hf.meta, "description").filter(|v| truthy(Some(v)))),
+            meta_name: hf.name,
         });
     }
     js::sort_num(&mut helpers, |h| h.t.t0);
@@ -691,7 +706,7 @@ fn read_hook_logs_of(repo: &Path, mut cache: Option<&mut Cache>) -> HashMap<&'st
                 .into_iter()
                 .map(|(_, o)| o)
                 .collect(),
-            None => read_jsonl(&path, &mut scratch),
+            None => hooks::read_numbered(&path, &mut scratch),
         };
         let installed = if lines.is_empty() {
             0.0
@@ -701,8 +716,112 @@ fn read_hook_logs_of(repo: &Path, mut cache: Option<&mut Cache>) -> HashMap<&'st
                 if js::num_truthy(t) { t } else { f64::INFINITY }
             }))
         };
-        out.insert(h, HookLog { lines, installed });
+        out.insert(
+            h,
+            HookLog {
+                lines,
+                installed,
+                file: shown_path(&path),
+            },
+        );
     }
+    out
+}
+
+/// What a hook log's line says a helper's call was called: the line's `desc`, where the line names the call by `tu`.
+struct LogLabel {
+    desc: String,
+    file: String,
+    line: u64,
+}
+
+/// The labels the hooks' logs give, by the id of the call (`tu`); where several lines name a call, the first line of the
+/// first log of [`HOOKS`] that does.
+fn log_labels(logs: &HashMap<&'static str, HookLog>) -> HashMap<String, LogLabel> {
+    let mut out: HashMap<String, LogLabel> = HashMap::new();
+    for h in HOOKS {
+        let Some(log) = logs.get(h) else {
+            continue;
+        };
+        for o in &log.lines {
+            let tu = display_or_empty(get(o, "tu").filter(|v| truthy(Some(v))));
+            let desc = display_or_empty(get(o, "desc").filter(|v| truthy(Some(v))));
+            if tu.is_empty() || desc.is_empty() || out.contains_key(&tu) {
+                continue;
+            }
+            out.insert(
+                tu,
+                LogLabel {
+                    desc,
+                    file: log.file.clone(),
+                    line: get(o, hooks::LINE_KEY).and_then(Value::as_u64).unwrap_or(0),
+                },
+            );
+        }
+    }
+    out
+}
+
+/// What a helper is called, by what says so: the description in the hook log's line for the call that started it
+/// (recorded there), else the description the call itself gave in the transcript that made it (recorded at its line),
+/// else the description of the helper's meta file. The call is the one the meta file names (`toolUseId`); a helper whose
+/// meta file names none and holds no description is not known by any of them, and is never given a name.
+fn label_of(
+    h: &Helper,
+    by_log: &HashMap<String, LogLabel>,
+    calls: &HashMap<&str, &AgentCall>,
+    now: f64,
+) -> Known<String> {
+    if let Some(l) = by_log.get(&h.tool_use) {
+        return Known::recorded(
+            l.desc.clone(),
+            Place::HookLog {
+                file: l.file.clone(),
+                line: l.line,
+            },
+        );
+    }
+    if let Some(c) = calls
+        .get(h.tool_use.as_str())
+        .filter(|c| !c.description.is_empty())
+    {
+        return Known::recorded(c.description.clone(), c.place.clone());
+    }
+    if h.meta_desc.is_empty() {
+        Known::not_known(Why::NoRecord)
+    } else {
+        Known::recorded(
+            h.meta_desc.clone(),
+            Place::Read {
+                source: h.meta_name.clone(),
+                at_ms: now,
+            },
+        )
+    }
+}
+
+/// The files a session and its helpers wrote by a call, one entry to a path, the first written first.
+fn merged_wrote(s: &Full) -> Vec<SnapWrote> {
+    let mut by_path: BTreeMap<&str, SnapWrote> = BTreeMap::new();
+    for x in std::iter::once(&s.t).chain(s.helpers.iter().map(|h| &h.t)) {
+        for (path, t, tool) in &x.wrote {
+            let w = by_path.entry(path.as_str()).or_insert_with(|| SnapWrote {
+                path: path.clone(),
+                t0: *t,
+                t1: *t,
+                n: 0,
+                tool: (*tool).to_string(),
+            });
+            w.n = w.n.saturating_add(1);
+            if *t < w.t0 {
+                w.t0 = *t;
+                w.tool = (*tool).to_string();
+            }
+            w.t1 = js::max_of([w.t1, *t]);
+        }
+    }
+    let mut out: Vec<SnapWrote> = by_path.into_values().collect();
+    js::sort_num(&mut out, |w| w.t0);
     out
 }
 
@@ -1094,6 +1213,14 @@ fn read_all_files(
             .map(|s| s.t.t0)
             .filter(|t| js::num_truthy(*t)),
     );
+    let by_log = log_labels(&logs);
+    let calls: HashMap<&str, &AgentCall> = sessions
+        .iter()
+        .flat_map(|s| std::iter::once(&s.t).chain(s.helpers.iter().map(|h| &h.t)))
+        .flat_map(|t| t.agent_calls.iter())
+        .filter(|c| !c.id.is_empty())
+        .map(|c| (c.id.as_str(), c))
+        .collect();
     let slim = sessions
         .iter()
         .map(|s| {
@@ -1135,10 +1262,12 @@ fn read_all_files(
                         })
                     })
                     .collect(),
+                wrote: merged_wrote(s),
                 helpers: s
                     .helpers
                     .iter()
                     .map(|h| SnapHelper {
+                        label: Some(label_of(h, &by_log, &calls, now_ms)),
                         id: js::slice16(&h.id, 6),
                         kind: h.kind.clone(),
                         model: h.model.replacen("claude-", "", 1),
