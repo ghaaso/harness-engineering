@@ -54,14 +54,16 @@ function stageOf(W, H, svg) {
     scrollTop: { get: () => top, set: (v) => { top = Math.min(Math.max(v, 0), most(svg.style.height, H)); } },
   });
   svg.getBoundingClientRect = () => ({ left: -left, top: -top });
+  s.getBoundingClientRect = () => ({ left: 0, top: 0 });
   return s;
 }
 
-// the string table and one node: [1, key, kind, x, y, act, back, tip] ... [3]
-function lists(x, y) {
-  const S = ['s:a', 'card', 's:DA', ''];
+// the string table and one node: [1, key, kind, x, y, act, back, tip] ... [3]; other, a second box 's:b' at [x, y]
+function lists(x, y, other) {
+  const S = ['s:a', 'card', 's:DA', '', 's:b', 's:DB'];
   const strings = []; S.forEach((s) => { strings.push(s.length); for (const c of s) strings.push(c.charCodeAt(0)); });
   const nodes = [1, 0, 1, x, y, 2, 0, 3, 3];
+  if (other) nodes.push(1, 4, 1, other[0], other[1], 5, 0, 3, 3);
   return { nodes, strings };
 }
 
@@ -81,11 +83,12 @@ function load() {
   const dom = { svg, cam: element('g'), back: element('g'), lines: element('g'), arrows: element('g'), nodes: element('g'), over: element('g'), top: element('g'), box: null };
   dom.stage = stageOf(400, 300, svg);
   const memory = { buffer: new ArrayBuffer(4096) };
-  let next = null;   // what the next frame draws: { x, y, cam, moved }
+  let next = null;   // what the next frame draws: { x, y, cam, moved, other }
+  const inputs = [];
   const mod = {
-    update() {}, state() { return '{}'; }, input() { return '{}'; },
+    update() {}, state() { return '{}'; }, input(...a) { inputs.push(a); return '{}'; },
     frame() {
-      const { nodes, strings } = lists(next.x, next.y), f64 = new Float64Array(memory.buffer);
+      const { nodes, strings } = lists(next.x, next.y, next.other), f64 = new Float64Array(memory.buffer);
       f64.set(nodes, 0); f64.set(strings, 64);
       const c = next.cam;
       return [0, nodes.length, 0, 0, 0, 0, 0, 0, 1, 16 + (next.moved ? 1 : 0), c.s, c.tx, c.ty, c.w, c.h, 0, 0, 64 * 8, strings.length];
@@ -95,8 +98,8 @@ function load() {
   G.attach(dom);
   G.wire();
   let ts = 0;
-  const frame = (x, y, cam, moved) => { next = { x, y, cam, moved }; G.tick((ts += 16)); };
-  return { G, dom, frame, winOn };
+  const frame = (x, y, cam, moved, other) => { next = { x, y, cam, moved, other }; G.tick((ts += 16)); };
+  return { G, dom, frame, winOn, inputs };
 }
 
 test('while a box is in his hand the stage does not scroll with it; let go, the scroll reaches the grown canvas', () => {
@@ -120,4 +123,44 @@ test('while a box is in his hand the stage does not scroll with it; let go, the 
   frame(700, 100, { s: 1, tx: 400, ty: 0, w: 2400, h: 1500 }, false);
   dom.stage.scrollLeft = 5000;
   assert.equal(dom.stage.scrollLeft, 2000, 'the stage scrolls to the end of the grown canvas');
+});
+
+// F6 (c): on the first drag past the right edge the picture went from scale 1 to 0.95 at the drop and the box jumped from
+// the hand (held at 1836, 982, drawn after at 1682, 949). The camera holds while the box is held (Page::camera); the drop
+// refits, and the point he held stays where he let it go, though another box is higher in view (the anchor before).
+test('let go, the point of the box he held stays under the hand when the grown picture takes a smaller scale', () => {
+  const { dom, frame, winOn } = load();
+  const cam = { s: 1, tx: 0, ty: 0, w: 0, h: 0 };
+  frame(100, 150, cam, true, [20, 10]);           // his box at (100, 150); another box higher up, first in view
+  frame(100, 150, cam, false, [20, 10]);
+  const g = dom.nodes.children.find((n) => n.getAttribute('data-k') === 's:a');
+  // pressed 30, 14 into the box (svg px = screen px: the stage is not scrolled)
+  dom.stage.listeners.mousedown({ button: 0, offsetX: 130, offsetY: 164, clientX: 130, clientY: 164, target: g });
+  frame(300, 200, cam, false, [20, 10]);
+  frame(340, 230, cam, false, [20, 10]);           // held: the box at 340, 230 under the hand at 370, 244
+  winOn.mouseup({ clientX: 370, clientY: 244 });
+  // the drop: the picture grew past the stage, the fitted camera is scale 0.95 with a canvas to scroll
+  const drop = { s: 0.95, tx: 26, ty: 26, w: 900, h: 700 };
+  frame(340, 230, drop, true, [20, 10]);
+  const hx = (340 + 30) * drop.s + drop.tx - dom.stage.scrollLeft, hy = (230 + 14) * drop.s + drop.ty - dom.stage.scrollTop;
+  assert.ok(Math.abs(hx - 370) <= 1 && Math.abs(hy - 244) <= 1, `the held point is at ${hx}, ${hy}, the hand at 370, 244`);
+});
+
+// F6 B4: with the stage scrolled a press on a box did not start a drag. The browser measures offsetX/offsetY from the
+// picture's corner when the press is on a box (Edge, measured: 1585, 1369 on a stage 1855 by 943 scrolled 523, 833), so the
+// test for a press on a scroll bar took it for one; the drag never began.
+test('with the stage scrolled a press on a box is his, not one on a scroll bar, and the drag moves the box', () => {
+  const { dom, frame, inputs } = load();
+  const cam = { s: 1, tx: 0, ty: 0, w: 2000, h: 1500 };
+  frame(700, 600, cam, true);
+  dom.stage.scrollLeft = 500; dom.stage.scrollTop = 500;   // the box is at 200, 100 on the stage
+  const g = dom.nodes.children.find((n) => n.getAttribute('data-k') === 's:a');
+  dom.stage.listeners.mousedown({ button: 0, offsetX: 730, offsetY: 614, clientX: 230, clientY: 114, target: g });
+  const press = inputs.find((a) => a[0] === 'down');
+  assert.ok(press, 'the press reached the page');
+  assert.deepEqual([press[1], press[2]], [730, 614], 'the press point is in picture px with the stage scroll');
+  // a press on the bar itself (past the stage's own width) is still not his
+  inputs.length = 0;
+  dom.stage.listeners.mousedown({ button: 0, offsetX: 405, offsetY: 10, clientX: 405, clientY: 10, target: dom.stage });
+  assert.ok(!inputs.some((a) => a[0] === 'down'), 'a press on the scroll bar is not a press');
 });

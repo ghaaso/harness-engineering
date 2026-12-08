@@ -108,15 +108,19 @@
   // His place (R-093, N5): the box he acted on, else the first box in view, keeps its place on the screen. This is the rule of
   // logic/camera.rs pick_anchor and anchored_scroll, run here on the numbers the last frame left (no boundary call, FM-15).
   var acted = null, firstDone = false;   // the key of the box he last acted on; the first picture drawn
+  // The point of a box his hand holds, in picture px from the box's corner (set at the press). Let go after a move, the
+  // picture the drop lays out keeps that point where the hand left it on the screen, whatever scale the grown picture takes.
+  var grip = null;
   function anchorOf(r) {
     if (!camApplied) return null;
     var d = dom, W = d.stage.clientWidth, H = d.stage.clientHeight, sx0 = d.stage.scrollLeft, sy0 = d.stage.scrollTop, kept = {}, best = null;
     r.nodes.forEach(function (n) { kept[n.k] = 1; });
-    function at(k) { return { k: k, sx: els[k].x * camApplied.s + camApplied.tx - sx0, sy: els[k].y * camApplied.s + camApplied.ty - sy0 }; }
-    if (acted && els[acted] && kept[acted]) return at(acted);
+    function at(k, ox, oy) { return { k: k, ox: ox, oy: oy, sx: (els[k].x + ox) * camApplied.s + camApplied.tx - sx0, sy: (els[k].y + oy) * camApplied.s + camApplied.ty - sy0 }; }
+    if (grip && grip.dropped && els[grip.k] && kept[grip.k]) return at(grip.k, grip.ox, grip.oy);
+    if (acted && els[acted] && kept[acted]) return at(acted, 0, 0);
     Object.keys(els).forEach(function (k) {
       if (!kept[k] || els[k].back) return;
-      var p = at(k);
+      var p = at(k, 0, 0);
       if (p.sx < 0 || p.sx > W || p.sy < 0 || p.sy > H) return;
       if (!best || p.sy < best.sy || (p.sy === best.sy && p.sx < best.sx)) best = p;
     });
@@ -127,7 +131,7 @@
     if (anc) {
       var n = null;
       r.nodes.forEach(function (q) { if (q.k === anc.k) n = q; });
-      if (n) { left = n.x * c.s + c.tx - anc.sx; top = n.y * c.s + c.ty - anc.sy; }
+      if (n) { left = (n.x + anc.ox) * c.s + c.tx - anc.sx; top = (n.y + anc.oy) * c.s + c.ty - anc.sy; }
     }
     d.stage.scrollLeft = Math.min(Math.max(left, 0), Math.max((c.w || 0) - W, 0));
     d.stage.scrollTop = Math.min(Math.max(top, 0), Math.max((c.h || 0) - H, 0));
@@ -203,6 +207,7 @@
     // is in his hand: that box moves, the camera holds (Page::camera), and a scroll that kept it in place would carry the
     // pointer's point with it and the box would run from the hand; let go, the grown camera comes and the place is kept
     if (camApplied && firstDone && !(down && held) && (anc || moved || jump)) placeKept(anc, r);
+    if (grip && grip.dropped) grip = null;
     if (!firstDone) { firstDone = true; if (!(Number(addr.y) > 0)) firstView(r, cam); restorePlace(); }
     if (r.lines !== linesHtml) {
       linesHtml = r.lines;
@@ -520,10 +525,18 @@
       if (e.ctrlKey || !scroll) e.preventDefault();
       handle(G.input('wheel', q[0], q[1], e.deltaY, (e.ctrlKey ? 'ctrl ' : '') + (scroll ? 'scroll' : '')));
     }, { passive: false });
+    // A press on a scroll bar lies past the stage's own width or height, measured from the stage's edge. Not offsetX: on a
+    // box it is measured from the picture's corner, so on a scrolled stage a press on a box was taken for one on a bar (B4).
+    function onBar(e) {
+      var s = d.stage, r = s.getBoundingClientRect();
+      return e.clientX - r.left - (s.clientLeft || 0) > s.clientWidth || e.clientY - r.top - (s.clientTop || 0) > s.clientHeight;
+    }
     d.stage.addEventListener('mousedown', function (e) {
-      if (e.button !== 0 || e.offsetX > d.stage.clientWidth || e.offsetY > d.stage.clientHeight) return;
+      if (e.button !== 0 || onBar(e)) return;
       var q = rel(e); down = { cx: e.clientX, cy: e.clientY, lx: e.clientX, ly: e.clientY };
       held = e.target && e.target.closest ? e.target.closest('g.n') : null;
+      var k = held && held.getAttribute('data-k'), b = k && els[k], c = camApplied;
+      grip = b && c ? { k: k, ox: (q[0] - c.tx) / c.s - b.x, oy: (q[1] - c.ty) / c.s - b.y, dropped: false } : null;
       G.input('down', q[0], q[1], 0, '');
     });
     window.addEventListener('mousemove', function (e) {
@@ -533,6 +546,9 @@
     window.addEventListener('mouseup', function (e) {
       if (!down) return;
       var q = rel(e); down = null; if (d.box) d.box.hidden = true; pending = null;
+      // a box moved by his hand: the drop's picture keeps the point he held where he let it go, and the box is his last act
+      var e0 = grip && els[grip.k];
+      if (e0 && e0.held) { grip.dropped = true; acted = grip.k; } else grip = null;
       letGo();
       handle(G.input('up', q[0], q[1], 0, ''));
     });
