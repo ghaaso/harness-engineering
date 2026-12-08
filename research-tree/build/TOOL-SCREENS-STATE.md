@@ -192,3 +192,30 @@ Nothing under C:/rust-work is deleted. No Fable.
 | read: tool screens code map (Sonnet) | 5.44 M | 4 M (over) |
 | read: tool screens data map (Sonnet) | 2.54 M | 4 M |
 | sizing in all at 23:43 UTC | 12.73 M | 20 M |
+
+## Progress
+
+Coordinator: coordinator D1 (a helper of the top session), started 2026-12-08 07:0x UTC; description "orchestrate: tool
+screens build D1". Standing brief `tool-screens/COORDINATOR-BRIEF.md`; builders' brief `tool-screens/BUILDER-BRIEF.md`;
+rows `rust-plan/ts-<unit>.json`; copies `C:/rust-work/units/ts-<unit>` by `kit-unit start`; hand-backs
+`tool-screens/handback/ts-<unit>.md`. Counting: `node research-tree/build/tools/tokens-self.mjs "tool screens ts-<unit>"`;
+D1 itself `"tool screens build D1"`. Lander: B1's one process (17748) still runs. The program on port 7461 is the
+owner's: untouched. Each builder's prompt names the nearest PLAN.md step (the migration gate asks for one): F1 5.2,
+F2 and F3 9.1, S0 4.0.
+
+Wave 1 (07:0x UTC). Meter before it: 5-hour 30 %, weekly 85 %. Memory 10.0 GB free, disk 158 GB. ts-F1 started from
+`build` at c449cec7 (tr-U14 landed). ts-F2, ts-F3, ts-S0 wait for `_landed/tr-U10`; ts-S1 for `tool-repair/tr-L2/FINDINGS.md`
+(tr-U14 has landed). Rule at start: looks 4.79 + D1 2.80 + F1 limit 6.5 = 14.09 M; with ts-S17 11 M and 2 M in reserve:
+27.09 M, under 205.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| the three looks (F1, F2, F3) | done | 4.79 M | none (read only) |
+| ts-F1 starters | started 07:0x UTC | | |
+| ts-F2 files and output file | waits for tr-U10 | | |
+| ts-F3 the hooks a session really has | waits for tr-U10 | | |
+| ts-S0 data contract | waits for tr-U10 | | |
+| ts-S1 requirements and oracle | waits for tr-L2 FINDINGS.md | | |
+| coordinator D1 | running | 2.80 M at 07:07 UTC | |
+
+Sum at 07:07 UTC: 4.79 + 2.80 = **7.59 M** of 205 M counted; running limits 6.5 M.

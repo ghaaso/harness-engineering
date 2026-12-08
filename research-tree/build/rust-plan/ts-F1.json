@@ -1,0 +1,32 @@
+{
+ "unit": "ts-F1",
+ "phase": "screens step 2",
+ "level": "repair",
+ "basis": "r57-0173; tool-screens/COORDINATOR-BRIEF.md, last section, row ts-F1",
+ "lane": "Rust cargo",
+ "parent": "tt2-0003 (his finding: starters not known), r58-1011, r58-1007 (code tests only), r58-1014 and r58-1008 (no mechanism to pass a check)",
+ "note": "coordinator D1, 2026-12-08",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": ["tr-U12"],
+ "expected_M": 5,
+ "limit_M": 6.5,
+ "skills": ["R"],
+ "srs_rows": ["R-090"],
+ "fm_rows": ["FM-01", "FM-02", "FM-06"],
+ "map": "research-tree/build/tool-screens/findings/F1-starters.md",
+ "files": [
+  "reader src/app_records.rs (priorCliSessionIds, startChain), src/snapshot.rs (join_files, continues), src/convert.rs (spawned, session_of fallback), src/starter.rs; truth src/lib.rs (one AppField variant); reader tests fp_starters.rs, fp_starter.rs"
+ ],
+ "neighbours": "ts-F2 adds reads and writes in reader transcript.rs, snapshot.rs (file lists), model.rs, convert.rs, cache.rs; ts-F3 adds reader settings_hooks.rs and the hooks fields in snapshot.rs and model.rs; ts-S0 adds new ToolData fields in model.rs. ts-F1 touches only join_files, continues, spawned, session_of and the starter rule.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show",
+  "cd docs/program/monitor/round9/rust && cargo test -p truth --locked",
+  "cd docs/program/monitor/round9/rust && cargo check --workspace --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p truth --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "app records laid out like the seven of 8 December (starter on two files joined by priorCliSessionIds) give no 'not known'; a store with no app records still names helpers' starters; launch and app record naming genuinely different sessions still give records_disagree",
+ "target": "C:/rust-work/target-ts-F1",
+ "copy": "C:/rust-work/units/ts-F1"
+}

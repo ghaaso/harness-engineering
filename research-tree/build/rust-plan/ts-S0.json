@@ -1,0 +1,45 @@
+{
+ "unit": "ts-S0",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "note": "coordinator D1, 2026-12-08",
+ "kind": "build-invariant",
+ "model": "opus",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "basis": "r57-0173; tool-screens/COORDINATOR-BRIEF.md (W0 = ts-S0); TOOL-SCREENS-STATE.md 'The way the screens are built' and W0",
+ "parent": "r58-1012 (the fourteen pictures), r58-1011, r58-1007 (code tests only), r58-1014 and r58-1008 (no mechanism to pass a check)",
+ "needs": [
+  "tr-U10"
+ ],
+ "expected_M": 4,
+ "limit_M": 5.5,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "srs_rows": [
+  "R-090"
+ ],
+ "map": "research-tree/build/TOOL-SCREENS-STATE.md (units table, data table, what cannot be built as drawn), tool-screens/code-map.md, tool-screens/data-map.md",
+ "files": [
+  "reader src/model.rs (the new ToolData fields every screen unit needs, each Option or a known/not-known type, serde default so old data still reads), reader status variants (status.rs types only: working, asks you, stopped with no report, reported, new report, finished, not known); picture layout/input.rs (the picture's input for them); new crates/picture/src/screens/mod.rs and one file per screen (now, tree, session, away, handover, refused, tokens, find, question, stop, older) with signatures returning statement data that carries how each is known (truth types), bodies returning not-known only; planted-data constructors (pub fn in a test-support module) the page units test on; no behaviour change of any existing view"
+ ],
+ "neighbours": "ts-F1 writes reader snapshot.rs join_files, convert.rs spawned/session_of, starter.rs, app_records.rs, truth one AppField variant; ts-F2 adds model.rs field read and picture input.rs FileFacts.rw; ts-F3 adds model.rs hooks fields. ts-S0 adds new fields at the end of structs and new files; it does not edit those functions.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo check --workspace --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "compiles; every new field absent from today's data deserialises to not known; a planted-data constructor per screen gives a value every screen signature accepts; every statement of an empty screen carries its mark (truth). Stamp test owed to the closing run",
+ "target": "C:/rust-work/target-ts-S0",
+ "copy": "C:/rust-work/units/ts-S0"
+}
