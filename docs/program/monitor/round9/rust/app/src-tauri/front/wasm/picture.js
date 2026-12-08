@@ -204,6 +204,54 @@ export function plan_update(data_json) {
 }
 
 /**
+ * What a screen says on the last data (R-090, R-093): `name` is a screen's name (`"away"`) or one of the fourteen
+ * pictures' numbers (`"04"`); `args` the JSON of `picture::screens::ScreenArgs` (`{"now", "tzMinutes", "layer",
+ * "session", "query"}`, any key left out). Returns `{"screen", "statements": [{"says", "how", "quote", "record",
+ * "under", ...}], "head": [...], "error"?}` as JSON text; every statement carries its mark.
+ *
+ * # Errors
+ * A JavaScript error value for a name no screen has, arguments that are not read, or a busy page.
+ * @param {string} name
+ * @param {string} args
+ * @returns {string}
+ */
+export function screen(name, args) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(name, wasm.__wbindgen_export3, wasm.__wbindgen_export4);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(args, wasm.__wbindgen_export3, wasm.__wbindgen_export4);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_export2(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_export2(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        wasm.screen(retptr, ptr0, len0, ptr1, len1);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        var ptr3 = r0;
+        var len3 = r1;
+        if (r3) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(r2);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export2(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
  * Runs when the module is instantiated.
  */
 export function start() {
