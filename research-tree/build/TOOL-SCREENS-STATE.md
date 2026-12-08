@@ -251,3 +251,26 @@ limit at 1.5x in the cap rule; at that rate the 205 M carries the Now screens an
 Owed: ts-S1's `crates-allow.txt` hash line (renewal refused by the permission classifier; not worked round; for the top
 session), FM-01.oracle on three old oracle files; ts-F1's `compact` and `startChain`; the stamp test and the Wasm pair
 to ts-S17.
+
+### Coordinator D2 (a helper of the top session), from 09:49 UTC
+
+Description "orchestrate: tool screens build D2"; counting `"tool screens build D2"`. Rulings of the top session for D2:
+each remaining unit's limit = its expected figure x 1.65 (median overrun of F1, S1, F2, F3, S0; records td1-0100 to
+td1-0102), counted at that in the cap rule; order by what he needs first (F2 and F3 finishes; S2, S6; S3, S7, S14; S8
+with S10; then S5, S9, S11, S12, S4, S13, S15, S16 as far as the cap goes; S17 11 M + 2 M in reserve). Step 1's
+tr-U15 landed (2fc7787e). The allowed-crates hash line approved by him (tt2-0004) is unit ts-H1. tr-U16 (start cache in
+the built program) is counted against step 1's own cap (31.15 M of 45 M), not the 205 M.
+
+Wave D2-1 (09:5x UTC). Meter before it: 5-hour 65 % (reset 11:40), weekly 88 %. Memory 10.3 GB free, disk 122 GB. Lander
+17748 runs. Started: ts-F2 finish (build, Sonnet, limit 4.1 M, target-ts-F2), ts-S2 (build, Sonnet, 8.9 M, target-ts-F1),
+ts-S6 (build-invariant, Opus, 17.3 M, target-ts-S0; with C-010, C-015, C-016, C-023 broken by tr-U10), ts-H1 (no cargo,
+Opus, 2.5 M), tr-U16 (Opus, 8 M, target-tr-U13; step 1's cap). ts-F3 finish waits for ts-F2 to land (one merge).
+Rule at start: counted 77.35 + D2 about 1 + limits 4.1 + 8.9 + 17.3 + 2.5 = 111.15 M; reserve 13 M: 124.15 M, under 205.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| ts-F2 finish | running | | |
+| ts-S2 what a session said | running | | |
+| ts-S6 the frame | running | | |
+| ts-H1 allowed-crates hash line | running | | |
+| tr-U16 start cache (step 1 cap) | running | | |
