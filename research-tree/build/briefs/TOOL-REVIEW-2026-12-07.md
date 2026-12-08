@@ -347,5 +347,32 @@ questions" (record r58-1013). Nothing is put to him until he writes again. What 
 - The top session's own window: about 435 K of its 500 K line. Each wake is kept to the hand-back, one count and
   the next coordinator's start by a short prompt that points at the state file. If the line is reached, only this
   file and the state files tell a successor where things stand; a successor needs a turn he types.
+- 00:36 UTC: coordinator B1 handed back at its window line: wave 1 landed on the local branch `build` (tr-L0 three
+  base lints, tr-U7, tr-U2, tr-U1, tr-U6b), the test data made again (21 of 25 data-bound tests pass, four owed);
+  phase B 49.01 M. Coordinator B2 started from `research-tree/build/tool-repair/COORDINATOR-BRIEF.md`; it handed back
+  once too early and was sent on.
+- About 02:04 UTC (from the meter's reset time; meter: five-hour 62 %, week 80 %, Fable week 37 %): B2 stopped at the
+  cap rule with U3, U8, U4, U11, U9 and U5 landed (`build` at a9670a63, 1,093 workspace tests passing, the owed ones
+  skipped; state file commit 0c932c98; records tb2-0100 to tb2-0105). Its figures: at rest the repaired build uses
+  0.4 % of a core against 14.7 % for the installed one by the new standing check; that check caught a 71 MB re-read
+  for one appended line, which U5 repaired. Phase B stood at 143.52 M of 150 M: builders spent 74.45 M against
+  limits of 54 M. Left: U10 (the page side of the data, limit 5.5 M) and U12 (the closing run, limit 6 M).
+  Decided by the top session: the cap is his and stays at 150 M; U12 was started directly as a helper of the top
+  session inside it (kind build as the migration gate asks, Sonnet, limit 6 M, 149.52 M at most); U10 waits for his
+  word on about 6 to 8 M more. The screens' first stage is NOT started tonight: no cap of his, the week at 80 %,
+  U10 not landed, and the top session's window at about 480 K of its 500 K line.
+- 03:14 UTC (clock read): the closing run tr-U12 handed back (`research-tree/build/tool-repair/handback/tr-U12.md`,
+  records under `research-tree/build/tool-repair/tr-U12/`; `build` at 0d4526c7; the top session saw the built
+  program on disk, 14.3 MB, and read nothing else of it). Its figures, before to now: processor at rest 52.4 % (76 %
+  in the telemetry) to 0.3 % on the fixture and 1.0 to 1.2 % on the real store; while sessions write 68.4 % to 1.0
+  to 1.7 %. Suite: fmt and clippy clean, 1,094 tests pass and the four owed fail, debug and release. NOT met: the
+  steady read (788,267 bytes read for a line of 847 bytes; floor 292,235); the cache between starts (a second start
+  read the same 6.2 GB: 32 s cold, 14.5 s after); the hook line (7 ms against 3; was 10); start-up (1,399 ms against
+  1,375); level 2 holds 72 of 103, 31 fail where 25 failed before (screen checks, the missing oracle data, the two
+  workspace test checks). The program: `C:/rust-work/tr-U12-program/session-tool.exe --port 7461`, the installed one
+  closed first. Its tokens: 10.95 M against a limit of 6 M, so phase B stands at about 154.5 M: THE 150 M CAP WAS
+  PASSED BY ABOUT 4.5 M (no hook holds a helper of the top session to its limit). Nothing further is started.
+  Open for him: the cap for what is left of step 1 (U10; the steady read; the cache between starts; the six newly
+  failing level-2 checks, not looked into); the screens' cap; a fresh top session, since this one is at its line.
 - To tell him when he is back: what landed and the counted tokens; the test data (restored or not, and what is owed);
   that the folders' removal is unexplained; the screens' first stage if started; the 205 M question still his.
