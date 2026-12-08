@@ -610,6 +610,11 @@ pub struct ScreensInput {
     /// The screens' facts of the day.
     #[serde(flatten)]
     pub day: truth::said::DaySaid,
+    /// The reader's take-overs (`firstPage[].takes`, always worked out): who continued whose job, by which rule
+    /// (picture 02's "continued by", ts-S9). `None` when the data carries no `firstPage`: then whether a session was
+    /// continued is not known.
+    #[serde(default, rename = "firstPage", deserialize_with = "takes_of")]
+    pub take_overs: Option<Vec<TakeOverFact>>,
 }
 
 /// Nothing sent: no sessions, and every fact not known (`Why::NotSent`).
@@ -619,8 +624,38 @@ impl Default for ScreensInput {
             made: truth::not_sent(),
             sessions: Vec::new(),
             day: truth::said::DaySaid::default(),
+            take_overs: None,
         }
     }
+}
+
+/// The take-overs of the data's `firstPage`: each entry's `takes` (`{from, rule}`) as session `id` continuing `from`.
+fn takes_of<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> Result<Option<Vec<TakeOverFact>>, D::Error> {
+    #[derive(Deserialize)]
+    struct Takes {
+        from: String,
+        rule: Rule,
+    }
+    #[derive(Deserialize)]
+    struct Entry {
+        id: String,
+        #[serde(default)]
+        takes: Option<Takes>,
+    }
+    let list = Option::<Vec<Entry>>::deserialize(de)?;
+    Ok(list.map(|l| {
+        l.into_iter()
+            .filter_map(|e| {
+                e.takes.map(|t| TakeOverFact {
+                    by: e.id,
+                    from: t.from,
+                    rule: t.rule,
+                })
+            })
+            .collect()
+    }))
 }
 
 /// The data's `madeMs`, read where the reader writes it (the reader's own read, `Place::Read`).

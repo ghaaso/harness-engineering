@@ -168,7 +168,7 @@ pub fn say(
     let session = args.session.as_deref().unwrap_or("");
     let says: Box<dyn Says> = match screen {
         ScreenName::Now => Box::new(now::now(input, layer)),
-        ScreenName::Tree => Box::new(tree::tree(input, session)),
+        ScreenName::Tree => Box::new(tree::tree_at(input, session, args.tz_minutes)),
         ScreenName::Session => Box::new(session::session_at(input, session, args.tz_minutes)),
         ScreenName::Away => Box::new(away::away(input)),
         ScreenName::Handover => Box::new(handover::handover(input)),
