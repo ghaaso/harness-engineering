@@ -212,14 +212,19 @@ Wave 1 (07:0x UTC). Meter before it: 5-hour 30 %, weekly 85 %. Memory 10.0 GB fr
 |---|---|---|---|
 | the three looks (F1, F2, F3) | done | 4.79 M | none (read only) |
 | ts-F1 starters | landed 07:22 UTC (2 fail-first tests; row suite; record td1-0100); not done: `compact` as continuing, `startChain` | 6.66 M (limit 6.5) | d085629b (u/ts-F1 964c5588) |
-| ts-F2 files and output file | started 07:2x UTC from d085629b | | |
+| ts-F2 files and output file | built at its 13 M limit, uncommitted, suite running; given 2.5 M more (15.8 M, held) to finish, commit and land | | |
 | ts-F3 the hooks a session really has | started 07:2x UTC from d085629b | | |
-| ts-S0 data contract | started 07:2x UTC from 332b5663 | | |
+| ts-S0 data contract | landed 07:50 UTC (contract tests in truth, reader, picture; row suite; record td1-0102); the seven words live in truth `said::Word` (the picture does not depend on the reader); 11 files under `screens/` with `screens::planted` | 12.99 M (limit 5.5: +136 %) | a5b5bdd8 (u/ts-S0 3e0e0bd3) |
 | ts-S1 requirements and oracle | landed 07:25 UTC (screens.test.mjs 8/8; R-095 to R-103, C-101 to C-116; record td1-0101). Owed: the `crates-allow.txt` hash line (its renewal refused by the permission classifier; tr-U2 changed the file), FM-01.oracle on three old oracle files; C-101.b and C-116 code to ts-S8 and ts-S17; bodies of the rewritten C-001, C-002, C-012, C-021, C-060 to C-062 to ts-S7 | 8.47 M (limit 8) | 80261124 (u/ts-S1 f083a57f) |
-| coordinator D1 | running | 7.98 M at 07:26 UTC | |
+| coordinator D1 | running | 9.87 M at 07:51 UTC | |
 
 Sum at 07:07 UTC: 4.79 + 2.80 = **7.59 M** of 205 M counted; running limits 6.5 + 8 = 14.5 M (ts-S1 added: 7.59 + 14.5 + 13 reserve = 35.09 M, under 205).
 
 Wave 2 (07:2x UTC). Meter before it: 5-hour 40 %, weekly 86 %. Memory 9.6 GB free, disk 139 GB. Started: ts-F2 and ts-F3
 (limits 13 M each), ts-S0 (5.5 M). Sum at 07:26 UTC: 4.79 + D1 7.98 + F1 6.66 + S1 8.47 = **27.90 M** of 205 M counted;
 running limits 31.5 M; reserve 13 M: 72.4 M, under 205. Next after S0 lands: S2 and S6 (W1), then the state file's order.
+
+At 07:51 UTC (meter: 5-hour 56 %, weekly 87 %): sum 4.79 + D1 9.87 + F1 6.66 + S1 8.47 + S0 12.99 = **42.78 M** counted;
+running limits F2 15.8 + F3 13 = 28.8 M; reserve 13 M: 84.6 M. Wave 3 (S2, S6; rows cut) waits: step 1's closing run
+tr-U15 is ready (`_ready/tr-U15`), so no new cargo builder starts until it has gone. Builders here ran 2 to 136 % over
+their limits; each later start counts its limit at 1.5x in the cap rule.

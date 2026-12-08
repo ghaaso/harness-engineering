@@ -1,0 +1,47 @@
+{
+ "unit": "ts-S6",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "note": "coordinator D1, 2026-12-08",
+ "parent": "r58-1012, r58-1011, r58-1007 (code tests only), r58-1014 and r58-1008 (no mechanism to pass a check)",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "basis": "r57-0173; TOOL-SCREENS-STATE.md units table row S6",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "ts-S0"
+ ],
+ "expected_M": 10.5,
+ "limit_M": 13.5,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-090",
+  "R-093"
+ ],
+ "map": "research-tree/build/TOOL-SCREENS-STATE.md row S6 and 'The way the screens are built'; tool-screens/code-map.md; docs/program/session-tool-picture-2026-12-08/shots and README.md",
+ "files": [
+  "picture src/screens/mod.rs (dispatch over ts-S0's files), layout/input.rs; glue src/lib.rs (Wasm export screen(name, args)), src/statements.rs; glue/js/screens.js and screens.test.mjs (new: head, footer of marks, sheet of keys, routing with screen and place in the address); one empty served script slot per screen; server src/app.rs (served list only); app/src-tauri/front/index.html (head, mount, boot)"
+ ],
+ "neighbours": "ts-F2 writes index.html loadPart and rw, glue file_facts, server one route; ts-F3 writes index.html hook lines, glue hook parts, server app.rs log folder. Add the head and mount; do not edit their functions.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p server --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show",
+  "node --test docs/program/monitor/round9/rust/glue/js/screens.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p glue --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p server --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "node: each head button opens its screen and Esc returns with the place kept, the address names screen and place; cargo: every statement of an empty screen has its mark; the served page holds the slots. Stamp test owed to the closing run",
+ "target": "C:/rust-work/target-ts-S6",
+ "copy": "C:/rust-work/units/ts-S6"
+}
