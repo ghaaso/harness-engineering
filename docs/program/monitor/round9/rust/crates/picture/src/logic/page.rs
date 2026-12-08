@@ -565,9 +565,19 @@ impl Page {
     /// Which boxes wait for him, from the sessions' statuses at the minute on show: only a status that is known as
     /// "waits for you" counts; a status that is not known is counted apart and never taken for a wait.
     pub fn set_waiting(&mut self, states: &[SessionState]) {
+        self.set_waiting_and_stopped(states, &[]);
+    }
+
+    /// As [`Self::set_waiting`], and a session whose word is "stopped with no report" (its id is in `stopped`) is one
+    /// that needs him too: `n` and `p` stop at it as they do at a session that asks him (picture 09).
+    pub fn set_waiting_and_stopped(&mut self, states: &[SessionState], stopped: &[String]) {
         self.waiting.clear();
         self.status_unknown = 0;
         for st in states {
+            if stopped.contains(&st.id) {
+                self.waiting.push(st.id.clone());
+                continue;
+            }
             match &st.status {
                 Known::Recorded {
                     value: Status::WaitsForYou,
@@ -1028,6 +1038,7 @@ impl Page {
             }),
             places: self.places.clone(),
             layer: self.on_layers().then(|| self.layer_on_show()),
+            titles: true,
         }
     }
 
@@ -1698,6 +1709,29 @@ pub(crate) mod tests {
 
     fn waits() -> Known<Status> {
         Known::worked_out(Status::WaitsForYou, Rule::AskedYou)
+    }
+
+    #[test]
+    fn n_stops_at_a_session_stopped_with_no_report_as_at_one_that_asks() {
+        let mut p = Page::default();
+        let o = Overlays::default();
+        p.set_waiting_and_stopped(
+            &[
+                state("a", waits()),
+                state("b", Known::recorded(Status::Quiet, read_place())),
+                state("c", Known::recorded(Status::Working, read_place())),
+            ],
+            &["b".to_owned()],
+        );
+        assert_eq!(p.waiting, vec!["a", "b"]);
+        assert_eq!(
+            p.on_key(Key::NextWait, o, 0.0),
+            KeyOutcome::Focus("a".into())
+        );
+        assert_eq!(
+            p.on_key(Key::NextWait, o, 0.0),
+            KeyOutcome::Focus("b".into())
+        );
     }
 
     #[test]

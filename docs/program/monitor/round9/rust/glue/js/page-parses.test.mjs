@@ -63,3 +63,24 @@ test('window.__tool.state() of the page carries the picture\'s view (the layer c
   assert.ok(at > 0 && from > at && to > from, 'the page defines __tool.state');
   assert.match(html.slice(from, to), /\bview\s*:\s*ST\b/, '__tool.state() has no view key, so the layer control falls back to the screen statement');
 });
+
+// ts-S16: the page names a session by its title in every word it writes; the tag is a key (data-tag, data-undo, data-ans).
+test('no word of the sheet, the toasts, the place line or the side panel is a session tag', () => {
+  const lines = html.split('\n').filter((l) => /toast\(|sheet\.innerHTML|placeholder="|\$\('where'\)|evt">|<dt>Session<|title: hooks\.map/.test(l));
+  assert.ok(lines.length >= 8, 'the lines that write words were found: ' + lines.length);
+  for (const raw of lines) {
+    const l = raw.replace(/data-[a-z]+="' \+ esc\((tag|s\.tag)\) \+ '"/g, '');
+    assert.ok(!/esc\((tag|s\.tag|rc\.tag)\)/.test(l), 'a tag is written as a word: ' + l.slice(0, 160));
+    assert.ok(!/\+ (s\.tag|tags\.join)\b/.test(l), 'a tag is joined into a word: ' + l.slice(0, 160));
+    assert.ok(!/group\.join\(/.test(l), 'the group is joined by tags: ' + l.slice(0, 160));
+    assert.ok(!/ \+ open\)/.test(l), 'the place line names the open tag: ' + l.slice(0, 160));
+  }
+});
+
+test('the page reads its data again when a screen sends screens:seen', () => {
+  assert.match(html, /addEventListener\('screens:seen',\s*function \(\)\s*\{\s*if \(LIVE\) loadLive\(\);\s*\}\)/);
+});
+
+test('the jump list names a session by its title', () => {
+  assert.match(html, /it\.k === 's' \? \(it\.b \|\| /);
+});

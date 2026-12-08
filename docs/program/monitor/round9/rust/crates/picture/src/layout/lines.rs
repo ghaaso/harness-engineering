@@ -169,10 +169,10 @@ fn say_line(
     let Some(k) = starter_of(ctx, child) else {
         return;
     };
-    let by = from.map_or("you", |p| p.tag.as_str());
+    let by = from.map_or("you", SessionNode::shown);
     let text = match kind {
-        LineKind::Started => format!("{} started by {by}", child.tag),
-        LineKind::TookOver => format!("{} took over from {by}", child.tag),
+        LineKind::Started => format!("{} started by {by}", child.shown()),
+        LineKind::TookOver => format!("{} took over from {by}", child.shown()),
     };
     out.list
         .say_by_mark(Statement::new(text, Vec::new()).about(child.id.as_str(), k));

@@ -526,7 +526,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       var nb = $('narrower'), go = VIEWS[Math.min(level + 1, 3)];
       nb.querySelector('.to').textContent = level === 3 ? 'is the narrowest' : 'to ' + go;
       dis(nb, level === 3 || grp, level === 3 ? 'Its files is the narrowest view' : 'Several sessions are open together; pick one to go narrower');
-      $('where').textContent = level >= 2 ? (grp ? group.join(' + ') : (level === 3 ? 'Files of ' : 'One session: ') + open) : 'One session and Its files open from a box';
+      $('where').textContent = level >= 2 ? (grp ? group.map(nm).join(' + ') : (level === 3 ? 'Files of ' : 'One session: ') + nm(open)) : 'One session and Its files open from a box';
       document.title = scrTitle() || (hist ? 'Sessions: history' : 'Sessions: now');
     }
     lastHm = ''; tickUi();
@@ -561,17 +561,19 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   var sheet = $('sheet'), toastEl = $('toast'), toastT = 0;
   function toast(html, ms) { toastEl.innerHTML = html; toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { toastEl.hidden = true; }, ms || 3200); }
   function sessOf(tag) { return D.sessions.filter(function (s) { return s.tag === tag; })[0]; }
+  // a session is named by its title in every word of the page; its tag is the tool's own key and is never shown
+  function nm(tag) { var s = sessOf(tag); return s && s.name ? s.name : 'a session'; }
   // O4 (R-026): the server's reply and its later `receipt` events say what became of each action; the notice says that and
   // nothing more (window.Receipts, glue/js/receipts.js). post() gives the receipt of the reply.
   var RC = window.Receipts ? window.Receipts.create() : null;
   function post(body) {
-    function told(status, j) { return RC ? RC.reply(body.kind, body.tag, status, j) : { kind: body.kind, tag: body.tag, state: status >= 200 && status < 300 ? 'saved' : 'failed', reason: '' }; }
+    function told(status, j) { return RC ? RC.reply(body.kind, nm(body.tag), status, j) : { kind: body.kind, tag: nm(body.tag), state: status >= 200 && status < 300 ? 'saved' : 'failed', reason: '' }; }
     var sent = { kind: body.kind, session: body.session, text: body.text }; if (body.wait !== undefined) sent.wait = body.wait;
     return fetch('/outbox', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sent) })
       .then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) { j = null; } return told(r.status, j); }); })
       .catch(function () { return told(0, null); });
   }
-  function said(rc) { return window.Receipts ? esc(window.Receipts.words(rc)) : esc(rc.kind + ' for ' + rc.tag + ': ' + rc.state); }
+  function said(rc) { return window.Receipts ? esc(window.Receipts.words(rc)) : esc(rc.kind + ' for ' + (rc.tag || 'the session') + ': ' + rc.state); }
   // O1 (R-028): History is a record. Its status is the one at its minute, and an answer or a stop would reach the session
   // as it is now, so History sends neither.
   function onNow() { if (page === 'now') return true; toast('History is a record: answer or stop a session from Now.', 4200); return false; }
@@ -579,11 +581,11 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   function openAnswer(tag) {
     if (!onNow()) return;
     var s = sessOf(tag), x = s && D.stateAt(m).sessions.filter(function (q) { return q.id === s.id; })[0];
-    if (!x || x.state !== 'waiting') { toast(esc(tag) + ' does not wait for you now'); return; }
+    if (!x || x.state !== 'waiting') { toast(esc(nm(tag)) + ' does not wait for you now'); return; }
     var mins = Math.max(1, Math.round(m - x.wait.from));
-    sheet.innerHTML = '<div class="sh-h"><span class="tg">' + esc(tag) + '</span> waits for you &middot; ' + (mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min') + '<button class="x" data-x title="Close (Esc)">&times;</button></div>' +
-      '<div class="sh-n">' + esc(s.name) + '</div><div class="sh-r">&ldquo;' + esc(x.wait.report) + '&rdquo;</div>' +
-      '<textarea id="ans" rows="3" placeholder="Your answer to ' + esc(tag) + '"></textarea>' +
+    sheet.innerHTML = '<div class="sh-h"><b>' + esc(nm(tag)) + '</b> waits for you &middot; ' + (mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min') + '<button class="x" data-x title="Close (Esc)">&times;</button></div>' +
+      '<div class="sh-r">&ldquo;' + esc(x.wait.report) + '&rdquo;</div>' +
+      '<textarea id="ans" rows="3" placeholder="Your answer to ' + esc(nm(tag)) + '"></textarea>' +
       '<div class="sh-b"><button data-q="Go on">Go on</button><button data-q="Hold on">Hold on</button><button data-q="Show me first">Show me first</button><button class="go" data-send>Answer</button></div>';
     sheet.setAttribute('data-tag', tag); sheet.setAttribute('data-kind', 'answer'); sheet.hidden = false; setHold(true);
     setTimeout(function () { var a = $('ans'); if (a) a.focus(); }, 30);
@@ -594,30 +596,30 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     if (!x || !x.wait) { closeSheet(); return; }
     closeSheet();
     if (LIVE) post({ kind: 'answer', tag: tag, session: s.id, text: text, wait: x.wait.from }).then(function (rc) { toast(said(rc), 6000); });
-    else { answered[s.id] = { from: x.wait.from, text: text }; G.input('answer', 0, 0, 0, JSON.stringify({ id: s.id, from: x.wait.from, text: text })); toast('Answered <b>' + esc(tag) + '</b>: ' + esc(text) + ' <span class="dim">(on the replay only)</span>', 4200); }
+    else { answered[s.id] = { from: x.wait.from, text: text }; G.input('answer', 0, 0, 0, JSON.stringify({ id: s.id, from: x.wait.from, text: text })); toast('Answered <b>' + esc(nm(tag)) + '</b>: ' + esc(text) + ' <span class="dim">(on the replay only)</span>', 4200); }
     afterInput();
   }
   function askStop(tag) {
     if (!onNow()) return;
     var s = sessOf(tag), x = s && D.stateAt(m).sessions.filter(function (q) { return q.id === s.id; })[0]; if (!x || x.state === 'ended') return;
     var hr = x.helpersRunning.length;
-    sheet.innerHTML = '<div class="sh-h">Stop <span class="tg">' + esc(tag) + '</span>?<button class="x" data-x title="Close (Esc)">&times;</button></div><div class="sh-n">' + esc(s.name) + (hr ? ' &middot; its ' + hr + (hr === 1 ? ' helper stops' : ' helpers stop') + ' with it' : '') + '</div>' +
+    sheet.innerHTML = '<div class="sh-h">Stop <b>' + esc(nm(tag)) + '</b>?<button class="x" data-x title="Close (Esc)">&times;</button></div><div class="sh-n">' + (hr ? 'Its ' + hr + (hr === 1 ? ' helper stops' : ' helpers stop') + ' with it' : '') + '</div>' +
       '<div class="sh-b"><button class="stop" data-stop>Yes, stop</button><button data-x>Keep it</button></div>';
     sheet.setAttribute('data-tag', tag); sheet.setAttribute('data-kind', 'stop'); sheet.hidden = false;
   }
   function stopNow(tag) {
     var s = sessOf(tag); closeSheet(); if (!s || !onNow()) return;
     if (LIVE) post({ kind: 'stop', tag: tag, session: s.id, text: '' }).then(function (rc) { toast(said(rc) + (rc.state === 'accepted' ? ' <button data-undo="' + esc(tag) + '">Undo</button>' : ''), 8000); });
-    else { stopped[s.id] = m; G.input('stop', 0, 0, m, s.id); toast('Stopped <b>' + esc(tag) + '</b> <span class="dim">(on the replay only)</span> <button data-undo="' + esc(tag) + '">Undo</button>', 8000); }
+    else { stopped[s.id] = m; G.input('stop', 0, 0, m, s.id); toast('Stopped <b>' + esc(nm(tag)) + '</b> <span class="dim">(on the replay only)</span> <button data-undo="' + esc(tag) + '">Undo</button>', 8000); }
     afterInput();
   }
   function undoStop(tag) {
     var s = sessOf(tag); if (!s) return;
     if (LIVE) { post({ kind: 'undo-stop', tag: tag, session: s.id, text: '' }).then(function (rc) { toast(said(rc), 4200); }); afterInput(); return; }
     delete stopped[s.id]; G.input('unstop', 0, 0, 0, s.id);
-    toast('Undone: <b>' + esc(tag) + '</b> runs on', 2200); afterInput();
+    toast('Undone: <b>' + esc(nm(tag)) + '</b> runs on', 2200); afterInput();
   }
-  function openApp(tag) { toast('Opening <b>' + esc(tag) + '</b> in the app is not connected yet: the page has no way into the app.', 5200); }
+  function openApp(tag) { toast('Opening <b>' + esc(nm(tag)) + '</b> in the app is not connected yet: the page has no way into the app.', 5200); }
   function relOf(id) { var p = D.partById[id]; if (!p || !partHasFile(p)) return ''; return X.files[id] || p.file; }
 
   // ---------- the side panel: a file, a hook or a failure, read inside the tool ----------
@@ -728,7 +730,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     pairs = pairs.filter(function (q) { var k = q.join('|'); if (seen[k] || !sessOf(q[0]) || !D.partById[q[1]]) return false; seen[k] = 1; return true; });
     if (!pairs.length) return;
     pairs.forEach(function (q) { if (tags.indexOf(q[0]) < 0) tags.push(q[0]); if (hooks.indexOf(q[1]) < 0) hooks.push(q[1]); });
-    openPane({ key: 'ev:' + result + '|' + pairs.join(';'), kind: result === 'refused' ? 'refusal' : 'failure', title: hooks.map(function (h) { return D.partById[h].name; }).join(', ') + ' ' + EVW[result] + ' ' + tags.join(', '),
+    openPane({ key: 'ev:' + result + '|' + pairs.join(';'), kind: result === 'refused' ? 'refusal' : 'failure', title: hooks.map(function (h) { return D.partById[h].name; }).join(', ') + ' ' + EVW[result] + ' ' + tags.map(nm).join(', '),
       rel: D.partById[hooks[0]].file, sub: hooks.map(function (h) { return D.partById[h].file; }).join(' · '), pairs: pairs, result: result, hooks: hooks, load: loadEv });
   }
   function loadEv(d) {
@@ -738,9 +740,9 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       var evs = D.events.filter(same); if (!evs.length) evs = HOOKC.filter(same);
       var last = evs[evs.length - 1], times = evs.map(function (e) { return D.hm(Math.floor(e.t)); });
       var base = d.result === 'refused' ? 'The hook refused a call of this session.' : last && last.kind === 'window' ? 'The session’s window went past its limit.' : 'The app recorded an error from this hook when a turn of the session ended.';
-      html += '<div class="evb"><div class="evt">' + (d.result === 'failed' ? '&#9650; ' : '&#9670; ') + esc(p.name + ' ' + EVW[d.result] + ' ' + s.tag) + '</div><dl>' +
+      html += '<div class="evb"><div class="evt">' + (d.result === 'failed' ? '&#9650; ' : '&#9670; ') + esc(p.name + ' ' + EVW[d.result] + ' ' + nm(s.tag)) + '</div><dl>' +
         '<dt>Hook</dt><dd><b>' + esc(p.name) + '</b> &middot; ' + esc(p.file) + '</dd>' +
-        '<dt>Session</dt><dd><b>' + esc(s.tag) + '</b> &middot; ' + esc(s.name) + '</dd>' +
+        '<dt>Session</dt><dd><b>' + esc(nm(s.tag)) + '</b></dd>' +
         '<dt>When</dt><dd>' + (last ? '<b>' + esc(D.dayName(last.t) + ' ' + times[times.length - 1]) + '</b>' + (times.length > 1 ? ' &middot; ' + times.length + ' times so far: ' + esc(times.slice(-8).join(', ')) : '') : 'no time was recorded') + '</dd>' +
         '<dt>' + (d.result === 'failed' ? 'Failed on' : 'Refused') + '</dt><dd class="evw">' + base + (SERVED ? ' Reading its words…' : ' Its own words are in the hook’s log and the session’s transcript, which this page cannot read (see below).') + '</dd></dl></div>';
     });
@@ -775,7 +777,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   var jumpEl = $('jump'), jumpIn = $('jumpin'), jumpList = $('jumplist'), jumpIt = [], jumpSel = 0;
   function jumpDraw() {
     jumpIt = G.input('jump', 0, 0, 0, jumpIn.value).items || []; jumpSel = clamp(jumpSel, 0, Math.max(0, jumpIt.length - 1));
-    jumpList.innerHTML = jumpIt.map(function (it, i) { return '<div class="ji' + (i === jumpSel ? ' on' : '') + '" data-i="' + i + '"><b>' + esc(it.a) + '</b><span>' + esc(it.b) + '</span><i>' + it.c + '</i></div>'; }).join('') || '<div class="ji none">nothing by that name</div>';
+    jumpList.innerHTML = jumpIt.map(function (it, i) { return '<div class="ji' + (i === jumpSel ? ' on' : '') + '" data-i="' + i + '"><b>' + esc(it.k === 's' ? (it.b || 'A session with no title') : it.a) + '</b><span>' + (it.k === 's' ? '' : esc(it.b)) + '</span><i>' + it.c + '</i></div>'; }).join('') || '<div class="ji none">nothing by that name</div>';
   }
   function jumpOpen(q) { jumpEl.hidden = false; jumpIn.value = q || ''; jumpSel = 0; jumpDraw(); jumpIn.focus(); }
   function jumpClose() { jumpEl.hidden = true; jumpIn.blur(); }
@@ -929,6 +931,9 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     $('screens').addEventListener('click', go); $('screensEnd').addEventListener('click', go);
     // the controls inside a screen (See its sessions, the away link, Older) send screens:open: a built screen opens, any other
     // says in plain words that it is not built yet (R-094)
+    // a screen that marks reports as seen sends screens:seen: the page reads its data again, so every count and word
+    // that rests on what he has seen is the server's new one (picture 04; owed by ts-S11)
+    document.addEventListener('screens:seen', function () { if (LIVE) loadLive(); });
     document.addEventListener('screens:open', function (ev) {
       var a = window.Screens.answer(SCR, ev.detail), n = $('scrnote');
       if (n) { n.textContent = a.message; n.hidden = !a.message; }

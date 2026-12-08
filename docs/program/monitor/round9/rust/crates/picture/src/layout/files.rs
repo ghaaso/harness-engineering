@@ -487,9 +487,9 @@ pub fn lay_files(ctx: &Ctx<'_>, tree: &Tree, hs: &[HelperSlot]) -> Files {
                 Some(p) => path_folder(p, &paths),
                 None => folder_of(part_file(ctx, &e.id)),
             },
-            Extra::Sel => format!("picked, not used by {}", foc.tag),
-            Extra::Out => format!("{sn} names these too (not used by {})", foc.tag),
-            Extra::In => format!("these name {sn} (not used by {})", foc.tag),
+            Extra::Sel => format!("picked, not used by {}", foc.shown()),
+            Extra::Out => format!("{sn} names these too (not used by {})", foc.shown()),
+            Extra::In => format!("these name {sn} (not used by {})", foc.shown()),
         })
         .collect();
     let mut count: BTreeMap<&str, usize> = BTreeMap::new();
@@ -755,7 +755,7 @@ pub fn draw_files(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, files: &mut Files, ou
         }
         let wlw = if f.writes { 22.0 } else { 0.0 };
         let tip = if f.writes {
-            format!("{} or its helpers wrote to files here today", foc.tag)
+            format!("{} or its helpers wrote to files here today", foc.shown())
         } else {
             String::new()
         };
