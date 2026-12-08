@@ -84,6 +84,8 @@ memory read 4.9 to 8.6 GB available; about 2 GB a compiling builder at 4 jobs, h
 | tr-U7 replay out of live start | landed | 2.64 M | 884334a0 (u/tr-U7 aac827d4) |
 | tr-L0 three base lints | landed | 0.53 M | 2c52966f (u/tr-L0 1d427609) |
 | tr-FX test data made again | done, partly restored (hand-back tr-FX.md; over its 6 M limit) | 7.62 M | data under C:/rust-work, no commit |
+| tr-U8 connection state | landed 00:43 UTC (connection.test.mjs 8 pass; serve, fmt, clippy; record tb2-0100) | 0.90 M | cf8113b2 (u/tr-U8 130f91c0) |
+| tr-U3 every project, no misses | landed 01:09 UTC (10 new tests; workspace 1,068 pass, 4 owed skipped; record tb2-0101); not done: `CLAUDE_CONFIG_DIR`, other repositories' hook logs | 23.66 M (limit 17) | b446f74a (u/tr-U3 1a57c219) |
 | coordinator B1 | handed back at 00:3x UTC | 8.59 M at 00:35 UTC (its last calls under 1 M more) | |
 
 Phase B sum at 00:35 UTC: 1.12 + 8.59 + 17.18 + 9.29 + 2.04 + 2.64 + 0.53 + 7.62 = **49.01 M** of 150 M (no helper
@@ -97,8 +99,13 @@ tool repair phase B". Wave 2 started 00:4x UTC: rows `tr-U3.json` and `tr-U8.jso
 tests skipped by name), copies made by `kit-unit start` on `build` at e8daf739. Meter before it: 5-hour 41 %, weekly
 78 %. Memory 7.7 GB free, disk 216 GB. The lander of B1 (`tasklist`: one process) left running.
 Builders started 00:4x UTC: "build-invariant: tool repair tr-U3 every project" (Opus, limit 17 M) and "build: tool
-repair tr-U8 connection state" (Sonnet, limit 5 M). B2 was made to hand back while both still ran (the app's
-hand-back enforcement): the next coordinator waits for `_landed/tr-U3`, `_landed/tr-U8` (or `_failed/`) and their
+repair tr-U8 connection state" (Sonnet, limit 5 M). B2 handed back too early (00:4x UTC) and was told by the top
+session to carry on; it continues the waves. Wave 2 landed (table). Wave 3 started 01:10 UTC (meter: 5-hour 48 %,
+weekly 78 %; memory 6.4 GB free): "build-invariant: tool repair tr-U9 actions" (Opus, limit 20 M) and "build: tool
+repair tr-U4 helper labels" (Sonnet, limit 6 M), copies from `build` at b446f74a; U9 edits picture, so its stamp test
+is owed to U12. Phase B sum at 01:09 UTC: 49.01 + B2 5.33 + U8 0.90 + U3 23.66 = **78.90 M**; with wave 3's limits
+104.9 M; U12 6 M in reserve. Owed from U3: `CLAUDE_CONFIG_DIR` (another person's store moved by that variable) and other
+repositories' hook logs; candidate for U10's or a later unit's row. If B2 stops before they land, the next coordinator waits for `_landed/tr-U3`, `_landed/tr-U8` (or `_failed/`) and their
 hand-backs, counts each with tokens-self, then cuts wave 3 (U9 after U3 and U8; U4 after U3) the same way. B2's own
 count: about 0.4 M at hand-back (not yet counted by script). Phase B sum before wave 2: 49.01 M; with the two limits
 running: at most 71.4 M committed.

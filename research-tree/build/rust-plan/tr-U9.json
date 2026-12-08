@@ -1,0 +1,50 @@
+{
+ "unit": "tr-U9",
+ "phase": "B",
+ "level": "repair",
+ "basis": "r57-0173; TOOL-REPAIR-STATE.md units table (phase A sizing)",
+ "skills": [
+  "R"
+ ],
+ "oracle": "fail-first tests named in the units table: fail on the base, pass after",
+ "lane": "Rust cargo",
+ "parent": "r58-1010 (cap 150 M), r58-1007 (code tests only), r58-1011 (anyone's Claude Code)",
+ "note": "tests: whole crates with the four tests owed (tr-FX hand-back) skipped by name; the stamp test is owed to U12 when picture, truth or glue/src change (coordinator B2, 2026-12-08)",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "tr-U3",
+  "tr-U8"
+ ],
+ "expected_M": 15,
+ "limit_M": 20,
+ "srs_rows": [
+  "R-024",
+  "R-025",
+  "R-026",
+  "R-028",
+  "R-055",
+  "R-090"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-12",
+  "FM-14",
+  "FM-19",
+  "FM-21"
+ ],
+ "files": [
+  "see the units table row U9 in research-tree/build/TOOL-REPAIR-STATE.md; map phaseA-actions.md A1 + A3"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && node --test glue/js/receipts.test.mjs",
+  "cd docs/program/monitor/round9/rust && node --test glue/js/connection.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked",
+  "cd docs/program/monitor/round9/rust && cargo test -p server --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p server --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p session-tool --locked --all-targets -- -D warnings"
+ ],
+ "target": "C:/rust-work/target-tr-U9",
+ "copy": "C:/rust-work/units/tr-U9"
+}
