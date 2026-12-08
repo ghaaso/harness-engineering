@@ -57,6 +57,34 @@ test('the check passes only when both parts pass', () => {
   assert.match(judgeRestRead({ rest, steady: good }).value, /^at rest .*; steady read /);
 });
 
+// tr-U14 (r58-1014): what tr-U12's 788,267 bytes for an 847-byte line are made of, on the main fixture (873 side files,
+// 287,228 bytes; floor 292,235). Each read and its bytes, summed to the byte:
+//   the session cache's read of the file appended to (cache.rs read_since: 4,096 + 64 checked, the 847 added)     5,007
+//   the asks read of the same file (cache.rs ask_since, tr-U5: the same checks and the 847 again)                    5,007
+//   871 helpers' meta files read whole (snapshot.rs list_session)                                                  269,287
+//   .claude/settings.json of each session's own working folder (snapshot.rs hooks_in_settings), once per session:
+//   63 reads of 3 files outside the copy: 61 x 8,280 + 3,394 + 492                                                 508,966
+// The design's own reads, each bounded: the two reads of the line (the line + 4,160 each), the meta files (their bytes,
+// counted before the start) and each distinct settings file once (12,166): 291,467, under the floor, so the floor does not
+// move. The other 60 reads of the same 8,280-byte file (496,800 bytes) are not called for by the design: the check keeps
+// failing, and CHECKS.md names that read as accepted by the owner (r58-1014).
+const FX = { appended: 847, files: 1, side: 287228, takenMs: 200 };
+test('the floor stays 292,235 on the main fixture; tr-U12\'s 788,267 bytes still fail it', () => {
+  const s = judgeSteady({ ...FX, readBytes: 788267 });
+  assert.equal(s.allowed, 292235); assert.equal(s.pass, false);
+  assert.equal(5007 + 5007 + 269287 + 508966, 788267);
+});
+test('the design\'s own reads (291,467) pass the floor unchanged; the 60 repeated settings reads are what fails', () => {
+  const own = 2 * (847 + CHECK_BYTES) + 269287 + (8280 + 3394 + 492);
+  assert.equal(own, 291467);
+  assert.equal(judgeSteady({ ...FX, readBytes: own }).pass, true);
+  assert.equal(judgeSteady({ ...FX, readBytes: own + 60 * 8280 }).pass, false);
+});
+test('a whole-file re-read (tr-U11: 71,040,654 bytes) and the installed program (1,439,681,380 bytes) fail', () => {
+  assert.equal(judgeSteady({ ...FX, readBytes: 71040654 }).pass, false);
+  assert.equal(judgeSteady({ ...FX, readBytes: 1439681380 }).pass, false);
+});
+
 test('logBytes sums transcripts and hook logs only; sideBytes the other files; the line copies the newest transcript', () => {
   const fx = fs.mkdtempSync(path.join(os.tmpdir(), 'rest-read-test-')), proj = path.join(fx, 'home', '.claude', 'projects', 'p'), logs = path.join(fx, 'repo', '.claude', 'logs');
   fs.mkdirSync(path.join(proj, 's1', 'subagents'), { recursive: true }); fs.mkdirSync(logs, { recursive: true });
