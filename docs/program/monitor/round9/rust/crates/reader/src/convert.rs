@@ -4,9 +4,9 @@ use crate::app_records::{AppIndex, AppRecord};
 use crate::embedded::Replay;
 use crate::js::{self, MIN_MS, display, feq, num_or, r1, truthy};
 use crate::model::{
-    Away, Day, Event, FileFacts, FirstPageFacts, FirstPageInput, Helper, HookLine, LastAsk, Launch,
-    Owner, PlanItem, Session, SnapSession, Snapshot, StatusTimes, Times, ToolData, Waiting, Week,
-    Written,
+    Away, Day, Event, Failure, FileFacts, FirstPageFacts, FirstPageInput, Helper, HookLine,
+    LastAsk, Launch, Owner, PlanItem, Session, SnapSession, Snapshot, StatusTimes, Times, ToolData,
+    Waiting, Week, Written,
 };
 use crate::starter::{StarterInput, starter_of_sessions};
 use crate::status::{self, Ask, StatusFacts, status_at};
@@ -560,6 +560,40 @@ pub fn to_tool_data(
         }
     }
     events.sort_by(|a, b| js::cmp_num(a.t, b.t).then(js::cmp_num(a.ms, b.ms)));
+    let failures = failures(
+        hooks
+            .iter()
+            .filter(|h| shown_ids.contains(h.session.as_str()))
+            .filter(|h| h.result == "failed")
+            .map(|h| Seen {
+                session: h.session.clone(),
+                part: h.part.clone(),
+                kind: "hook",
+                ms: h.ms,
+                from: FROM_LOG,
+                line: Some((h.log.clone(), h.off)),
+            })
+            .chain(shown.iter().flat_map(|(s, _)| {
+                s.marks.iter().filter_map(|mk| {
+                    let (part, kind, from) = match mk.kind.as_str() {
+                        "hookfail" => (format!("hook:{}", mk.detail), "hook", FROM_TRANSCRIPT),
+                        "window" => ("hook:window-ceiling".to_string(), "window", FROM_WINDOW),
+                        "unchecked" => ("hook:tier-hook".to_string(), "unchecked", FROM_UNCHECKED),
+                        _ => return None,
+                    };
+                    Some(Seen {
+                        session: s.id.clone(),
+                        part,
+                        kind,
+                        ms: sb(mk.sec),
+                        from,
+                        line: None,
+                    })
+                })
+            }))
+            .collect(),
+        m,
+    );
 
     // owner: all his messages, and gaps of 45 minutes or more between two of them
     let mut all: Vec<f64> = snap
@@ -688,6 +722,7 @@ pub fn to_tool_data(
         parts: replay.parts.clone(),
         sessions,
         events,
+        failures,
         owner: Owner {
             messages: msgs,
             away,
@@ -704,6 +739,89 @@ pub fn to_tool_data(
         next_deadline_ms: page.next_deadline,
         scope: snap.scope.clone(),
     }
+}
+
+// ---- Failures: one rule, one count ------------------------------------------------------------------------------
+
+/// How a failure is known: a hook-log line the one rule (`hooks::call_of`) calls failed.
+const FROM_LOG: &str = "hook log";
+/// The app's record of a hook error in the session's transcript (`stop_hook_summary`, `hookErrors`).
+const FROM_TRANSCRIPT: &str = "transcript";
+/// Worked out from the window-ceiling log: the window past its line.
+const FROM_WINDOW: &str = "worked out: the window past its line (window-ceiling log)";
+/// Worked out from the calls and the tier-hook log: an Agent call the tier hook has no line for.
+const FROM_UNCHECKED: &str = "worked out: an Agent call with no tier-hook line";
+/// Two records of different kinds this close (ms) for the same session and hook are one failure.
+pub const SAME_FAILURE_MS: f64 = 60_000.0;
+
+/// One record of a failure, before records of the same failure are joined.
+struct Seen {
+    session: String,
+    part: String,
+    kind: &'static str,
+    ms: f64,
+    from: &'static str,
+    line: Option<(String, u64)>,
+}
+
+/// The failures of the records `seen`, each once: records are taken in time order for each session and hook, and a
+/// record joins the first failure of the same session and hook that began at most [`SAME_FAILURE_MS`] before it and
+/// holds no record of its kind; else it begins a failure. So a hook-log line and the transcript's hook error for the
+/// same call are one failure, and two calls of a hook that failed twice in a minute, each in its log, are two. `m`
+/// turns epoch ms to the page's minutes. First first.
+fn failures(mut seen: Vec<Seen>, m: impl Fn(f64) -> f64) -> Vec<Failure> {
+    seen.sort_by(|a, b| {
+        (a.session.as_str(), a.part.as_str())
+            .cmp(&(b.session.as_str(), b.part.as_str()))
+            .then(js::cmp_num(a.ms, b.ms))
+            .then(a.from.cmp(b.from))
+    });
+    let mut out: Vec<Failure> = Vec::new();
+    let mut open_from = 0usize;
+    for r in seen {
+        let same_hook = |f: &Failure| f.session == r.session && f.part == r.part;
+        if out.get(open_from).is_some_and(|f| !same_hook(f)) {
+            open_from = out.len();
+        }
+        let join = out
+            .iter_mut()
+            .skip(open_from)
+            .find(|f| r.ms - f.ms <= SAME_FAILURE_MS && !f.from.iter().any(|x| x == r.from));
+        match join {
+            Some(f) => {
+                f.from.push(r.from.to_string());
+                if f.log.is_none()
+                    && let Some((log, off)) = r.line
+                {
+                    f.log = Some(log);
+                    f.off = Some(off);
+                }
+            }
+            None => {
+                let (log, off) = r.line.map_or((None, None), |(l, o)| (Some(l), Some(o)));
+                out.push(Failure {
+                    id: format!("{}|{}|{}", r.session, r.part, js::num_str(r.ms)),
+                    session: r.session,
+                    part: r.part,
+                    kind: r.kind.to_string(),
+                    t: m(r.ms),
+                    ms: r.ms,
+                    from: vec![r.from.to_string()],
+                    log,
+                    off,
+                });
+            }
+        }
+    }
+    out.sort_by(|a, b| js::cmp_num(a.ms, b.ms).then(a.id.cmp(&b.id)));
+    out
+}
+
+/// How many failures of `list` had begun by the page's minute `minute`: the count the header shows at Now and a
+/// History minute shows alike, since a failure is never dropped from the list once it happened.
+#[must_use]
+pub fn failures_by(list: &[Failure], minute: f64) -> usize {
+    list.iter().filter(|f| f.t <= minute).count()
 }
 
 // ---- The first page (R-090 to R-092): one session per app record, who started it, who took over, its status ---------

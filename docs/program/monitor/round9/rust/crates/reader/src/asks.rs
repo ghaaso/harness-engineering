@@ -1,15 +1,20 @@
 //! Does a session's last turn end by asking him something? Read from the end of its transcript (port of the
 //! live feed's `lastAsk` and `readAsks`).
+//!
+//! With the read cache (`cache.rs`) the read is steady (R-044 b): a transcript whose length and time of last change
+//! are as at the last read is not read again and its last answer is kept; one that only grew is read from the end of
+//! its last whole line, the fold going on from where it stopped. Only a new file, a rewritten one, or one grown by more
+//! than [`TAIL`] is read from the end again.
 
+use crate::cache::Cache;
 use crate::js::{self, display, get, truthy};
 use crate::model::{LastAsk, Question, SnapSession};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 /// Bytes read from the end of a transcript.
-const TAIL: u64 = 2_000_000;
+pub const TAIL: u64 = 2_000_000;
 
 /// Whether a tool name is the question tool: `(^|_)AskUserQuestion$` or `ask_user_question$`, any case.
 fn is_question_tool(name: &str) -> bool {
@@ -21,39 +26,61 @@ fn is_question_tool(name: &str) -> bool {
         .is_some_and(|head| head.is_empty() || head.ends_with('_'))
 }
 
-fn tail_text(file: &Path) -> Option<(String, bool)> {
-    let size = std::fs::metadata(file).ok()?.len();
-    let from = size.saturating_sub(TAIL);
-    let mut f = std::fs::File::open(file).ok()?;
-    f.seek(SeekFrom::Start(from)).ok()?;
-    let mut buf = Vec::new();
-    f.take(TAIL).read_to_end(&mut buf).ok()?;
-    Some((String::from_utf8_lossy(&buf).into_owned(), from > 0))
-}
-
-/// One transcript to its last ask; `None` when the file cannot be read.
+/// One transcript to its last ask, read from its last [`TAIL`] bytes; `None` when the file cannot be read.
 #[must_use]
 pub fn last_ask(file: &Path) -> Option<LastAsk> {
-    let (text, partial) = tail_text(file)?;
-    Some(ask_of_text(&text, partial))
+    crate::cache::ask_since(file, None, TAIL).ask
 }
 
 /// The end of a transcript's text; `partial` drops the first line, which may be cut.
 #[must_use]
 pub fn ask_of_text(text: &str, partial: bool) -> LastAsk {
-    let mut res = LastAsk::default();
-    let mut open: Vec<(String, Question)> = Vec::new();
+    let mut fold = AskFold::default();
     let mut lines = text.split('\n');
     if partial {
         lines.next();
     }
     for l in lines {
+        fold.line(l);
+    }
+    fold.result()
+}
+
+/// The fold of a transcript's lines to its last ask: what the lines read so far give, so a read of the lines added
+/// later goes on from it and gives what a read of all of them gives.
+#[derive(Debug, Clone, Default)]
+pub struct AskFold {
+    res: LastAsk,
+    /// Question calls with no result yet, oldest first, by call id.
+    open: Vec<(String, Question)>,
+}
+
+impl AskFold {
+    /// The lines of `bytes` (split at each newline; bytes that are not UTF-8 replaced), one after another.
+    pub fn bytes(&mut self, bytes: &[u8]) {
+        for l in bytes.split(|b| *b == b'\n') {
+            self.line(&String::from_utf8_lossy(l));
+        }
+    }
+
+    /// The last ask the lines read so far give.
+    #[must_use]
+    pub fn result(&self) -> LastAsk {
+        let mut res = self.res.clone();
+        res.question = self.open.last().map(|(_, q)| q.clone());
+        res
+    }
+
+    /// One line of the transcript; an empty line or one that is not JSON changes nothing.
+    pub fn line(&mut self, l: &str) {
         if l.is_empty() {
-            continue;
+            return;
         }
         let Ok(o) = crate::lines::parse_line(l) else {
-            continue;
+            return;
         };
+        let res = &mut self.res;
+        let open = &mut self.open;
         let t = js::ms_of(get(&o, "timestamp"));
         let content: Vec<Value> = get(&o, "message")
             .and_then(|m| get(m, "content"))
@@ -107,12 +134,10 @@ pub fn ask_of_text(text: &str, partial: bool) -> LastAsk {
             }
             if js::text(get(&o, "turnOrigin")) == Some("human") {
                 open.clear();
-                res = LastAsk::default();
+                *res = LastAsk::default();
             }
         }
     }
-    res.question = open.pop().map(|(_, q)| q);
-    res
 }
 
 /// The `.jsonl` files of a folder, by name in order; none when it cannot be listed.
@@ -136,6 +161,19 @@ pub fn read_asks(
     store: &Path,
     since_ms: f64,
 ) -> BTreeMap<String, LastAsk> {
+    read_asks_with(sessions, store, since_ms, None)
+}
+
+/// [`read_asks`]; with the cache, a transcript unchanged since the cache's last read of it is not read again and one
+/// that grew is read from where that read ended (the module's head), and the result is the same. The cache keeps the
+/// transcripts of this read only; `cache.ask_bytes()` then tells the bytes this read took.
+#[must_use]
+pub fn read_asks_with(
+    sessions: &[SnapSession],
+    store: &Path,
+    since_ms: f64,
+    mut cache: Option<&mut Cache>,
+) -> BTreeMap<String, LastAsk> {
     // each folder is listed once, then the files' ends are read in parallel; the asks are kept in the sessions' order
     let recent: Vec<&SnapSession> = sessions
         .iter()
@@ -155,11 +193,27 @@ pub fn read_asks(
             Some((s.id.as_str(), store.join(&s.folder).join(f)))
         })
         .collect();
-    let asks = crate::snapshot::par_map(&files, |(_, file)| last_ask(file));
+    let mut lasts = cache
+        .as_deref_mut()
+        .map(Cache::take_asks)
+        .unwrap_or_default();
+    let jobs: Vec<(&str, PathBuf, Option<crate::cache::AskEntry>)> = files
+        .into_iter()
+        .map(|(id, file)| {
+            let last = lasts.remove(&file);
+            (id, file, last)
+        })
+        .collect();
+    let reads = crate::snapshot::par_map(&jobs, |(_, file, last)| {
+        crate::cache::ask_since(file, last.as_ref(), TAIL)
+    });
     let mut out = BTreeMap::new();
-    for ((id, _), ask) in files.iter().zip(asks) {
-        if let Some(r) = ask {
-            out.insert((*id).to_string(), r);
+    for ((id, file, _), read) in jobs.into_iter().zip(reads) {
+        if let Some(c) = cache.as_deref_mut() {
+            c.keep_ask(file, read.entry, read.bytes);
+        }
+        if let Some(r) = read.ask {
+            out.insert(id.to_string(), r);
         }
     }
     out

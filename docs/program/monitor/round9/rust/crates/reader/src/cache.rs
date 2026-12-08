@@ -8,8 +8,10 @@
 //! file is read. A line not yet ended by a newline is read on every read and never kept, so a line half written
 //! when it is read is read again whole. The result of a read with the cache equals a read without it.
 
+use crate::asks::AskFold;
 use crate::error::{Diag, ReadError};
 use crate::hooks::LogLine;
+use crate::model::LastAsk;
 use crate::snapshot::JobCache;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -87,6 +89,10 @@ pub struct Cache {
     logs: HashMap<PathBuf, LogEntry>,
     logs_read: HashSet<PathBuf>,
     pub(crate) stats: ReadStats,
+    /// Per transcript whose end the asks read (`asks.rs`): its mark and the fold of its lines. Kept for this run only.
+    asks: HashMap<PathBuf, AskEntry>,
+    /// The bytes the last read's asks read took from the files.
+    ask_bytes: u64,
 }
 
 impl Cache {
@@ -108,9 +114,30 @@ impl Cache {
         self.files.is_empty() && self.logs.is_empty()
     }
 
+    /// The bytes the last read's asks (`asks::read_asks_with`) read from the transcripts' ends: 0 when none changed.
+    #[must_use]
+    pub const fn ask_bytes(&self) -> u64 {
+        self.ask_bytes
+    }
+
+    /// The asks' entries, taken out for a read of the asks; the read puts back those of the transcripts it read
+    /// ([`Self::keep_ask`]), so a transcript the asks no longer read is let go.
+    pub(crate) fn take_asks(&mut self) -> HashMap<PathBuf, AskEntry> {
+        std::mem::take(&mut self.asks)
+    }
+
+    /// What the asks' read of `file` left (`ask_since`): its entry kept for the next read, its bytes counted.
+    pub(crate) fn keep_ask(&mut self, file: PathBuf, entry: Option<AskEntry>, bytes: u64) {
+        self.ask_bytes = self.ask_bytes.saturating_add(bytes);
+        if let Some(e) = entry {
+            self.asks.insert(file, e);
+        }
+    }
+
     /// A read begins: its counts start at 0.
     pub(crate) fn begin(&mut self) {
         self.stats = ReadStats::default();
+        self.ask_bytes = 0;
         self.logs_read.clear();
     }
 
@@ -289,6 +316,16 @@ impl Mark {
         m
     }
 
+    /// The mark after the file grew by `bytes` (its bytes from this mark's offset), `modified` its time before the read.
+    fn grown(&self, bytes: &[u8], modified: u64) -> Self {
+        let mut n = *self;
+        n.len = self.offset.saturating_add(to_u64(bytes.len()));
+        n.modified = modified;
+        let to = self.offset.saturating_add(to_u64(whole_lines(bytes)));
+        n.advance(bytes, self.offset, to);
+        n
+    }
+
     /// Moves the end of the last whole line to `offset`, `bytes` being the file's bytes from `from`.
     fn advance(&mut self, bytes: &[u8], from: u64, offset: u64) {
         if offset <= self.offset {
@@ -338,14 +375,7 @@ impl Got {
     pub(crate) fn mark(&self, last: Option<&Mark>) -> Option<Mark> {
         match (self, last) {
             (Self::Same, Some(m)) => Some(*m),
-            (Self::Added(bytes, modified), Some(m)) => {
-                let mut n = *m;
-                n.len = m.offset.saturating_add(to_u64(bytes.len()));
-                n.modified = *modified;
-                let to = m.offset.saturating_add(to_u64(whole_lines(bytes)));
-                n.advance(bytes, m.offset, to);
-                Some(n)
-            }
+            (Self::Added(bytes, modified), Some(m)) => Some(m.grown(bytes, *modified)),
             (Self::Whole(bytes, modified), _) => Some(Mark::whole(bytes, *modified)),
             _ => None,
         }
@@ -515,6 +545,146 @@ pub(crate) fn log_objects(cache: &mut Cache, path: &Path, diag: &mut Diag) -> Ve
     diag.absorb(d);
     cache.logs.insert(path.to_path_buf(), entry);
     out
+}
+
+// ---- The ends of transcripts read for the asks -------------------------------------------------------------------
+
+/// A transcript's end as the asks last read it: its mark (the end of its last whole line read) and the fold of the
+/// whole lines read up to there.
+#[derive(Debug, Clone)]
+pub(crate) struct AskEntry {
+    mark: Mark,
+    fold: AskFold,
+}
+
+/// What one read of a transcript's end gave: its last ask (`None` when it cannot be read), the entry for the next read
+/// (`None` when there is nothing to go on from), and the bytes the read took from the file.
+pub(crate) struct AskRead {
+    pub(crate) ask: Option<LastAsk>,
+    pub(crate) entry: Option<AskEntry>,
+    pub(crate) bytes: u64,
+}
+
+/// The last ask of the transcript at `path`, read from its entry `last` of the previous read: nothing read when its
+/// length and time are unchanged and its last line whole; only the bytes after the last whole line read when it only
+/// grew, by at most `tail` (its first bytes and the bytes before that line's end checked as for the session files);
+/// else its last `tail` bytes, the first line dropped when it may be cut. Each way gives what reading its last `tail`
+/// bytes gives, as long as the last turn (from his last message) lies within them.
+pub(crate) fn ask_since(path: &Path, last: Option<&AskEntry>, tail: u64) -> AskRead {
+    let none = |bytes| AskRead {
+        ask: None,
+        entry: None,
+        bytes,
+    };
+    let Ok(meta) = std::fs::metadata(path) else {
+        return none(0);
+    };
+    let size = meta.len();
+    let modified = modified_of(&meta);
+    if let Some(e) = last {
+        let m = &e.mark;
+        if m.len == size && m.modified == modified && m.offset == m.len {
+            return AskRead {
+                ask: Some(e.fold.result()),
+                entry: Some(e.clone()),
+                bytes: 0,
+            };
+        }
+        if size >= m.offset
+            && size.saturating_sub(m.offset) <= tail
+            && let Ok(Some(bytes)) = added(path, m)
+        {
+            let read = m
+                .head_len
+                .saturating_add(m.near_len)
+                .saturating_add(to_u64(bytes.len()));
+            let cut = whole_lines(&bytes);
+            let (done, rest) = bytes.split_at(cut.min(bytes.len()));
+            let mut fold = e.fold.clone();
+            fold.bytes(done);
+            return AskRead {
+                ask: Some(ask_with_rest(&fold, rest)),
+                entry: Some(AskEntry {
+                    mark: m.grown(&bytes, modified),
+                    fold,
+                }),
+                bytes: read,
+            };
+        }
+    }
+    let Ok((buf, from, head)) = tail_of(path, size, tail) else {
+        return none(0);
+    };
+    // the first bytes are read apart only when the tail does not hold them
+    let read = if from > 0 {
+        to_u64(buf.len()).saturating_add(to_u64(head.len()))
+    } else {
+        to_u64(buf.len())
+    };
+    // a read from inside the file drops its first line, which may be cut; a tail with no newline is one cut line
+    let start = if from == 0 {
+        Some(0)
+    } else {
+        buf.iter()
+            .position(|b| *b == b'\n')
+            .map(|k| k.saturating_add(1))
+    };
+    let Some(start) = start else {
+        return AskRead {
+            ask: Some(LastAsk::default()),
+            entry: None,
+            bytes: read,
+        };
+    };
+    let cut = whole_lines(&buf).max(start);
+    let mut fold = AskFold::default();
+    fold.bytes(buf.get(start..cut).unwrap_or(&[]));
+    let rest = buf.get(cut..).unwrap_or(&[]);
+    let mut mark = Mark {
+        len: from.saturating_add(to_u64(buf.len())),
+        modified,
+        head: hash(&head),
+        head_len: to_u64(head.len()),
+        offset: from,
+        near: hash(&[]),
+        near_len: 0,
+    };
+    mark.advance(&buf, from, from.saturating_add(to_u64(cut)));
+    AskRead {
+        ask: Some(ask_with_rest(&fold, rest)),
+        entry: Some(AskEntry { mark, fold }),
+        bytes: read,
+    }
+}
+
+/// The last ask of `fold` with the file's unended last line `rest` read too (the fold itself keeps whole lines only).
+fn ask_with_rest(fold: &AskFold, rest: &[u8]) -> LastAsk {
+    if rest.is_empty() {
+        return fold.result();
+    }
+    let mut f = fold.clone();
+    f.bytes(rest);
+    f.result()
+}
+
+/// The last `tail` bytes of the file at `path` of `size` bytes, the byte they start at, and its first bytes for the
+/// mark (read apart only when the tail does not hold them).
+fn tail_of(path: &Path, size: u64, tail: u64) -> std::io::Result<(Vec<u8>, u64, Vec<u8>)> {
+    let mut f = std::fs::File::open(path)?;
+    let from = size.saturating_sub(tail);
+    let head_len = size.min(HEAD_BYTES);
+    let mut head = Vec::new();
+    if from > 0 {
+        head = vec![0u8; to_usize(head_len)];
+        f.read_exact(&mut head)?;
+    }
+    f.seek(SeekFrom::Start(from))?;
+    let mut buf = Vec::new();
+    f.take(tail).read_to_end(&mut buf)?;
+    if from == 0 {
+        head = buf.get(..to_usize(head_len)).unwrap_or(&buf).to_vec();
+    }
+    Ok((buf, from, head))
 }
 
 // ---- The cache file's encoding -------------------------------------------------------------------------------------
@@ -704,6 +874,53 @@ mod tests {
         assert!(matches!(read_since(&p, mark.as_ref()), Got::Whole(..)));
         assert!(std::fs::remove_file(&p).is_ok());
         assert!(matches!(read_since(&p, mark.as_ref()), Got::Missing));
+    }
+
+    fn asked(r: &AskRead) -> Option<String> {
+        r.ask.as_ref()?.question.as_ref().map(|q| q.text.clone())
+    }
+
+    fn ask_line(q: &str) -> String {
+        format!(
+            "{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"tool_use\",\"id\":\"{q}\",\"name\":\"AskUserQuestion\",\"input\":{{\"question\":\"{q}\"}}}}]}}}}\n"
+        )
+    }
+
+    /// An unchanged transcript is not read; one that grew is read from its last whole line, checks included; one that
+    /// grew by more than the tail is read from its end again; each gives what a read of its end gives.
+    #[test]
+    fn an_asks_read_goes_on_from_its_last_whole_line_and_gives_the_tail_read() {
+        let p = temp("asks");
+        let human = "{\"type\":\"user\",\"turnOrigin\":\"human\"}\n";
+        let text = format!("{human}{}", ask_line("a"));
+        assert!(std::fs::write(&p, &text).is_ok());
+        let first = ask_since(&p, None, 1_000);
+        assert_eq!(first.bytes, to_u64(text.len()));
+        assert_eq!(asked(&first).as_deref(), Some("a"));
+        let same = ask_since(&p, first.entry.as_ref(), 1_000);
+        assert_eq!(same.bytes, 0);
+        assert_eq!(asked(&same).as_deref(), Some("a"));
+        let head = to_u64(text.len().min(4_096));
+        let more = format!("{human}{}", ask_line("b"));
+        let text = format!("{text}{more}");
+        assert!(std::fs::write(&p, &text).is_ok());
+        let grown = ask_since(&p, same.entry.as_ref(), 1_000);
+        let checks = head.saturating_add(NEAR_BYTES);
+        assert_eq!(grown.bytes, to_u64(more.len()).saturating_add(checks));
+        assert_eq!(asked(&grown), asked(&ask_since(&p, None, 1_000)));
+        assert_eq!(asked(&grown).as_deref(), Some("b"));
+        let long = format!("{human}{}\n{}", "x".repeat(2_000), ask_line("c"));
+        assert!(std::fs::write(&p, format!("{text}{long}")).is_ok());
+        let far = ask_since(&p, grown.entry.as_ref(), 1_000);
+        let size = to_u64(text.len().saturating_add(long.len()));
+        assert_eq!(
+            far.bytes,
+            size.min(4_096).saturating_add(1_000),
+            "the end again, and the first bytes"
+        );
+        assert_eq!(asked(&far).as_deref(), Some("c"));
+        assert!(std::fs::remove_file(&p).is_ok());
+        assert!(ask_since(&p, far.entry.as_ref(), 1_000).ask.is_none());
     }
 
     #[test]
