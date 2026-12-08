@@ -50,7 +50,7 @@
   ];
   // the screens that are built in this round (a renderer of their own); the rest are drawn plainly from the head's buttons
   // but a control inside a screen that sends "screens:open" for them says that the screen is not built yet (R-094)
-  var BUILT = ['now', 'session', 'question', 'stop', 'older', 'away', 'handover'];
+  var BUILT = ['now', 'session', 'question', 'stop', 'older', 'away', 'handover', 'tree'];
   var ARG_KEYS = { s: 'session', q: 'query', layer: 'layer' };
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
