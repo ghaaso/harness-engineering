@@ -767,3 +767,7 @@ starts no copy); one line to "main"; the top session puts it on 7463 in place of
 (3) **ts-S23 last**, lane 2 (`SESSION_TOOL_LANE=2`) on port 7464, as the earlier Next says. Its 11 M crosses 400 M if anything
 before it ran over: say so to the top session before starting it, with the counted sum. Owed: picture 02's last-record time and
 side-chat line and picture 06's group titles (no field in the data); ts-R1 and ts-R2 not seen in a browser (P2 then S23's shots).
+
+**ts-R1 landed 23:4x UTC as 296471d6** (merge finisher faa592c7, both sides' page-parses tests kept; R1 merge tokens 0.31 M). D7 tokens 14.07 M.
+Every repair of the live look's breaking points has landed on build 296471d6; the owner's copy (50048, P1) still draws nothing
+until P2. **D7 returns here; the Next above stands, from its step (2), P2.**
