@@ -794,3 +794,7 @@ where a run helper may start it (else the main set, the refusal's words written 
 its own program into `C:/rust-work/ts-S23-program/` run in **lane 2 (`SESSION_TOOL_LANE=2`) on port 7464**, closed again after; it
 also opens http://127.0.0.1:7463/ once (the owner's copy, 24780: never stopped), reads the console, and says in its first lines whether
 the Now tree draws and whether each screen opens from the head. One line to "main" when it starts; its hand-back goes to the top session.
+**23:2x UTC: the top session's word "start ts-S23 now" came after P2 ran; the meter read again: five-hour 88 %.** Not started; the
+figure sent to "main" (about 0.6 M per point this stretch, so 11 M is about 18 points and would reach 100 % mid-run). ts-S23 waits for
+03:30 UTC or the top session's word with the meter in view. P2's page: the top session reports its body without the class that
+emptied the stage; 25 sessions.
