@@ -29,7 +29,7 @@ const NEAR_BYTES: u64 = 64;
 /// The cache file's first bytes.
 const MAGIC: &[u8; 4] = b"U1RC";
 /// The cache file's layout; a file of another layout or another build of the program is not used.
-const FORMAT: u64 = 3;
+const FORMAT: u64 = 4;
 /// The keys of a hook log's line the reader reads (`hooks::hook_line`, `read_hook_logs`, `snapshot::marks_of`).
 const HOOK_KEYS: [&str; 12] = [
     "t", "session", "sess", "decision", "ev", "error", "agent", "ctx", "line", "what", "tu", "desc",
@@ -89,7 +89,8 @@ pub struct Cache {
     logs: HashMap<PathBuf, LogEntry>,
     logs_read: HashSet<PathBuf>,
     pub(crate) stats: ReadStats,
-    /// Per transcript whose end the asks read (`asks.rs`): its mark and the fold of its lines. Kept for this run only.
+    /// Per transcript whose end the asks read (`asks.rs`): its mark and the fold of its lines; kept in the file with the
+    /// rest, so a start reads no unchanged transcript's end again.
     asks: HashMap<PathBuf, AskEntry>,
     /// The bytes the last read's asks read took from the files.
     ask_bytes: u64,
@@ -131,6 +132,13 @@ impl Cache {
         self.ask_bytes = self.ask_bytes.saturating_add(bytes);
         if let Some(e) = entry {
             self.asks.insert(file, e);
+        }
+    }
+
+    /// The entries a read of part of the store did not come to, put back for the reads that will.
+    pub(crate) fn put_back_asks(&mut self, rest: HashMap<PathBuf, AskEntry>) {
+        for (file, e) in rest {
+            self.asks.entry(file).or_insert(e);
         }
     }
 
@@ -210,6 +218,17 @@ impl Cache {
             e.str(p);
             l.put(&mut e);
         }
+        let asks: Vec<(&str, &AskEntry)> = self
+            .asks
+            .iter()
+            .filter_map(|(p, a)| Some((p.to_str()?, a)))
+            .collect();
+        e.len(asks.len());
+        for (p, a) in asks {
+            e.str(p);
+            a.mark.put(&mut e);
+            a.fold.put(&mut e);
+        }
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir).map_err(io)?;
         }
@@ -231,21 +250,34 @@ impl Cache {
             let p = PathBuf::from(d.str()?);
             c.logs.insert(p, LogEntry::take(d)?);
         }
+        for _ in 0..d.len()? {
+            let p = PathBuf::from(d.str()?);
+            let mark = Mark::take(d)?;
+            c.asks.insert(
+                p,
+                AskEntry {
+                    mark,
+                    fold: AskFold::take(d)?,
+                },
+            );
+        }
         d.done().then_some(c)
     }
 }
 
-/// This build of the program: its format, its version, and the length and time of the program's own file. A cache
-/// of another build is not used, since a change of the code or of its embedded parts list changes what a read gives.
+/// This build of the program: its format, its version, and a check of the bytes of the program's own file (read once
+/// a run). A cache of another build is not used, since a change of the code or of its embedded parts list changes what
+/// a read gives; the same program copied or installed elsewhere, or given another time, is the same build and keeps it.
 fn build_key() -> Option<u64> {
-    let exe = std::env::current_exe().ok()?;
-    let meta = std::fs::metadata(exe).ok()?;
-    let mut h = Fnv::default();
-    h.add(&FORMAT.to_le_bytes());
-    h.add(env!("CARGO_PKG_VERSION").as_bytes());
-    h.add(&meta.len().to_le_bytes());
-    h.add(&modified_of(&meta).to_le_bytes());
-    Some(h.0)
+    static KEY: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *KEY.get_or_init(|| {
+        let program = std::fs::read(std::env::current_exe().ok()?).ok()?;
+        let mut h = Fnv::default();
+        h.add(&FORMAT.to_le_bytes());
+        h.add(env!("CARGO_PKG_VERSION").as_bytes());
+        h.add(&program);
+        Some(h.0)
+    })
 }
 
 // ---- A file's mark and what to read of it ------------------------------------------------------------------------
