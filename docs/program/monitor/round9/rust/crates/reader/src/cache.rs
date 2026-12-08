@@ -36,7 +36,7 @@ const NEAR_BYTES: u64 = 64;
 /// The cache file's first bytes.
 const MAGIC: &[u8; 4] = b"U1RC";
 /// The cache file's layout; a file of another layout or another build of the program is not used.
-const FORMAT: u64 = 6;
+const FORMAT: u64 = 7;
 /// The keys of a hook log's line the reader reads (`hooks::hook_line`, `read_hook_logs`, `snapshot::marks_of`; the
 /// words of a refusal, `refusals::log_words`).
 const HOOK_KEYS: [&str; 16] = [
