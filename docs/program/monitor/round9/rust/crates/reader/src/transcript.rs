@@ -90,6 +90,9 @@ pub struct Transcript {
     /// (time, hook) of a hook that failed.
     pub hook_fail_t: Vec<(f64, String)>,
     pub last_stop: Option<String>,
+    /// The hook records of the transcript (attachments `hook_success`, `hook_blocking_error`, `hook_non_blocking_error`,
+    /// `hook_cancelled`): (time, event, command, result `passed`, `refused` or `failed`).
+    pub hooks_fired: Vec<(f64, String, String, String)>,
     /// Part id to [read, write, named, first use].
     pub uses: BTreeMap<String, [f64; 4]>,
     pub visits: Vec<RawVisit>,
@@ -597,7 +600,27 @@ fn hook_name(px: &PartsIndex, text: &str) -> String {
         .hook
         .captures(text)
         .and_then(|c| c.get(1))
-        .map_or_else(String::new, |m| m.as_str().to_string())
+        .map_or_else(|| name_in_text(text), |m| m.as_str().to_string())
+}
+
+/// A hook named in a text that names no script of the regex: the command in its first brackets (`[node x.js]: ...`),
+/// named as the settings name it; empty when the text holds none.
+fn name_in_text(text: &str) -> String {
+    text.split_once('[')
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(c, _)| c.trim())
+        .filter(|c| !c.is_empty())
+        .map_or_else(String::new, crate::settings_hooks::hook_name)
+}
+
+/// The result a transcript hook record says: `passed`, `refused` or `failed`; none for a record of another type.
+fn fired_result(kind: &str) -> Option<&'static str> {
+    match kind {
+        "hook_success" => Some("passed"),
+        "hook_blocking_error" => Some("refused"),
+        "hook_non_blocking_error" | "hook_cancelled" => Some("failed"),
+        _ => None,
+    }
 }
 
 /// A path in the reader's display form (FM-22): forward slashes, no verbatim prefix.
@@ -802,6 +825,10 @@ impl Fold {
         if truthy(get(o, "toolDenialKind")) {
             return true;
         }
+        // a hook record (`attachment`): which hook fired, read from the record itself
+        if js::text(get(o, "type")) == Some("attachment") {
+            return true;
+        }
         if js::text(get(o, "type")) != Some("user") {
             return false;
         }
@@ -868,6 +895,25 @@ impl Fold {
                 self.r
                     .hook_fail_t
                     .push((t, hook_name(px, &norm(&display(Some(e))))));
+            }
+        }
+        if typ == "attachment"
+            && let Some(a) = get(o, "attachment")
+            && let Some(result) = fired_result(js::text(get(a, "type")).unwrap_or(""))
+        {
+            let command = js::text(get(a, "command"))
+                .or_else(|| js::text(js::path(a, &["blockingError", "command"])))
+                .unwrap_or("");
+            let event = js::text(get(a, "hookEvent"))
+                .or_else(|| js::text(get(a, "hookName")).map(|n| n.split(':').next().unwrap_or(n)))
+                .unwrap_or("");
+            if !command.is_empty() {
+                self.r.hooks_fired.push((
+                    t,
+                    event.to_string(),
+                    command.to_string(),
+                    result.to_string(),
+                ));
             }
         }
         if typ == "assistant" {
@@ -991,8 +1037,9 @@ impl Fold {
                     .and_then(|m| get(m, "content"))
                     .filter(|v| truthy(Some(v)));
                 let txt = content.map_or_else(|| "\"\"".to_string(), Value::to_string);
-                if let Some(h) = px.rx.hook.captures(&txt).and_then(|c| c.get(1)) {
-                    self.r.deny_t.push((t, h.as_str().to_string()));
+                let h = hook_name(px, &txt);
+                if !h.is_empty() {
+                    self.r.deny_t.push((t, h));
                 }
             }
         }
@@ -1408,6 +1455,13 @@ fn put_transcript(e: &mut Enc, r: &Transcript) {
     put_marks(e, &r.deny_t);
     put_marks(e, &r.hook_fail_t);
     e.opt_str(r.last_stop.as_deref());
+    e.len(r.hooks_fired.len());
+    for (t, ev, c, res) in &r.hooks_fired {
+        e.f64(*t);
+        e.str(ev);
+        e.str(c);
+        e.str(res);
+    }
     e.len(r.uses.len());
     for (k, u) in &r.uses {
         e.str(k);
@@ -1484,6 +1538,7 @@ fn take_transcript(d: &mut Dec<'_>) -> Option<Transcript> {
         deny_t: take_marks(d)?,
         hook_fail_t: take_marks(d)?,
         last_stop: d.opt_str()?,
+        hooks_fired: d.list(|d| Some((d.f64()?, d.str()?, d.str()?, d.str()?)))?,
         uses: d
             .list(|d| Some((d.str()?, [d.f64()?, d.f64()?, d.f64()?, d.f64()?])))?
             .into_iter()

@@ -10,8 +10,9 @@ use crate::js::{self, display_or_empty, get, truthy};
 use crate::lines::Nesting;
 use crate::model::{
     FileFacts, FileSession, FirstPageInput, Known, Launch, LaunchVia, Mark, Scope, SnapHelper,
-    SnapSession, SnapWrote, Snapshot, Visit,
+    SnapHooks, SnapSession, SnapWrote, Snapshot, Visit,
 };
+use crate::settings_hooks::{ProjectHooks, hook_name, part_of, project_hooks, within};
 use crate::status::HelperSpan;
 use crate::transcript::{
     AgentCall, Fold, FoldAt, RawVisit, Transcript, TranscriptCtx, word_before_colon,
@@ -102,6 +103,8 @@ struct Full {
     helpers: Vec<Helper>,
     parent: String,
     hooks_on: Option<Vec<String>>,
+    /// What its project sets up; `None` when its transcript records no folder.
+    hooks: Option<ProjectHooks>,
     /// Its file as the first page reads it, from the same read of the file.
     pulse: Pulse,
 }
@@ -131,21 +134,41 @@ fn short_of(v: Option<&Value>) -> String {
     js::slice16(&display_or_empty(v), 8)
 }
 
-fn hooks_in_settings(px: &PartsIndex, cwd: &str) -> Option<Vec<String>> {
-    if cwd.is_empty() {
-        return None;
+/// What each session's project sets up, read once per project from where Claude Code reads it ([`project_hooks`]); the
+/// config folder is the store's parent (`<config>/projects`). A session whose transcript records no folder has none
+/// read: which hooks it has is not known.
+fn read_project_hooks(sessions: &mut [Full], store: &Path) {
+    let Some(config) = store.parent() else {
+        return;
+    };
+    let mut by_project: HashMap<String, ProjectHooks> = HashMap::new();
+    for s in sessions.iter_mut().filter(|s| !s.t.cwd.is_empty()) {
+        let h = by_project
+            .entry(crate::paths::path_key(&s.t.cwd))
+            .or_insert_with(|| project_hooks(Path::new(&s.t.cwd), config))
+            .clone();
+        s.hooks_on = Some(h.names());
+        s.hooks = Some(h);
     }
-    let text = std::fs::read(Path::new(cwd).join(".claude").join("settings.json")).ok()?;
-    let text = String::from_utf8_lossy(&text);
-    let mut out: Vec<String> = Vec::new();
-    for c in px.rx.hook.captures_iter(&text) {
-        if let Some(m) = c.get(1)
-            && !out.iter().any(|x| x == m.as_str())
-        {
-            out.push(m.as_str().to_string());
-        }
+}
+
+/// A session's hooks for the page: what its project sets up, and each hook record of its and its helpers' transcripts.
+fn snap_hooks(s: &Full) -> SnapHooks {
+    let fired = std::iter::once(&s.t)
+        .chain(s.helpers.iter().map(|h| &h.t))
+        .flat_map(|t| t.hooks_fired.iter())
+        .map(|(t, event, command, result)| {
+            let name = hook_name(command);
+            (*t, part_of(&name), name, event.clone(), result.clone())
+        })
+        .collect();
+    let h = s.hooks.clone().unwrap_or_default();
+    SnapHooks {
+        project: s.hooks.as_ref().map(|_| s.t.cwd.clone()),
+        set: h.set,
+        read: h.read,
+        fired,
     }
-    Some(out)
 }
 
 /// One transcript file to read and how its calls are placed.
@@ -500,7 +523,6 @@ fn read_jobs(
 fn assemble_session(
     f: SessionFiles,
     reads: &mut [Option<JobRead>],
-    px: &PartsIndex,
     diag: &mut Diag,
 ) -> Option<Full> {
     let JobRead { t, d, pulse } = reads.get_mut(f.job).and_then(Option::take)?;
@@ -537,7 +559,8 @@ fn assemble_session(
     Some(Full {
         id: f.id,
         folder: folder_name(&f.folder_path),
-        hooks_on: hooks_in_settings(px, &t.cwd),
+        hooks_on: None,
+        hooks: None,
         t,
         helpers,
         parent: String::new(),
@@ -897,7 +920,15 @@ struct RawMark {
     detail: String,
 }
 
-fn marks_of(s: &Full, logs: &HashMap<&'static str, HookLog>, now: f64) -> Vec<RawMark> {
+/// The marks of a session. The hook logs read are the repository's (`repo`): a hook of its logs is "not on" only for a
+/// session of that repository that does not set it up, and an Agent call is "unchecked" only for a session whose
+/// project sets the tier hook up; a session of another project gets neither (his finding tt2-0001).
+fn marks_of(
+    s: &Full,
+    logs: &HashMap<&'static str, HookLog>,
+    now: f64,
+    repo: &Path,
+) -> Vec<RawMark> {
     let sid = js::slice16(&s.id, 8);
     let mut m: Vec<RawMark> = Vec::new();
     for x in std::iter::once(&s.t).chain(s.helpers.iter().map(|h| &h.t)) {
@@ -918,7 +949,7 @@ fn marks_of(s: &Full, logs: &HashMap<&'static str, HookLog>, now: f64) -> Vec<Ra
             });
         }
     }
-    if let Some(on) = &s.hooks_on {
+    if let Some(on) = s.hooks_on.as_ref().filter(|_| within(&s.t.cwd, repo)) {
         for (h, place) in HOOK_STEP {
             let inst = installed_of(logs, h);
             if js::num_truthy(inst) && inst <= s.t.t1 && !on.iter().any(|x| x == h) {
@@ -961,7 +992,7 @@ fn marks_of(s: &Full, logs: &HashMap<&'static str, HookLog>, now: f64) -> Vec<Ra
     let tier_on = s
         .hooks_on
         .as_ref()
-        .is_none_or(|on| on.iter().any(|x| x == "tier-hook"));
+        .is_some_and(|on| on.iter().any(|x| x == "tier-hook"));
     if js::num_truthy(tier) && tier_on {
         let mut exp: Vec<f64> =
             s.t.agents
@@ -1245,7 +1276,7 @@ fn read_all_files(
             );
         }
         for f in listed {
-            if let Some(s) = assemble_session(f, &mut reads, px, diag) {
+            if let Some(s) = assemble_session(f, &mut reads, diag) {
                 sessions.push(s);
             }
         }
@@ -1253,6 +1284,7 @@ fn read_all_files(
     // a session with no dated record has no place in time: it follows the dated ones, in the order its file was listed
     js::sort_num(&mut sessions, |s| dated(s.t.t0));
     find_parents(&mut sessions);
+    read_project_hooks(&mut sessions, &sources.store);
     let first_page = records.map_or_else(FirstPageInput::default, |r| {
         if reminder.is_some() {
             first_page_input(&sessions, &paths, r, now_ms)
@@ -1281,7 +1313,7 @@ fn read_all_files(
     let slim = sessions
         .iter()
         .map(|s| {
-            let marks = marks_of(s, &logs, now_ms);
+            let marks = marks_of(s, &logs, now_ms, &sources.repo);
             let sec = |t: f64| {
                 let v = js::round((t - base) / 1000.0);
                 if v.is_finite() { v } else { 0.0 }
@@ -1321,6 +1353,7 @@ fn read_all_files(
                     })
                     .collect(),
                 wrote: merged_wrote(s),
+                hooks: snap_hooks(s),
                 read: merged_read(s),
                 helpers: s
                     .helpers
@@ -1801,6 +1834,7 @@ mod tests {
             helpers: Vec::new(),
             parent: String::new(),
             hooks_on: None,
+            hooks: None,
             pulse: Pulse::default(),
         }
     }

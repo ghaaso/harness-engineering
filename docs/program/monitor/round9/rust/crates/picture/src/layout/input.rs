@@ -151,6 +151,9 @@ pub struct Session {
     pub helpers: Vec<Helper>,
     /// `[from, to, sentence]`: only the two minutes are read by the layout.
     pub waits: Vec<Wait>,
+    /// The hooks its project sets up and its transcripts record firing (his finding tt2-0001); `None` when the data
+    /// sends none.
+    pub hooks: Option<SessionHooks>,
     /// The reader's session this file is one of (R-091): the id of the one entry of [`Day::session_files`] that names
     /// it ([`SessionFiles::owners`]). `None` where none or several name it: the file is its own session (R-090: a join is
     /// never guessed from tags, names or times). Set when the day is read, never by the data's session itself.
@@ -193,6 +196,8 @@ struct SessionWire {
     helpers: Vec<Helper>,
     waits: Vec<Wait>,
     #[serde(default)]
+    hooks: Option<SessionHooks>,
+    #[serde(default)]
     wrote: Vec<PathUse>,
     #[serde(default)]
     read: Vec<PathUse>,
@@ -208,6 +213,7 @@ impl From<SessionWire> for Session {
             segs: w.segs,
             helpers: w.helpers,
             waits: w.waits,
+            hooks: w.hooks,
             joined: None,
             wrote: w.wrote,
             read: w.read,
@@ -286,6 +292,60 @@ impl Times {
             (Self::NotKnown(_), Self::NotKnown(_)) => Ordering::Equal,
         }
     }
+}
+
+/// A session's hooks as the reader sends them: those its project's, its local and the user's settings set up (each with
+/// the file it was read from), those its transcripts record firing, and every settings file looked at.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SessionHooks {
+    /// Its project folder; `None` when no record names it (then which hooks are set up is not known).
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub set: Vec<HookSet>,
+    #[serde(default)]
+    pub fired: Vec<HookFired>,
+    #[serde(default)]
+    pub read: Vec<SettingsRead>,
+}
+
+/// One hook set up: its part, name, Claude Code's event, where it is set up (`user`, `project`, `local`, `plugin`).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct HookSet {
+    pub part: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub event: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub file: String,
+}
+
+/// One hook the transcripts record firing: how often and first when (minutes).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct HookFired {
+    pub part: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub event: String,
+    #[serde(default)]
+    pub n: f64,
+    #[serde(default)]
+    pub first: f64,
+}
+
+/// One settings file looked at.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SettingsRead {
+    #[serde(default)]
+    pub file: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub found: bool,
 }
 
 /// One wait of a session for the owner.
