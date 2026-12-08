@@ -89,6 +89,8 @@ memory read 4.9 to 8.6 GB available; about 2 GB a compiling builder at 4 jobs, h
 | tr-U4 helper labels, files written | landed 01:27 UTC (8 new tests; workspace 1,075 pass, 4 owed skipped; record tb2-0102) | 6.51 M (limit 6) | cc885de3 (u/tr-U4 9c9b1e56) |
 | tr-U11 standing checks of rest and read (r58-1010) | landed 01:28 UTC (C-053; rest-read.test.mjs 10/10; ready file by B2: the builder held it because the joined head fails C-053's steady read, a fault in reader `asks.rs`, not in its files; record tb2-0103) | 11.14 M (limit 5.5) | 672da980 (u/tr-U11 95cc8428) |
 | tr-U9 actions that say only what happened | landed 01:36 UTC (fp_history, 4 relay.rs tests, receipts.test.mjs; workspace 1,079 pass, 4 owed and the stamp test skipped; record tb2-0104); not done: the port file (C-047 a lets the relay mod read no files); under load U2's `a_hook_line_arrives_within_20_ms` took 40 ms once, passed alone | 27.82 M (limit 20) | d3c7b0ae (u/tr-U9 6a7986f8) |
+| tr-U5 asks read made steady; one failure count | landed 02:02 UTC (fp_asks, fp_failures, 2 unit tests; workspace 1,093 pass, 5 owed skipped; record tb2-0105); not done: the page and glue side (U10's); rests on his set-up: hooks named only from `.mjs` paths | 11.83 M (limit 12) | a9670a63 (u/tr-U5 2dee5cf5) |
+| coordinator B2 | stopped at 02:0x UTC under the cap rule (below) | 12.65 M at 02:02 UTC (its last calls under 0.5 M more) | |
 | coordinator B1 | handed back at 00:3x UTC | 8.59 M at 00:35 UTC (its last calls under 1 M more) | |
 
 Phase B sum at 00:35 UTC: 1.12 + 8.59 + 17.18 + 9.29 + 2.04 + 2.64 + 0.53 + 7.62 = **49.01 M** of 150 M (no helper
@@ -126,7 +128,24 @@ hand-backs, counts each with tokens-self, then cuts wave 3 (U9 after U3 and U8; 
 count: about 0.4 M at hand-back (not yet counted by script). Phase B sum before wave 2: 49.01 M; with the two limits
 running: at most 71.4 M committed.
 
-**Next, as B1 left it.** Wave 2: U3 (needs U1, U2, U6: landed) and U8 (needs U6, U7: landed). U3 also wires
+**The stop (coordinator B2, 02:0x UTC, clock read).** Phase B sum at 02:02 UTC: 49.01 + B2 12.65 + U8 0.90 + U3 23.66
++ U4 6.51 + U11 11.14 + U9 27.82 + U5 11.83 = **143.52 M** of 150 M, no helper running. U12 cannot start under the
+rule: 143.52 + its 6 M limit = 149.52 M, plus any coordinator's share for it (a fresh coordinator's start alone is about
+1-2 M) passes 150 M. The reserve kept for U12 since the start was eaten by builders over their limits (U3, U9, U11, U5
+together 74.45 M against limits of 54 M). So the build stops here, for the top session to put the figures to him: U12
+(the closing run, limit 6 M) and U10 (page side, 5.5 M) need about 13 M more, a cap of about 165 M.
+
+**Next, for the coordinator after B2 (on his word for the cap).** Landing branch `build` at a9670a63 (never pushed);
+units landed: L0, U1, U2, U6b, U7, U3, U8, U4, U11, U9, U5. Lander: B1's one process still runs (`tasklist`). U10's row
+is not cut: page side of U5 (failures kept until seen, counted from the one list; events by (log, offset)) and the
+`scope` line of U3 on the page; it edits glue/src, so the stamp stays owed to U12. Then U12: Wasm pair rebuilt once,
+the stamp renewed, B1-B4 and level 2 including C-053 (rest and steady read, tr-U11), the page suite, before and after
+by DECISION.md's method; its own copy and ports, never the installed program. **Tests owed to U12:** the four of
+tr-FX, `the_committed_stamp_matches_the_committed_sources`, and U2's `a_hook_line_arrives_within_20_ms` (40 ms once
+under load in U9's run, passed alone). **Not done, noted by builders:** `CLAUDE_CONFIG_DIR` and other repositories'
+hook logs (U3); the relay port file (U9, C-047 a lets the mod read no files); hooks named only from `.mjs` paths (U5).
+
+**Next, as B1 left it (kept as the record).** Wave 2: U3 (needs U1, U2, U6: landed) and U8 (needs U6, U7: landed). U3 also wires
 U1's cache into live.rs (U1 left it) and carries the owner's words of 8 December (top of BUILDER-BRIEF.md): a fail-first
 test on a store laid out as another person's machine (another user directory, projects he does not have, no hook logs,
 no app records), the tool saying what it cannot read. Since tr-U6, a unit that edits picture, truth or glue/src makes
