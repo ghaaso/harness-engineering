@@ -169,7 +169,7 @@ pub fn say(
     let says: Box<dyn Says> = match screen {
         ScreenName::Now => Box::new(now::now(input, layer)),
         ScreenName::Tree => Box::new(tree::tree(input, session)),
-        ScreenName::Session => Box::new(session::session(input, session)),
+        ScreenName::Session => Box::new(session::session_at(input, session, args.tz_minutes)),
         ScreenName::Away => Box::new(away::away(input)),
         ScreenName::Handover => Box::new(handover::handover(input)),
         ScreenName::Refused => Box::new(refused::refused(input)),

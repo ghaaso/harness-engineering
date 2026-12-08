@@ -2,7 +2,7 @@
 //! how it is known. The sessions are [`SESSION`] (a top session he started) and [`CHILD`] (one it started). Times are
 //! epoch ms from [`MADE`], the planted reading's time.
 
-use crate::layout::input::{ScreenSession, ScreensInput};
+use crate::layout::input::{PathUse, PlanStep, ScreenHelper, ScreenSession, ScreensInput};
 use truth::said::{
     Ask, AskFrom, Cap, CheckRun, Commit, FindText, Meter, MeterWindow, NextTry, OlderSession,
     PlanBar, Quote, Refusal, RefusalFrom, Report, Stretch, StretchEnd, Under, Word,
@@ -195,8 +195,70 @@ pub fn session() -> ScreensInput {
         });
         s.said.kind = Known::recorded("analyse".to_owned(), line(&s.id, 2));
     });
+    each(&mut input, |s| {
+        if s.id == SESSION {
+            s.said.reports = Known::recorded(
+                vec![
+                    report(300.0, "Read the store."),
+                    report(120.0, "Collected 12 texts."),
+                    report(30.0, "Nothing committed."),
+                ],
+                line(&s.id, 60),
+            );
+            s.said.cap = Known::recorded(
+                Cap {
+                    tokens: 32_000_000.0,
+                    quote: "token limit 32 M".to_owned(),
+                },
+                line(&s.id, 2),
+            );
+            s.wrote = Some(vec![
+                path_use("notes/STATE.md", "Write", 3.0),
+                path_use("notes/INDEX.md", "Edit", 1.0),
+            ]);
+            s.tokens_total = Some(24_000_000.0);
+            s.helpers = Some(vec![
+                helper("h1", "collect: process design texts", 7.0, 1_200_000.0),
+                helper("h2", "collect: plant operation texts", 8.0, 1_400_000.0),
+            ]);
+            s.plan = Some(vec![
+                step("Read the repository table", "in_progress"),
+                step("Log repositories", "pending"),
+                step("Update the index", "completed"),
+            ]);
+        }
+    });
     input.day.refusals = refusals();
     input
+}
+
+fn path_use(path: &str, tool: &str, n: f64) -> PathUse {
+    PathUse {
+        path: path.to_owned(),
+        start: 1.0,
+        end: 2.0,
+        n,
+        tool: tool.to_owned(),
+    }
+}
+
+fn helper(id: &str, label: &str, minutes: f64, tokens: f64) -> ScreenHelper {
+    ScreenHelper {
+        id: id.to_owned(),
+        kind: "collect".to_owned(),
+        model: "sonnet".to_owned(),
+        start: 10.0,
+        end: 10.0 + minutes,
+        tokens,
+        label: Known::recorded(label.to_owned(), line(id, 3)),
+    }
+}
+
+fn step(text: &str, status: &str) -> PlanStep {
+    PlanStep {
+        text: Some(text.to_owned()),
+        status: Some(status.to_owned()),
+    }
 }
 
 /// While you were away: a stretch between two of his messages, a report in it, and a refusal in it.

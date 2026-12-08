@@ -641,6 +641,62 @@ pub struct ScreenSession {
     /// The screens' facts of it.
     #[serde(flatten)]
     pub said: truth::said::SessionSaid,
+    /// Its helpers as the data writes them (id, kind, model, minutes, tokens, label); `None` when the data sends none.
+    #[serde(default)]
+    pub helpers: Option<Vec<ScreenHelper>>,
+    /// The files it or its helpers wrote by a call (the reader's field); `None` when the data sends none.
+    #[serde(default)]
+    pub wrote: Option<Vec<PathUse>>,
+    /// Its tokens and its helpers' together (the reader's field); `None` when the data sends none.
+    #[serde(default, rename = "tokensTotal")]
+    pub tokens_total: Option<f64>,
+    /// Its plan's steps as the transcript holds them (the reader's field); `None` when the data sends none.
+    #[serde(default)]
+    pub plan: Option<Vec<PlanStep>>,
+}
+
+/// One helper of a session as the screens read it: the reader's entry. Its times are minutes, as every
+/// time of the data; a helper still running has an end far past every record.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ScreenHelper {
+    pub id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub start: f64,
+    #[serde(default)]
+    pub end: f64,
+    /// Its tokens; the reader writes 0 where it has none.
+    #[serde(default)]
+    pub tokens: f64,
+    /// What it was started for: the description of the call that started it, or not known.
+    #[serde(default = "truth::not_sent")]
+    pub label: Known<String>,
+}
+
+/// One step of a plan as the transcript holds it: its text and its status, each only when it is a string.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PlanStep {
+    #[serde(default, deserialize_with = "lenient")]
+    pub text: Option<String>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub status: Option<String>,
+}
+
+/// A string where the data holds one, else nothing: a step's key that holds another kind of value is not a text.
+fn lenient<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Text {
+        Text(String),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(match Text::deserialize(de)? {
+        Text::Text(t) => Some(t),
+        Text::Other(_) => None,
+    })
 }
 
 impl ScreenSession {
@@ -652,6 +708,10 @@ impl ScreenSession {
             name: String::new(),
             starter: truth::not_sent(),
             said: truth::said::SessionSaid::default(),
+            helpers: None,
+            wrote: None,
+            tokens_total: None,
+            plan: None,
         }
     }
 }
