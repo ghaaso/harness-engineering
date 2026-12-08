@@ -555,3 +555,13 @@ of it start a successor" (record r58-1014).
   lines, `CLAUDE_CONFIG_DIR`, the old head's switches and letter codes beside the new head (ts-S16), 20 % of a core in
   the first window after the first read, one level-2 run with his older program closed, the picture for the Hooks
   place (tt2-0006, after his yes), FM-01.oracle, ts-F1's `compact` and `startChain`.
+- 17:04: relayed by the old top session, his words on the stop at 99 %, unedited: "continue onwards please" (record
+  tt2-0009). The meter read then: five-hour 9 % (reset 22:00 UTC), **week 69 %**, Fable week 2 %, the week's reset
+  still 10 December 06:00 UTC (it had read 99 % at 13:58; why it reads lower is not known to the top session). The
+  older program (process 41340, port 7461) no longer runs; the one on port 7463 (process 20804) does.
+- 17:06: coordinator D5 started (Opus helper, limit 14 M; the wait for the reset stopped): ts-S9, ts-S5, ts-S11 (the
+  picture holds where R-092 differs), ts-S15 at once; then ts-S12, ts-S4, ts-S13, ts-S16; two small units for what
+  is owed (ts-S21: the hook lines of ts-F3 and `CLAUDE_CONFIG_DIR`; ts-S22: the bodies of C-101.b and C-116 and two
+  lines of the protected list); last ts-S23, the closing run, with the rows that needed the one-copy port judged if
+  it is free, the page loaded on the real store, program in `C:/rust-work/ts-S23-program/`. Line for the screens
+  305 M; counted about 196.4 M.
