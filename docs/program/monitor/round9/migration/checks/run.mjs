@@ -38,7 +38,8 @@ const TODAY_FILES = ['round9/tool/index.html', 'round9/tool/server.mjs', 'round9
 import { MISC } from './misc.mjs';
 import { checks as PV_CHECKS } from './pv-plan.mjs';
 import { FP_PAGE, FP_CHECKS } from './fp-page.mjs';                         // the first page: C-091 to C-095 and the remade C-002 (fp-B4)
-import { check as TRUTH } from './truth.mjs';                                // C-090, never a guess shown as fact (fp-F1a)                        // the plan view, C-081 to C-086 (CHECKS.md 3.I; r58-0039)
+import { check as REST_READ } from './rest-read.mjs';                        // C-053, processor use at rest and a steady read (owner: r58-1010)
+import { check as TRUTH } from './truth.mjs';                               // C-090, never a guess shown as fact (fp-F1a)                        // the plan view, C-081 to C-086 (CHECKS.md 3.I; r58-0039)
 
 const args = process.argv.slice(2), opts = {};
 for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) { const k = args[i].slice(2); opts[k] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; }
@@ -150,6 +151,8 @@ add('C-041', A, 'to the event and to the page: median of five <= the slowest of 
 add('C-042', B, 'a new helper shows within 40 s', 'The session tree is fresh', pageTodo('a live target and a transcript copy'));
 add('C-043', B, 'median of five starts <= the slowest of five of today in the same run (r57-0083)', 'Start-up', pageTodo('baseline.json, five timed starts'));
 add('C-044', B, 'median and largest working set <= the largest of today in the same run (r57-0083)', 'Memory', pageTodo('baseline.json and a 10-minute run'));
+// owner: r58-1010 (2026-12-08): the suite was blind to processor use at rest; rest-read.mjs has the floors and their sources
+add('C-053', B, 'at rest under 3 % of one core over 30 s with 0 bytes appended; after one appended line, bytes read at most the line + 4,160 + the side files', 'Rest and a steady read', (c) => { needBuild(); return REST_READ(c); });
 add('C-045', B, 'at most 94,709,377 bytes; a pane page at most 500,000', 'Size', () => {
   const d = (targets().build || {}).installedDir; if (!d || !fs.existsSync(d)) cannot('not built: no installed folder (targets.json build.installedDir)');
   let n = 0; const sum = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); if (e.isDirectory()) sum(f); else n += fs.statSync(f).size; } }; sum(d);
@@ -212,7 +215,9 @@ function hashDir(dir) { const o = {}; const go = (p) => { for (const e of fs.rea
 // which run held it (check-fast).
 const FIX = ['C-001', 'C-003', 'C-004', 'C-024'];                              // fp-B4: C-002 left the fix group (fp-page.mjs)
 const QUIET = new Set([...FIX, 'C-006', 'C-011', 'C-013', 'C-041', 'C-043']);
-const LANE_IDS = new Set([...FIX, ...Object.keys(PAGE), ...Object.keys(FP_PAGE), 'C-032', 'C-046', 'C-062']);
+// C-053 (owner: r58-1010) starts the program on the lane's ports like a page check; a process's own CPU time and bytes read
+// are its own, so it may run on any lane (on lanes 2 to 4 beside a copy on lane 1, never on that copy's one-copy port)
+const LANE_IDS = new Set([...FIX, ...Object.keys(PAGE), ...Object.keys(FP_PAGE), 'C-032', 'C-046', 'C-053', 'C-062']);
 // why id may not run on this process's lane (null: it may)
 function laneRefusal(id, side = false) {
   if (LANE.slot === 0) return null;

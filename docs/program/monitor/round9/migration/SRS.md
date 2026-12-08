@@ -611,17 +611,30 @@ A box he moved stays where he put it. (Added 2026-12-01.)
 - Check: C-041. Levels 1, 2, 3.
 
 **R-043 The session tree is fresh.** From a change in a session file to the picture showing it.
-- Source: tool/NOTES.md section 5 ("up to about 40 s old").
-- Floor: ≤ 40 s. Today: about 40 s, computed from a read at most every 30 s plus 7 to 9 s a read; not measured end to
-  end; measurement: C-042.
-- Check: C-042. Levels 1, 2.
+- Source: tool/NOTES.md section 5 ("up to about 40 s old"); the repair of 2026-12-08 (DECISION.md of
+  session-tool-language-2026-12-07; TOOL-REPAIR-STATE.md, "How done is measured").
+- Floor: ≤ 40 s, and the change is taken in by a read of what changed (R-044 (b)), not by a full re-read of the
+  session files. A program that re-reads every file on a timer or on each change does not meet this floor however soon
+  the change shows: the 30 s read cycle of the build of 7 December (a whole read at most every 30 s, 7 to 9 s a read,
+  the store read again about every 30 s) no longer counts as meeting it. Today: about 40 s by that cycle, computed, not
+  measured end to end; measurement: C-042 (the time), C-053 (the cost).
+  owner: r58-1010
+- Check: C-042, C-053. Levels 1, 2.
 
-**R-044 Reading is fast.** A full read of the session files and its conversion for the page.
-- Source: tool/live/NOTES.md "Measured".
-- Floor: ≤ today's time on the fixture. Today: measured live, a read 7.1 s and 8.6 s (about 56 sessions, 540 helpers),
+**R-044 Reading is fast.** (a) A full read of the session files and its conversion for the page, which is made at the
+start only; (b) every read after it costs what changed.
+- Source: tool/live/NOTES.md "Measured"; for (b) DECISION.md of session-tool-language-2026-12-07 ("reading only the
+  added bytes would make a steady-state read cost what was written, not 2.4 GB") and the repair of 2026-12-08.
+- Floor: (a) ≤ today's time on the fixture. (b) after one line appended to a transcript, the bytes the program reads
+  until that line is taken in are at most the line, U1's checks before the added bytes of that file (4,096 + 64 bytes)
+  and the files that are not transcripts or hook logs (meta files, records, settings, the record book's index). A full
+  re-read after the start fails (b); a full re-read every 30 s does not meet this requirement however fast each read is.
+  owner: r58-1010
+  Today: (a) measured live, a read 7.1 s and 8.6 s (about 56 sessions, 540 helpers),
   conversion 65 to 130 ms, the question read 0.23 s for 32 transcripts (tool/live/NOTES.md; tool/NOTES.md "Two fixes").
-  On the fixture: not measured; measurement: C-040 baseline.
-- Check: C-040. Level 1 (kept at 2, 3).
+  On the fixture: not measured; measurement: C-040 baseline. (b) the build of 7 December re-read the whole store on each
+  change: 77.9 MB a second read over 232.9 s while 472,988 bytes were appended (the telemetry of 23:19 UTC).
+- Check: C-040 (a), level 1 (kept at 2, 3); C-053 (b), levels 1, 2.
 
 **R-045 Start-up.** From the one start action to the live picture drawn.
 - Source: FEEDBACK-3.md ("this is a lot of setup").
@@ -644,6 +657,20 @@ A box he moved stays where he put it. (Added 2026-12-01.)
   `round3/harness-parts.json` 41,835 and `rules.json` 65,602; the replay data `data.js` 227,482). The 13.3 MB `links.json`
   is read only when the page is built. The page is under the pane's 500,000 bytes.
 - Check: C-045. Levels 1, 2.
+
+**R-058 Processor use at rest.** With nothing written to any session file or hook log, the program uses almost none of
+the processor. (Added 2026-12-08.)
+- Source: DECISION.md of session-tool-language-2026-12-07 (the server's row: "the idle CPU stays above a few % after
+  polling is replaced by change reports in Rust (then something other than the design is the cause)"); the telemetry of
+  2026-12-07 23:19 UTC in TOOL-REPAIR-STATE.md (the steady threads: the 2 ms poll 17.1 % and 16.7 %, the 1 s folder walk
+  3 % of a core).
+- Floor: after the first full read, the program's own process uses under 3 % of one core over 30 s (process CPU time
+  from the system's counters) while 0 bytes are appended to transcripts and hook logs (their sizes summed before and
+  after). 3 % is the smallest steady consumer the telemetry found: a program at or above it at rest still runs a
+  steady loop of that order. Today: the installed build of 7 December, 52.4 % of one core with 0 bytes added in the 60 s
+  before, 68.4 % while sessions wrote (DECISION.md; two samples 30 s apart).
+  owner: r58-1010
+- Check: C-053. Levels 1, 2.
 
 **R-048 The code is not exposed.** Someone given the tool cannot read how it is built from the files given.
 - Source: FEEDBACK-3.md: "I be able to give this plugin to someone without actually exposing its internals and how it's
@@ -762,6 +789,11 @@ gained a sentence; R-090 to R-094 added (section 6.10). The baselines that freez
 FIRST-PAGE-ORCH.md (b) says, each from JavaScript run on real files.
 owner: fp1-0011
 
+Changes made: 2026-12-08, on his approve of the change to the protected files for processor use at rest and read cost
+("Approve (Recommended)"): R-043 and R-044 rewritten so that a full re-read every 30 s no longer meets them (R-044 gained
+part (b), a read after the start costs what changed); R-058 added (processor use at rest); both checked by C-053.
+owner: r58-1010
+
 ## 11. Open facts
 
 Each is measured, never guessed, and never put to him as a choice (CLAUDE.md rule 7).
@@ -794,3 +826,5 @@ R-053, R-055). The rest have no measured value today and name the measurement th
 R-025, R-029, R-048 to R-050 and R-052 are known to be "no" today.
 Added 2026-12-01: R-090 to R-094 (section 6.10), 81 in all.
 owner: fp1-0011
+Added 2026-12-08: R-058 (section 7), 82 in all.
+owner: r58-1010
