@@ -107,6 +107,13 @@ pub struct SnapSession {
     pub said: SaidFacts,
     /// Its tokens per message, refusals, commits, checks and meter readings, its helpers' with them (ts-S5).
     pub ran: crate::refusals::Ran,
+    /// Its file's id, whole (its name without `.jsonl`): what a starter record names (ts-S4).
+    pub file: String,
+    /// Where its title was read: the line of its last title record; `None` when that line was not read (ts-S4).
+    pub title_place: Option<Place>,
+    /// Who started it, by the starter rule over its own file and the app's record of that file; `None` when the read
+    /// did not work it out (ts-S4, R-101).
+    pub starter: Option<Known<Starter>>,
 }
 
 /// A file written by calls: the calls to one path, joined.

@@ -351,6 +351,11 @@ fn every_fact_of_today_but_the_parent_is_unchanged_by_the_first_page() -> Res<()
         if let Some(m) = v.as_object_mut() {
             m.remove("firstPage");
             m.remove("statusTimes");
+            // the list of every session and the find text are not today's facts: their starters rest on the app's
+            // records, as a session's starter does, and the title's line is kept by the first page's read (ts-S4)
+            m.remove("older");
+            m.remove("olderNotKnown");
+            m.remove("find");
         }
         for s in v
             .get_mut("sessions")
