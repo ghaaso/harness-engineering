@@ -1,0 +1,38 @@
+{
+ "unit": "tr-U6",
+ "phase": "B",
+ "level": "repair",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [],
+ "expected_M": 4,
+ "limit_M": 5.5,
+ "basis": "r57-0173; TOOL-REPAIR-STATE.md units table (phase A sizing)",
+ "skills": [
+  "R"
+ ],
+ "srs_rows": [
+  "R-047",
+  "R-048"
+ ],
+ "fm_rows": [
+  "FM-02",
+  "FM-13",
+  "FM-15"
+ ],
+ "files": [
+  "see the units table row U6 in research-tree/build/TOOL-REPAIR-STATE.md; map phaseA-actions.md A6"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p session-tool --locked --test stamp",
+  "cd docs/program/monitor/round9/rust && cargo test -p server --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p session-tool --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p server --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "fail-first tests named in the units table: fail on the base, pass after",
+ "lane": "Rust cargo",
+ "target": "C:/rust-work/target-tr-U6",
+ "copy": "C:/rust-work/units/tr-U6b",
+ "parent": "r58-1010 (cap 150 M), r58-1007 (code tests only)",
+ "note": "tests limited to those that need no frozen data (C:/rust-work/oracle and fixtures are missing; the top session, 2026-12-08 00:0x UTC)"
+}

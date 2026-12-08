@@ -69,9 +69,64 @@ send the top session the counted figures; it puts them to him.
 
 ## Phase B progress
 
+Coordinator: coordinator B1 (a helper of the top session), started 2026-12-07 23:2x UTC; description "orchestrate: tool
+repair phase B, first waves". Builder brief for every unit: `research-tree/build/tool-repair/BUILDER-BRIEF.md`; rows
+`research-tree/build/rust-plan/tr-<unit>.json`; copies `C:/rust-work/units/tr-<unit>`; hand-backs
+`research-tree/build/tool-repair/handback/tr-<unit>.md`. Cargo lane set to 2 slots and builders to 2 jobs (00:0x UTC
+memory read 4.9 to 8.6 GB available; about 2 GB a compiling builder at 4 jobs, hold below 3 GB: RUST-ORCH.md). Counting:
+`node research-tree/build/tools/tokens-self.mjs "Rust tr-<unit> tool repair"`.
+
 | Unit | State | Tokens | Landed as |
 |---|---|---|---|
-| U1-U12 | not started | 0 | |
+| tr-U1 read cache | landed | 17.18 M | c8542150 (u/tr-U1 cf60c67d) |
+| tr-U2 change reports (notify 8.2.2, notify-types 2.3.1 only fetched) | landed (ready file by B1 under the data ruling) | 9.29 M | 4344d9c7 (u/tr-U2 b87f3ee1) |
+| tr-U6 build checks, script slots | first landing undone (its stamp test against tr-L0's page.rs change; a row test with no lib target); redone as tr-U6b on the joined head, stamp renewed (the change was test-only code), landed | 2.04 M | e8daf739 (u/tr-U6b 77f125b5) |
+| tr-U7 replay out of live start | landed | 2.64 M | 884334a0 (u/tr-U7 aac827d4) |
+| tr-L0 three base lints | landed | 0.53 M | 2c52966f (u/tr-L0 1d427609) |
+| tr-FX test data made again | running at 00:20 UTC | 2.91 M so far (limit 6) | |
+| coordinator B1 | | 7.41 M at 00:20 UTC | |
+
+Phase B sum at 00:20 UTC: 1.12 + 7.41 + 17.18 + 9.29 + 2.04 + 2.64 + 0.53 + 2.91 = **43.12 M** of 150 M (tr-FX still
+running). Landing branch `build` at e8daf739 (never pushed). Lander: one process (`LAND_ROW_ONLY=1 node
+research-tree/build/tools/lander.mjs run --copies C:/rust-work/units --log C:/rust-work/units/_lander-run.log --poll
+15`), started by B1 at 00:11 UTC; a successor checks `tasklist` and starts its own only if none runs. The first ready
+files of U1, U6, U7 are kept in `C:/rust-work/units/_held/` (not deleted).
+
+**Next, for the next coordinator.** Wave 2: U3 (needs U1, U2, U6: landed) and U8 (needs U6, U7: landed). U3 also wires
+U1's cache into live.rs (U1 left it) and carries the owner's words of 8 December (top of BUILDER-BRIEF.md): a fail-first
+test on a store laid out as another person's machine (another user directory, projects he does not have, no hook logs,
+no app records), the tool saying what it cannot read. Since tr-U6, a unit that edits picture, truth or glue/src makes
+the stamp test and release builds fail until U12 rebuilds the pair and renews `picture.stamp`: U9 and U10 rows leave
+`--test stamp` out; U12 owes it. Rows name data-free test targets until tr-FX's hand-back says the data is back. Lane
+cargo at 2 slots and builders at 2 jobs: read memory before each start.
+
+**The missing test data (the top session, 2026-12-07 23:58 UTC).** `C:/rust-work/oracle`, `C:/rust-work/fixtures`,
+`target-landing`, `target-l2-fix-layout`, the gate build folders and the old `_landed`, `_failed`, `_lander.jsonl` under
+`C:/rust-work/units` are gone (removal not recorded; the owner: "idk"; no copy known). Ruling: units land on their
+fail-first tests, their crates' tests that need no frozen data, fmt and clippy; the rows' `tests` are cut to those, and
+the lander runs with `LAND_ROW_ONLY=1` (a switch added to `research-tree/build/tools/lander.mjs`: the older landed
+rows' whole-crate tests are skipped). tr-FX makes the data again from `migration/checks/make-fixture.mjs` and the
+others and compares with `checks/oracle.sha256`.
+
+**Tests owed to the closing run (they cannot run for want of the data):** reader fp_app_records, fp_convert, fp_oracle,
+fp_starter, fp_status (and the rest of the 26 reader failures the builders saw on the base); server oracle_replay
+(needs `C:/rust-work/oracle/fences`); glue fp_waits_counts (2 against 1; cause not yet known: data or a fault). tr-FX's
+hand-back lists them one by one.
+
+**The three base lints (tr-L0).** On the base clippy -D warnings failed in reader `convert.rs:38` (field `open_wait`
+never read: removed), server `app.rs:223` (sort_by with reversed cmp: `sort_by_key` with `Reverse`), picture
+`page.rs:1355` (a test's `panic!`: now returns `Result`). Same toolchain (1.100.0); three commits of 3 December
+(2e4de116, 37e79d30, 0d832331) landed without a clippy run (tr-L0's reading of `git log -S`).
+
+**Notes per unit.** tr-U1: the cache file is `<home>/AppData/Local/dev.harness.session-tool/read-cache.bin` (platform
+cache folder elsewhere), no path of this PC; on the real store (13 GB) old and new readers agree but the running
+session, 14.7 s to 9.4 s; the cache is not yet wired into live.rs (U3's); the typed parse now reads lines with a lone
+surrogate or out-of-range number in skipped text that the old Rust reader skipped (JavaScript reads them; skipped count
+on the real store equal, 8). tr-U2: RESCAN_MS 250, session folders by a recursive watch plus a 10 s walk, a re-made log
+told apart by its first 64 bytes. tr-U6: stamp in `app/src-tauri/picture.stamp`; any later unit that edits picture,
+truth or glue/src makes release builds fail until the pair is rebuilt and the stamp renewed (`WASM_STAMP_WRITE=1`); a
+debug build only warns. tr-U7: a page check that reads `window.TOOL_DATA` in a live start now sees it empty. None rests
+on the owner's own set-up (each hand-back).
 
 ## The units
 
