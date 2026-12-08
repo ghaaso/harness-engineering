@@ -1467,11 +1467,24 @@ fn now_face(ctx: &Ctx<'_>, n: &SessionNode, bx: &WorkBox, open: bool, list: &mut
         box_status_line(ctx, n, bx, status_word(&bx.status), y, list);
     }
     plan_bar(list, n.w, y + 10.0, &plan);
+    // the box's last line sits beside the chevron and the failure mark: it ends before them (F6, 13 of 22 boxes)
+    let under_shown = n.kids.is_empty() && bx.members.len() > 1;
+    let fail_room = if n.unseen_fail_names.is_empty() {
+        0.0
+    } else {
+        FAIL_MARK_ROOM
+    };
+    let last_room = n.w - BOX_TEXT_X - BOX_CHEVRON_ROOM - fail_room;
+    let step_room = if under_shown {
+        n.w - 2.0 * BOX_TEXT_X
+    } else {
+        last_room
+    };
     let step = match &plan {
         Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => {
             value.current.as_deref().map_or_else(
                 || "no step in progress".to_owned(),
-                |c| fit(m, c, 13.5, 400.0, n.w - 2.0 * BOX_TEXT_X),
+                |c| fit(m, c, 13.5, 400.0, step_room),
             )
         }
         Known::NotKnown { .. } => "its plan".to_owned(),
@@ -1484,17 +1497,10 @@ fn now_face(ctx: &Ctx<'_>, n: &SessionNode, bx: &WorkBox, open: bool, list: &mut
         None,
         &[plan.ground()],
     );
-    if n.kids.is_empty() && bx.members.len() > 1 {
+    if under_shown {
         let under = under_it(ctx, bx);
         let counted = [Known::worked_out((), Rule::CountedFromFacts)];
-        let lines = wrap(
-            m,
-            &under,
-            13.5,
-            400.0,
-            n.w - BOX_TEXT_X - BOX_CHEVRON_ROOM,
-            3.0,
-        );
+        let lines = wrap(m, &under, 13.5, 400.0, last_room, 3.0);
         for (k, l) in lines.iter().enumerate() {
             let ly = base + FACE_BAR + 20.0 + js::num(k) * 19.0;
             said(list, (BOX_TEXT_X, ly), l, style, None, &counted);
@@ -1976,6 +1982,88 @@ mod tests {
         b.works_inside = false;
         b.waits_inside = vec![1];
         assert!(box_is_going(&b));
+    }
+
+    /// A box of Now's layers whose holder's step in progress is `step`, drawn; the step line's right edge (its x and the
+    /// measured width of what is drawn) and the box's width.
+    fn now_step_edge(fails: bool, step: &str) -> Result<(f64, f64), String> {
+        let mut holder = session("h", "BB", "Second");
+        holder.said.plan_bar = Known::recorded(
+            PlanBar {
+                done: 2,
+                total: 5,
+                current: Some(step.to_string()),
+            },
+            Place::SessionLine {
+                file: "h.jsonl".to_string(),
+                line: 1,
+            },
+        );
+        let day = Day {
+            sessions: vec![session("r", "AA", "First name"), holder],
+            ..Day::default()
+        };
+        let cfg = Config {
+            layer: Some(1),
+            level: Level::All,
+            history: false,
+            ..Config::default()
+        };
+        let (state, files, measure) = (State::default(), FileFacts::default(), ApproxMeasure);
+        let ctx = Ctx {
+            day: &day,
+            state: &state,
+            cfg: &cfg,
+            files: &files,
+            measure: &measure,
+        };
+        let mut n = node("r");
+        n.w = 240.0;
+        n.h = BOX_PAD + BOX_LINE + FACE_BAR;
+        if fails {
+            n.unseen_fail_names = vec!["Owner report".to_string()];
+            n.fail_ids = vec!["h1".to_string()];
+        }
+        let mut bx = work_box(Known::worked_out(Status::Quiet, Rule::WorkUnderIt));
+        bx.members = vec![1];
+        let mut list = DrawList::default();
+        box_face(&ctx, &n, &bx, false, &mut list);
+        let els = list.decode(Layer::Nodes).map_err(|e| format!("{e:?}"))?;
+        let line = flatten(&els)
+            .into_iter()
+            .find(|e| e.text.as_deref().is_some_and(|t| t.starts_with("Wait for")))
+            .ok_or("the step line is drawn")?;
+        let x = line
+            .attrs
+            .iter()
+            .find_map(|(k, v)| match (k.as_str(), v) {
+                ("x", crate::layout::draw::Decoded::Num(x)) => Some(*x),
+                _ => None,
+            })
+            .ok_or("the step line has its x")?;
+        let text = line.text.clone().unwrap_or_default();
+        Ok((x + tw(&measure, &text, 13.5, 400.0), n.w))
+    }
+
+    #[test]
+    fn the_last_line_of_a_box_ends_before_its_failure_mark_and_its_chevron() -> Result<(), String> {
+        let step =
+            "Wait for the usage reset at 23:20 UTC, then start the next unit and list the rest.";
+        // the failure mark's triangle starts 5.5 px right of where FAIL_MARK_X puts its rect, 11 px wide around its middle
+        let (right, w) = now_step_edge(true, step)?;
+        let mark_left = w - FAIL_MARK_X + 11.0 - 5.5;
+        assert!(
+            right < mark_left,
+            "step text ends at {right}, the mark starts at {mark_left}"
+        );
+        // with no failure the chevron's arrow starts 8 px right of where it is put (n.w - 30)
+        let (right, w) = now_step_edge(false, step)?;
+        let chev_left = w - 30.0 + 8.0;
+        assert!(
+            right < chev_left,
+            "step text ends at {right}, the chevron starts at {chev_left}"
+        );
+        Ok(())
     }
 
     fn flatten(els: &[crate::layout::draw::Element]) -> Vec<&crate::layout::draw::Element> {
