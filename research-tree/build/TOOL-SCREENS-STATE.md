@@ -444,7 +444,7 @@ five-hour 9 % (reset 22:00), week 69 % (reset 10 December 06:00). Disk 80 GB, me
 | Unit | State | Tokens | Landed as |
 |---|---|---|---|
 | ts-S9 one coordinator | committed 0ebb3fd1, handed back over its limit; landing met a conflict 17:21 UTC (screens.js, screens.test.mjs: the built list); a merge helper ("tool screens ts-S9 merge", build, Sonnet, 2 M) started (meter five-hour 79 %, week 77 %). The screen is drawn in the page from its statements (layout boxes.rs, cards.rs, lines.rs unchanged); not carried by the data: last record's time, the side chat line, its tokens. **Landed 17:26 UTC** after the merge helper's merge 2b558bc5 (0.31 M; suites, clippy, node tests pass) | 15.33 M (limit 11.5) + 0.31 M | 6ca0cd23 |
-| ts-S5 tokens, caps, refusals | committed 6a037b4b on u/ts-S5 (refusals.rs new; cap, treeTokens, commits, checks per session; refusals, meter, tokens24h per day; cache layout 6; 8 fail-first tests in tests/screens_spent.rs, each source removed), handed back at 19.68 M (limit 13.2) before the row's suites ran; a finisher ("tool screens ts-S5 finish", build-invariant, Opus, 4 M) started 17:2x UTC (meter five-hour 81 %, week 77 %). Left by the builder: `C:/rust-work/units/ts-S5-before`, `target-ts-S5-before` (fail-first run) | 19.68 M (limit 13.2) | |
+| ts-S5 tokens, caps, refusals | committed 6a037b4b on u/ts-S5 (refusals.rs new; cap, treeTokens, commits, checks per session; refusals, meter, tokens24h per day; cache layout 6; 8 fail-first tests in tests/screens_spent.rs, each source removed), handed back at 19.68 M (limit 13.2) before the row's suites ran; a finisher ("tool screens ts-S5 finish", build-invariant, Opus, 4 M) started 17:2x UTC (meter five-hour 81 %, week 77 %). Left by the builder: `C:/rust-work/units/ts-S5-before`, `target-ts-S5-before` (fail-first run). **Landed 17:35 UTC** after the finisher (2.38 M; its hand-back went to D5 by message, the file `handback/ts-S5-finish.md` was not checked) | 19.68 M (limit 13.2) + 2.38 M | 4afd394a |
 | ts-S11 away, hand over | running | | |
 | ts-S15 older, keys | landed 17:2x UTC (record td5-0100). Not done: n over stopped sessions; O on the sheet of keys (given to ts-S16); page.rs keys; rows open the tree screen (S9) | 4.92 M (limit 7.4) | fbf71ac6 (u/ts-S15 fdd03b5a) |
 | ts-S22 owed check bodies (node lane) | first start refused by the migration gate ("its prompt (or a brief it names) must name rust-best-practices (skill R of step 5.9)"); by the top session's word started once more 17:1x UTC with skill R named (build-invariant, Opus, 4 M; copy from 2b2b2d87). Meter before it: five-hour 40 %, week 73 % | | |
@@ -500,6 +500,27 @@ builders of this wave ran 1.3 to 2.8 times their limits. **The top session's wor
 have landed, (2) the repairs its breaking findings call for (S16's work brought forward where breaking), (3) ts-S23 into
 `C:/rust-work/ts-S23-program/`; S12, S4, S13 not before these. After ts-S23: S12, S4, S13, S21, the rest of S16, one more
 closing run; for those the line is **350 M**. A unit at its limit unfinished gets one finisher sized to what is left.
+
+**D5 returns at its window line, 17:36 UTC, nothing running.** Landed on `build` (now 4afd394a): ts-S15, ts-S11, ts-S22,
+ts-S9, ts-S5. Counted: 196.4 + D5 11.42 + S15 4.92 + S22 11.08 + S11 6.71 + S9 15.33 + S9 merge 0.31 + S5 19.68 + S5
+finish 2.38 = **268.2 M** (line 305 M for F5, its repairs and S23; 350 M after). ts-S22's case: after the gate's words
+"this command may write checks/run.mjs; change the floor check with Write or Edit" it ran C-116's body from a scratch
+script that imports `checks/screens-oracle.mjs`, not through run.mjs; nothing more is done about it now (top session).
+Built screens (BUILT in glue/js/screens.js): now, session, question, stop, older, away, handover, tree. Not built:
+refused, tokens (S12), find (S13); S4 (every session listed), S16 (codes), S21 (store root, hook lines) owed.
+
+**Next, for the coordinator after D5 (under the new top session tool-top3):** read the meter in a message of its own
+before each start (at 90 % of the five-hour window start nothing; wait for 22:00 UTC). (1) ts-F5, row
+`rust-plan/ts-F5.json` (analyse, Opus, 8.4 M, step 4.7; Read `C:/Users/User/.claude/skills/ux-audit/SKILL.md`, then
+`.../design-review/SKILL.md`, no scripts, npx or log-in; the program built from `build` 4afd394a on its own port, lane 2,
+never process 20804 or its folder; output `findings/F5-built-screens.md`, nothing changed). (2) The repairs its breaking
+findings call for, units by the files named (layout build-invariant Opus, use and fit row `ts-F4.json`; page and glue
+build Sonnet), each with a fail-first test (starters drawn under their starter at every layer, one app session on two files
+one box; no crowding below the pictures' spacing; a box dragged anywhere stays, canvas growing). (3) ts-S23, row
+`rust-plan/ts-S23.json` (run, step 4.8, Sonnet, 11 M) into `C:/rust-work/ts-S23-program/`, port 7464, as the D5 brief's
+point 4 says. Then, line 350 M: ts-S12, ts-S4, ts-S13, ts-S21, the rest of ts-S16 (and O on the key sheet, n over stopped
+sessions from ts-S15), one more closing run. Rows exist for all. Every builder counts itself after each cargo suite run
+and stops at its limit with work committed; a unit stopped unfinished gets one finisher sized to what is left.
 
 **(D4's) Next, for whoever starts after the week's reset (10 December 06:00 UTC) or by a new word from him:** the four rows and
 copies above are ready; start them (prompt form of ts-S18's: kind and "tool screens ts-S<n>" in the description,
