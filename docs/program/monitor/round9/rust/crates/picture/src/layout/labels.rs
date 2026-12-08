@@ -72,9 +72,9 @@ pub fn draw_file_labels(
     let n_out = files.lout.len();
     let n_in = files.lin.len();
     let mut title = if files.files.is_empty() {
-        format!("{tag} has used no file yet")
+        format!("{tag} read or wrote no file in its run so far")
     } else {
-        format!("Files {tag} and its helpers use")
+        format!("Files {tag} and its helpers read or wrote in its run")
     };
     let mut sel_info = None;
     if let Some(p) = picked {

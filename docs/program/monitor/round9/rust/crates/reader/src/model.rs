@@ -98,6 +98,8 @@ pub struct SnapSession {
     pub helpers: Vec<SnapHelper>,
     /// Every file the session or its helpers wrote by a call, by path, whatever the parts index names.
     pub wrote: Vec<SnapWrote>,
+    /// Every file or folder the session or its helpers read by a call (`Read`, `Grep`, `Glob`), joined as `wrote`.
+    pub read: Vec<SnapWrote>,
 }
 
 /// A file written by calls: the calls to one path, joined.
@@ -334,6 +336,8 @@ pub struct Session {
     pub helpers: Vec<Helper>,
     /// The files it or its helpers wrote by a call, by path, whatever the parts index names (minutes, as every time here).
     pub wrote: Vec<Written>,
+    /// The files and folders it or its helpers read by a call (`Read`, `Grep`, `Glob`), by path, as `wrote`.
+    pub read: Vec<Written>,
 }
 
 /// A file written by calls, as the page's data holds it.

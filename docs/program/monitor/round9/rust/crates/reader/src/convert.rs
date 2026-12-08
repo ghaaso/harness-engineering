@@ -477,6 +477,17 @@ pub fn to_tool_data(
                         tool: w.tool.clone(),
                     })
                     .collect(),
+                read: s
+                    .read
+                    .iter()
+                    .map(|w| Written {
+                        path: w.path.clone(),
+                        start: m(w.t0),
+                        end: m(w.t1),
+                        n: w.n,
+                        tool: w.tool.clone(),
+                    })
+                    .collect(),
             }
         })
         .collect();
