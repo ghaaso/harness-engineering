@@ -28,5 +28,6 @@ which now runs what is left of the parity and its unit's property checks. Each a
 | Retired class (where it was compared) | His finding that changes it | Judged now by |
 |---|---|---|
 | `layout_group.rs`, `group_matches_draw_js_on_every_layout`: the hook boxes, their order and captions against draw.js's fixed ten hooks (`GROUPS`) | tt2-0001 (the hooks shown with a session are the ones its own project sets up; no fixed ten boxes, a project without hooks says so) | The ten tests of `crates/reader/tests/hooks_set.rs` (five) and `crates/picture/tests/hooks_set.rs` (five): no hooks said in plain words, other names grouped by Claude Code's event, the user's hooks marked as the user's, a hook only fired in the transcript drawn as fired, another repository's hooks never drawn |
+| `layout_hooks.rs` and `layout_whole.rs`: only the entries at the Hooks and Session levels (`judge_file` in `common/mod.rs` skips them); `layout_helpers.rs`: the whole test (all its draw.js entries are at the Session level, so none was left to judge; file removed) | tt2-0001: those two levels draw the hook boxes, which draw.js fixes at ten | The same ten `hooks_set.rs` tests. Every other level of `layout_hooks` and `layout_whole` is still compared with draw.js |
 
 Nothing else was retired by this repair.

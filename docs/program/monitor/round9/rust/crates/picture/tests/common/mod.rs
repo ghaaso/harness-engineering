@@ -758,6 +758,10 @@ fn judge_file(
         let l = layouts
             .get(i)
             .ok_or_else(|| format!("layout {i} is not in {name}"))?;
+        // the Hooks and Session levels draw the hook boxes, which draw.js fixes at ten (retired, RETIRED.md, tt2-0001)
+        if matches!(l.cfg.level, Level::Hooks | Level::Session) {
+            continue;
+        }
         let g = picture_json(&lay(day, files, l)?)?;
         let at = format!("{name} layout {i} level {:?}", l.cfg.level);
         judge_entry(
