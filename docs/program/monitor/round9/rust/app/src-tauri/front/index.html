@@ -324,6 +324,7 @@ window.TOOL_EXTRA = {"repo":"","links":{"hook:library-start":[["doc:board",1,".c
 </script>
 <script src="/wasm/glue.js"></script>
 <script src="/wasm/connection.js"></script>
+<script src="/wasm/receipts.js"></script>
 <script>
 window.addEventListener('error', function (e) { document.getElementById('err').textContent = String(e.message) + ' @' + e.lineno; });
 function partIsFile(p) { return !!p && (p.group === 'Documents' || p.group === 'Scripts' || p.group === 'Stores and settings' || p.group === 'Tests and git') && p.file !== '(git)'; }
@@ -505,9 +506,23 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
   var sheet = $('sheet'), toastEl = $('toast'), toastT = 0;
   function toast(html, ms) { toastEl.innerHTML = html; toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { toastEl.hidden = true; }, ms || 3200); }
   function sessOf(tag) { return D.sessions.filter(function (s) { return s.tag === tag; })[0]; }
-  function post(body) { return fetch('/outbox', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.ok; }).catch(function () { return false; }); }
+  // O4 (R-026): the server's reply and its later `receipt` events say what became of each action; the notice says that and
+  // nothing more (window.Receipts, glue/js/receipts.js). post() gives the receipt of the reply.
+  var RC = window.Receipts ? window.Receipts.create() : null;
+  function post(body) {
+    function told(status, j) { return RC ? RC.reply(body.kind, body.tag, status, j) : { kind: body.kind, tag: body.tag, state: status >= 200 && status < 300 ? 'saved' : 'failed', reason: '' }; }
+    var sent = { kind: body.kind, session: body.session, text: body.text }; if (body.wait !== undefined) sent.wait = body.wait;
+    return fetch('/outbox', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sent) })
+      .then(function (r) { return r.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) { j = null; } return told(r.status, j); }); })
+      .catch(function () { return told(0, null); });
+  }
+  function said(rc) { return window.Receipts ? esc(window.Receipts.words(rc)) : esc(rc.kind + ' for ' + rc.tag + ': ' + rc.state); }
+  // O1 (R-028): History is a record. Its status is the one at its minute, and an answer or a stop would reach the session
+  // as it is now, so History sends neither.
+  function onNow() { if (page === 'now') return true; toast('History is a record: answer or stop a session from Now.', 4200); return false; }
   function closeSheet() { sheet.hidden = true; sheet.innerHTML = ''; setHold(false); }
   function openAnswer(tag) {
+    if (!onNow()) return;
     var s = sessOf(tag), x = s && D.stateAt(m).sessions.filter(function (q) { return q.id === s.id; })[0];
     if (!x || x.state !== 'waiting') { toast(esc(tag) + ' does not wait for you now'); return; }
     var mins = Math.max(1, Math.round(m - x.wait.from));
@@ -519,14 +534,16 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     setTimeout(function () { var a = $('ans'); if (a) a.focus(); }, 30);
   }
   function sendAnswer(tag, text) {
+    if (!onNow()) { closeSheet(); return; }
     var s = sessOf(tag), x = s && D.stateAt(m).sessions.filter(function (q) { return q.id === s.id; })[0];
     if (!x || !x.wait) { closeSheet(); return; }
     closeSheet();
-    if (LIVE) post({ kind: 'answer', session: s.id, text: text }).then(function (ok) { toast(ok ? 'Answer for <b>' + esc(tag) + '</b> is in the outbox. Nothing carries it into the app yet.' : 'The answer could not be saved', 6000); });
+    if (LIVE) post({ kind: 'answer', tag: tag, session: s.id, text: text, wait: x.wait.from }).then(function (rc) { toast(said(rc), 6000); });
     else { answered[s.id] = { from: x.wait.from, text: text }; G.input('answer', 0, 0, 0, JSON.stringify({ id: s.id, from: x.wait.from, text: text })); toast('Answered <b>' + esc(tag) + '</b>: ' + esc(text) + ' <span class="dim">(on the replay only)</span>', 4200); }
     afterInput();
   }
   function askStop(tag) {
+    if (!onNow()) return;
     var s = sessOf(tag), x = s && D.stateAt(m).sessions.filter(function (q) { return q.id === s.id; })[0]; if (!x || x.state === 'ended') return;
     var hr = x.helpersRunning.length;
     sheet.innerHTML = '<div class="sh-h">Stop <span class="tg">' + esc(tag) + '</span>?<button class="x" data-x title="Close (Esc)">&times;</button></div><div class="sh-n">' + esc(s.name) + (hr ? ' &middot; its ' + hr + (hr === 1 ? ' helper stops' : ' helpers stop') + ' with it' : '') + '</div>' +
@@ -534,14 +551,15 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     sheet.setAttribute('data-tag', tag); sheet.setAttribute('data-kind', 'stop'); sheet.hidden = false;
   }
   function stopNow(tag) {
-    var s = sessOf(tag); closeSheet(); if (!s) return;
-    if (LIVE) post({ kind: 'stop', session: s.id, text: '' }).then(function (ok) { toast(ok ? 'Stop for <b>' + esc(tag) + '</b> is in the outbox. Nothing carries it into the app yet. <button data-undo="' + esc(tag) + '">Undo</button>' : 'The stop could not be saved', 8000); });
+    var s = sessOf(tag); closeSheet(); if (!s || !onNow()) return;
+    if (LIVE) post({ kind: 'stop', tag: tag, session: s.id, text: '' }).then(function (rc) { toast(said(rc) + (rc.state === 'accepted' ? ' <button data-undo="' + esc(tag) + '">Undo</button>' : ''), 8000); });
     else { stopped[s.id] = m; G.input('stop', 0, 0, m, s.id); toast('Stopped <b>' + esc(tag) + '</b> <span class="dim">(on the replay only)</span> <button data-undo="' + esc(tag) + '">Undo</button>', 8000); }
     afterInput();
   }
   function undoStop(tag) {
     var s = sessOf(tag); if (!s) return;
-    if (LIVE) post({ kind: 'undo-stop', session: s.id, text: '' }); else delete stopped[s.id]; G.input('unstop', 0, 0, 0, s.id);
+    if (LIVE) { post({ kind: 'undo-stop', tag: tag, session: s.id, text: '' }).then(function (rc) { toast(said(rc), 4200); }); afterInput(); return; }
+    delete stopped[s.id]; G.input('unstop', 0, 0, 0, s.id);
     toast('Undone: <b>' + esc(tag) + '</b> runs on', 2200); afterInput();
   }
   function openApp(tag) { toast('Opening <b>' + esc(tag) + '</b> in the app is not connected yet: the page has no way into the app.', 5200); }
@@ -759,6 +777,11 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       });
     }
     es.addEventListener('data', function () { if (CONN) CONN.heard(); loadLive(); });
+    es.addEventListener('receipt', function (ev) {
+      if (CONN) CONN.heard();
+      var e; try { e = JSON.parse(ev.data); } catch (x) { return; }
+      var rc = RC && RC.event(e); if (rc) toast(said(rc), 6000);
+    });
     es.addEventListener('hook', function (ev) {
       if (CONN) CONN.heard();
       var e; try { e = JSON.parse(ev.data); } catch (x) { return; }

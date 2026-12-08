@@ -1,7 +1,11 @@
 // session-tool relay: carries the session tool's answers and stops into this session (step 1.3 of the Rust move, R-025).
 //
 // Every EVERY_MS it asks the session tool's program on 127.0.0.1 for what the owner queued for this session
-// (GET /relay?session=<this session's id>; the program hands each item out once) and acts on it:
+// (GET /relay?session=<this session's id>; the program hands each item out once) and acts on it. The program listens
+// on 7419 or, when another program holds 7419, on the first free port of PORTS (FM-33; the list is the program's own,
+// `server::app::PORTS`). The mod keeps the port that last answered as the program does (an object with ok true and an
+// items list); when a port fails or answers otherwise, the next tick asks the next port of the list. So it finds the
+// port the program really bound on any machine, with no file read and no setting:
 //   answer, prompt -> $.prompt.submit({ text, asUser: true })   the owner's own message (mods api.md, "Start a turn
 //                     from a background job"); not awaited, it resolves once the session is idle
 //   stop           -> $.turn.abort({ turnId })                  the running turn's id from its turn.start (the probe of
@@ -17,11 +21,13 @@
 //
 // Helpers that take $ are declared above register: validation refuses $ passed to a function declared in its body.
 
-const BASE = 'http://127.0.0.1:7419'
+const HOST = 'http://127.0.0.1:'
+const PORTS = [7419, 7420, 7421, 7422, 7423, 7424, 7425, 7426, 7427, 7428]
 const EVERY_MS = 2000
 const RETRY_MARKS = ['the session was stopped and nobody has sent input since', 'was removed from the queue before it ran']
 
 let sessionId = ''
+let at = 0 // the place in PORTS of the port asked now
 let turnId = null // the main conversation's running turn, from turn.start; null when idle
 let polling = false
 let timer = null
@@ -36,6 +42,10 @@ function text(value) {
   }
 }
 
+function base() {
+  return HOST + PORTS[at]
+}
+
 function errorText(error) {
   return String(error?.message ?? error)
 }
@@ -46,7 +56,7 @@ function retryable(reason) {
 
 async function report($, fields) {
   try {
-    await $.http.fetch(BASE + '/relay/report', {
+    await $.http.fetch(base() + '/relay/report', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ session: sessionId, ...fields }),
@@ -105,13 +115,20 @@ async function poll($) {
   if (polling || sessionId === '') return
   polling = true
   try {
-    const res = await $.http.fetch(BASE + '/relay?session=' + encodeURIComponent(sessionId))
-    if (!res.ok) return
-    const items = JSON.parse(res.text).items
-    if (!Array.isArray(items)) return
+    let items = null
+    try {
+      const res = await $.http.fetch(base() + '/relay?session=' + encodeURIComponent(sessionId))
+      const body = res.ok ? JSON.parse(res.text) : null
+      items = body?.ok === true && Array.isArray(body.items) ? body.items : null
+    } catch {
+      items = null
+    }
+    if (items === null) {
+      // Nobody listens there, or another program does: the next tick asks the next port of the list.
+      at = (at + 1) % PORTS.length
+      return
+    }
     for (const item of items) await act($, item)
-  } catch {
-    // The program is not running, or answered something else: the next tick asks again.
   } finally {
     polling = false
   }

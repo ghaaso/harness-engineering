@@ -1,6 +1,7 @@
 //! The live feed behind the page, as today's server keeps it: the read step (the reader, at most once per
 //! [`GAP_MS`], after a change of the session files or the app's records, and at the next status deadline), the latest
-//! page data for `/data.json`, and the events of `/live` (`data` after each read, `hook` for each new hook-log line,
+//! page data for `/data.json` with each session's status now for the relay's checks, and the events of `/live` (`data`
+//! after each read, `hook` for each new hook-log line, `receipt` for what became of an answer or a stop the page sent,
 //! `tick` every [`TICK_MS`]). Each part runs on its own
 //! thread; the stream's clients are owned by one hub thread and reached through a channel (FAILURE-MODES.md FM-06,
 //! FM-14).
@@ -80,6 +81,37 @@ pub struct Feed {
     pub made_ms: f64,
     /// True while a read step runs.
     pub reading: bool,
+    /// Each session of that data as it is now, by its key (`answer::session_key` of its id): what the relay checks an
+    /// answer or a stop against. Empty before the first read.
+    pub sessions: HashMap<String, SessionNow>,
+}
+
+/// A session as the latest read found it: what an answer or a stop from the page must fit.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct SessionNow {
+    /// Its status word now; `None` when the read does not know it.
+    pub status: Option<reader::model::Status>,
+    /// The start of its latest wait for him (the page's minute, `waits[k][0]`); `None` when it has none.
+    pub wait_from: Option<f64>,
+}
+
+/// The sessions of a read by key; of two sessions whose ids share a key, the first is kept (the page names a session by
+/// that key alone, so the relay could not tell them apart either).
+pub fn sessions_now(sessions: &[reader::model::Session]) -> HashMap<String, SessionNow> {
+    let mut out = HashMap::new();
+    for s in sessions {
+        let Some(key) = crate::answer::session_key(&s.id) else {
+            continue;
+        };
+        let status = match &s.status {
+            reader::model::Known::Recorded { value, .. }
+            | reader::model::Known::WorkedOut { value, .. } => Some(*value),
+            reader::model::Known::NotKnown { .. } => None,
+        };
+        let wait_from = s.waits.iter().map(|w| w.0).max_by(|a, b| a.total_cmp(b));
+        out.entry(key).or_insert(SessionNow { status, wait_from });
+    }
+    out
 }
 
 /// The feed, shared by the request threads and the read thread.
@@ -331,9 +363,11 @@ fn read_once(
                     s.files_read,
                     s.files
                 ));
+                let now = sessions_now(&data.sessions);
                 let mut f = lock(feed);
                 f.data = Some(Arc::new(text));
                 f.made_ms = data.made_ms;
+                f.sessions = now;
                 Some((
                     data.made_ms,
                     ReadOut {
