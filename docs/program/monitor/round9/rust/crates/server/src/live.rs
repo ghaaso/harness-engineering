@@ -84,6 +84,9 @@ pub struct Feed {
     /// Each session of that data as it is now, by its key (`answer::session_key` of its id): what the relay checks an
     /// answer or a stop against. Empty before the first read.
     pub sessions: HashMap<String, SessionNow>,
+    /// The bytes of session files, hook logs and transcripts' ends the reads since the start parsed (`reader::cache`):
+    /// with the cache kept between starts, a start on an unchanged store parses none.
+    pub parsed: u64,
 }
 
 /// A session as the latest read found it: what an answer or a stop from the page must fit.
@@ -350,15 +353,16 @@ fn read_once(
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut diag = reader::error::Diag::default();
         let data = reader::read_newest_cached(&args, cache, newest, &mut diag);
-        (data, diag.skipped)
+        let parsed = cache.stats().bytes_parsed.saturating_add(cache.ask_bytes());
+        (data, diag.skipped, parsed)
     }));
     let read_ms = millis(t0.elapsed());
     let made = match outcome {
-        Ok((Ok(data), skipped)) => match serde_json::to_string(&data) {
+        Ok((Ok(data), skipped, parsed)) => match serde_json::to_string(&data) {
             Ok(text) => {
                 let s = &data.scope;
                 log(&format!(
-                    "read step {read_ms} ms, {} KB, {skipped} lines skipped, {} of {} session files",
+                    "read step {read_ms} ms, {} KB, {skipped} lines skipped, {} of {} session files, {parsed} bytes parsed",
                     text.len().checked_div(1024).unwrap_or_default(),
                     s.files_read,
                     s.files
@@ -368,6 +372,7 @@ fn read_once(
                 f.data = Some(Arc::new(text));
                 f.made_ms = data.made_ms;
                 f.sessions = now;
+                f.parsed = f.parsed.saturating_add(parsed);
                 Some((
                     data.made_ms,
                     ReadOut {
@@ -381,7 +386,7 @@ fn read_once(
                 None
             }
         },
-        Ok((Err(e), _)) => {
+        Ok((Err(e), _, _)) => {
             log(&format!("the read step stopped: {e}"));
             None
         }
@@ -875,6 +880,70 @@ mod tests {
             "{text}"
         );
         assert_eq!(feed_sessions(&feed).len(), 5);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// The feed's data once a read has covered the whole store (`scope.whole`), waited for up to 10 s.
+    fn whole_data(feed: &Shared, rx: &Receiver<HubMsg>) -> Option<serde_json::Value> {
+        let at = Instant::now();
+        while at.elapsed() < Duration::from_secs(10) {
+            if !next_data(rx, Duration::from_secs(10).saturating_sub(at.elapsed())) {
+                return None;
+            }
+            let text = lock(feed).data.clone()?;
+            let data: serde_json::Value = serde_json::from_str(&text).ok()?;
+            if data.pointer("/scope/whole") == Some(&serde_json::Value::Bool(true)) {
+                return Some(data);
+            }
+        }
+        None
+    }
+
+    /// The data without what tells when it was made (the two starts' clocks run on from their own start).
+    fn without_times(mut data: serde_json::Value) -> serde_json::Value {
+        if let Some(o) = data.as_object_mut() {
+            o.remove("madeMs");
+            o.remove("generated");
+        }
+        data
+    }
+
+    /// A second start on an unchanged store, the read cache kept in its file by the first, parses no byte of a
+    /// transcript or hook log again (counted by the feed) and gives the first start's data.
+    #[test]
+    fn a_second_start_on_an_unchanged_store_parses_no_transcript_again() {
+        let d = fresh("restart");
+        let home = d.join("home");
+        let store = home.join(".claude").join("projects");
+        for k in 0..5 {
+            write_session(
+                &store.join(format!("C--r{k}")),
+                &format!("a{k}a{k}a{k}a{k}-{k}"),
+            );
+        }
+        let file = d.join("cache").join(reader::cache::CACHE_FILE);
+        let plan = || ReadPlan {
+            cache_file: Some(file.clone()),
+            ..plan_of(&home, 10_000, 2)
+        };
+        let (feed, rx) = start(plan());
+        let first = whole_data(&feed, &rx);
+        assert!(first.is_some(), "no whole data at the first start");
+        let at = Instant::now();
+        while !file.exists() && at.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(file.exists(), "the cache was not kept in its file");
+        assert!(lock(&feed).parsed > 0, "the first start parses the store");
+        let (feed, rx) = start(plan());
+        let second = whole_data(&feed, &rx);
+        assert!(second.is_some(), "no whole data at the second start");
+        assert_eq!(
+            lock(&feed).parsed,
+            0,
+            "bytes parsed again at the second start"
+        );
+        assert_eq!(second.map(without_times), first.map(without_times));
         std::fs::remove_dir_all(&d).ok();
     }
 
