@@ -53,6 +53,9 @@ pub fn hook_line(name: &str, line: &Value) -> Option<HookLine> {
         result: result.to_string(),
         log: name.to_string(),
         off: 0,
+        words: crate::refusals::log_words(line),
+        tu: js::text(get(line, "tu")).unwrap_or("").to_string(),
+        what: js::text(get(line, "desc")).unwrap_or("").to_string(),
     })
 }
 

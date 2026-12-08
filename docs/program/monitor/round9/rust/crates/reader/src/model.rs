@@ -105,6 +105,8 @@ pub struct SnapSession {
     pub read: Vec<SnapWrote>,
     /// What the screens say of it, read from its transcript.
     pub said: SaidFacts,
+    /// Its tokens per message, refusals, commits, checks and meter readings, its helpers' with them (ts-S5).
+    pub ran: crate::refusals::Ran,
 }
 
 /// A file written by calls: the calls to one path, joined.
@@ -311,6 +313,12 @@ pub struct HookLine {
     /// Where its line starts in that log, in bytes (the stream's `off`): with `log`, the line's identity, the same in
     /// the page's data and in the stream.
     pub off: u64,
+    /// The hook's own words for its decision (`why`, `reason`, `message` or what it `found`); empty when none.
+    pub words: String,
+    /// The id of the call it decided on (`tu`); empty when the line gives none.
+    pub tu: String,
+    /// What the call was, as the line gives it (`desc`); empty when none.
+    pub what: String,
 }
 
 // ---- the page's data (output) ---------------------------------------------------------------------

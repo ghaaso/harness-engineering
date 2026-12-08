@@ -1332,6 +1332,10 @@ fn read_all_files(
                 steps: s.t.steps.clone(),
                 wraps: s.t.wraps.clone(),
                 said: s.t.said.clone(),
+                ran: s.helpers.iter().fold(s.t.ran.clone(), |mut r, h| {
+                    r.join(&h.t.ran);
+                    r
+                }),
                 humans: s.t.humans.clone(),
                 turn_open: s
                     .t

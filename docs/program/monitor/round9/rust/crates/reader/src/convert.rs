@@ -8,6 +8,7 @@ use crate::model::{
     HookLine, LastAsk, Launch, Owner, PlanItem, Session, SessionHooks, SnapHooks, SnapSession,
     Snapshot, StatusTimes, Times, ToolData, Waiting, Week, Written,
 };
+use crate::refusals;
 use crate::starter::{StarterInput, starter_of_sessions};
 use crate::status::{self, Ask, StatusFacts, status_at};
 use crate::takeover::{TakeOverInput, take_overs};
@@ -430,6 +431,9 @@ pub fn to_tool_data(
         .iter()
         .filter_map(|f| f.takes.as_ref().map(|t| t.from.as_str()))
         .collect();
+    // what each session spent and what a record caps it at (ts-S5): tokens counted once per message over the read
+    let trees = refusals::tree_tokens(&snap.sessions);
+    let briefs = snap.sessions.iter().any(refusals::states_a_cap);
     let word_of = |s: &SnapSession| {
         let facts = status::word_facts(
             s,
@@ -585,6 +589,13 @@ pub fn to_tool_data(
                 // the screens' facts the read fills; the rest are not sent (never a default posing as a fact)
                 said: truth::said::SessionSaid {
                     word: word_of(s),
+                    cap: refusals::cap_of(s, briefs),
+                    tree_tokens: trees
+                        .get(&s.id)
+                        .cloned()
+                        .unwrap_or_else(|| Known::not_known(Why::NoRecord)),
+                    commits: refusals::commits_of(s),
+                    checks: refusals::checks_of(s),
                     ..crate::said::session_said(s, app_tools)
                 },
             }
@@ -850,6 +861,9 @@ pub fn to_tool_data(
         scope: snap.scope.clone(),
         said: DaySaid {
             stretch: away_stretch(&snap.sessions),
+            refusals: refusals::refusals_of(&snap.sessions, &shown_ids, hooks, made),
+            meter: refusals::meter_of(&snap.sessions, app_tools),
+            tokens_24h: refusals::tokens_24h(&snap.sessions, made),
             ..DaySaid::default()
         },
     }
