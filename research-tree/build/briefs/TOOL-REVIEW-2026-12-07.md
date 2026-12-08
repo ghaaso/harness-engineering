@@ -542,3 +542,16 @@ of it start a successor" (record r58-1014).
   sessions carry their question and offered answers; hooks are listed per session from its project's settings. The
   top session saw two fixture screenshots (Now, the question), not the live page: the design gate refuses the browser
   pane before the audit skills are loaded, which his ruling r58-1007 rules out; not worked round.
+- 13:58: **the week read 99 %, so none of the remaining units started.** D4 (6.72 M) left rows and copies ready for
+  ts-S9, ts-S5, ts-S11, ts-S15 (from `build` at 2b2b2d87; state file commit 860510ff). Screens counted about 196.4 M;
+  phase C 35.97 M of 45 M. Nothing runs. The program with the screens runs for him on port 7463 (process 20804) beside
+  the older one on 7461 (process 41340).
+  **Where a successor or the next turn picks up, after the week's reset on 10 December 06:00 UTC or on his word:**
+  a coordinator from `research-tree/build/tool-screens/COORDINATOR-BRIEF.md` and the state file's last "Next": ts-S9,
+  ts-S5, ts-S11 (it follows picture 04 where R-092 differs), ts-S15 at once, then ts-S12 and ts-S4 after ts-S5, ts-S13
+  after ts-S4, ts-S16 after ts-S9; limits at 1.65 times the table; the line for the screens 305 M on his relayed words
+  (tt2-0008, the top sessions' reading); then a closing run of kind run naming step 4.8. Owed besides: the bodies of
+  C-101.b and C-116 and two lines of the protected list (a build-invariant helper), ts-F3's server and page hook
+  lines, `CLAUDE_CONFIG_DIR`, the old head's switches and letter codes beside the new head (ts-S16), 20 % of a core in
+  the first window after the first read, one level-2 run with his older program closed, the picture for the Hooks
+  place (tt2-0006, after his yes), FM-01.oracle, ts-F1's `compact` and `startChain`.
