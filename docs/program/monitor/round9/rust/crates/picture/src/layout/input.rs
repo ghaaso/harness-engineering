@@ -160,6 +160,9 @@ pub struct Session {
     pub wrote: Vec<PathUse>,
     /// Every file or folder it or its helpers read by a call (`Read`, `Grep`, `Glob`), by path (the reader's `read`).
     pub read: Vec<PathUse>,
+    /// The screens' facts of it (word, reports, plan bar, ...) as the data carries them flattened into its object
+    /// (ts-S0's contract); every one not sent reads as not known. Now's box face reads its word, plan bar and step.
+    pub said: truth::said::SessionSaid,
 }
 
 /// One path a session read or wrote by calls, as the reader joins them: the path as the first call gave it, the first
@@ -196,6 +199,8 @@ struct SessionWire {
     wrote: Vec<PathUse>,
     #[serde(default)]
     read: Vec<PathUse>,
+    #[serde(flatten)]
+    said: truth::said::SessionSaid,
 }
 
 impl From<SessionWire> for Session {
@@ -211,6 +216,7 @@ impl From<SessionWire> for Session {
             joined: None,
             wrote: w.wrote,
             read: w.read,
+            said: w.said,
         }
     }
 }
@@ -470,6 +476,11 @@ pub struct Config {
     /// not in the list stays where the layout put it.
     #[serde(default)]
     pub places: BTreeMap<String, [f64; 2]>,
+    /// Now's layers (pictures 01, 12, 13; R-095): how many layers of his trees are on show, from 1 (his own top
+    /// sessions) to N (every layer). `None` lays the first page out as before (History, the old views, the frozen
+    /// layouts). The layout clamps it to 1..=N.
+    #[serde(default)]
+    pub layer: Option<u32>,
 }
 
 /// What the files view reads that does not change with the minute: `cfg.links`, and `rw`: each session's reads and

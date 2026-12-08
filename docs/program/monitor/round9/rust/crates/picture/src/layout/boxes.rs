@@ -29,6 +29,7 @@
 use super::input::{Session, SessionState};
 use super::js;
 use std::collections::{HashMap, HashSet};
+use truth::said::Word;
 use truth::{Known, Rule, Starter, Status};
 
 /// A box's id: its root session's id. Kept across a refresh, a view change and a restart (R-013, R-041 as approved).
@@ -71,6 +72,9 @@ pub struct BoxLevel {
     pub boxes: Vec<WorkBox>,
     /// Finished boxes folded into one "n finished" box (indices into `boxes`).
     pub folded: Vec<usize>,
+    /// Now's folds on this layer ([`layers_to`]): each stands in `boxes` as its [`Fold::at`] box, drawn as the fold's
+    /// row; the rest of its boxes are not in `boxes`. Empty on the first page as before and in History.
+    pub folds: Vec<Fold>,
 }
 
 /// How many boxes a level shows before its finished boxes fold: about four choices at once (Cowan's 4 plus or minus 1,
@@ -434,6 +438,7 @@ impl<'a> Tree<'a> {
                 path: taken.clone(),
                 folded: fold(&boxes),
                 boxes,
+                folds: Vec::new(),
             });
             taken.push(id.clone());
             boxes = next;
@@ -442,6 +447,7 @@ impl<'a> Tree<'a> {
             path: taken,
             folded: fold(&boxes),
             boxes,
+            folds: Vec::new(),
         });
         levels
     }
@@ -601,4 +607,242 @@ fn latest_state<'a>(
         .iter()
         .rev()
         .find_map(|&f| state.get(f).copied().flatten())
+}
+
+// ---- Now's layers (pictures 01, 12, 13; R-095; ts-S7) --------------------------------------------------------------
+
+/// What a fold of Now holds (pictures 01 and 12): sessions a later sibling continued, finished sessions, or sessions
+/// that reported. A fold never holds a session that works, asks him, stopped with no report, or whose word is not known
+/// (README of the pictures: "nothing that works, asks or stopped is folded"), nor a box with any such session inside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FoldKind {
+    /// "3 earlier, continued by these": each was continued by a later session of the same starter.
+    Continued,
+    /// "2 finished sessions".
+    Finished,
+    /// "3 reports, 1 new".
+    Reports,
+}
+
+/// One fold of Now: boxes of one layer, all started by the same session (or all at the top), drawn as one row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fold {
+    pub kind: FoldKind,
+    /// The box the fold stands at on its layer: its last folded box, drawn as the fold's row, never as a box.
+    pub at: BoxId,
+    /// The folded boxes, in order of start (`at` among them).
+    pub boxes: Vec<WorkBox>,
+    /// How many of them carry a new report.
+    pub new: usize,
+}
+
+/// The word of a known `Word`; `None` when not known.
+#[must_use]
+pub const fn word_value(k: &Known<Word>) -> Option<Word> {
+    match k {
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => Some(*value),
+        Known::NotKnown { .. } => None,
+    }
+}
+
+/// A session's word on Now (R-092) with how it is known: the screens' word where the data carries one; else the
+/// reader's status where it is one of the pictures' words (working, asks you, finished), known as that status is; else
+/// the screens' word as sent, not known. Quiet and left unfinished are not words of the pictures, so they give no word
+/// here (the box keeps the reader's word on its own line): no word is guessed from them (R-090).
+#[must_use]
+pub fn now_word(session: &Session, state: Option<&SessionState>) -> Known<Word> {
+    if session.said.word.is_known() {
+        return session.said.word.clone();
+    }
+    let word = |st: Status| match st {
+        Status::Working => Some(Word::Working),
+        Status::WaitsForYou => Some(Word::AsksYou),
+        Status::Finished => Some(Word::Finished),
+        Status::Quiet | Status::Abandoned => None,
+    };
+    match state.map(|x| &x.status) {
+        Some(Known::Recorded { value, place }) => word(*value).map_or_else(
+            || session.said.word.clone(),
+            |w| Known::recorded(w, place.clone()),
+        ),
+        Some(Known::WorkedOut { value, rule }) => word(*value).map_or_else(
+            || session.said.word.clone(),
+            |w| Known::worked_out(w, *rule),
+        ),
+        Some(Known::NotKnown { .. }) | None => session.said.word.clone(),
+    }
+}
+
+/// How many layers his trees have among the sessions on show at minute `now`: 1 for his top sessions alone, and one
+/// more for each generation of sessions a record says they started. At least 1.
+#[must_use]
+pub fn layer_count(
+    sessions: &[Session],
+    states: &[SessionState],
+    takes: &[TookOver],
+    now: f64,
+) -> u32 {
+    let on = on_show_set(sessions, states, now);
+    Tree::new(sessions, states, takes, &on).layer_count()
+}
+
+/// Now at `layer` (1 of N to N of N; pictures 12, 01, 13): the first page, then every session the boxes on show started,
+/// one layer at a time, `layer` layers in all (clamped to 1..=N). Below N each group of boxes started by one session
+/// (and the top) folds as the pictures fold ([`FoldKind`]): continued and finished boxes fold when two or more are
+/// alike; then, while more than [`LEVEL_LIMIT`] rows stand in the group, the boxes that reported. At N of N nothing is
+/// folded: every layer is on show. A folded box opens to nothing: what it started stays inside it.
+pub fn layers_to(
+    sessions: &[Session],
+    states: &[SessionState],
+    takes: &[TookOver],
+    layer: u32,
+    now: f64,
+) -> Layers {
+    let on = on_show_set(sessions, states, now);
+    let day = Tree::new(sessions, states, takes, &on);
+    let of = day.layer_count();
+    let at = layer.clamp(1, of);
+    let every = at >= of;
+    let mut levels = Vec::new();
+    let mut groups = vec![day.top_boxes()];
+    for d in 1..=at {
+        let mut level = BoxLevel::default();
+        let mut next = Vec::new();
+        for g in groups {
+            let (shown, folds) = if every {
+                (g, Vec::new())
+            } else {
+                day.fold_group(g)
+            };
+            if d < at {
+                for b in shown.iter().filter(|b| !folds.iter().any(|f| f.at == b.id)) {
+                    next.push(day.child_boxes(b.root));
+                }
+            }
+            level.boxes.extend(shown);
+            level.folds.extend(folds);
+        }
+        levels.push(level);
+        groups = next;
+    }
+    Layers {
+        levels,
+        starter: (0..sessions.len())
+            .map(|i| day.parent.get(day.head(i)).copied().flatten())
+            .collect(),
+    }
+}
+
+impl Tree<'_> {
+    /// A session's word on Now, from its latest file with a state ([`now_word`]).
+    fn word(&self, s: usize) -> Known<Word> {
+        let f = self.latest(s);
+        self.sessions.get(f).map_or_else(truth::not_sent, |x| {
+            now_word(x, self.state.get(f).copied().flatten())
+        })
+    }
+
+    /// How many layers the deepest of the top boxes reaches (at least 1).
+    fn layer_count(&self) -> u32 {
+        let mut most = 1_u32;
+        for b in self.top_boxes() {
+            let mut seen = HashSet::new();
+            let mut layer = vec![b.root];
+            let mut n = 0_u32;
+            while !layer.is_empty() {
+                n = n.saturating_add(1);
+                layer = layer
+                    .into_iter()
+                    .filter(|&s| seen.insert(s))
+                    .flat_map(|s| self.children.get(s).cloned().unwrap_or_default())
+                    .collect();
+            }
+            most = most.max(n);
+        }
+        most
+    }
+
+    /// What a box folds as, if it may fold: every session in it reported, carries a new report or finished, nothing
+    /// waits or works inside it; then continued where a later session outside it took over its root's job, else by its
+    /// holder's word.
+    fn fold_kind(&self, b: &WorkBox) -> Option<FoldKind> {
+        let quiet = b.members.iter().all(|&s| {
+            matches!(
+                word_value(&self.word(s)),
+                Some(Word::Reported | Word::NewReport | Word::Finished)
+            )
+        });
+        if !quiet || !b.waits_inside.is_empty() || b.works_inside {
+            return None;
+        }
+        let continued = self
+            .taken_by
+            .get(b.root)
+            .copied()
+            .flatten()
+            .is_some_and(|by| !b.members.contains(&by));
+        if continued {
+            return Some(FoldKind::Continued);
+        }
+        match word_value(&self.word(b.holder)) {
+            Some(Word::Finished) => Some(FoldKind::Finished),
+            Some(Word::Reported | Word::NewReport) => Some(FoldKind::Reports),
+            _ => None,
+        }
+    }
+
+    /// One group of boxes (those one session started, or the top) as Now shows it below N of N: the boxes on show,
+    /// each fold standing as its last box, and the folds.
+    fn fold_group(&self, boxes: Vec<WorkBox>) -> (Vec<WorkBox>, Vec<Fold>) {
+        let kinds: Vec<Option<FoldKind>> = boxes.iter().map(|b| self.fold_kind(b)).collect();
+        let mut gone = vec![false; boxes.len()];
+        let mut groups: Vec<(FoldKind, Vec<usize>)> = Vec::new();
+        let rows = |gone: &[bool], folds: usize| {
+            gone.iter().filter(|g| !**g).count().saturating_add(folds)
+        };
+        for kind in [FoldKind::Continued, FoldKind::Finished, FoldKind::Reports] {
+            if kind == FoldKind::Reports && rows(&gone, groups.len()) <= LEVEL_LIMIT {
+                break;
+            }
+            let idx: Vec<usize> = kinds
+                .iter()
+                .enumerate()
+                .filter(|(i, k)| **k == Some(kind) && !gone.get(*i).copied().unwrap_or(true))
+                .map(|(i, _)| i)
+                .collect();
+            if idx.len() < 2 {
+                continue;
+            }
+            for &i in &idx {
+                if let Some(g) = gone.get_mut(i) {
+                    *g = true;
+                }
+            }
+            groups.push((kind, idx));
+        }
+        let folds: Vec<Fold> = groups
+            .into_iter()
+            .map(|(kind, idx)| {
+                let folded: Vec<WorkBox> =
+                    idx.iter().filter_map(|&i| boxes.get(i).cloned()).collect();
+                let new = folded
+                    .iter()
+                    .filter(|b| word_value(&self.word(b.holder)) == Some(Word::NewReport))
+                    .count();
+                Fold {
+                    kind,
+                    at: folded.last().map(|b| b.id.clone()).unwrap_or_default(),
+                    boxes: folded,
+                    new,
+                }
+            })
+            .collect();
+        let shown = boxes
+            .into_iter()
+            .zip(gone)
+            .filter(|(b, g)| !*g || folds.iter().any(|f| f.at == b.id))
+            .map(|(b, _)| b)
+            .collect();
+        (shown, folds)
+    }
 }

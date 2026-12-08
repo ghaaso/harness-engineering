@@ -251,8 +251,21 @@ try {
       await wheel(near); await st('BR1 open, wheel in ' + (near === on ? 'on BR1' : '16 px from BR1'), '3|BR1'); await shot('wheel-6-one-open-near');
       await set({ level: 2, open: 'BR1' }, 900); await mouse('mouseMoved', on[0], on[1]); await key('+'); await st('BR1 open, the + key with the cursor on BR1', '3|BR1');
       await set({ level: 2, open: 'BR1' }, 900); await click('#narrower'); await sleep(1000); await st('BR1 open, the Narrower button', '3|BR1');
-      await home(); await st('back to All sessions: the session is forgotten', '0|');
-      await wheel(far); await st('All sessions, wheel in far away (BR1 was open)', '1|'); await wheel(far); await st('Hooks, wheel in far away', '1|');
+      // C-001 rewritten (CHECKS.md 3.J, r58-1012; ts-S7): home is Now; far from every box the wheel changes Now's layer and
+      // the view stays Now (view 0, nothing open). Out shows one layer more, in goes back. The layer is read from the page's
+      // state (`view.layer`: {at, of}); a page that does not give it fails the step.
+      const layerOf = (s) => { const l = s.layer || (s.view && s.view.layer); return l && l.at > 0 && l.of > 0 ? l : null; };
+      const stLayer = async (label, want, wanted) => {
+        const s = await st(label, want), l = layerOf(s), okay = !!l && wanted(l);
+        if (!okay) { fails++; console.log('WRONG', label, '(the layer)', l ? l.at + ' of ' + l.of : 'not given by the page'); }
+        return l;
+      };
+      const wheelOut = async (p) => { await mouse('mouseMoved', p[0], p[1]); await mouse('mouseWheel', p[0], p[1], { deltaX: 0, deltaY: 120 }); await sleep(1100); };
+      await home(); const l0 = await stLayer('back to Now: the session is forgotten', '0|', () => true);
+      if (l0 && l0.at >= l0.of && l0.of > 1) { await wheel(far); }   // at N of N: one layer fewer first, so out has room
+      const from = layerOf(await evalJs('window.__tool.state()')) || l0;
+      await wheelOut(far); await stLayer('Now, wheel out far away (BR1 was open): one layer more, the view stays Now', '0|', (l) => !!from && l.at === Math.min(from.at + 1, l.of) && (l.of === 1 || l.at !== from.at));
+      await wheel(far); await stLayer('Now, wheel in far away: back to the layer before', '0|', (l) => !!from && l.at === from.at);
     });
 
     // fp-M3 (fp1-0011): part 2, the step buttons "One session" and "Its files" (#l2, #l3), is retired. R-002 as approved

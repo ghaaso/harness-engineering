@@ -201,15 +201,27 @@ async function c010(ctx) {
 // ---- C-012 The wheel goes where the cursor is
 async function where(d) { const q = {}; for (const t of ['BR1', 'BR2', 'HAP', 'UX']) q[t] = await d.rect('[data-a="s:' + t + '"]'); q.sg = await d.rect('#stage'); return q; }
 async function c012(ctx) {
+  // Rewritten 2026-12-08 (CHECKS.md 3.J, r58-1012; ts-S7). (a) and the between-two rule (R-012) with a session's page open
+  // (BR1); (b) to (d) on Now: the wheel changes Now's layer (in: one fewer; at 1 of N a reason) and never opens Hooks or two
+  // sessions. The layer is read from the page's state (`view.layer`: {at, of}).
   const d = await replay(ctx), bad = [], got = [];
-  await d.home(); const q = await where(d), b2 = q.BR2, hap = q.HAP, ux = q.UX, sg = q.sg;
-  if (!b2 || !hap || !ux) return { value: 'BR2, HAP or UX not on the picture at 03:29', pass: false };
-  const near = [b2[2] + 16, (b2[1] + b2[3]) / 2], between = [(hap[2] + ux[0]) / 2, (hap[1] + hap[3]) / 2], far = [sg[0] + 170, b2[3] - 20], farR = [sg[2] - 40, sg[1] + 90];
+  const layerOf = (s) => { const l = s && (s.layer || (s.view && s.view.layer)); return l && l.at > 0 && l.of > 0 ? l : null; };
   const chk = async (label, wantW, extra) => { const s = await d.state(); got.push(label + ' ' + W(s)); if (W(s) !== wantW || (extra && !(await extra(s)))) bad.push(label + ': ' + W(s) + ' (wanted ' + wantW + ')'); };
+  const open = async () => { await d.home(); await d.set({ level: 2, open: 'BR1' }, 1100); return where(d); };
+  let q = await open();
+  if (!q.BR2 || !q.HAP || !q.UX) return { value: 'BR2, HAP or UX not on the picture at 03:29 with BR1 open', pass: false };
+  const near = [q.BR2[2] + 16, (q.BR2[1] + q.BR2[3]) / 2];
   await d.wheel(near); await chk('a', '2|BR2');
-  await d.home(); await d.wheel(farR); await chk('b', '1|');
-  await d.home(); await d.wheel(between); await chk('c', '2|HAP+UX', (s) => s.rel && (Array.isArray(s.rel) ? s.rel.length : String(s.rel).length));
-  await d.home(); await d.wheel(far); await chk('d1', '1|'); await d.wheel(far, 400); await chk('d2', '1|', async () => !!(await d.js('(function(){var t=document.getElementById("toast");return !t.hidden&&/point/i.test(t.textContent)})()')));
+  q = await open(); const between2 = [(q.HAP[2] + q.UX[0]) / 2, (q.HAP[1] + q.HAP[3]) / 2];
+  await d.wheel(between2); await chk('d0', '2|HAP+UX', (s) => s.rel && (Array.isArray(s.rel) ? s.rel.length : String(s.rel).length));
+  await d.home(); q = await where(d); const sg = q.sg, farR = [sg[2] - 40, sg[1] + 90], far = [sg[0] + 170, sg[3] - 40];
+  const fewer = (from) => (s) => { const l = layerOf(s); return !!l && !!from && l.at === Math.max(1, from.at - 1); };
+  let from = layerOf(await d.state()); await d.wheel(farR); await chk('b', '0|', fewer(from));
+  await d.home(); const hu = q.HAP && q.UX ? [(q.HAP[2] + q.UX[0]) / 2, (q.HAP[1] + q.HAP[3]) / 2] : farR;
+  from = layerOf(await d.state()); await d.wheel(hu); await chk('c', '0|', fewer(from));
+  await d.home(); from = layerOf(await d.state()); await d.wheel(far); await chk('d1', '0|', fewer(from));
+  for (let k = 0; k < 8 && (layerOf(await d.state()) || { at: 1 }).at > 1; k++) await d.wheel(far);
+  await d.wheel(far, 400); await chk('d2', '0|', async () => !!(await d.js('(function(){var t=document.getElementById("toast");return !t.hidden&&/layer/i.test(t.textContent)})()')));
   const e = await errCheck(d, 'C-012');
   return { value: (bad.length ? bad.join('; ') : 'a to d as stated') + ' (' + got.join(', ') + ')' + (e ? '; page error ' + e : ''), pass: !bad.length && !e };
 }
@@ -487,9 +499,14 @@ export function statesWalk(ctx) {
 // union only when the block's own words on the first level carry its count (a number: today "N refused", "N failed"); a block
 // with no count holds what it opens to without saying so, and those things are then neither drawn nor folded.
 const COUNTED = (o) => !o.block || /\d/.test(String(o.says || ''));
+// C-021 rewritten 2026-12-08 (CHECKS.md 3.J, r58-1012; ts-S7): the baseline's view-0 states of Now (the old All sessions
+// page) are not judged against the old picture's sets: the approved Now draws titles, not codes, on layers, and its content
+// is judged by C-101 and C-112 to C-115. The states of views 1 to 3, and History's, stand.
+export const NOW_V0 = new Set(STATES.filter(([, s]) => s && typeof s === 'object' && !s.level && s.page !== 'history').map(([k]) => k));
 export function judge021(b, m) {
   const miss = [];
   for (const [k, bv] of Object.entries(b)) {
+    if (NOW_V0.has(k)) continue;
     const v = m[k]; if (!v) { miss.push(k + ': not walked'); continue; }
     if (bv.union && !v.opened) { miss.push(k + ': its boxes were not opened (union: ' + bv.union + ')'); continue; }
     const all = bv.union ? [v, ...Object.values(v.opened).filter(COUNTED)] : [v], silent = bv.union ? Object.entries(v.opened).filter(([, o]) => !COUNTED(o)) : [];
@@ -759,7 +776,17 @@ async function c044(ctx) {
 }
 
 // ---- C-062 (a) on the build's page
-async function c062build(ctx) { const d = await replay(ctx); const n = await d.js('document.querySelectorAll("table").length'); return { value: n + ' table elements in the page', pass: n === 0 }; }
+// Rewritten 2026-12-08 (CHECKS.md 3.J; ts-S7): counted on Now and in each of the four views (the two tables he approved, on
+// screens 05 and 06, are judged by C-105 and C-106 and are not on these views)
+async function c062build(ctx) {
+  const d = await replay(ctx), at = [];
+  for (const [name, set] of [['Now', null], ['Hooks', { level: 1 }], ['One session', { level: 2, open: 'BR1' }], ['Its files', { level: 3, open: 'BR1' }]]) {
+    await d.home(); if (set) await d.set(set, 900);
+    const n = await d.js('document.querySelectorAll("table").length'); if (n) at.push(name + ' ' + n);
+  }
+  await d.home();
+  return { value: (at.length ? at.join(', ') : '0') + ' table elements on Now and the four views', pass: !at.length };
+}
 
 import crypto from 'node:crypto';
 export const PAGE = { 'C-005': c005, 'C-006': c006, 'C-007': c007, 'C-008': c008, 'C-009': c009, 'C-010': c010, 'C-011': c011, 'C-012': c012, 'C-013': c013, 'C-014': c014, 'C-015': c015, 'C-016': c016, 'C-017': c017, 'C-018': c018, 'C-019': c019, 'C-021': c021, 'C-022': c022, 'C-023': c023, 'C-025': c025, 'C-026': c026, 'C-027': c027, 'C-028': c028, 'C-029': c029, 'C-034': c034, 'C-041': c041, 'C-042': c042, 'C-043': c043, 'C-044': c044 };

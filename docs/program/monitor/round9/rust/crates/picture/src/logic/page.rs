@@ -19,7 +19,8 @@ use crate::logic::camera::{Cam, max_width, pic_pt};
 use crate::logic::clock::{Clock, Saved};
 use crate::logic::query::{self, Answer};
 use crate::logic::views::{
-    Effect, HIDE_MS, HINT_EVERY_MS, NO_SESSION_IN_BOX, OpenedBoxes, PageName, Switch, View,
+    Effect, HIDE_MS, HINT_EVERY_MS, NO_SESSION_IN_BOX, NOW_LAYER, OpenedBoxes, PageName,
+    REASON_EVERY_LAYER, REASON_FEWEST_LAYERS, Switch, View,
 };
 use truth::{Known, Status};
 
@@ -311,6 +312,10 @@ pub struct Page {
     pub flash: Option<(String, f64)>,
     pub answered: BTreeMap<String, Answer>,
     pub stopped: BTreeMap<String, f64>,
+    /// Now's layer he chose (R-095); 0 until he chooses: Now opens at [`NOW_LAYER`].
+    pub layer: u32,
+    /// How many layers the last picture of Now had (its header's `of`); 0 until one is drawn.
+    pub layers_of: u32,
 }
 
 impl Page {
@@ -406,6 +411,58 @@ impl Page {
         self.settle(e, now_ms)
     }
 
+    /// Whether the wheel, `+` and `-` change Now's layers: on Now's first page (R-095; pictures 12 and 13). Elsewhere
+    /// they change the view as before; the other views are reached from a session's page and by the step buttons.
+    #[must_use]
+    pub fn on_layers(&self) -> bool {
+        self.view.page == PageName::Now && self.view.level == Level::All
+    }
+
+    /// Now's layer on show: his choice, else [`NOW_LAYER`], within the layers the last picture had.
+    #[must_use]
+    pub fn layer_on_show(&self) -> u32 {
+        let l = if self.layer == 0 {
+            NOW_LAYER
+        } else {
+            self.layer
+        };
+        if self.layers_of == 0 {
+            l.max(1)
+        } else {
+            l.clamp(1, self.layers_of)
+        }
+    }
+
+    /// The layers the last picture of Now had; a picture that was not Now's layered tree (0) changes nothing.
+    pub const fn set_layers(&mut self, of: u32) {
+        if of > 0 {
+            self.layers_of = of;
+        }
+    }
+
+    /// One layer more (the wheel out, `+`, a fold) or fewer (the wheel in, `-`), or the reason where there is none.
+    pub fn layer_step(&mut self, more: bool, now_ms: f64) -> Vec<Effect> {
+        let at = self.layer_on_show();
+        let top = if self.layers_of == 0 {
+            u32::MAX
+        } else {
+            self.layers_of
+        };
+        let to = if more {
+            at.saturating_add(1)
+        } else {
+            at.saturating_sub(1)
+        };
+        if to < 1 {
+            return vec![Effect::Toast(REASON_FEWEST_LAYERS.to_owned())];
+        }
+        if to > top {
+            return vec![Effect::Toast(REASON_EVERY_LAYER.to_owned())];
+        }
+        self.layer = to;
+        self.settle(vec![Effect::Redraw { jump: false }], now_ms)
+    }
+
     /// The wheel at a point (relative to the picture's top left). `scrollable`: the picture is larger than the stage, so
     /// the wheel scrolls (unless Ctrl) and this does nothing, not even taking the lock.
     pub fn on_wheel(
@@ -423,6 +480,10 @@ impl Page {
             return Vec::new();
         }
         self.wheel_lock = now_ms + WHEEL_LOCK_MS;
+        if self.on_layers() {
+            // out shows more of the trees, in fewer (the owner, 8 December: "zooming out ... the tree would just get bigger")
+            return self.layer_step(delta_y > 0.0, now_ms);
+        }
         if delta_y < 0.0 {
             self.zoom(client, now_ms)
         } else {
@@ -466,6 +527,8 @@ impl Page {
             Key::NextWait => self.step_wait(true, now_ms),
             Key::PrevWait => self.step_wait(false, now_ms),
             Key::Slash => KeyOutcome::OpenJump,
+            Key::Plus if self.on_layers() => KeyOutcome::Steps(self.layer_step(true, now_ms)),
+            Key::Minus if self.on_layers() => KeyOutcome::Steps(self.layer_step(false, now_ms)),
             Key::Plus => {
                 let at = self.mouse.unwrap_or(OFF_PICTURE);
                 KeyOutcome::Steps(self.zoom(at, now_ms))
@@ -772,6 +835,15 @@ impl Page {
         if now_ms < self.skip_click {
             return Vec::new();
         }
+        if action.starts_with("fold:") {
+            // a fold opens by showing every layer: nothing is folded at N of N (picture 13)
+            self.layer = if self.layers_of == 0 {
+                self.layer_on_show().saturating_add(1)
+            } else {
+                self.layers_of
+            };
+            return self.settle(vec![Effect::Redraw { jump: false }], now_ms);
+        }
         let to = match action {
             "all" => Some(Switch::All),
             "hooks" => Some(Switch::Hooks),
@@ -973,6 +1045,7 @@ impl Page {
                 query::files_of(&self.calls, id, m, from)
             }),
             places: self.places.clone(),
+            layer: self.on_layers().then(|| self.layer_on_show()),
         }
     }
 
@@ -1179,6 +1252,32 @@ pub(crate) mod tests {
         let m = p.clock.m;
         let arg = case.get("arg");
         let now = 1.0e6;
+        // R-095 as approved (r58-1012; TOOL-SCREENS-STATE.md "What cannot be built as drawn" 6): on Now's first page `+`,
+        // `-` and Backspace change Now's layer, not the view. The old oracle was not remade, so for these cases the view
+        // wanted is the one before the key, unchanged, and what the step says (a redraw or a reason) is not compared.
+        let layer_key = p.on_layers()
+            && case.get("act").and_then(Value::as_str) == Some("key")
+            && matches!(s(arg).as_str(), "+" | "=" | "-" | "Backspace");
+        if layer_key {
+            let unchanged = view_of(&page_from(o, case.get("before"))?);
+            let _steps = match p.on_key(
+                if matches!(s(arg).as_str(), "+" | "=") {
+                    Key::Plus
+                } else {
+                    Key::Minus
+                },
+                Overlays::default(),
+                now,
+            ) {
+                KeyOutcome::Steps(e) => e,
+                _ => Vec::new(),
+            };
+            return same(
+                &format!("views case {i} after (a layer key on Now)"),
+                &view_of(&p),
+                Some(&unchanged),
+            );
+        }
         let effects = match case.get("act").and_then(Value::as_str).unwrap_or_default() {
             "setLevel" => {
                 let l = arg
