@@ -93,6 +93,12 @@ pub const REASON_NARROWEST: &str = "Its files is the narrowest view";
 pub const REASON_WIDEST: &str = "All sessions is the widest view";
 /// Why a box with no children does not open in place.
 pub const REASON_NOTHING_INSIDE: &str = "Nothing started inside this box";
+/// Why Now shows no fewer layers: layer 1 is his own top sessions (picture 12).
+pub const REASON_FEWEST_LAYERS: &str = "Layer 1 shows only the sessions you started";
+/// Why Now shows no more layers: every layer is on show (picture 13).
+pub const REASON_EVERY_LAYER: &str = "Every layer is on show";
+/// The layer Now opens at (picture 01, the opening screen: "2 of 3").
+pub const NOW_LAYER: u32 = 2;
 /// Why a session that has not started by the minute on show is not opened.
 pub const REASON_NOT_STARTED: &str = "That session has not started at this minute";
 

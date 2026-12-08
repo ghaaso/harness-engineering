@@ -22,6 +22,8 @@ import { sleep } from './lib.mjs';
 import { replay, stopTarget } from './drive.mjs';
 
 export const TOL = 1;
+// Now's layer as the page gives it ({at, of}), or null
+const layerOf = (s) => { const l = s && (s.layer || (s.view && s.view.layer)); return l && l.at > 0 && l.of > 0 ? l : null; };
 const W = (s) => (s ? (s.page === 'history' ? 'H' : '') + s.level + '|' + (s.group && s.group.length ? [...s.group].sort().join('+') : s.open || '') : 'no state');
 const inPage = (fn, ...a) => '(' + fn.toString() + ')(' + a.map((x) => JSON.stringify(x === undefined ? null : x)).join(',') + ')';
 const move = (a, b) => (a && b ? Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) : Infinity);
@@ -356,10 +358,13 @@ async function c095(ctx) {
 // The twelve steps now go through the switch (All sessions, Hooks), the step button "Narrower ...", a click on a box, and Esc.
 // `reason` marks a step where the step cannot be taken, so the page must say why; `pressed` names the side of the switch that
 // must be marked pressed.
+// Rewritten 2026-12-08 (CHECKS.md 3.J, r58-1012; ts-S7): on Now the step control and the keys `+` and `-` change Now's
+// layer and the view stays 0 (`layer`: 'more' one layer more, or a reason at N of N; 'same' the layer kept, with a reason
+// at 1 of N); the views are reached from a session's page (One session, Its files) and by the switch, as before.
 export const STEPS = [
-  { n: 1, label: 'home, Narrower', want: '1|' },
-  { n: 2, label: 'Hooks with nothing open, Narrower', want: '1|', reason: true },
-  { n: 3, label: 'home, the switch Hooks', want: '1|', pressed: 'Hooks' },
+  { n: 1, label: 'home, the + key', want: '0|', layer: 'more' },
+  { n: 2, label: 'at 1 of N, the - key', want: '0|', layer: 'same', reason: true },
+  { n: 3, label: 'at 1 of N, the step control More layers', want: '0|', layer: 'more' },
   { n: 4, label: 'home, click UX', want: '2|UX' },
   { n: 5, label: 'UX open, Narrower', want: '3|UX' },
   { n: 6, label: 'files of UX, Esc', want: '2|UX' },
@@ -379,6 +384,12 @@ export function judgeSteps(rows) {
     if (r.got !== s.want) bad.push(s.n + ' ' + s.label + ': ' + r.got + ' (wanted ' + s.want + ')');
     if (s.reason && !(r.said && r.said.length) && !(r.control && r.control.disabled && r.control.desc)) bad.push(s.n + ' ' + s.label + ': no reason shown');
     if (s.pressed && r.pressed !== s.pressed) bad.push(s.n + ' ' + s.label + ': the switch marks ' + (r.pressed || 'no side') + ' pressed (aria-pressed), wanted ' + s.pressed);
+    if (s.layer) {
+      const a = r.layerBefore, b = r.layerAfter, said = r.said && r.said.length;
+      if (!a || !b) bad.push(s.n + ' ' + s.label + ': the page gives no layer (state().view.layer)');
+      else if (s.layer === 'more' && !(b.at === a.at + 1 || (a.at >= a.of && b.at === a.at && said))) bad.push(s.n + ' ' + s.label + ': layer ' + a.at + ' to ' + b.at + ' of ' + b.of);
+      else if (s.layer === 'same' && b.at !== a.at) bad.push(s.n + ' ' + s.label + ': layer ' + a.at + ' to ' + b.at);
+    }
     if (r.errors) bad.push(s.n + ': page error ' + r.errors);
   }
   const ok = STEPS.length - new Set(bad.map((b) => parseInt(b, 10))).size;
@@ -388,15 +399,18 @@ async function c002(ctx) {
   const d = await replay(ctx), rows = [];
   const pressedSide = async () => { for (const s of ['All sessions', 'Hooks']) { const c = await control(d, s); if (c && c.pressed === 'true') return s; } return null; };
   const step = async (n, act) => {
-    const r = { n }; await d.clearErr(); const before = await reasons(d);
+    const r = { n }; await d.clearErr(); const before = await reasons(d); r.layerBefore = layerOf(await d.state());
     try { const miss = await act(); if (miss) r.missing = miss; } catch (e) { r.missing = String((e && e.message) || e).slice(0, 120); }
-    await settle(d, 200); r.got = W(await d.state()); r.said = (await reasons(d)).filter((t) => !before.includes(t)); r.control = await control(d, 'Narrower'); r.pressed = await pressedSide(); r.errors = await d.err(); rows.push(r);
+    await settle(d, 200); const st = await d.state(); r.got = W(st); r.layerAfter = layerOf(st); r.said = (await reasons(d)).filter((t) => !before.includes(t)); r.control = await control(d, 'Narrower'); r.pressed = await pressedSide(); r.errors = await d.err(); rows.push(r);
   };
   const need = async (which) => ((await press(d, which)) ? '' : 'no "' + which + '" control on show');
   const openUX = async () => { await d.home(); return (await d.clickAt('[data-a="s:UX"]')) ? '' : 'UX is not on the picture'; };
-  await step(1, async () => { await d.home(); return need('Narrower'); });
-  await step(2, async () => need('Narrower'));
-  await step(3, async () => { await d.home(); return need('Hooks'); });
+  // to 1 of N before steps 2 and 3: the - key until the layer stops going down (at most eight presses)
+  const toFirst = async () => { await d.home(); for (let k = 0; k < 8; k++) { const l = layerOf(await d.state()); if (!l || l.at <= 1) break; await d.key('-'); } };
+  await d.home(); await settle(d, 200);
+  await step(1, async () => { await d.key('+'); return ''; });
+  await toFirst(); await step(2, async () => { await d.key('-'); return ''; });
+  await toFirst(); await step(3, async () => need('More layers'));
   await step(4, openUX);
   await step(5, async () => need('Narrower'));
   await step(6, async () => { await d.key('Escape'); return ''; });

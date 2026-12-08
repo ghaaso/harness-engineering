@@ -86,8 +86,12 @@ test('C-095: every box and control is reached with Tab, and a focused box moves 
   const empty = keysGood(); empty.views[0].boxes = []; assert.equal(judgeKeys(empty).pass, false);
 });
 
-const stepsGood = () => STEPS.map((s) => ({ n: s.n, got: s.want, said: s.reason ? ['Open a box first'] : [], control: { disabled: false, desc: '' }, pressed: s.pressed || null }));
-test('C-002 remade: the twelve steps with the switch, Narrower, a box and Esc', () => {
+const stepsGood = () => STEPS.map((s) => ({ n: s.n, got: s.want, said: s.reason ? ['Open a box first'] : [], control: { disabled: false, desc: '' }, pressed: s.pressed || null,
+  layerBefore: { at: 1, of: 3 }, layerAfter: { at: s.layer === 'more' ? 2 : 1, of: 3 } }));
+test('C-002 rewritten: the layer steps on Now, then the views from a session and the switch', () => {
+  const stuck = stepsGood(); stuck[0] = { ...stuck[0], layerAfter: { at: 1, of: 3 } }; assert.equal(judgeSteps(stuck).pass, false);   // planted: + changes no layer
+  const views = stepsGood(); views[0] = { ...views[0], got: '1|' }; assert.equal(judgeSteps(views).pass, false);                       // planted: + opens Hooks (the old rule)
+  const blind = stepsGood(); delete blind[2].layerAfter; assert.equal(judgeSteps(blind).pass, false);                                   // planted: no layer given
   assert.equal(STEPS.length, 12);
   assert.equal(judgeSteps(stepsGood()).pass, true, judgeSteps(stepsGood()).value);
   const today = stepsGood(); today[9] = { ...today[9], said: [], control: { disabled: true, desc: '' } };      // today: Narrower disabled at view 3

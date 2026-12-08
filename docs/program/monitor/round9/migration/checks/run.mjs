@@ -176,9 +176,13 @@ add('C-050', [3], 'every hook test passes; the count >= the baseline', 'The hook
 });
 add('C-051', [3], 'decision, exit code and reason equal for 100% of recorded inputs', 'The same decisions on real inputs', pageTodo('a corpus of recorded hook inputs (F-05) and the Rust hooks program'));
 add('C-052', [3], 'per group, median of five (median and p95) <= the slowest of five of today in the same run (r57-0083)', 'Cost per tool call', pageTodo('baseline.json and 50 recorded inputs per group'));
-add('C-060', B, 'Q1 to Q4 right, Q5 one click each', 'The stranger test', null, 'person');
-add('C-061', B, 'his yes, his words recorded', 'His look', null, 'person');
-add('C-062', B, '0 table elements in the page (a); none seen (b, a person)', 'What must never come back', () => {
+// C-060 to C-062 rewritten 2026-12-08 (CHECKS.md 3.J, r58-1012; ts-S7): C-060 on the screens fixture (Q1 what needs you now,
+// Q2 what is working, Q3 what happened while you were away, Q4 which calls were refused and did they pass later, Q5 find the
+// session about the lost genetics texts typed with a wrong letter and open it); C-061 beside the fourteen pictures
+// (docs/program/session-tool-picture-2026-12-08/shots/); C-062 (a) on Now and the four views, (b) against the fourteen pictures.
+add('C-060', B, 'Q1 to Q4 right, Q5 one click each', 'The stranger test (the screens fixture: needs you, working, away, refused, find)', null, 'person');
+add('C-061', B, 'his yes, his words recorded', 'His look (the first working build beside the fourteen pictures)', null, 'person');
+add('C-062', B, '0 table elements on Now and the four views (a); none seen (b, a person, the fourteen pictures as reference)', 'What must never come back', () => {
   if (ctx.target === 'build') needBuild();
   if (ctx.target === 'build') return c062build(ctx);                         // RCHK3: the build's served page, counted in the page
   const html = fs.readFileSync(path.join(TOOL, 'index.html'), 'utf8'), n = (html.match(/<table\b/g) || []).length; return { value: n + ' table elements in the page', pass: n === 0 };

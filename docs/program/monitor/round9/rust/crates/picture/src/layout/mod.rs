@@ -314,6 +314,34 @@ pub struct Header {
     pub waits: Vec<WaitStep>,
     /// Each source's reading with its age and whether it is stale (I3).
     pub sources: Vec<SourceAge>,
+    /// Now's layer on show and how many his trees have ("2 of 3"; R-095), when the picture is Now's layered tree.
+    pub layers: Option<LayerCount>,
+}
+
+/// Now's layer on show, 1 to `of`, and how many layers his trees have among the sessions on show.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LayerCount {
+    pub at: u32,
+    pub of: u32,
+}
+
+/// Now's layers when the picture is Now's layered tree (`cfg.layer` on the first page of Now): the layer clamped to 1..=N.
+#[must_use]
+pub fn now_layers(ctx: &Ctx<'_>) -> Option<LayerCount> {
+    let layer = ctx
+        .cfg
+        .layer
+        .filter(|_| !ctx.cfg.history && ctx.cfg.level == input::Level::All)?;
+    let of = boxes::layer_count(
+        &ctx.day.sessions,
+        &ctx.state.sessions,
+        &ctx.day.took_over(),
+        ctx.cfg.now,
+    );
+    Some(LayerCount {
+        at: layer.clamp(1, of),
+        of,
+    })
 }
 
 /// One step of the way back (N11).
@@ -542,6 +570,7 @@ pub fn layout_picture_with(
     let mut header = header(ctx, &tree, readings);
     header.rel = rel;
     header.sel = sel;
+    header.layers = now_layers(ctx);
     Ok(Picture {
         list: out.list,
         bb: out.bb,

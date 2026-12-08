@@ -3,15 +3,16 @@
 //! fitted title, failure label), the rails' dot, the `s:` boxes, and beside an opened session its actions (`op:`)
 //! and, in history, the start times of it and its ancestors (`tm:`).
 
-use super::boxes::{self, WorkBox, box_level};
+use super::boxes::{self, FoldKind, WorkBox, box_level};
 use super::draw::{Attr, DrawList, Seg, Tag, Val};
 use super::hits::{Bounds, BoxKind, HitBox};
-use super::input::SessionState;
+use super::input::{Level, SessionState};
 use super::js;
 use super::shapes::{TextSpec, colors, text as put_text, tri};
-use super::text::{MeasureText, day_name, dur, fit, hm, tw};
-use super::tree::{SessionNode, Tree};
+use super::text::{MeasureText, day_name, dur, fit, hm, tw, wrap};
+use super::tree::{BOX_LINE, BOX_PAD, SessionNode, Tree};
 use super::{Ctx, Out, Put};
+use truth::said::{PlanBar, Word};
 use truth::{Basis, Known, Rule, Starter, Statement, Status};
 
 /// The session's state at the minute on show, if the day's state has one for it.
@@ -527,7 +528,13 @@ fn starter_name(ctx: &Ctx<'_>, id: &str) -> String {
         .sessions
         .iter()
         .find(|s| s.id == id)
-        .map(|s| s.tag.as_str())
+        .map(|s| {
+            if layered(ctx) {
+                s.name.as_str()
+            } else {
+                s.tag.as_str()
+            }
+        })
         .filter(|t| !t.is_empty())
         .unwrap_or(id)
         .to_string()
@@ -606,6 +613,10 @@ fn box_starter_tab(ctx: &Ctx<'_>, n: &SessionNode, bx: &WorkBox, list: &mut Draw
 /// whether the box is opened (its chevron points down).
 pub fn box_face(ctx: &Ctx<'_>, n: &SessionNode, bx: &WorkBox, open: bool, list: &mut DrawList) {
     use boxes_palette as p;
+    if layered(ctx) {
+        now_face(ctx, n, bx, open, list);
+        return;
+    }
     let st = status_word(&bx.status);
     let waiting = st == Some(Status::WaitsForYou);
     let muted = matches!(st, Some(Status::Finished | Status::Abandoned) | None);
@@ -638,7 +649,7 @@ pub fn box_face(ctx: &Ctx<'_>, n: &SessionNode, bx: &WorkBox, open: bool, list: 
         label(list, (BOX_TEXT_X, ty), l, (15.5, 600.0, name_ink), None);
         ty += 19.0;
     }
-    box_status_line(ctx, n, bx, st, list);
+    box_status_line(ctx, n, bx, st, n.h - 17.0, list);
     box_starter_tab(ctx, n, bx, list);
     if !n.unseen_fail_names.is_empty() {
         box_failure_mark(list, n);
@@ -685,11 +696,11 @@ fn box_status_line(
     n: &SessionNode,
     bx: &WorkBox,
     st: Option<Status>,
+    y: f64,
     list: &mut DrawList,
 ) {
     use boxes_palette as p;
     let m = ctx.measure;
-    let y = n.h - 17.0;
     let (dot, ink) = word_colors(st);
     let weight = if st == Some(Status::WaitsForYou) {
         700.0
@@ -1098,6 +1109,10 @@ pub fn quote_tip(ctx: &Ctx<'_>, n: &SessionNode, bx: Option<&WorkBox>) -> String
     let known = card_known(ctx, n, bx);
     let word = status_word(&known).map_or("not known", Status::word);
     let how = how_known(&known);
+    if layered(ctx) {
+        // Now draws titles, never codes (R-001 as changed): the pop-up names the session by its title alone
+        return format!("{} · {word}, {how}", n.name);
+    }
     let holder = bx
         .and_then(|b| ctx.day.sessions.get(b.holder))
         .filter(|h| h.id != n.id);
@@ -1118,6 +1133,12 @@ pub fn draw_sessions(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
         let Some(n) = tree.all.get(i).cloned() else {
             continue;
         };
+        let fold = n.work.as_ref().and_then(|w| {
+            tree.levels
+                .iter()
+                .flat_map(|l| &l.folds)
+                .find(|f| f.at == w.id)
+        });
         let bx = n.work.as_ref().or_else(|| {
             level
                 .boxes
@@ -1144,11 +1165,13 @@ pub fn draw_sessions(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
                 } else {
                     0.0
                 },
-            act: &format!("s:{}", n.tag),
+            act: &fold.map_or_else(|| format!("s:{}", n.tag), |f| format!("fold:{}", f.at.0)),
             back: false,
-            tip: &format!("{}{earlier}", quote_tip(ctx, &n, bx)),
+            tip: &fold.map_or_else(|| format!("{}{earlier}", quote_tip(ctx, &n, bx)), fold_text),
         });
-        if let Some(w) = &n.work {
+        if let Some(f) = fold {
+            fold_face(n.w, n.h, f, &mut out.list);
+        } else if let Some(w) = &n.work {
             let open = tree.opened.contains(&w.id);
             box_face(ctx, &n, w, open, &mut out.list);
         } else if n.card {
@@ -1319,6 +1342,303 @@ pub fn draw_focus_ops(ctx: &Ctx<'_>, tree: &Tree, out: &mut Out) {
     if ctx.cfg.history {
         draw_times(ctx, tree, foc.w, ops_w, out);
     }
+}
+
+// ---- Now's layers (pictures 01, 12, 13; R-095; ts-S7) --------------------------------------------------------------
+
+/// Whether the picture is Now's layered tree (`cfg.layer` on the first page of Now).
+fn layered(ctx: &Ctx<'_>) -> bool {
+    ctx.cfg.layer.is_some() && !ctx.cfg.history && ctx.cfg.level == Level::All
+}
+
+/// The room a box of Now's layers takes below the old face: its plan bar and its step line, always, so a plan that
+/// comes or goes on a refresh moves nothing (R-041); and "Under it" on a box whose sessions are not on show.
+const FACE_BAR: f64 = 34.0;
+const FACE_UNDER: f64 = 70.0;
+/// The order "Under it" counts words in (picture 12: "2 working · 1 new report · 2 earlier reports").
+const UNDER_ORDER: [Word; 6] = [
+    Word::Working,
+    Word::AsksYou,
+    Word::StoppedNoReport,
+    Word::NewReport,
+    Word::Reported,
+    Word::Finished,
+];
+
+/// How much taller than its name makes it a box of Now's layers is ([`super::tree::size_box`]); 0 elsewhere. A box is
+/// closed when none of what it started is on show (`kids` holds only the shown ones).
+#[must_use]
+pub fn face_extra(ctx: &Ctx<'_>, n: &SessionNode) -> f64 {
+    let Some(bx) = n.work.as_ref().filter(|_| layered(ctx)) else {
+        return 0.0;
+    };
+    FACE_BAR
+        + if n.kids.is_empty() && bx.members.len() > 1 {
+            FACE_UNDER
+        } else {
+            0.0
+        }
+}
+
+/// The dot, the ink, and the box's border and fill for a word of the pictures.
+fn now_colors(w: Option<Word>) -> (&'static str, &'static str, &'static str, &'static str) {
+    use boxes_palette as p;
+    match w {
+        Some(Word::Working) => (p::GREEN, p::GREEN_INK, p::RULE, "#fff"),
+        Some(Word::AsksYou) => (p::AMBER, p::AMBER_INK, p::AMBER, p::AMBER_BG),
+        Some(Word::StoppedNoReport) => (p::RED, p::RED_INK, p::RED, "#fdeeee"),
+        Some(Word::NewReport) => (p::BLUE, p::BLUE_INK, p::RULE, "#fff"),
+        Some(Word::Reported | Word::Finished) => (p::SLATE, p::SLATE_INK, p::RULE_MUTE, "#fbfbfc"),
+        None => ("none", colors::GREY, p::RULE, "#fff"),
+    }
+}
+
+/// A box of Now as pictures 01, 12 and 13 draw it: its title (never a code), its word with how it is known and its
+/// plan's steps done of all, the plan bar, the step in progress, and on a closed box what is under it. A holder whose
+/// word is none of the pictures' keeps the reader's word on that line ([`box_status_line`]). The plan comes from the
+/// holder's record; a plan not sent or not read is said as not known, never drawn as empty.
+fn now_face(ctx: &Ctx<'_>, n: &SessionNode, bx: &WorkBox, open: bool, list: &mut DrawList) {
+    use boxes_palette as p;
+    let m = ctx.measure;
+    let holder = ctx.day.sessions.get(bx.holder);
+    let state = holder.and_then(|h| ctx.state.sessions.iter().find(|x| x.id == h.id));
+    let word = holder.map_or_else(truth::not_sent, |h| boxes::now_word(h, state));
+    let w = boxes::word_value(&word);
+    let (dot, ink, stroke, fill) = now_colors(w);
+    rect(
+        list,
+        &[
+            (Attr::Class, Val::Str("hit")),
+            (Attr::X, Val::Num(0.0)),
+            (Attr::Y, Val::Num(0.0)),
+            (Attr::Width, Val::Num(n.w)),
+            (Attr::Height, Val::Num(n.h)),
+            (Attr::Rx, Val::Num(10.0)),
+            (Attr::Fill, Val::Str(fill)),
+            (
+                Attr::Stroke,
+                Val::Str(if open { p::OPEN_RULE } else { stroke }),
+            ),
+            (
+                Attr::StrokeWidth,
+                Val::Num(if w == Some(Word::AsksYou) { 2.0 } else { 1.0 }),
+            ),
+        ],
+    );
+    let mut ty = 19.0;
+    for l in &n.title_lines {
+        label(list, (BOX_TEXT_X, ty), l, (15.5, 600.0, colors::INK), None);
+        ty += 19.0;
+    }
+    let base = BOX_PAD + js::num(n.title_lines.len()) * BOX_LINE;
+    let y = base - 17.0;
+    let whose = holder.map_or(n.id.as_str(), |h| h.id.as_str());
+    let plan = holder.map_or_else(truth::not_sent, |h| h.said.plan_bar.clone());
+    let style = (13.5, 400.0, p::MUTE_INK);
+    let word_x = BOX_TEXT_X + 17.0;
+    if let Some(wv) = w {
+        circle(
+            list,
+            &[
+                (Attr::Cx, Val::Num(BOX_TEXT_X + 6.0)),
+                (Attr::Cy, Val::Num(y - 4.5)),
+                (Attr::R, Val::Num(4.5)),
+                (Attr::Fill, Val::Str(dot)),
+            ],
+        );
+        open_said(list, (word_x, y), (13.5, 650.0, ink), None);
+        list.say_about(wv.word(), &[], whose, &word);
+        list.end();
+        if let Known::Recorded { value, .. } | Known::WorkedOut { value, .. } = &plan {
+            // the steps done of all beside the word, shorter where the box is narrow; the bar below says it at any width
+            let x = word_x + tw(m, wv.word(), 13.5, 650.0) + 14.0;
+            let room = n.w - BOX_TEXT_X - x;
+            let long = format!("{} of {} steps", value.done, value.total);
+            let short = format!("{} of {}", value.done, value.total);
+            let steps = [long, short]
+                .into_iter()
+                .find(|t| tw(m, t, 13.5, 400.0) <= room);
+            if let Some(steps) = steps {
+                label(list, (x - 9.0, y), "·", (13.0, 400.0, colors::FAINT), None);
+                said(list, (x, y), &steps, style, None, &[plan.ground()]);
+            }
+        }
+    } else {
+        box_status_line(ctx, n, bx, status_word(&bx.status), y, list);
+    }
+    plan_bar(list, n.w, y + 10.0, &plan);
+    let step = match &plan {
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => {
+            value.current.as_deref().map_or_else(
+                || "no step in progress".to_owned(),
+                |c| fit(m, c, 13.5, 400.0, n.w - 2.0 * BOX_TEXT_X),
+            )
+        }
+        Known::NotKnown { .. } => "its plan".to_owned(),
+    };
+    said(
+        list,
+        (BOX_TEXT_X, y + 34.0),
+        &step,
+        style,
+        None,
+        &[plan.ground()],
+    );
+    if n.kids.is_empty() && bx.members.len() > 1 {
+        let under = under_it(ctx, bx);
+        let counted = [Known::worked_out((), Rule::CountedFromFacts)];
+        let lines = wrap(
+            m,
+            &under,
+            13.5,
+            400.0,
+            n.w - BOX_TEXT_X - BOX_CHEVRON_ROOM,
+            3.0,
+        );
+        for (k, l) in lines.iter().enumerate() {
+            let ly = base + FACE_BAR + 20.0 + js::num(k) * 19.0;
+            said(list, (BOX_TEXT_X, ly), l, style, None, &counted);
+        }
+    }
+    box_starter_tab(ctx, n, bx, list);
+    if !n.unseen_fail_names.is_empty() {
+        box_failure_mark(list, n);
+    }
+    chevron_path(list, n.w - 30.0, n.h - 30.0, open);
+}
+
+/// The plan bar: one segment a step (twelve or fewer), the done ones dark; past twelve one bar filled by the share done.
+/// Nothing where the plan is not known or has no steps: the step line says so.
+fn plan_bar(list: &mut DrawList, box_w: f64, y: f64, plan: &Known<PlanBar>) {
+    let (Known::Recorded { value, .. } | Known::WorkedOut { value, .. }) = plan else {
+        return;
+    };
+    if value.total == 0 {
+        return;
+    }
+    let (done, total) = (
+        f64::from(value.done.min(value.total)),
+        f64::from(value.total),
+    );
+    let width = box_w - 2.0 * BOX_TEXT_X;
+    let bar = |list: &mut DrawList, x: f64, w: f64, fill: &str| {
+        rect(
+            list,
+            &[
+                (Attr::X, Val::Num(js::r1(x))),
+                (Attr::Y, Val::Num(js::r1(y))),
+                (Attr::Width, Val::Num(js::r1(w.max(0.0)))),
+                (Attr::Height, Val::Num(5.0)),
+                (Attr::Rx, Val::Num(2.5)),
+                (Attr::Fill, Val::Str(fill)),
+            ],
+        );
+    };
+    if value.total <= 12 {
+        let gap = 4.0;
+        let seg = (width - gap * (total - 1.0)) / total;
+        for k in 0..value.total {
+            let x = BOX_TEXT_X + f64::from(k) * (seg + gap);
+            bar(
+                list,
+                x,
+                seg,
+                if f64::from(k) < done {
+                    "#3a4458"
+                } else {
+                    "#e3e6eb"
+                },
+            );
+        }
+    } else {
+        bar(list, BOX_TEXT_X, width, "#e3e6eb");
+        bar(list, BOX_TEXT_X, width * done / total, "#3a4458");
+    }
+}
+
+/// "Under it: 2 working · 1 new report · 2 earlier reports": the words of the sessions inside a box other than its root
+/// and holder, counted (picture 12). A word not known is counted as not known, never as another word.
+fn under_it(ctx: &Ctx<'_>, bx: &WorkBox) -> String {
+    let mut counts: Vec<(Option<Word>, usize)> = Vec::new();
+    for &s in bx
+        .members
+        .iter()
+        .filter(|&&s| s != bx.root && s != bx.holder)
+    {
+        let Some(sess) = ctx.day.sessions.get(s) else {
+            continue;
+        };
+        let state = ctx.state.sessions.iter().find(|x| x.id == sess.id);
+        let w = boxes::word_value(&boxes::now_word(sess, state));
+        match counts.iter_mut().find(|(k, _)| *k == w) {
+            Some((_, c)) => *c = c.saturating_add(1),
+            None => counts.push((w, 1)),
+        }
+    }
+    let order = |w: &Option<Word>| {
+        w.map_or(UNDER_ORDER.len(), |w| {
+            UNDER_ORDER.iter().position(|x| *x == w).unwrap_or(0)
+        })
+    };
+    counts.sort_by_key(|(w, _)| order(w));
+    let parts: Vec<String> = counts
+        .iter()
+        .map(|(w, c)| {
+            let s = if *c == 1 { "" } else { "s" };
+            match w {
+                Some(Word::Working) => format!("{c} working"),
+                Some(Word::AsksYou) => format!("{c} asking you"),
+                Some(Word::StoppedNoReport) => format!("{c} stopped with no report"),
+                Some(Word::NewReport) => format!("{c} new report{s}"),
+                Some(Word::Reported) => format!("{c} earlier report{s}"),
+                Some(Word::Finished) => format!("{c} finished"),
+                None => format!("{c} not known"),
+            }
+        })
+        .collect();
+    format!("Under it: {}", parts.join(" · "))
+}
+
+/// What a fold says (pictures 01 and 12).
+fn fold_text(f: &boxes::Fold) -> String {
+    let k = f.boxes.len();
+    match f.kind {
+        FoldKind::Continued => format!("{k} earlier, continued by these"),
+        FoldKind::Finished => format!("{k} finished sessions"),
+        FoldKind::Reports if f.new > 0 => format!("{k} reports · {} new", f.new),
+        FoldKind::Reports => format!("{k} reports"),
+    }
+}
+
+/// A fold's row, in the place of its last box: a dashed box with what it holds, counted, and the chevron that shows
+/// every layer.
+fn fold_face(w: f64, h: f64, f: &boxes::Fold, list: &mut DrawList) {
+    use boxes_palette as p;
+    rect(
+        list,
+        &[
+            (Attr::Class, Val::Str("hit")),
+            (Attr::X, Val::Num(0.0)),
+            (Attr::Y, Val::Num(0.0)),
+            (Attr::Width, Val::Num(w)),
+            (Attr::Height, Val::Num(h)),
+            (Attr::Rx, Val::Num(10.0)),
+            (Attr::Fill, Val::Str("#f7f8fa")),
+            (Attr::Stroke, Val::Str(p::RULE)),
+            (Attr::StrokeWidth, Val::Num(1.0)),
+            (Attr::StrokeDasharray, Val::Str(WORKED_OUT_DASH)),
+        ],
+    );
+    let counted = [Known::worked_out((), Rule::CountedFromFacts)];
+    said(
+        list,
+        (BOX_TEXT_X, 24.0),
+        &fold_text(f),
+        (14.0, 400.0, p::SLATE_INK),
+        None,
+        &counted,
+    );
+    chevron_path(list, w - 30.0, h - 30.0, false);
 }
 
 #[cfg(test)]

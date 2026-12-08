@@ -1574,6 +1574,7 @@ impl Glue {
             }
             self.page
                 .after_layout(pic.missing, pic.header.group.is_some());
+            self.page.set_layers(pic.header.layers.map_or(0, |l| l.of));
             self.page.boxes.clone_from(&pic.boxes);
             let cam = next_cam(
                 self.page.cam.as_ref(),
@@ -2171,7 +2172,7 @@ impl Glue {
                 "focusState": h.focus_state, "rails": h.rails, "sel": h.sel.as_ref().map(sel_json),
                 "tags": h.tags, "counts": self.counts() },
             "view": { "page": v.page, "level": level_no(v.level), "open": v.open, "group": v.group, "sel": v.sel,
-                "unfold": v.unfold },
+                "unfold": v.unfold, "layer": h.layers.map(|l| json!({ "at": l.at, "of": l.of })) },
             "clock": { "m": c.m, "t0": c.t0, "t1": c.t1, "playing": c.playing, "speed": c.speed, "follow": c.follow },
             "cam": self.page.cam.map(|c| json!({ "s": c.s, "tx": c.tx, "ty": c.ty, "w": c.w, "h": c.h })),
             "boxes": self.pic.boxes.iter().map(box_json).collect::<Vec<_>>(),

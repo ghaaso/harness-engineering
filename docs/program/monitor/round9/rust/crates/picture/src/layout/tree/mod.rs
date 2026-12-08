@@ -245,13 +245,26 @@ fn select_opened(ctx: &Ctx<'_>, opened: &[BoxId]) -> Tree {
         .enumerate()
         .map(|(k, (si, _))| (*si, k))
         .collect();
-    let layers = boxes::layers(
-        &ctx.day.sessions,
-        &ctx.state.sessions,
-        &ctx.day.took_over(),
-        opened,
-        cfg.now,
-    );
+    // Now's layers (ts-S7): `cfg.layer` layers of his trees, folded as the pictures fold; else the first page as before
+    let layers = match cfg
+        .layer
+        .filter(|_| !cfg.history && cfg.level == Level::All)
+    {
+        Some(layer) => boxes::layers_to(
+            &ctx.day.sessions,
+            &ctx.state.sessions,
+            &ctx.day.took_over(),
+            layer,
+            cfg.now,
+        ),
+        None => boxes::layers(
+            &ctx.day.sessions,
+            &ctx.state.sessions,
+            &ctx.day.took_over(),
+            opened,
+            cfg.now,
+        ),
+    };
     let mut all: Vec<SessionNode> = Vec::with_capacity(list.len());
     for (si, s) in &list {
         let x = ctx.state.sessions.iter().rposition(|t| t.id == s.id);
@@ -360,7 +373,7 @@ pub fn size_box(ctx: &Ctx<'_>, n: &mut SessionNode, cap: f64) {
     let xs = state_of(ctx, n);
     n.hr = xs.map_or(0.0, |x| js::num(x.helpers_running.len()));
     n.hd = xs.map_or(0.0, |x| x.helpers_done);
-    n.h = BOX_PAD + js::num(n.title_lines.len()) * BOX_LINE;
+    n.h = BOX_PAD + js::num(n.title_lines.len()) * BOX_LINE + super::cards::face_extra(ctx, n);
 }
 
 /// `sizeCard(n)`.
