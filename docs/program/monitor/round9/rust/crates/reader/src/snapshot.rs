@@ -846,9 +846,22 @@ fn label_of(
 
 /// The files a session and its helpers wrote by a call, one entry to a path, the first written first.
 fn merged_wrote(s: &Full) -> Vec<SnapWrote> {
+    merged_by_path(s, |x| &x.wrote)
+}
+
+/// The files and folders a session and its helpers read by a call, one entry to a path, the first read first.
+fn merged_read(s: &Full) -> Vec<SnapWrote> {
+    merged_by_path(s, |x| &x.read)
+}
+
+/// The entries of one list of the session's and its helpers' transcripts, joined by path.
+fn merged_by_path(
+    s: &Full,
+    list: impl Fn(&Transcript) -> &Vec<(String, f64, &'static str)>,
+) -> Vec<SnapWrote> {
     let mut by_path: BTreeMap<&str, SnapWrote> = BTreeMap::new();
     for x in std::iter::once(&s.t).chain(s.helpers.iter().map(|h| &h.t)) {
-        for (path, t, tool) in &x.wrote {
+        for (path, t, tool) in list(x) {
             let w = by_path.entry(path.as_str()).or_insert_with(|| SnapWrote {
                 path: path.clone(),
                 t0: *t,
@@ -1308,6 +1321,7 @@ fn read_all_files(
                     })
                     .collect(),
                 wrote: merged_wrote(s),
+                read: merged_read(s),
                 helpers: s
                     .helpers
                     .iter()

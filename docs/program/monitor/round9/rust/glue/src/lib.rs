@@ -556,6 +556,24 @@ fn file_facts(measured: Option<&Value>) -> Result<FileFacts, String> {
         .map_err(|e| format!("the measured links and reads are not readable: {e}"))
 }
 
+/// Each session's reads and writes by file from its own `read` and `wrote` lists (the picture's `session_rw`, every
+/// use), added to what the data's `measured.rw` gave (the page no longer sends a table of its own).
+fn with_session_rw(mut files: FileFacts, day: &Day) -> FileFacts {
+    for s in &day.sessions {
+        let rows = picture::layout::files::session_rw(&day.parts, s, f64::INFINITY);
+        if rows.is_empty() {
+            continue;
+        }
+        let list = files.rw.entry(s.id.clone()).or_default();
+        for r in rows {
+            if !list.iter().any(|(k, _)| *k == r.key) {
+                list.push((r.key, r.rw));
+            }
+        }
+    }
+    files
+}
+
 fn parse_data(text: &str) -> Result<Data, String> {
     let d: Value = serde_json::from_str(text).map_err(|e| format!("the data is not JSON: {e}"))?;
     if !d.is_object() {
@@ -646,7 +664,7 @@ fn parse_data(text: &str) -> Result<Data, String> {
         failures,
         seen: BTreeSet::new(),
         scope: d.get("scope").and_then(ScopeFacts::read),
-        files: file_facts(d.get("measured"))?,
+        files: with_session_rw(file_facts(d.get("measured"))?, &day),
         raw,
         t0: num_of(&d, "replayStart"),
         t1: num_of(&d, "replayEnd"),

@@ -99,6 +99,8 @@ pub struct SnapSession {
     pub helpers: Vec<SnapHelper>,
     /// Every file the session or its helpers wrote by a call, by path, whatever the parts index names.
     pub wrote: Vec<SnapWrote>,
+    /// Every file or folder the session or its helpers read by a call (`Read`, `Grep`, `Glob`), joined as `wrote`.
+    pub read: Vec<SnapWrote>,
     /// What the screens say of it, read from its transcript.
     pub said: SaidFacts,
 }
@@ -381,6 +383,8 @@ pub struct Session {
     pub helpers: Vec<Helper>,
     /// The files it or its helpers wrote by a call, by path, whatever the parts index names (minutes, as every time here).
     pub wrote: Vec<Written>,
+    /// The files and folders it or its helpers read by a call (`Read`, `Grep`, `Glob`), by path, as `wrote`.
+    pub read: Vec<Written>,
     /// What the screens of 8 December read of it (R-092, R-095 to R-103), each field with how it is known; a field the
     /// read does not fill is not sent and is left out of the JSON (times here are epoch ms).
     #[serde(flatten)]

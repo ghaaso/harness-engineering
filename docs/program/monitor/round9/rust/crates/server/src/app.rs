@@ -631,6 +631,15 @@ fn route(stream: &mut TcpStream, ctx: &Ctx, head: &http::Head, body: &[u8]) -> s
             }
         }
         ("GET", "/live") => stream_live(stream, ctx),
+        ("GET", "/session-file") => {
+            if !guard::same_site(req.host, req.origin, req.sec_fetch_site) {
+                return json(stream, 403, "{\"ok\":false}", false);
+            }
+            let data = live::lock(&ctx.feed).data.clone();
+            let (status, text) =
+                crate::session_file::serve(data.as_ref().map(|d| d.as_str()), query);
+            json(stream, status, &text, false)
+        }
         ("GET" | "POST", "/settings") => {
             let (status, text) = settings_reply(ctx.settings.as_deref(), &req);
             json(stream, status, &text, false)

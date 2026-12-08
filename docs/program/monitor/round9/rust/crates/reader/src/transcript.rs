@@ -73,6 +73,9 @@ pub struct Transcript {
     /// Every file the session wrote by a call, whatever the parts index names: (path as the call gave it, time, the
     /// tool: `Write`, `Edit`, `MultiEdit`, `NotebookEdit` or `shell` for a redirection of a command).
     pub wrote: Vec<(String, f64, &'static str)>,
+    /// Every file or folder the session read by a call, whatever the parts index names: (path as the call gave it,
+    /// time, the tool: `Read`, or `Grep` or `Glob` with the folder or file they searched). Shell text is not read.
+    pub read: Vec<(String, f64, &'static str)>,
     /// The times of every tool call.
     pub calls: Vec<f64>,
     pub plan: Vec<PlanEntry>,
@@ -261,6 +264,23 @@ fn wrote_tool(name: &str) -> Option<&'static str> {
 fn is_null_device(target: &str) -> bool {
     let l = target.to_lowercase();
     l == "/dev/null" || l == "nul"
+}
+
+/// A redirection target kept as a file written: not the null device, not a value (`$null`, `$x`, `(...)`), and
+/// path-like (it has a dot or a slash). A PowerShell comparison `$x > 2)` and `'x' > $null` make no entry.
+fn is_file_target(target: &str) -> bool {
+    !is_null_device(target)
+        && !target.starts_with(['$', '(', '@', '%'])
+        && !target.ends_with(')')
+        && target.contains(['.', '/', '\\'])
+}
+
+/// The tool names a `read` entry carries.
+pub(crate) const READ_TOOLS: [&str; 3] = ["Read", "Grep", "Glob"];
+
+/// The entry of [`READ_TOOLS`] for a tool's name.
+fn read_tool(name: &str) -> Option<&'static str> {
+    READ_TOOLS.iter().copied().find(|t| *t == name)
 }
 
 fn is_read_tool(name: &str) -> bool {
@@ -1031,9 +1051,15 @@ impl Fold {
                 } else if is_shell(name) {
                     let cmd = js::text(get(i, "command")).unwrap_or("");
                     for target in redirects(px, cmd) {
-                        if !is_null_device(&target) {
+                        if is_file_target(&target) {
                             self.r.wrote.push((target, t, "shell"));
                         }
+                    }
+                }
+                if let Some(tool) = read_tool(name) {
+                    let path = first_truthy(&[get(i, "file_path"), get(i, "path")]);
+                    if !path.is_empty() {
+                        self.r.read.push((path, t, tool));
                     }
                 }
                 if name.ends_with("start_session") {
@@ -1351,6 +1377,12 @@ fn put_transcript(e: &mut Enc, r: &Transcript) {
         e.f64(*t);
         e.str(tool);
     }
+    e.len(r.read.len());
+    for (path, t, tool) in &r.read {
+        e.str(path);
+        e.f64(*t);
+        e.str(tool);
+    }
     e.f64s(&r.calls);
     e.len(r.plan.len());
     for p in &r.plan {
@@ -1427,6 +1459,7 @@ fn take_transcript(d: &mut Dec<'_>) -> Option<Transcript> {
             })
         })?,
         wrote: d.list(|d| Some((d.str()?, d.f64()?, wrote_tool(&d.str()?)?)))?,
+        read: d.list(|d| Some((d.str()?, d.f64()?, read_tool(&d.str()?)?)))?,
         calls: d.f64s()?,
         plan: d.list(|d| {
             Some(PlanEntry {

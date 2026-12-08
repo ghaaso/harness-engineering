@@ -962,8 +962,15 @@ impl Page {
                     .map(|s| (s.id.clone(), query::failed_earlier(&self.calls, &s.id, m)))
                     .collect(),
             ),
+            // the opened session's files over its run: from its start where that is before the day's start
             files_of: id_of_open.map_or_else(Vec::new, |id| {
-                query::files_of(&self.calls, id, m, self.clock.t0)
+                let from = self
+                    .sessions
+                    .iter()
+                    .find(|s| s.id == id)
+                    .and_then(|s| s.times.start())
+                    .map_or(self.clock.t0, |st| js::min(st, self.clock.t0));
+                query::files_of(&self.calls, id, m, from)
             }),
             places: self.places.clone(),
         }
