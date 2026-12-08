@@ -228,6 +228,13 @@ on show at minute 221). C1 read the report and started a second builder ("build:
 builder", Sonnet, limit 4.3 M, the unit's sum held at 5.5 M) with the cause named. Meter before it: 5-hour 26 %,
 weekly 84 %.
 
+**Next, for the coordinator after C1 (C1 handed back about 07:1x UTC, window past 200 K, on the hand-back rule).**
+Running when C1 returned: tr-U13 (Opus, limit 10 M) and tr-U10's second builder (Sonnet, unit sum 5.5 M); their
+hand-backs land in `handback/`; count each with tokens-self ("tool repair tr-U13", "tool repair tr-U10"); the lander
+(17748) lands their ready files. tr-L2 is not started (gate refusals above): the top session decides how it is run.
+Then tr-U15 (Sonnet, limit 9 M, row to cut, its brief with the measuring rule above). Phase C counted at hand-back:
+C1 about 2.5 M + tr-U10 first builder 1.17 + tr-U14 4.70 = about 8.4 M, with 14.3 M of running limits.
+
 ## The units
 
 Kinds and models by the tier routes. Sizes are the readers' guesses in changed lines; tokens are taken from the measured
