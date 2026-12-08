@@ -739,3 +739,11 @@ puts it on 7463 in place of 50048. (3) **ts-S23 last** (row `ts-S23.json`, kind 
 (`SESSION_TOOL_LANE=2`) on port 7464** (the top session's word: lane 1's one-copy port is held by the owner's copy); suite, level 2
 from the landed copy's own check set where a run helper may start it (else the main set, the refusal's words written down), the
 measures of `tool-repair/tr-U15/FIGURES.md`; its copy closed again. Line 400 M counted.
+
+**ts-S16 landed 23:1x UTC** (u/ts-S16 1a757d2a; record td7-0103): titles in place of codes in every old view, tips, statements,
+sheet, toasts, place line, side panel, jump list (`cfg.titles`; code kept as the key); reload on `screens:seen`; O on the key
+sheet; n and p stop at a stopped session with no report; `tests/titles_not_codes.rs` 4 tests. Owed: picture 02's last-record
+time and side-chat line, picture 06's group titles (no field in `SessionSaid`). Not seen in a browser. **16.62 M against 5.9 M.**
+Counted: 352.6 + 16.62 + D7 difference 1.26 = **370.5 M**; running R1 5, R2 5: 380.5; with P2 3 and S23 11: **394.5 M**, under
+400 with 5.5 M of room; helpers have run up to 2.8 times their limits, so a unit over its limit can cross the line: say so to
+the top session before ts-S23 if the counted sum then leaves under 11 M.
