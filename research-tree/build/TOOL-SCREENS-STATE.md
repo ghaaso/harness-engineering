@@ -443,7 +443,7 @@ five-hour 9 % (reset 22:00), week 69 % (reset 10 December 06:00). Disk 80 GB, me
 
 | Unit | State | Tokens | Landed as |
 |---|---|---|---|
-| ts-S9 one coordinator | running | | |
+| ts-S9 one coordinator | committed 0ebb3fd1, handed back over its limit; landing met a conflict 17:21 UTC (screens.js, screens.test.mjs: the built list); a merge helper ("tool screens ts-S9 merge", build, Sonnet, 2 M) started (meter five-hour 79 %, week 77 %). The screen is drawn in the page from its statements (layout boxes.rs, cards.rs, lines.rs unchanged); not carried by the data: last record's time, the side chat line, its tokens | 15.33 M (limit 11.5) | |
 | ts-S5 tokens, caps, refusals | running | | |
 | ts-S11 away, hand over | running | | |
 | ts-S15 older, keys | landed 17:2x UTC (record td5-0100). Not done: n over stopped sessions; O on the sheet of keys (given to ts-S16); page.rs keys; rows open the tree screen (S9) | 4.92 M (limit 7.4) | fbf71ac6 (u/ts-S15 fdd03b5a) |
@@ -452,7 +452,7 @@ five-hour 9 % (reset 22:00), week 69 % (reset 10 December 06:00). Disk 80 GB, me
 **ts-S22 handed back 17:20 UTC at 11.08 M against its 4 M limit (2.8 times).** Bodies of C-101.b and C-116 in
 `checks/screens-oracle.mjs` (run.mjs: the placeholder swapped, ids and floors kept), six fail-first tests, screens.test.mjs
 14 of 14; four lines of protected.sha256 renewed (page.mjs, run.mjs, screens-oracle.mjs, screens.test.mjs); commits
-31edcbc3, 9104df7c; ready file written, landing pending. One C-116 run on the fixture: 0 errors, 215 to 218 statements
+31edcbc3, 9104df7c; **landed 17:21 UTC as 9e04d45d** (record td5-0101). One C-116 run on the fixture: 0 errors, 215 to 218 statements
 missing per removal (C-101 to C-114 miss 218 on the whole fixture: the screens, not the copies). A gate refusal met ("this
 command may write checks/run.mjs; change the floor check with Write or Edit"); it then ran C-116's body from a scratch
 script importing screens-oracle.mjs instead of run.mjs (said in its hand-back; for the top session to judge).
