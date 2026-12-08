@@ -72,3 +72,30 @@ built: the Now screens first (S0, S1, S2, S3, S6, S7, S8).
   ("Next" for the coordinator after you), commit, and return.
 - Your return, under 150 words: what landed (commits, tokens), the screens' sum against 205 M, what is next, what is
   owed or not met with its figure.
+
+## His findings of 8 December on the running program: three units built first (added 07:04 UTC, clock read)
+
+He opened the repaired program and found three faults. His words, unedited, with the screenshots:
+`docs/program/session-tool-owner-findings-2026-12-08/OWNER-WORDS.md` (records tt2-0001, tt2-0002, tt2-0003; they
+outrank this brief). Each was looked into first, nothing changed: `research-tree/build/tool-screens/findings/`
+(`F1-starters.md`, `F2-files-and-output.md`, `F3-hooks-row.md`: cause with file and line, the repair's files, the
+fail-first tests). The looks cost 4.79 M, counted inside the 205 M. Each builder's map is its findings file.
+
+| Unit | Repairs | Files (from the findings) | Kind, model | Expected / limit M |
+|---|---|---|---|---|
+| ts-F1 starters | tt2-0003: one app session on two transcript files is read as two starters, so the records "disagree" and seven sessions read "starter not known". The files of one app session are joined (the app record's `priorCliSessionIds`), the starter taken from the app's record where it exists and from the child's own first line where it does not; "not known" only when no source has it. Fail-first: app records laid out like the seven give no "not known"; a store with no app records still names helpers' starters | reader app_records.rs, snapshot.rs (`join_files`), convert.rs, starter.rs; truth lib.rs; reader tests | build-invariant, Opus | 5 / 6.5 |
+| ts-F2 a session's files, and its output file seen in the tool | tt2-0002: the files view draws only files of this repository's parts index; reads are kept nowhere; written paths (tr-U4) are drawn by nothing. Every file a session read or wrote is kept and drawn, whatever project it lies in, with how it is known; a text file the data lists as written by or named in a report of a session can be read inside the tool through a route that serves only those listed paths (no other path, a size bound, text only, read only; the tool opens or runs nothing). Fail-first: a session of a project with no hooks, no hook logs and paths outside this repository lists its reads and writes; a path not in the data is refused | reader transcript.rs, snapshot.rs, model.rs, convert.rs, cache.rs; picture layout/files.rs, input.rs, labels.rs, logic/query.rs; glue lib.rs; index.html; one new server route | build-invariant, Opus | 10 / 13 |
+| ts-F3 the hooks a session really has | tt2-0001: the Hooks row is a fixed table of this repository's ten hooks, tied to no session or project. The hooks shown with a session are the ones its own project's settings and the user's settings (and installed plugins, where the findings confirm the shape) set up, read from those files with how each is known; a project with none says so in plain words; the group words assume no particular harness; this repository's names live in no code table. Fail-first: a project without hooks; a project whose hooks have other names; a user-level hook | new reader settings_hooks.rs; reader snapshot.rs, model.rs; server app.rs, guard.rs, tail.rs, embedded.rs; glue lib.rs; picture layout/wall.rs, mod.rs, hits.rs; index.html | build-invariant, Opus | 10 / 13 |
+
+**Order.** ts-F1 starts at once (reader and truth only). ts-F2, ts-F3 and ts-S0 start when step 1's page unit has
+landed (`C:/rust-work/units/_landed/tr-U10` exists: it writes index.html and glue lib.rs). ts-S1 starts when
+`_landed/tr-U14` exists (the same protected files) and `tool-repair/tr-L2/FINDINGS.md` is written. Step 1's
+coordinator C1 is still running tr-U13 (reader cache.rs, server live.rs) and its closing run tr-U15 beside you: it
+uses the same lander and cargo lane; leave its units and its rows alone.
+These three and ts-S0 touch neighbouring parts of the same reader files (snapshot.rs, model.rs, convert.rs). They
+run side by side in their own copies all the same; every landing goes through the lander's check; a landing that
+fails on a conflict is merged in the unit's own copy by its builder (merge `build` into `u/<unit>`, the suite again,
+the ready file again). Tell each builder which neighbours write which functions. After them the state file's order
+stands, with the picture of a question first among equals (S2, then S14: his words on the answer panel).
+**The cap.** No new cap: these units count inside the 205 M. If the cap will not carry everything, what waits is the
+end of the state file's order (S16, S15, S13, then S12), never one of these three.
