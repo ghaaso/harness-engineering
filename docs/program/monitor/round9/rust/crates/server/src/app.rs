@@ -304,6 +304,70 @@ const WASM_PLANVIEW_JS: &[u8] = include_bytes!("../../../glue/js/planview.js");
 /// The two slots for later units (the connection line and the receipts); empty until their units fill them.
 const WASM_CONNECTION_JS: &[u8] = include_bytes!("../../../glue/js/connection.js");
 const WASM_RECEIPTS_JS: &[u8] = include_bytes!("../../../glue/js/receipts.js");
+/// The screens' frame (ts-S6): the head, the footer of marks, the sheet of keys and the routing.
+const WASM_SCREENS_JS: &[u8] = include_bytes!("../../../glue/js/screens.js");
+/// One slot per screen (ts-S6): each screen's renderer, empty until its unit fills it (as the two slots above).
+const SCREEN_SLOTS: [(&str, &[u8]); 11] = [
+    (
+        "screen-now.js",
+        include_bytes!("../../../glue/js/screen-now.js"),
+    ),
+    (
+        "screen-tree.js",
+        include_bytes!("../../../glue/js/screen-tree.js"),
+    ),
+    (
+        "screen-session.js",
+        include_bytes!("../../../glue/js/screen-session.js"),
+    ),
+    (
+        "screen-away.js",
+        include_bytes!("../../../glue/js/screen-away.js"),
+    ),
+    (
+        "screen-handover.js",
+        include_bytes!("../../../glue/js/screen-handover.js"),
+    ),
+    (
+        "screen-refused.js",
+        include_bytes!("../../../glue/js/screen-refused.js"),
+    ),
+    (
+        "screen-tokens.js",
+        include_bytes!("../../../glue/js/screen-tokens.js"),
+    ),
+    (
+        "screen-find.js",
+        include_bytes!("../../../glue/js/screen-find.js"),
+    ),
+    (
+        "screen-question.js",
+        include_bytes!("../../../glue/js/screen-question.js"),
+    ),
+    (
+        "screen-stop.js",
+        include_bytes!("../../../glue/js/screen-stop.js"),
+    ),
+    (
+        "screen-older.js",
+        include_bytes!("../../../glue/js/screen-older.js"),
+    ),
+];
+
+/// A script built into the program by its name under `/wasm/`.
+fn built_script(name: &str) -> Option<&'static [u8]> {
+    match name {
+        "glue.js" => Some(WASM_GLUE_JS),
+        "planview.js" => Some(WASM_PLANVIEW_JS),
+        "connection.js" => Some(WASM_CONNECTION_JS),
+        "receipts.js" => Some(WASM_RECEIPTS_JS),
+        "screens.js" => Some(WASM_SCREENS_JS),
+        _ => SCREEN_SLOTS
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, b)| *b),
+    }
+}
 
 /// `GET /wasm/<name>`: the module and its scripts; any other script of the page (the plan view) is read from
 /// `<front>/wasm/<name>` when the name is plain (letters, digits, `_`, `-`, `.`, no folder).
@@ -324,13 +388,14 @@ fn serve_wasm<W: std::io::Write>(stream: &mut W, ctx: &Ctx, name: &str) -> std::
         _ if !plain || kind.is_empty() => None,
         "picture.js" => Some(std::borrow::Cow::Borrowed(WASM_PICTURE_JS)),
         "picture_bg.wasm" => Some(std::borrow::Cow::Borrowed(WASM_PICTURE)),
-        "glue.js" => Some(std::borrow::Cow::Borrowed(WASM_GLUE_JS)),
-        "planview.js" => Some(std::borrow::Cow::Borrowed(WASM_PLANVIEW_JS)),
-        "connection.js" => Some(std::borrow::Cow::Borrowed(WASM_CONNECTION_JS)),
-        "receipts.js" => Some(std::borrow::Cow::Borrowed(WASM_RECEIPTS_JS)),
-        _ => std::fs::read(ctx.front.join("wasm").join(name))
-            .ok()
-            .map(std::borrow::Cow::Owned),
+        _ => built_script(name).map_or_else(
+            || {
+                std::fs::read(ctx.front.join("wasm").join(name))
+                    .ok()
+                    .map(std::borrow::Cow::Owned)
+            },
+            |b| Some(std::borrow::Cow::Borrowed(b)),
+        ),
     };
     match body {
         Some(b) => http::respond(
@@ -756,6 +821,25 @@ mod tests {
             parse_options(&[], &env_of(&[("USERPROFILE", "C:\\U"), ("PORT", "x")]))
                 .is_ok_and(|o| o.port == PORT)
         );
+    }
+
+    #[test]
+    fn the_served_page_holds_the_screens_frame_and_one_slot_for_each_screen() -> Result<(), String>
+    {
+        let js = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../glue/js");
+        let mut slots: Vec<String> = std::fs::read_dir(&js)
+            .map_err(|e| e.to_string())?
+            .filter_map(|e| e.ok().and_then(|e| e.file_name().into_string().ok()))
+            .filter(|n| n.starts_with("screen-") && n.ends_with(".js"))
+            .collect();
+        slots.sort();
+        assert_eq!(slots.len(), 11, "{slots:?}");
+        for name in slots.iter().map(String::as_str).chain(["screens.js"]) {
+            let on_disk = std::fs::read(js.join(name)).map_err(|e| e.to_string())?;
+            assert_eq!(built_script(name), Some(on_disk.as_slice()), "{name}");
+        }
+        assert_eq!(built_script("screen-history.js"), None);
+        Ok(())
     }
 
     #[test]
