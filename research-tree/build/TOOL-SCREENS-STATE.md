@@ -324,6 +324,10 @@ copy from 23408601). ts-S8 waits for ts-S7 to land. Rule: counted 112.72 + F3 2.
 7.94 = **159.50 M**; + S7 finish 3 + S10 10.4 + reserve 13 = 185.9 M; with S8 10.4: 196.3 M, under 205. Nothing after
 S8 fits (S5 13.2 M would give 209.5): after S8, ts-S17.
 
+At 11:4x UTC: the ts-S7 finish landed it as 1c5ea159 (u/ts-S7 7259b056; 0.54 M; record td3-0104). ts-S8 started (build,
+Sonnet, 10.4 M, target-ts-F1, copy from 1c5ea159; with ts-S7's leftovers: "More layers"/"Fewer layers", `view.layer`;
+and C-101.b). Running: ts-S10, ts-S8. Rule: 159.50 + 0.54 + S10 10.4 + S8 10.4 + reserve 13 = 193.84 M, under 205.
+
 Open for the Away screen's unit (ts-S11), by the top session's word at 10:3x UTC: ts-S3 followed R-092 (a later message
 from him ends "new"), against picture 04 (reports new after his 02:52 message); nothing changed now.
 
