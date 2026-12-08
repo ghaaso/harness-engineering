@@ -900,12 +900,33 @@ mod tests {
     }
 
     /// The data without what tells when it was made (the two starts' clocks run on from their own start).
+    /// Also without each reader's read place stamped with that same moment (`Place::Read { at_ms: made }`, the time of
+    /// this start's own read, as `madeMs` is); a read place of any other time stays.
     fn without_times(mut data: serde_json::Value) -> serde_json::Value {
+        let made = data.get("madeMs").and_then(serde_json::Value::as_f64);
         if let Some(o) = data.as_object_mut() {
             o.remove("madeMs");
             o.remove("generated");
         }
+        if let Some(made) = made {
+            drop_read_times(&mut data, made);
+        }
         data
+    }
+
+    fn drop_read_times(v: &mut serde_json::Value, made: f64) {
+        match v {
+            serde_json::Value::Object(o) => {
+                let read_now = o.get("kind").and_then(serde_json::Value::as_str) == Some("read")
+                    && o.get("at_ms").and_then(serde_json::Value::as_f64) == Some(made);
+                if read_now {
+                    o.remove("at_ms");
+                }
+                o.values_mut().for_each(|x| drop_read_times(x, made));
+            }
+            serde_json::Value::Array(a) => a.iter_mut().for_each(|x| drop_read_times(x, made)),
+            _ => {}
+        }
     }
 
     /// A second start on an unchanged store, the read cache kept in its file by the first, parses no byte of a
