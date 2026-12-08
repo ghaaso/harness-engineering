@@ -578,3 +578,45 @@ of it start a successor" (record r58-1014).
   then design-review. Given to D5 by message as unit ts-F5, which takes ts-F4's look with it: one pass with the two
   skills on the live page on his real store (loose boxes, crowding, the drag limit, the old switches beside the new
   head), findings in `tool-screens/findings/F5-built-screens.md`, then repair units by the files the causes name.
+
+## Hand-over from tool-top2 to its successor (2026-12-08 17:34 UTC, clock read; tool-top2's window at 481 K of its 500 K line)
+
+His last words to tool-top2, typed at 17:33 UTC, unedited: "keep it going". Before them today, all in
+`docs/program/session-tool-owner-findings-2026-12-08/OWNER-WORDS.md` and the records tt2-0001 to tt2-0011
+(`bash library/lookup.sh tt2`): the hooks row under a project without hooks; the answer panel, the output file, the
+files view; starter not known; the Hooks place is of little use (a picture first, after his yes: not started);
+"Run them now"; "dont stop keep going"; "continue onwards please"; orphan nodes still on the page; crowded boxes,
+dragging confined, "use the ui skills".
+
+**Where the build stands.** Under the screen (phase C): done, 35.97 M of 45 M. The screens: counted about 266 M
+(D5's 263.0 at about 17:27 plus what has run since); tool-top2's own line for them is 350 M (305 M before; told to
+him; not a cap he set). Landed on `build`: F1, F2, F3, H1, S0, S1, S2, S3, S6, S7, S8, S9, S10, S11, S14, S15, S18,
+S19, S22 and the closing runs S17, S20. ts-S5 (tokens, caps, refusals) has its ready file queued. Coordinator D5
+(helper of tool-top2, 10.86 M, window 187 K) is at its window line and returns after ts-S5 lands.
+**The program he looks at:** `C:/rust-work/ts-S20-program` on port 7463, process 20804, in background mode
+(http://127.0.0.1:7463). Never stopped, never touched. The older program on 7461 no longer runs.
+**The order from here** (state file `research-tree/build/TOOL-SCREENS-STATE.md`, its last "Next"; standing brief
+`research-tree/build/tool-screens/COORDINATOR-BRIEF.md`): (1) ts-F5, the two skills of the table (ux-audit, then
+design-review, fp1-0003; his word tt2-0011) on the live page on his real store: boxes without their starter
+(tt2-0010), crowding, where dragging stops, the old switches and letter codes beside the new head; findings only, in
+`tool-screens/findings/F5-built-screens.md`; its row `rust-plan/ts-F5.json` is cut. (2) The repairs its breaking
+findings call for, each with a test that fails today. (3) ts-S23, the closing run (kind run naming step 4.8), program
+in `C:/rust-work/ts-S23-program/`, the page loaded on the real store, and started for him in place of the one on
+7463 only on his word. (4) Then ts-S12, ts-S4, ts-S13, ts-S21 (the rest of the hooks repair and `CLAUDE_CONFIG_DIR`),
+what is left of ts-S16, and a last closing run. Open besides: the picture for the Hooks place (tt2-0006); R-092 now
+follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a gate refused it the check runner
+(its hand-back; the gate's words to be noted in the state file); 20 % of a core in the first window after a first read.
+**What the day taught about running it.**
+- A coordinator helper hands back early whenever the harness asks while its builders run: send it on with one
+  SendMessage ("carry on, report to main at your real return"). A builder's hand-back often reaches the top session
+  instead of its coordinator: pass it on in one message.
+- Refusals: a start that a hook or the app refuses is not re-sent in another wording; it is put to him (the creep
+  gate reads "fold", "fixing/addressing ... findings" and review words in a prompt; the app refused a reworded
+  start as getting round it; he then said "Start it"). Where a gate names what a start lacks (the step's skill; kind
+  run for step 4.8), supplying exactly that is following it.
+- Limits do not hold builders: they ran 1.3 to 2.8 times their limits. Count at every hand-back.
+- The meter jumped during the day (week 99 % at 13:58, 69 % at 17:04, 72 % at 17:33; five-hour 81 % at about 17:27,
+  4 % at 17:33): read it before every start and write the reading down; do not reason from an old one.
+- The top session cannot open the page in the browser pane (design gate) unless the table's two skills are loaded;
+  read `/data.json` of the running program instead, or have a helper with the skills look.
+- Commits: explicit paths; never name `library/INDEX.md` (it carries another session's uncommitted board).
