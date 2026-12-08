@@ -576,6 +576,9 @@ pub struct Waiting {
 // (FM-06): a unit that needs a change says so in its hand-back instead of editing them.
 
 pub use truth::{Known, Place, Rule, Starter, Status};
+/// For the program's record of what he marked seen (ts-S3): a mark not made is not sent, one that cannot be read is
+/// not known for want of its source.
+pub use truth::{Source, Why, not_sent};
 
 /// How a `derived-from` record ties a session's file to another session: who launched it, or the file it continues.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

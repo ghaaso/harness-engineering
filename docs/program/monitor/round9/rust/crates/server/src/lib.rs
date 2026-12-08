@@ -12,6 +12,7 @@ pub mod http;
 pub mod js;
 pub mod live;
 pub mod outbox;
+pub mod seen;
 pub mod session_file;
 pub mod settings;
 pub mod tail;
