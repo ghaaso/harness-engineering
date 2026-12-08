@@ -272,5 +272,5 @@ Rule at start: counted 77.35 + D2 about 1 + limits 4.1 + 8.9 + 17.3 + 2.5 = 111.
 | ts-F2 finish | running | | |
 | ts-S2 what a session said | running | | |
 | ts-S6 the frame | running | | |
-| ts-H1 allowed-crates hash line | running | | |
+| ts-H1 allowed-crates hash line | landed 09:53 UTC (FM-02.hash fails before, passes after; one line; record td2-0100). First try undone: the row's tests held prose, which the lander runs as a command | 0.39 M (limit 2.5) | 4612f4f9 (u/ts-H1 b34fe0dc) |
 | tr-U16 start cache (step 1 cap) | running | | |
