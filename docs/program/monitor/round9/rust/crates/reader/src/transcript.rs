@@ -1,17 +1,18 @@
 //! One transcript file (a session's or a helper's) to what the session list needs: the port of `readTranscript`,
 //! `placeCall`, `touchParts` and `visitsOf` of the read step.
 
+use crate::cache::{Dec, Enc};
 use crate::embedded::PartsIndex;
 use crate::error::Diag;
 use crate::js::{self, display, display_or_empty, get, truthy};
-use crate::lines::{Nesting, parse_line_nesting};
+use crate::lines::{Nesting, parse_line_nesting, parse_line_slim};
 use crate::model::{Launch, LaunchVia, Place, PlanEntry, Wrap};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 /// Where a transcript comes from.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TranscriptCtx {
     /// The kind of the helper (`build`, `refute`, ...); none for a session.
     pub kind: Option<String>,
@@ -92,17 +93,20 @@ impl FirstMessage {
     }
 }
 
+#[derive(Debug, Clone)]
 enum Pending {
     Usage,
     Start(usize),
 }
 
+#[derive(Debug, Clone)]
 struct RawCall {
     t: f64,
     mid: Option<String>,
     place: String,
 }
 
+#[derive(Debug, Clone)]
 struct Msg {
     t: f64,
     place: Option<String>,
@@ -566,34 +570,6 @@ fn transcript_text(path: &Path, diag: &mut Diag) -> String {
     }
 }
 
-/// The objects of a transcript with their line numbers (from 1), one line at a time, as `lines::JsonLines` reads
-/// them: `\r` stripped, blank lines passed over, a line that is not one JSON object dropped, and counted when it does
-/// not parse (FM-11, FM-21). The line number is the place a fact read from it rests on (R-090). Each object comes
-/// with how it was read ([`Nesting`]).
-fn numbered_lines<'a>(
-    text: &'a str,
-    path: &'a Path,
-    diag: &'a mut Diag,
-) -> impl Iterator<Item = (u64, Value, Nesting)> + 'a {
-    text.split('\n').enumerate().filter_map(move |(n, raw)| {
-        let line = n.saturating_add(1);
-        let raw = raw.trim_end_matches('\r');
-        if raw.trim().is_empty() {
-            return None;
-        }
-        match parse_line_nesting(raw) {
-            Ok((v, nesting)) if v.is_object() => {
-                Some((u64::try_from(line).unwrap_or(u64::MAX), v, nesting))
-            }
-            Ok(_) => None,
-            Err(e) => {
-                Diag::skip(diag, path, line, &format!("bad JSON line: {e}"));
-                None
-            }
-        }
-    })
-}
-
 /// The kind of a `derived-from` entry's `via`, when it is one the reader knows.
 fn launch_via(via: Option<&str>) -> Option<LaunchVia> {
     match via {
@@ -660,48 +636,194 @@ pub fn read_transcript_seen(
     diag: &mut Diag,
     seen: &mut dyn FnMut(u64, &Value, Nesting),
 ) -> Transcript {
-    let mut r = Transcript::default();
-    let mut usage: HashMap<String, f64> = HashMap::new();
-    let mut pend: HashMap<String, Pending> = HashMap::new();
-    let mut cur: Option<String> = match &ctx.kind {
-        Some(k) if !k.is_empty() => Some(kind_place(k, ctx.research).to_string()),
-        _ if ctx.research => Some("G.1".to_string()),
-        _ => None,
-    };
-    let mut raw_calls: Vec<RawCall> = Vec::new();
-    let mut msgs: Vec<(String, Msg)> = Vec::new();
-    let mut msg_ix: HashMap<String, usize> = HashMap::new();
     let text = transcript_text(path, diag);
     let file = display_path(path);
-    let null = Value::Null;
-    for (line, o, nesting) in numbered_lines(&text, path, diag) {
-        seen(line, &o, nesting);
-        let t = js::ms_of(get(&o, "timestamp"));
-        let typ = js::text(get(&o, "type")).unwrap_or("");
-        let message = get(&o, "message").filter(|m| truthy(Some(m)));
+    let at = FoldAt {
+        path,
+        file: &file,
+        ctx,
+        px,
+    };
+    let mut fold = Fold::new(ctx);
+    fold.lines(&text, &at, diag, seen);
+    fold.into_transcript()
+}
+
+/// Where the lines being folded come from and how their calls are placed.
+pub struct FoldAt<'a> {
+    pub path: &'a Path,
+    /// The file in the reader's display form (FM-22): the `file` of every place read from it.
+    pub file: &'a str,
+    pub ctx: &'a TranscriptCtx,
+    pub px: &'a PartsIndex,
+}
+
+/// The read of a transcript as a left fold over its lines: what is kept from one line to the next. Folding a file's
+/// lines in two parts, the second from where the first ended, gives what folding them at once gives, so a read can go
+/// on from where the last one stopped (the read cache, `cache.rs`).
+#[derive(Debug, Clone)]
+pub struct Fold {
+    r: Transcript,
+    /// Message id to its tokens.
+    usage: HashMap<String, f64>,
+    /// Call id to the call waiting for its result.
+    pend: HashMap<String, Pending>,
+    /// The place of the map the actor is at.
+    cur: Option<String>,
+    raw_calls: Vec<RawCall>,
+    msgs: Vec<(String, Msg)>,
+    msg_ix: HashMap<String, usize>,
+    /// A message read within serde_json's limit was read whole for the first page's first text.
+    first_text: bool,
+    /// The lines folded (the number of the last one).
+    lines: u64,
+}
+
+impl Fold {
+    /// A fold before the first line of a transcript of `ctx`.
+    #[must_use]
+    pub fn new(ctx: &TranscriptCtx) -> Self {
+        Self {
+            r: Transcript::default(),
+            usage: HashMap::new(),
+            pend: HashMap::new(),
+            cur: match &ctx.kind {
+                Some(k) if !k.is_empty() => Some(kind_place(k, ctx.research).to_string()),
+                _ if ctx.research => Some("G.1".to_string()),
+                _ => None,
+            },
+            raw_calls: Vec::new(),
+            msgs: Vec::new(),
+            msg_ix: HashMap::new(),
+            first_text: false,
+            lines: 0,
+        }
+    }
+
+    /// Folds the lines of `text`, the file's text from the end of the lines folded so far: whole lines, each ended by
+    /// a newline, and last the file's unended line if it has one. Lines are numbered on from those folded (from 1); the
+    /// number is the place a fact read from the line rests on (R-090). As `lines::JsonLines` reads a transcript: `\r`
+    /// stripped, blank lines passed over, a line that is not one JSON object dropped, and counted with its file and
+    /// line when it does not parse (FM-11, FM-21). Each line is read by the typed parse (`lines::parse_line_slim`) and
+    /// read again whole only for a fact that rests on what that parse passes over ([`Self::wants_whole`]); `seen` is
+    /// shown each object with its line number and how it was read.
+    pub fn lines(
+        &mut self,
+        text: &str,
+        at: &FoldAt<'_>,
+        diag: &mut Diag,
+        seen: &mut dyn FnMut(u64, &Value, Nesting),
+    ) {
+        for raw in text.split_terminator('\n') {
+            self.lines = self.lines.saturating_add(1);
+            let line = self.lines;
+            let raw = raw.trim_end_matches('\r');
+            if raw.trim().is_empty() {
+                continue;
+            }
+            match parse_line_slim(raw) {
+                Ok((o, nesting)) if o.is_object() => {
+                    let o = if self.wants_whole(&o, nesting) {
+                        parse_line_nesting(raw).map_or(o, |(whole, _)| whole)
+                    } else {
+                        o
+                    };
+                    seen(line, &o, nesting);
+                    self.line(&o, line, at);
+                }
+                Ok(_) => {}
+                Err(e) => Diag::skip(
+                    diag,
+                    at.path,
+                    usize::try_from(line).unwrap_or(usize::MAX),
+                    &format!("bad JSON line: {e}"),
+                ),
+            }
+        }
+    }
+
+    /// Whether a line read by the typed parse is read again whole, for one of the three facts that rest on what that
+    /// parse passes over: a call a hook refused (its message's content is searched for the hook's name), the result of
+    /// a call that starts a session (its text is searched for "Started session"), and the first message read within
+    /// serde_json's limit (the first page's first text, `snapshot::Pulse`; marked as taken).
+    fn wants_whole(&mut self, o: &Value, nesting: Nesting) -> bool {
+        if truthy(get(o, "toolDenialKind")) {
+            return true;
+        }
+        if js::text(get(o, "type")) != Some("user") {
+            return false;
+        }
+        let Some(m) = get(o, "message").filter(|m| truthy(Some(m))) else {
+            return false;
+        };
+        let results: Vec<&Value> = content_of(Some(m))
+            .iter()
+            .filter(|x| js::text(get(x, "type")) == Some("tool_result"))
+            .collect();
+        if !results.is_empty() {
+            return results.iter().any(|x| {
+                matches!(
+                    self.pend.get(&display(get(x, "tool_use_id"))),
+                    Some(Pending::Start(_))
+                )
+            });
+        }
+        if self.first_text || nesting != Nesting::Within || truthy(get(o, "isMeta")) {
+            return false;
+        }
+        self.first_text = true;
+        true
+    }
+
+    /// The transcript the lines folded so far give.
+    #[must_use]
+    pub fn finish(&self) -> Transcript {
+        let mut r = self.r.clone();
+        r.tokens = self.usage.values().sum();
+        r.visits = visits_of(&self.raw_calls, &self.msgs, &self.usage);
+        r
+    }
+
+    /// [`Self::finish`], the fold let go.
+    #[must_use]
+    pub fn into_transcript(self) -> Transcript {
+        let mut r = self.r;
+        r.tokens = self.usage.values().sum();
+        r.visits = visits_of(&self.raw_calls, &self.msgs, &self.usage);
+        r
+    }
+
+    /// Folds one object of the file, read at line `line`.
+    fn line(&mut self, o: &Value, line: u64, at: &FoldAt<'_>) {
+        let (ctx, px) = (at.ctx, at.px);
+        let null = Value::Null;
+        let t = js::ms_of(get(o, "timestamp"));
+        let typ = js::text(get(o, "type")).unwrap_or("");
+        let message = get(o, "message").filter(|m| truthy(Some(m)));
         let mid = message
             .and_then(|m| get(m, "id"))
             .filter(|v| truthy(Some(v)))
             .map(|v| display(Some(v)));
         if typ == "system"
-            && js::text(get(&o, "subtype")) == Some("stop_hook_summary")
-            && let Some(errs) = get(&o, "hookErrors").and_then(Value::as_array)
+            && js::text(get(o, "subtype")) == Some("stop_hook_summary")
+            && let Some(errs) = get(o, "hookErrors").and_then(Value::as_array)
         {
             for e in errs {
-                r.hook_fail_t
+                self.r
+                    .hook_fail_t
                     .push((t, hook_name(px, &norm(&display(Some(e))))));
             }
         }
         if typ == "assistant" {
             if let (Some(_), Some(id)) = (message, &mid)
-                && !msg_ix.contains_key(id)
+                && !self.msg_ix.contains_key(id)
             {
-                msg_ix.insert(id.clone(), msgs.len());
-                msgs.push((
+                self.msg_ix.insert(id.clone(), self.msgs.len());
+                self.msgs.push((
                     id.clone(),
                     Msg {
                         t,
-                        place: cur.clone(),
+                        place: self.cur.clone(),
                     },
                 ));
             }
@@ -712,77 +834,77 @@ pub fn read_transcript_seen(
                 let name = js::text(get(c, "name")).unwrap_or("");
                 let input = input_of(c, &null);
                 if let Some(mv) = place_call(name, input, ctx, px) {
-                    cur = Some(mv);
-                } else if cur.is_none() {
-                    cur = Some("S1.1".to_string());
+                    self.cur = Some(mv);
+                } else if self.cur.is_none() {
+                    self.cur = Some("S1.1".to_string());
                 }
-                raw_calls.push(RawCall {
+                self.raw_calls.push(RawCall {
                     t,
                     mid: mid.clone(),
-                    place: cur.clone().unwrap_or_default(),
+                    place: self.cur.clone().unwrap_or_default(),
                 });
                 if let Some(m) = mid
                     .as_ref()
-                    .and_then(|id| msg_ix.get(id))
-                    .and_then(|k| msgs.get_mut(*k))
+                    .and_then(|id| self.msg_ix.get(id))
+                    .and_then(|k| self.msgs.get_mut(*k))
                     && m.1.place.is_none()
                 {
-                    m.1.place = cur.clone();
+                    m.1.place = self.cur.clone();
                 }
             }
         }
         if js::num_truthy(t) {
-            if !js::num_truthy(r.t0) {
-                r.t0 = t;
+            if !js::num_truthy(self.r.t0) {
+                self.r.t0 = t;
             }
-            r.t1 = js::max_of([r.t1, t]);
+            self.r.t1 = js::max_of([self.r.t1, t]);
         }
-        if r.cwd.is_empty() && truthy(get(&o, "cwd")) {
-            r.cwd = display(get(&o, "cwd"));
+        if self.r.cwd.is_empty() && truthy(get(o, "cwd")) {
+            self.r.cwd = display(get(o, "cwd"));
         }
-        if typ == "custom-title" && truthy(get(&o, "customTitle")) {
-            r.title = display(get(&o, "customTitle"));
+        if typ == "custom-title" && truthy(get(o, "customTitle")) {
+            self.r.title = display(get(o, "customTitle"));
         }
-        if typ == "agent-name" && truthy(get(&o, "agentName")) && r.title.is_empty() {
-            r.title = display(get(&o, "agentName"));
+        if typ == "agent-name" && truthy(get(o, "agentName")) && self.r.title.is_empty() {
+            self.r.title = display(get(o, "agentName"));
         }
         if typ == "derived-from"
-            && let Some(list) = get(&o, "sessions").and_then(Value::as_array)
+            && let Some(list) = get(o, "sessions").and_then(Value::as_array)
         {
             for s in list {
                 if js::text(get(s, "via")) == Some("launch")
-                    && get(s, "started") == get(&o, "sessionId")
+                    && get(s, "started") == get(o, "sessionId")
                 {
-                    r.launched_by = display_or_empty(get(s, "id"));
+                    self.r.launched_by = display_or_empty(get(s, "id"));
                 }
                 match launch_via(js::text(get(s, "via"))) {
-                    Some(via) => r.launches.push(Launch {
+                    Some(via) => self.r.launches.push(Launch {
                         via,
                         id: display_or_empty(get(s, "id")),
                         started: display_or_empty(get(s, "started")),
                         place: Place::SessionLine {
-                            file: file.clone(),
+                            file: at.file.to_string(),
                             line,
                         },
                     }),
-                    None => r.launches_other = r.launches_other.saturating_add(1),
+                    None => self.r.launches_other = self.r.launches_other.saturating_add(1),
                 }
             }
         }
-        if typ == "user" && js::text(get(&o, "turnOrigin")) == Some("human") {
-            r.humans.push(t);
+        if typ == "user" && js::text(get(o, "turnOrigin")) == Some("human") {
+            self.r.humans.push(t);
         }
-        if typ == "user" && r.first_message.is_none() && is_message(&o, message) {
-            r.first_message = Some(FirstMessage {
-                typed_by_you: js::text(origin_of(&o)) == Some("human"),
+        if typ == "user" && self.r.first_message.is_none() && is_message(o, message) {
+            self.r.first_message = Some(FirstMessage {
+                typed_by_you: js::text(origin_of(o)) == Some("human"),
                 place: Place::SessionLine {
-                    file: file.clone(),
+                    file: at.file.to_string(),
                     line,
                 },
             });
         }
-        if truthy(get(&o, "toolDenialKind")) {
-            let by_hook = js::path(&o, &["permissionDecision", "source"]).and_then(Value::as_str)
+        if truthy(get(o, "toolDenialKind")) {
+            let by_hook = js::path(o, &["permissionDecision", "source"]).and_then(Value::as_str)
                 == Some("hook");
             if by_hook {
                 let content = message
@@ -790,17 +912,17 @@ pub fn read_transcript_seen(
                     .filter(|v| truthy(Some(v)));
                 let txt = content.map_or_else(|| "\"\"".to_string(), Value::to_string);
                 if let Some(h) = px.rx.hook.captures(&txt).and_then(|c| c.get(1)) {
-                    r.deny_t.push((t, h.as_str().to_string()));
+                    self.r.deny_t.push((t, h.as_str().to_string()));
                 }
             }
         }
-        if typ == "user" && message.is_some() && !truthy(get(&o, "isMeta")) {
-            r.last_stop = Some("user".to_string());
+        if typ == "user" && message.is_some() && !truthy(get(o, "isMeta")) {
+            self.r.last_stop = Some("user".to_string());
         }
         if typ == "assistant"
             && let Some(m) = message
         {
-            r.last_stop = Some(match get(m, "stop_reason") {
+            self.r.last_stop = Some(match get(m, "stop_reason") {
                 Some(Value::String(s)) if !s.is_empty() => s.clone(),
                 other if truthy(other) => display(other),
                 _ => "open".to_string(),
@@ -808,11 +930,11 @@ pub fn read_transcript_seen(
             if let Some(model) =
                 js::text(get(m, "model")).filter(|s| !s.is_empty() && !s.contains("synthetic"))
             {
-                r.model = model.replacen("claude-", "", 1);
+                self.r.model = model.replacen("claude-", "", 1);
             }
             if let (Some(u), Some(id)) = (get(m, "usage").filter(|v| truthy(Some(v))), &mid) {
                 let n = |k: &str| js::num(get(u, k));
-                usage.insert(
+                self.usage.insert(
                     id.clone(),
                     n("input_tokens")
                         + n("cache_creation_input_tokens")
@@ -826,15 +948,16 @@ pub fn read_transcript_seen(
                 }
                 let name = js::text(get(c, "name")).unwrap_or("");
                 let i = input_of(c, &null);
-                r.calls.push(t);
-                touch_parts(&mut r.uses, name, i, t, px);
+                self.r.calls.push(t);
+                touch_parts(&mut self.r.uses, name, i, t, px);
                 let cid = display(get(c, "id"));
                 if is_agent(name) {
-                    r.agents.push(t);
+                    self.r.agents.push(t);
                 }
                 if name.ends_with("start_session") {
-                    pend.insert(cid.clone(), Pending::Start(r.starts.len()));
-                    r.starts.push(StartCall {
+                    self.pend
+                        .insert(cid.clone(), Pending::Start(self.r.starts.len()));
+                    self.r.starts.push(StartCall {
                         t,
                         title: if truthy(get(i, "title")) {
                             display(get(i, "title"))
@@ -845,13 +968,13 @@ pub fn read_transcript_seen(
                     });
                 }
                 if name.ends_with("get_usage") {
-                    pend.insert(cid, Pending::Usage);
+                    self.pend.insert(cid, Pending::Usage);
                 }
                 if name.ends_with("update_plan") {
-                    update_plan(&mut r, i, t);
+                    update_plan(&mut self.r, i, t);
                 }
                 if name.ends_with("wrap_up") && truthy(get(i, "recap")) {
-                    r.wraps.push(Wrap {
+                    self.r.wraps.push(Wrap {
                         t,
                         text: display(get(i, "recap")),
                         ask: truthy(get(i, "ask")),
@@ -865,14 +988,14 @@ pub fn read_transcript_seen(
                     continue;
                 }
                 let key = display(get(c, "tool_use_id"));
-                if let Some(Pending::Start(k)) = pend.get(&key) {
+                if let Some(Pending::Start(k)) = self.pend.get(&key) {
                     let txt = match get(c, "content") {
                         Some(Value::String(s)) => s.clone(),
                         Some(v) => v.to_string(),
                         None => "undefined".to_string(),
                     };
                     if txt.contains("Started session")
-                        && let Some(s) = r.starts.get_mut(*k)
+                        && let Some(s) = self.r.starts.get_mut(*k)
                     {
                         s.ok = true;
                     }
@@ -880,9 +1003,253 @@ pub fn read_transcript_seen(
             }
         }
     }
-    r.tokens = usage.values().sum();
-    r.visits = visits_of(&raw_calls, &msgs, &usage);
-    r
+}
+
+// ---- The fold in the cache file (`cache.rs`): written and read back field by field, in this order --------------------
+
+fn put_place(e: &mut Enc, p: &Place) {
+    if let Place::SessionLine { file, line } = p {
+        e.bool(true);
+        e.str(file);
+        e.u64(*line);
+    } else {
+        e.bool(false);
+        e.opt_str(serde_json::to_string(p).ok().as_deref());
+    }
+}
+
+fn take_place(d: &mut Dec<'_>) -> Option<Place> {
+    if d.bool()? {
+        Some(Place::SessionLine {
+            file: d.str()?,
+            line: d.u64()?,
+        })
+    } else {
+        serde_json::from_str(&d.opt_str()??).ok()
+    }
+}
+
+const VIAS: [LaunchVia; 4] = [
+    LaunchVia::Launch,
+    LaunchVia::Fork,
+    LaunchVia::Clear,
+    LaunchVia::Compact,
+];
+
+fn put_marks(e: &mut Enc, v: &[(f64, String)]) {
+    e.len(v.len());
+    for (t, h) in v {
+        e.f64(*t);
+        e.str(h);
+    }
+}
+
+fn take_marks(d: &mut Dec<'_>) -> Option<Vec<(f64, String)>> {
+    d.list(|d| Some((d.f64()?, d.str()?)))
+}
+
+/// A transcript as the fold holds it: its `tokens` and `visits` are made by [`Fold::finish`], not kept.
+fn put_transcript(e: &mut Enc, r: &Transcript) {
+    e.f64(r.t0);
+    e.f64(r.t1);
+    for s in [&r.title, &r.model, &r.cwd, &r.launched_by] {
+        e.str(s);
+    }
+    e.len(r.launches.len());
+    for l in &r.launches {
+        e.len(VIAS.iter().position(|v| *v == l.via).unwrap_or(0));
+        e.str(&l.id);
+        e.str(&l.started);
+        put_place(e, &l.place);
+    }
+    e.u64(r.launches_other);
+    e.bool(r.first_message.is_some());
+    if let Some(m) = &r.first_message {
+        e.bool(m.typed_by_you);
+        put_place(e, &m.place);
+    }
+    e.len(r.starts.len());
+    for s in &r.starts {
+        e.f64(s.t);
+        e.str(&s.title);
+        e.bool(s.ok);
+    }
+    e.f64s(&r.agents);
+    e.f64s(&r.calls);
+    e.len(r.plan.len());
+    for p in &r.plan {
+        e.value(p.c.as_ref());
+        e.value(p.s.as_ref());
+    }
+    e.len(r.steps.len());
+    for (t, c) in &r.steps {
+        e.f64(*t);
+        e.value(c.as_ref());
+    }
+    e.len(r.wraps.len());
+    for w in &r.wraps {
+        e.f64(w.t);
+        e.str(&w.text);
+        e.bool(w.ask);
+    }
+    e.f64s(&r.humans);
+    put_marks(e, &r.deny_t);
+    put_marks(e, &r.hook_fail_t);
+    e.opt_str(r.last_stop.as_deref());
+    e.len(r.uses.len());
+    for (k, u) in &r.uses {
+        e.str(k);
+        for x in u {
+            e.f64(*x);
+        }
+    }
+}
+
+fn take_transcript(d: &mut Dec<'_>) -> Option<Transcript> {
+    Some(Transcript {
+        t0: d.f64()?,
+        t1: d.f64()?,
+        title: d.str()?,
+        model: d.str()?,
+        cwd: d.str()?,
+        launched_by: d.str()?,
+        launches: d.list(|d| {
+            Some(Launch {
+                via: *VIAS.get(d.len()?)?,
+                id: d.str()?,
+                started: d.str()?,
+                place: take_place(d)?,
+            })
+        })?,
+        launches_other: d.u64()?,
+        first_message: if d.bool()? {
+            Some(FirstMessage {
+                typed_by_you: d.bool()?,
+                place: take_place(d)?,
+            })
+        } else {
+            None
+        },
+        starts: d.list(|d| {
+            Some(StartCall {
+                t: d.f64()?,
+                title: d.str()?,
+                ok: d.bool()?,
+            })
+        })?,
+        agents: d.f64s()?,
+        calls: d.f64s()?,
+        plan: d.list(|d| {
+            Some(PlanEntry {
+                c: d.value()?,
+                s: d.value()?,
+            })
+        })?,
+        steps: d.list(|d| Some((d.f64()?, d.value()?)))?,
+        wraps: d.list(|d| {
+            Some(Wrap {
+                t: d.f64()?,
+                text: d.str()?,
+                ask: d.bool()?,
+            })
+        })?,
+        humans: d.f64s()?,
+        tokens: 0.0,
+        deny_t: take_marks(d)?,
+        hook_fail_t: take_marks(d)?,
+        last_stop: d.opt_str()?,
+        uses: d
+            .list(|d| Some((d.str()?, [d.f64()?, d.f64()?, d.f64()?, d.f64()?])))?
+            .into_iter()
+            .collect(),
+        visits: Vec::new(),
+    })
+}
+
+impl Fold {
+    /// Writes the fold into the cache file.
+    pub(crate) fn put(&self, e: &mut Enc) {
+        put_transcript(e, &self.r);
+        e.len(self.usage.len());
+        for (k, v) in &self.usage {
+            e.str(k);
+            e.f64(*v);
+        }
+        e.len(self.pend.len());
+        for (k, p) in &self.pend {
+            e.str(k);
+            match p {
+                Pending::Usage => e.bool(false),
+                Pending::Start(n) => {
+                    e.bool(true);
+                    e.len(*n);
+                }
+            }
+        }
+        e.opt_str(self.cur.as_deref());
+        e.len(self.raw_calls.len());
+        for c in &self.raw_calls {
+            e.f64(c.t);
+            e.opt_str(c.mid.as_deref());
+            e.str(&c.place);
+        }
+        e.len(self.msgs.len());
+        for (id, m) in &self.msgs {
+            e.str(id);
+            e.f64(m.t);
+            e.opt_str(m.place.as_deref());
+        }
+        e.bool(self.first_text);
+        e.u64(self.lines);
+    }
+
+    /// Reads back a fold written by [`Self::put`].
+    pub(crate) fn take(d: &mut Dec<'_>) -> Option<Self> {
+        let r = take_transcript(d)?;
+        let usage = d.list(|d| Some((d.str()?, d.f64()?)))?;
+        let pend = d.list(|d| {
+            let k = d.str()?;
+            let p = if d.bool()? {
+                Pending::Start(d.len()?)
+            } else {
+                Pending::Usage
+            };
+            Some((k, p))
+        })?;
+        let cur = d.opt_str()?;
+        let raw_calls = d.list(|d| {
+            Some(RawCall {
+                t: d.f64()?,
+                mid: d.opt_str()?,
+                place: d.str()?,
+            })
+        })?;
+        let msgs: Vec<(String, Msg)> = d.list(|d| {
+            Some((
+                d.str()?,
+                Msg {
+                    t: d.f64()?,
+                    place: d.opt_str()?,
+                },
+            ))
+        })?;
+        let msg_ix = msgs
+            .iter()
+            .enumerate()
+            .map(|(k, (id, _))| (id.clone(), k))
+            .collect();
+        Some(Self {
+            r,
+            usage: usage.into_iter().collect(),
+            pend: pend.into_iter().collect(),
+            cur,
+            raw_calls,
+            msgs,
+            msg_ix,
+            first_text: d.bool()?,
+            lines: d.u64()?,
+        })
+    }
 }
 
 #[cfg(test)]
