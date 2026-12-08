@@ -48,6 +48,9 @@
     ['P', 'the plan view'],
     ['Tab', 'every box and control in turn; Enter opens it']
   ];
+  // the screens that are built in this round (a renderer of their own); the rest are drawn plainly from the head's buttons
+  // but a control inside a screen that sends "screens:open" for them says that the screen is not built yet (R-094)
+  var BUILT = ['now', 'session', 'question', 'stop'];
   var ARG_KEYS = { s: 'session', q: 'query', layer: 'layer' };
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -109,6 +112,16 @@
     return { at: at, open: open, back: back, moved: moved, start: start, depth: function () { return stack.length; } };
   }
 
+  // the page's answer to the event "screens:open" ({ screen, args }): a built screen is opened through the router; any other
+  // control says in plain words that its screen is not built yet and does nothing else. { opened, message }
+  function answer(r, detail) {
+    var name = detail && detail.screen;
+    if (!isName(name)) return { opened: false, message: 'This control cannot open anything: it names no screen.' };
+    if (BUILT.indexOf(name) < 0) return { opened: false, message: 'The screen “' + TITLES[name] + '” is not built yet. Nothing was opened.' };
+    r.open(name, (detail && detail.args) || {});
+    return { opened: true, message: '' };
+  }
+
   // ---------- the keys the frame answers ----------
   // what a key does on the frame: 'keys' (open or close the sheet), 'closeKeys', 'back', or '' (not the frame's: the
   // picture's own keys act). `typing` is true in a text box.
@@ -165,7 +178,7 @@
   function slotted() { return Object.keys(slots); }
 
   var api = {
-    NAMES: NAMES, TITLES: TITLES, HEAD: HEAD, END: END, KEYS: KEYS, MARKS: MARKS,
+    NAMES: NAMES, BUILT: BUILT, answer: answer, TITLES: TITLES, HEAD: HEAD, END: END, KEYS: KEYS, MARKS: MARKS,
     parse: parse, format: format, router: router, keyAction: keyAction,
     markOf: markOf, headHtml: headHtml, marksHtml: marksHtml, keysHtml: keysHtml, plainHtml: plainHtml,
     slot: slot, renderer: renderer, slotted: slotted
