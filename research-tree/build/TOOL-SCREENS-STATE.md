@@ -496,8 +496,10 @@ sheet), S21 (after S4, S16), S23 last.
 **The line will not carry everything (17:23 UTC).** Counted: 196.4 + D5 8.84 + S15 4.92 + S22 11.08 + S11 6.71 + S9 15.33
 + S5 19.68 = **263.0 M**; running limits S9 merge 2 + S5 finish 4 = 269 M. Left under 305: about 36 M. Still to run at
 their limits: F5 8.4, its repairs (about 12), S12 11.9, S4 9.9, S13 8.9, S16 5.9, S21 8, S23 11 = about 76 M. The
-builders of this wave ran 1.3 to 2.8 times their limits. By the brief's order F5 comes first, then S12, S4; the rest
-waits for a word from the top session on the line.
+builders of this wave ran 1.3 to 2.8 times their limits. **The top session's word (17:2x UTC):** order (1) ts-F5 once S9 and S5
+have landed, (2) the repairs its breaking findings call for (S16's work brought forward where breaking), (3) ts-S23 into
+`C:/rust-work/ts-S23-program/`; S12, S4, S13 not before these. After ts-S23: S12, S4, S13, S21, the rest of S16, one more
+closing run; for those the line is **350 M**. A unit at its limit unfinished gets one finisher sized to what is left.
 
 **(D4's) Next, for whoever starts after the week's reset (10 December 06:00 UTC) or by a new word from him:** the four rows and
 copies above are ready; start them (prompt form of ts-S18's: kind and "tool screens ts-S<n>" in the description,
