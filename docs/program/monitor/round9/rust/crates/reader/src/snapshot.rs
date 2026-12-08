@@ -2,6 +2,7 @@
 //! (port of the part of the read step that reaches the page's data).
 
 use crate::app_records::{AppIndex, AppRecord};
+use crate::cache::{self, Cache, Dec, Enc, Got, Mark as FileMark};
 use crate::embedded::PartsIndex;
 use crate::error::{Diag, ReadError};
 use crate::js::{self, display_or_empty, get, truthy};
@@ -11,9 +12,7 @@ use crate::model::{
     Snapshot, Visit,
 };
 use crate::status::HelperSpan;
-use crate::transcript::{
-    RawVisit, Transcript, TranscriptCtx, read_transcript, read_transcript_seen, word_before_colon,
-};
+use crate::transcript::{Fold, FoldAt, RawVisit, Transcript, TranscriptCtx, word_before_colon};
 use regex::Regex;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -218,28 +217,258 @@ struct JobRead {
     pulse: Pulse,
 }
 
-/// Reads one job's file once: the transcript and, when the first page is read (`reminder` given), its `Pulse` from
-/// the same lines. The first page's port read lines with serde_json's own nesting limit, so a line read past it is not
-/// shown to the `Pulse`.
-fn read_job(job: &Job, px: &PartsIndex, reminder: Option<&Regex>) -> JobRead {
-    let mut d = Diag::default();
-    let mut pulse = Pulse::default();
-    let t = match reminder {
-        Some(rx) => {
-            read_transcript_seen(&job.path, &job.ctx, px, &mut d, &mut |line, o, nesting| {
-                if nesting == Nesting::Within {
-                    pulse.read(o, line, rx);
-                }
-            })
-        }
-        None => read_transcript(&job.path, &job.ctx, px, &mut d),
-    };
-    JobRead { t, d, pulse }
+/// A session file at the cache's last read of it (`cache.rs`): its mark, how it was read, the fold of its whole lines,
+/// the first page's reading of them (when the first page was read), and what was skipped in them.
+#[derive(Clone)]
+pub(crate) struct JobCache {
+    mark: FileMark,
+    ctx: TranscriptCtx,
+    fold: Fold,
+    pulse: Option<Pulse>,
+    skipped: u64,
+    notes: Vec<String>,
 }
 
-/// Reads every job's file once, on up to `MAX_READERS` threads ([`par_map`]); each read keeps its own notes.
-fn read_jobs(jobs: &[Job], px: &PartsIndex, reminder: Option<&Regex>) -> Vec<Option<JobRead>> {
-    par_map(jobs, |job| Some(read_job(job, px, reminder)))
+impl JobCache {
+    fn diag(&self) -> Diag {
+        Diag {
+            skipped: self.skipped,
+            notes: self.notes.clone(),
+        }
+    }
+
+    pub(crate) fn put(&self, e: &mut Enc) {
+        self.mark.put(e);
+        e.opt_str(self.ctx.kind.as_deref());
+        e.bool(self.ctx.research);
+        self.fold.put(e);
+        e.bool(self.pulse.is_some());
+        if let Some(p) = &self.pulse {
+            p.put(e);
+        }
+        e.u64(self.skipped);
+        e.strs(&self.notes);
+    }
+
+    pub(crate) fn take(d: &mut Dec<'_>) -> Option<Self> {
+        Some(Self {
+            mark: FileMark::take(d)?,
+            ctx: TranscriptCtx {
+                kind: d.opt_str()?,
+                research: d.bool()?,
+            },
+            fold: Fold::take(d)?,
+            pulse: if d.bool()? {
+                Some(Pulse::take(d)?)
+            } else {
+                None
+            },
+            skipped: d.u64()?,
+            notes: d.strs()?,
+        })
+    }
+}
+
+/// What a read of a job's file does to its place in the cache.
+enum Update {
+    Keep,
+    Replace(Box<JobCache>),
+    Drop,
+}
+
+/// A job's read, what it does to the cache, and the bytes it parsed (and whether the file was read whole).
+struct JobOut {
+    read: JobRead,
+    update: Update,
+    bytes: u64,
+    whole: bool,
+}
+
+/// Folds `bytes` of a file (whole lines, or last its unended line) into `fold` and, when the first page is read, into
+/// `pulse`, from the lines already folded.
+fn fold_into(
+    fold: &mut Fold,
+    pulse: &mut Option<Pulse>,
+    bytes: &[u8],
+    at: &FoldAt<'_>,
+    reminder: Option<&Regex>,
+    d: &mut Diag,
+) {
+    if bytes.is_empty() {
+        return;
+    }
+    let text = String::from_utf8_lossy(bytes);
+    match (pulse.as_mut(), reminder) {
+        (Some(p), Some(rx)) => fold.lines(&text, at, d, &mut |line, o, nesting| {
+            if nesting == Nesting::Within {
+                p.read(o, line, rx);
+            }
+        }),
+        _ => fold.lines(&text, at, d, &mut |_, _, _| {}),
+    }
+}
+
+/// Reads one job's file once: the transcript and, when the first page is read (`reminder` given), its `Pulse` from
+/// the same lines. The first page's port read lines with serde_json's own nesting limit, so a line read past it is not
+/// shown to the `Pulse`. With the cache's entry for the file (`last`), only what was added since is parsed; `keep`
+/// keeps the fold for the cache. The read is the same either way.
+fn read_job(
+    job: &Job,
+    px: &PartsIndex,
+    reminder: Option<&Regex>,
+    last: Option<&JobCache>,
+    keep: bool,
+) -> JobOut {
+    let last = last.filter(|c| c.ctx == job.ctx && c.pulse.is_some() == reminder.is_some());
+    let file = shown_path(&job.path);
+    let at = FoldAt {
+        path: &job.path,
+        file: &file,
+        ctx: &job.ctx,
+        px,
+    };
+    let none = |d: Diag| JobOut {
+        read: JobRead {
+            t: Fold::new(&job.ctx).into_transcript(),
+            d,
+            pulse: Pulse::default(),
+        },
+        update: Update::Drop,
+        bytes: 0,
+        whole: false,
+    };
+    let got = cache::read_since(&job.path, last.map(|c| &c.mark));
+    let mark = got.mark(last.map(|c| &c.mark));
+    let (mut entry, bytes, whole) = match (got, last) {
+        (Got::Missing, _) => return none(Diag::default()),
+        (Got::Failed(e), _) => {
+            let mut d = Diag::default();
+            d.note(format!("{}: not read: {e}", job.path.display()));
+            return none(d);
+        }
+        (Got::Same, Some(c)) => {
+            return JobOut {
+                read: JobRead {
+                    t: c.fold.finish(),
+                    d: c.diag(),
+                    pulse: c.pulse.clone().unwrap_or_default(),
+                },
+                update: Update::Keep,
+                bytes: 0,
+                whole: false,
+            };
+        }
+        (Got::Added(b, _), Some(c)) => (c.clone(), b, false),
+        (Got::Same | Got::Added(..), None) => return none(Diag::default()),
+        (Got::Whole(b, _), _) => (
+            JobCache {
+                mark: FileMark::default(),
+                ctx: job.ctx.clone(),
+                fold: Fold::new(&job.ctx),
+                pulse: reminder.map(|_| Pulse::default()),
+                skipped: 0,
+                notes: Vec::new(),
+            },
+            b,
+            true,
+        ),
+    };
+    let (done, rest) = bytes.split_at(cache::whole_lines(&bytes).min(bytes.len()));
+    let mut d = entry.diag();
+    if !keep {
+        fold_into(
+            &mut entry.fold,
+            &mut entry.pulse,
+            &bytes,
+            &at,
+            reminder,
+            &mut d,
+        );
+        return JobOut {
+            read: JobRead {
+                t: entry.fold.into_transcript(),
+                d,
+                pulse: entry.pulse.unwrap_or_default(),
+            },
+            update: Update::Drop,
+            bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+            whole,
+        };
+    }
+    fold_into(
+        &mut entry.fold,
+        &mut entry.pulse,
+        done,
+        &at,
+        reminder,
+        &mut d,
+    );
+    entry.skipped = d.skipped;
+    entry.notes.clone_from(&d.notes);
+    if let Some(m) = mark {
+        entry.mark = m;
+    }
+    let read = if rest.is_empty() {
+        JobRead {
+            t: entry.fold.finish(),
+            d,
+            pulse: entry.pulse.clone().unwrap_or_default(),
+        }
+    } else {
+        let (mut fold, mut pulse) = (entry.fold.clone(), entry.pulse.clone());
+        fold_into(&mut fold, &mut pulse, rest, &at, reminder, &mut d);
+        JobRead {
+            t: fold.into_transcript(),
+            d,
+            pulse: pulse.unwrap_or_default(),
+        }
+    };
+    JobOut {
+        read,
+        update: Update::Replace(Box::new(entry)),
+        bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+        whole,
+    }
+}
+
+/// Reads every job's file once, on up to `MAX_READERS` threads ([`par_map`]); each read keeps its own notes. With the
+/// cache, each file's read goes on from the cache's last read of it, and the cache then holds this read's files only.
+fn read_jobs(
+    jobs: &[Job],
+    px: &PartsIndex,
+    reminder: Option<&Regex>,
+    cache: Option<&mut Cache>,
+) -> Vec<Option<JobRead>> {
+    let Some(cache) = cache else {
+        return par_map(jobs, |job| {
+            Some(read_job(job, px, reminder, None, false).read)
+        });
+    };
+    let outs = {
+        let files = &cache.files;
+        par_map(jobs, |job| {
+            read_job(job, px, reminder, files.get(&job.path), true)
+        })
+    };
+    let mut kept: HashMap<PathBuf, JobCache> = HashMap::new();
+    let mut reads = Vec::new();
+    for (job, out) in jobs.iter().zip(outs) {
+        cache.stats.count(out.bytes, out.whole);
+        match out.update {
+            Update::Keep => {
+                if let Some(c) = cache.files.remove(&job.path) {
+                    kept.insert(job.path.clone(), c);
+                }
+            }
+            Update::Replace(c) => {
+                kept.insert(job.path.clone(), *c);
+            }
+            Update::Drop => {}
+        }
+        reads.push(Some(out.read));
+    }
+    cache.files = kept;
+    reads
 }
 
 /// A session from its reads, as the read step makes it; none only when its file was not read. A session whose
@@ -442,14 +671,15 @@ pub fn join_files(files: &[FileLink<'_>], records: &[AppRecord]) -> Vec<Joined> 
         .collect()
 }
 
-fn read_hook_logs_of(repo: &Path) -> HashMap<&'static str, HookLog> {
+fn read_hook_logs_of(repo: &Path, mut cache: Option<&mut Cache>) -> HashMap<&'static str, HookLog> {
     let mut scratch = Diag::default();
     let mut out = HashMap::new();
     for h in HOOKS {
-        let lines = read_jsonl(
-            &repo.join(".claude").join("logs").join(format!("{h}.jsonl")),
-            &mut scratch,
-        );
+        let path = repo.join(".claude").join("logs").join(format!("{h}.jsonl"));
+        let lines = match cache.as_deref_mut() {
+            Some(c) => cache::log_objects(c, &path, &mut scratch),
+            None => read_jsonl(&path, &mut scratch),
+        };
         let installed = if lines.is_empty() {
             0.0
         } else {
@@ -654,7 +884,7 @@ pub fn read_snapshot(
     px: &PartsIndex,
     diag: &mut Diag,
 ) -> Result<Snapshot, ReadError> {
-    read_all_files(sources, None, now_ms, px, diag)
+    read_all_files(sources, None, now_ms, px, diag, None)
 }
 
 /// Reads every stored session and its helpers, and what the first page reads: today's files joined into sessions by
@@ -670,7 +900,23 @@ pub fn read_snapshot_with(
     px: &PartsIndex,
     diag: &mut Diag,
 ) -> Result<Snapshot, ReadError> {
-    read_all_files(sources, Some(records), now_ms, px, diag)
+    read_all_files(sources, Some(records), now_ms, px, diag, None)
+}
+
+/// [`read_snapshot_with`], parsing only what changed in each file since `cache`'s last read (`cache.rs`): the same
+/// result, the cache then holding this read.
+///
+/// # Errors
+/// `ReadError::Io` when the folder of the sessions cannot be listed.
+pub fn read_snapshot_cached(
+    sources: &Sources,
+    records: &[AppRecord],
+    now_ms: f64,
+    px: &PartsIndex,
+    diag: &mut Diag,
+    cache: &mut Cache,
+) -> Result<Snapshot, ReadError> {
+    read_all_files(sources, Some(records), now_ms, px, diag, Some(cache))
 }
 
 /// The read; the first page's input is read only when the app's records are given (`Some`, which may be empty).
@@ -680,8 +926,9 @@ fn read_all_files(
     now_ms: f64,
     px: &PartsIndex,
     diag: &mut Diag,
+    mut cache: Option<&mut Cache>,
 ) -> Result<Snapshot, ReadError> {
-    let logs = read_hook_logs_of(&sources.repo);
+    let logs = read_hook_logs_of(&sources.repo, cache.as_deref_mut());
     // the first page's reading of each file needs the reminder pattern; without it the first page is read empty
     let reminder = Regex::new(REMINDER).ok();
     let pulse_rx = records.and(reminder.as_ref());
@@ -707,7 +954,7 @@ fn read_all_files(
                 listed.push(list_session(&dir.join(&f), &id, &dir, &mut jobs));
             }
         }
-        let mut reads = read_jobs(&jobs, px, pulse_rx);
+        let mut reads = read_jobs(&jobs, px, pulse_rx, cache);
         for f in &listed {
             paths.insert(
                 (folder_name(&f.folder_path), f.id.clone()),
@@ -858,7 +1105,7 @@ const SILENCE_MS: f64 = 60_000.0;
 const REMINDER: &str = r"(?s)<system-reminder>.*?</system-reminder>";
 
 /// One file's records as the first page reads them.
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 struct Pulse {
     t0: f64,
     t1: f64,
@@ -979,6 +1226,53 @@ impl Pulse {
         if js::num_truthy(t) && (typ == "user" || typ == "assistant") {
             self.stamps.push(t);
         }
+    }
+
+    /// Writes it into the cache file (`cache.rs`).
+    fn put(&self, e: &mut Enc) {
+        e.f64(self.t0);
+        e.f64(self.t1);
+        e.u64(self.t1_line);
+        e.f64(self.last_msg);
+        e.bool(self.turn_open);
+        e.str(&self.title);
+        e.str(&self.agent_name);
+        e.opt_str(self.first_text.as_deref());
+        e.f64s(&self.humans);
+        e.bool(self.wrap.is_some());
+        if let Some((t, ask, line)) = &self.wrap {
+            e.f64(*t);
+            e.str(ask);
+            e.u64(*line);
+        }
+        e.f64s(&self.stamps);
+        e.len(self.edges.len());
+        for (t, opens) in &self.edges {
+            e.f64(*t);
+            e.bool(*opens);
+        }
+    }
+
+    /// Reads back what [`Self::put`] wrote.
+    fn take(d: &mut Dec<'_>) -> Option<Self> {
+        Some(Self {
+            t0: d.f64()?,
+            t1: d.f64()?,
+            t1_line: d.u64()?,
+            last_msg: d.f64()?,
+            turn_open: d.bool()?,
+            title: d.str()?,
+            agent_name: d.str()?,
+            first_text: d.opt_str()?,
+            humans: d.f64s()?,
+            wrap: if d.bool()? {
+                Some((d.f64()?, d.str()?, d.u64()?))
+            } else {
+                None
+            },
+            stamps: d.f64s()?,
+            edges: d.list(|d| Some((d.f64()?, d.bool()?)))?,
+        })
     }
 
     /// The pauses between a turn's end and the next message to it, in ms (`measure.mjs` `pauses`, before rounding).

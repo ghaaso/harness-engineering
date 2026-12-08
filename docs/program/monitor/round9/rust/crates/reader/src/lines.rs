@@ -84,6 +84,200 @@ pub fn parse_line_nesting(line: &str) -> Result<(Value, Nesting), serde_json::Er
     }
 }
 
+// ---- The typed parse of a transcript line: only the fields the reader uses ----------------------------------------------
+
+/// The keys of a transcript line read by the fold of `transcript.rs` and the first page's `Pulse`; `message` is read
+/// with [`Slim::Message`]. Every other key (`toolUseResult`, `snapshot`, ...) is passed over unread.
+const LINE_KEYS: [&str; 14] = [
+    "timestamp",
+    "type",
+    "subtype",
+    "hookErrors",
+    "cwd",
+    "customTitle",
+    "agentName",
+    "sessions",
+    "sessionId",
+    "turnOrigin",
+    "origin",
+    "isMeta",
+    "toolDenialKind",
+    "permissionDecision",
+];
+/// The keys of a message read; `content` is read with [`Slim::Content`].
+const MESSAGE_KEYS: [&str; 4] = ["id", "model", "stop_reason", "usage"];
+/// The keys of a content item read: a tool call's name, id and input, a result's call id. Texts, thinking and results'
+/// content are passed over.
+const ITEM_KEYS: [&str; 5] = ["type", "name", "id", "tool_use_id", "input"];
+
+/// Where in a transcript line a value is: what of it is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Slim {
+    /// The line: [`LINE_KEYS`] and the message.
+    Line,
+    /// The message: [`MESSAGE_KEYS`] and the content.
+    Message,
+    /// The message's content: a text is passed over (read as an empty text), a list is read item by item.
+    Content,
+    /// One item of a content list: [`ITEM_KEYS`]; a text is passed over.
+    Item,
+    /// A value read whole.
+    Whole,
+}
+
+/// A key of an object being read: kept (its name), read by a narrower [`Slim`], or passed over unread (no text made).
+enum Key {
+    Keep(String),
+    Narrow(String, Slim),
+    Pass,
+}
+
+impl<'de> serde::de::DeserializeSeed<'de> for Slim {
+    type Value = Key;
+
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> Result<Key, D::Error> {
+        d.deserialize_str(self)
+    }
+}
+
+impl serde::de::Visitor<'_> for Slim {
+    type Value = Key;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a key")
+    }
+
+    fn visit_str<E>(self, k: &str) -> Result<Key, E> {
+        let narrow = match (self, k) {
+            (Self::Line, "message") => Some(Self::Message),
+            (Self::Message, "content") => Some(Self::Content),
+            _ => None,
+        };
+        let keys: &[&str] = match self {
+            Self::Line => &LINE_KEYS,
+            Self::Message => &MESSAGE_KEYS,
+            Self::Item => &ITEM_KEYS,
+            Self::Content | Self::Whole => &[],
+        };
+        Ok(match narrow {
+            Some(s) => Key::Narrow(k.to_string(), s),
+            None if keys.contains(&k) => Key::Keep(k.to_string()),
+            None => Key::Pass,
+        })
+    }
+}
+
+/// A value read at a place of a line ([`Slim`]).
+struct SlimValue(Slim);
+
+impl<'de> serde::de::DeserializeSeed<'de> for SlimValue {
+    type Value = Value;
+
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
+        if self.0 == Slim::Whole {
+            Value::deserialize(d)
+        } else {
+            d.deserialize_any(self)
+        }
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for SlimValue {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a JSON value")
+    }
+
+    fn visit_bool<E>(self, v: bool) -> Result<Value, E> {
+        Ok(Value::Bool(v))
+    }
+
+    fn visit_i64<E>(self, v: i64) -> Result<Value, E> {
+        Ok(Value::from(v))
+    }
+
+    fn visit_u64<E>(self, v: u64) -> Result<Value, E> {
+        Ok(Value::from(v))
+    }
+
+    fn visit_f64<E>(self, v: f64) -> Result<Value, E> {
+        Ok(Value::from(v))
+    }
+
+    fn visit_str<E>(self, v: &str) -> Result<Value, E> {
+        Ok(Value::String(match self.0 {
+            Slim::Content | Slim::Item => String::new(),
+            Slim::Line | Slim::Message | Slim::Whole => v.to_string(),
+        }))
+    }
+
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+        if self.0 != Slim::Content {
+            return Value::deserialize(serde::de::value::SeqAccessDeserializer::new(seq));
+        }
+        let mut out = Vec::new();
+        while let Some(v) = seq.next_element_seed(Self(Slim::Item))? {
+            out.push(v);
+        }
+        Ok(Value::Array(out))
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        if matches!(self.0, Slim::Content | Slim::Whole) {
+            return Value::deserialize(serde::de::value::MapAccessDeserializer::new(map));
+        }
+        let mut out = serde_json::Map::new();
+        while let Some(key) = map.next_key_seed(self.0)? {
+            match key {
+                Key::Keep(k) => {
+                    out.insert(k, map.next_value_seed(Self(Slim::Whole))?);
+                }
+                Key::Narrow(k, s) => {
+                    out.insert(k, map.next_value_seed(Self(s))?);
+                }
+                Key::Pass => {
+                    map.next_value::<serde::de::IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(Value::Object(out))
+    }
+}
+
+/// Whether a line may nest past serde_json's own limit: it has that many opening brackets, and outside strings.
+fn may_nest_past(line: &str) -> bool {
+    line.bytes().filter(|b| matches!(b, b'[' | b'{')).count() >= SERDE_DEPTH
+        && depth_of(line) >= SERDE_DEPTH
+}
+
+/// One transcript line as [`parse_line_nesting`] reads it, with only the fields the reader uses (the typed parse:
+/// message texts, thinking, tool results' content and other keys, most of a transcript's bytes, are passed over
+/// unread, never made into values). What it keeps has the value [`parse_line_nesting`] gives it: same numbers, same
+/// texts, the last of two equal keys. A line it cannot read, or that may nest past serde_json's limit, is read by
+/// [`parse_line_nesting`], so it fails, or is read past the limit, as there. The one difference: a line whose
+/// passed-over part holds what serde_json refuses only when it makes a value (a lone surrogate escape, a number out of
+/// range) is read here where [`parse_line_nesting`] skips it, as `JSON.parse` reads it.
+///
+/// # Errors
+/// The parse error of [`parse_line_nesting`] when the line is not one JSON value.
+pub fn parse_line_slim(line: &str) -> Result<(Value, Nesting), serde_json::Error> {
+    if may_nest_past(line) {
+        return parse_line_nesting(line);
+    }
+    let mut de = serde_json::Deserializer::from_str(line);
+    let read = serde::de::DeserializeSeed::deserialize(SlimValue(Slim::Line), &mut de)
+        .and_then(|v| de.end().map(|()| v));
+    match read {
+        Ok(v) => Ok((v, Nesting::Within)),
+        Err(_) => parse_line_nesting(line),
+    }
+}
+
 /// The objects of a JSON-lines file. A missing file yields none; a file that cannot be read is noted; a bad
 /// line is counted with its file and line number. A byte-order mark and `\r` are stripped; bytes that are not
 /// UTF-8 are replaced. Used for the hooks' logs, where a line read past a mark only adds an event.
@@ -170,7 +364,12 @@ impl Iterator for JsonLines<'_> {
 
 /// The objects of a text of JSON lines (`path` only names the file in the notes).
 pub fn parse_lines(text: &str, path: &Path, diag: &mut Diag) -> Vec<Value> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    parse_lines_at(text.strip_prefix('\u{feff}').unwrap_or(text), 1, path, diag)
+}
+
+/// The objects of a part of a JSON-lines text whose first line is line `first` (from 1), read as [`parse_lines`] reads
+/// them; a byte-order mark is not stripped here.
+pub fn parse_lines_at(text: &str, first: usize, path: &Path, diag: &mut Diag) -> Vec<Value> {
     let mut out = Vec::new();
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_end_matches('\r');
@@ -180,7 +379,12 @@ pub fn parse_lines(text: &str, path: &Path, diag: &mut Diag) -> Vec<Value> {
         match parse_line(line) {
             Ok(v) if v.is_object() => out.push(v),
             Ok(_) => {}
-            Err(e) => diag.skip(path, n.saturating_add(1), &format!("bad JSON line: {e}")),
+            Err(e) => Diag::skip(
+                diag,
+                path,
+                n.saturating_add(first),
+                &format!("bad JSON line: {e}"),
+            ),
         }
     }
     out
@@ -269,6 +473,55 @@ mod tests {
     #[test]
     fn brackets_inside_strings_do_not_count_as_nesting() {
         assert_eq!(depth_of("{\"a\":\"[[[\\\"]]\",\"b\":[{}]}"), 3);
+    }
+
+    #[test]
+    fn the_typed_parse_keeps_the_fields_read_as_the_whole_parse_reads_them_and_passes_over_the_rest()
+     {
+        let line = r#"{"type":"assistant","timestamp":"t","toolUseResult":{"big":[1,2]},"message":{"id":"m","model":"x","usage":{"output_tokens":2.5,"n":18446744073709551615},"content":[{"type":"text","text":"long"},{"type":"tool_use","id":"u","name":"Bash","input":{"command":"ls","n":[1,{"a":null}]}},"s"],"role":"assistant"},"type":"assistant2"}"#;
+        let full = parse_line(line).unwrap_or_default();
+        let slim = parse_line_slim(line).map(|(v, _)| v).unwrap_or_default();
+        let at = |v: &Value, p: &str| v.pointer(p).cloned();
+        assert_eq!(at(&slim, "/type"), Some(Value::from("assistant2")));
+        assert_eq!(at(&slim, "/toolUseResult"), None);
+        assert_eq!(at(&slim, "/message/role"), None);
+        for p in [
+            "/timestamp",
+            "/message/id",
+            "/message/usage",
+            "/message/content/1",
+        ] {
+            assert_eq!(at(&slim, p), at(&full, p), "{p}");
+            assert!(at(&slim, p).is_some(), "{p}");
+        }
+        assert_eq!(
+            at(&slim, "/message/content/0"),
+            Some(serde_json::json!({"type": "text"}))
+        );
+        assert_eq!(at(&slim, "/message/content/2"), Some(Value::from("")));
+    }
+
+    #[test]
+    fn a_line_the_typed_parse_cannot_read_is_read_as_the_whole_parse_reads_it() {
+        assert!(parse_line_slim("{broken").is_err());
+        assert!(parse_line_slim("[1]").is_ok_and(|(v, _)| v.is_array()));
+        let dup = r#"{"message":{"id":"a"},"message":{"id":"b"}}"#;
+        assert_eq!(
+            parse_line_slim(dup).ok().map(|(v, _)| v),
+            parse_line(dup).ok()
+        );
+        let ok = std::thread::Builder::new()
+            .stack_size(STACK_BYTES)
+            .spawn(|| {
+                let deep = format!("{}0{}", "[".repeat(300), "]".repeat(300));
+                let line = format!("{{\"toolUseResult\":{deep},\"type\":\"x\"}}");
+                let slim = parse_line_slim(&line);
+                slim.as_ref().is_ok_and(|(_, n)| *n == Nesting::Past)
+                    && slim.ok().map(|(v, _)| v) == parse_line(&line).ok()
+            })
+            .ok()
+            .and_then(|h| h.join().ok());
+        assert_eq!(ok, Some(true));
     }
 
     #[test]

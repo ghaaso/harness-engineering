@@ -1,5 +1,6 @@
 //! The hooks' own logs: one line to a hook call (port of `hookLine` and `readHookLogs` of the conversion).
 
+use crate::cache::{self, Cache};
 use crate::error::Diag;
 use crate::js::{self, display_or_empty, get, truthy};
 use crate::lines::read_jsonl;
@@ -45,6 +46,16 @@ pub fn hook_line(name: &str, line: &Value) -> Option<HookLine> {
 
 /// Every hook call of the `*.jsonl` logs of a folder, file by file; a line with no time is left out.
 pub fn read_hook_logs(dir: &Path, diag: &mut Diag) -> Vec<HookLine> {
+    read_hook_logs_with(dir, None, diag)
+}
+
+/// [`read_hook_logs`]; with the cache, each log's lines added since the cache's last read of it are the only ones
+/// parsed (`cache.rs`), and the result is the same.
+pub fn read_hook_logs_with(
+    dir: &Path,
+    mut cache: Option<&mut Cache>,
+    diag: &mut Diag,
+) -> Vec<HookLine> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .map(|rd| {
             rd.filter_map(Result::ok)
@@ -57,7 +68,12 @@ pub fn read_hook_logs(dir: &Path, diag: &mut Diag) -> Vec<HookLine> {
     let mut out = Vec::new();
     for f in &names {
         let name = f.strip_suffix(".jsonl").unwrap_or(f);
-        for o in read_jsonl(&dir.join(f), diag) {
+        let path = dir.join(f);
+        let objects = match cache.as_deref_mut() {
+            Some(c) => cache::log_objects(c, &path, diag),
+            None => read_jsonl(&path, diag),
+        };
+        for o in objects {
             let ms = js::num(get(&o, "t"));
             if let Some(h) = hook_line(name, &o)
                 && js::num_truthy(ms)

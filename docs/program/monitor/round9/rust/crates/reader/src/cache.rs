@@ -1,0 +1,739 @@
+//! The read cache (U1): what each session file and hook log gave at the last read, so a read parses only the bytes
+//! added since (a steady read costs what was appended), and the same kept in a file between starts, so a start parses
+//! in full only the files changed since the last run.
+//!
+//! A file is known by its path, its length, its time of last change, a check of its first bytes and a check of the
+//! bytes before the end of its last whole line. Same length and time: nothing is read. Longer, with both checks as
+//! they were: only the bytes after the last whole line are read. Anything else (shorter, rewritten, new): the whole
+//! file is read. A line not yet ended by a newline is read on every read and never kept, so a line half written
+//! when it is read is read again whole. The result of a read with the cache equals a read without it.
+
+use crate::error::{Diag, ReadError};
+use crate::snapshot::JobCache;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+/// The program's identifier (`tauri.conf.json`): the name of its own folder in the user's cache folder.
+pub const APP_ID: &str = "dev.harness.session-tool";
+/// The cache file's name in that folder.
+pub const CACHE_FILE: &str = "read-cache.bin";
+/// How many of a file's first bytes are checked.
+const HEAD_BYTES: u64 = 4_096;
+/// How many bytes before the end of the last whole line are checked.
+const NEAR_BYTES: u64 = 64;
+/// The cache file's first bytes.
+const MAGIC: &[u8; 4] = b"U1RC";
+/// The cache file's layout; a file of another layout or another build of the program is not used.
+const FORMAT: u64 = 1;
+/// The keys of a hook log's line the reader reads (`hooks::hook_line`, `read_hook_logs`, `snapshot::marks_of`).
+const HOOK_KEYS: [&str; 10] = [
+    "t", "session", "sess", "decision", "ev", "error", "agent", "ctx", "line", "what",
+];
+
+/// The folder where the program keeps its cache for the user whose home folder is `home`, found the way the desktop
+/// app's own framework finds it for any user: `<home>/AppData/Local/<id>` on Windows, `<home>/Library/Caches/<id>` on
+/// macOS, `$XDG_CACHE_HOME/<id>` (else `<home>/.cache/<id>`) elsewhere. A fixture's home gives the fixture's folder.
+#[must_use]
+pub fn cache_dir_of(home: &Path) -> PathBuf {
+    let base = if cfg!(target_os = "macos") {
+        home.join("Library").join("Caches")
+    } else if cfg!(windows) {
+        crate::app_data_of(home)
+    } else {
+        std::env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| home.join(".cache"))
+    };
+    base.join(APP_ID)
+}
+
+/// The cache file for the user whose home folder is `home` ([`cache_dir_of`]).
+#[must_use]
+pub fn cache_file_of(home: &Path) -> PathBuf {
+    cache_dir_of(home).join(CACHE_FILE)
+}
+
+/// What the last read parsed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReadStats {
+    /// Bytes of session files and hook logs given to the parser.
+    pub bytes_parsed: u64,
+    /// Session files and hook logs of which some bytes were parsed.
+    pub files_parsed: u64,
+    /// Of those, the ones read whole (new, rewritten or shrunk).
+    pub files_whole: u64,
+}
+
+impl ReadStats {
+    pub(crate) fn count(&mut self, bytes: u64, whole: bool) {
+        if bytes > 0 || whole {
+            self.bytes_parsed = self.bytes_parsed.saturating_add(bytes);
+            self.files_parsed = self.files_parsed.saturating_add(1);
+        }
+        if whole {
+            self.files_whole = self.files_whole.saturating_add(1);
+        }
+    }
+}
+
+/// What the reads of one run of the program keep: per session file its fold, per hook log its lines.
+#[derive(Default)]
+pub struct Cache {
+    pub(crate) files: HashMap<PathBuf, JobCache>,
+    logs: HashMap<PathBuf, LogEntry>,
+    logs_read: HashSet<PathBuf>,
+    pub(crate) stats: ReadStats,
+}
+
+impl Cache {
+    /// What the last read parsed.
+    #[must_use]
+    pub const fn stats(&self) -> ReadStats {
+        self.stats
+    }
+
+    /// How many files the cache holds.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.files.len().saturating_add(self.logs.len())
+    }
+
+    /// Whether it holds none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.logs.is_empty()
+    }
+
+    /// A read begins: its counts start at 0.
+    pub(crate) fn begin(&mut self) {
+        self.stats = ReadStats::default();
+        self.logs_read.clear();
+    }
+
+    /// A read ended: the logs it did not read are let go (session files are let go by the read of the files).
+    pub(crate) fn end(&mut self) {
+        let read = std::mem::take(&mut self.logs_read);
+        self.logs.retain(|p, _| read.contains(p));
+    }
+
+    /// The cache kept in `file` by an earlier run of this build of the program; an empty one when there is none, or
+    /// when it was written by another build or cannot be read (noted in `diag`; the read is then whole, never wrong).
+    pub fn load(file: &Path, diag: &mut Diag) -> Self {
+        let bytes = match std::fs::read(file) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            Err(e) => {
+                diag.note(format!("{}: read cache not read: {e}", file.display()));
+                return Self::default();
+            }
+        };
+        let mut d = Dec::new(&bytes);
+        match build_key().and_then(|key| Self::take(&mut d, key)) {
+            Some(c) => c,
+            None => {
+                diag.note(format!(
+                    "{}: read cache of another build or damaged, not used",
+                    file.display()
+                ));
+                Self::default()
+            }
+        }
+    }
+
+    /// Keeps the cache in `file` (its folder made when missing), written whole to a file beside it and then put in
+    /// its place, so a run stopped while writing leaves the last whole cache.
+    ///
+    /// # Errors
+    /// `ReadError::Io` when the folder or the file cannot be written, or this build cannot be told apart from another.
+    pub fn save(&self, file: &Path) -> Result<(), ReadError> {
+        let io = |source: std::io::Error| ReadError::Io {
+            path: file.to_path_buf(),
+            source,
+        };
+        let key = build_key().ok_or_else(|| {
+            io(std::io::Error::other(
+                "the program's own file cannot be read to tell its build",
+            ))
+        })?;
+        let mut e = Enc::default();
+        e.bytes(MAGIC);
+        e.u64(FORMAT);
+        e.u64(key);
+        let files: Vec<(&str, &JobCache)> = self
+            .files
+            .iter()
+            .filter_map(|(p, c)| Some((p.to_str()?, c)))
+            .collect();
+        e.len(files.len());
+        for (p, c) in files {
+            e.str(p);
+            c.put(&mut e);
+        }
+        let logs: Vec<(&str, &LogEntry)> = self
+            .logs
+            .iter()
+            .filter_map(|(p, l)| Some((p.to_str()?, l)))
+            .collect();
+        e.len(logs.len());
+        for (p, l) in logs {
+            e.str(p);
+            l.put(&mut e);
+        }
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(io)?;
+        }
+        let part = file.with_extension("part");
+        std::fs::write(&part, e.0).map_err(io)?;
+        std::fs::rename(&part, file).map_err(io)
+    }
+
+    fn take(d: &mut Dec<'_>, key: u64) -> Option<Self> {
+        if d.raw(MAGIC.len())? != MAGIC || d.u64()? != FORMAT || d.u64()? != key {
+            return None;
+        }
+        let mut c = Self::default();
+        for _ in 0..d.len()? {
+            let p = PathBuf::from(d.str()?);
+            c.files.insert(p, JobCache::take(d)?);
+        }
+        for _ in 0..d.len()? {
+            let p = PathBuf::from(d.str()?);
+            c.logs.insert(p, LogEntry::take(d)?);
+        }
+        d.done().then_some(c)
+    }
+}
+
+/// This build of the program: its format, its version, and the length and time of the program's own file. A cache
+/// of another build is not used, since a change of the code or of its embedded parts list changes what a read gives.
+fn build_key() -> Option<u64> {
+    let exe = std::env::current_exe().ok()?;
+    let meta = std::fs::metadata(exe).ok()?;
+    let mut h = Fnv::default();
+    h.add(&FORMAT.to_le_bytes());
+    h.add(env!("CARGO_PKG_VERSION").as_bytes());
+    h.add(&meta.len().to_le_bytes());
+    h.add(&modified_of(&meta).to_le_bytes());
+    Some(h.0)
+}
+
+// ---- A file's mark and what to read of it ------------------------------------------------------------------------
+
+/// FNV-1a, 64 bits: the same on every build and every machine (the check of a file's bytes kept between starts).
+struct Fnv(u64);
+
+impl Default for Fnv {
+    fn default() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl Fnv {
+    fn add(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0 ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+}
+
+fn hash(bytes: &[u8]) -> u64 {
+    let mut h = Fnv::default();
+    h.add(bytes);
+    h.0
+}
+
+/// A time of last change in ns since 1970 (0 when it cannot be told).
+fn modified_of(meta: &std::fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX))
+}
+
+/// What is known of a file at its last read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Mark {
+    /// The bytes read.
+    len: u64,
+    /// Its time of last change before the read.
+    modified: u64,
+    /// The check of its first `head_len` bytes.
+    head: u64,
+    head_len: u64,
+    /// The end of its last whole line (the byte after its newline).
+    pub(crate) offset: u64,
+    /// The check of the `near_len` bytes before `offset`.
+    near: u64,
+    near_len: u64,
+}
+
+impl Mark {
+    /// The mark of a file read whole: `bytes` from its start, `modified` its time before the read.
+    fn whole(bytes: &[u8], modified: u64) -> Self {
+        let head_len = to_u64(bytes.len()).min(HEAD_BYTES);
+        let offset = to_u64(whole_lines(bytes));
+        let mut m = Self {
+            len: to_u64(bytes.len()),
+            modified,
+            head: hash(bytes.get(..to_usize(head_len)).unwrap_or(&[])),
+            head_len,
+            offset: 0,
+            near: hash(&[]),
+            near_len: 0,
+        };
+        m.advance(bytes, 0, offset);
+        m
+    }
+
+    /// Moves the end of the last whole line to `offset`, `bytes` being the file's bytes from `from`.
+    fn advance(&mut self, bytes: &[u8], from: u64, offset: u64) {
+        if offset <= self.offset {
+            return;
+        }
+        let near_len = offset.min(NEAR_BYTES).min(offset.saturating_sub(from));
+        let end = to_usize(offset.saturating_sub(from));
+        let start = end.saturating_sub(to_usize(near_len));
+        self.near = hash(bytes.get(start..end).unwrap_or(&[]));
+        self.near_len = near_len;
+        self.offset = offset;
+    }
+}
+
+fn to_u64(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+fn to_usize(n: u64) -> usize {
+    usize::try_from(n).unwrap_or(usize::MAX)
+}
+
+/// The length of the whole lines at the start of `bytes`: up to and with the last newline.
+pub(crate) fn whole_lines(bytes: &[u8]) -> usize {
+    bytes
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .map_or(0, |k| k.saturating_add(1))
+}
+
+/// What a read of a file found.
+pub(crate) enum Got {
+    /// Unchanged since its mark, every line whole: nothing read.
+    Same,
+    /// Its bytes from the mark's offset (it only grew); the new mark's length and time.
+    Added(Vec<u8>, u64),
+    /// The whole file (new, rewritten or shrunk), with its time before the read.
+    Whole(Vec<u8>, u64),
+    /// No such file.
+    Missing,
+    /// It could not be read.
+    Failed(std::io::Error),
+}
+
+impl Got {
+    /// The mark after this read, from the last one (`None` for a file read whole).
+    pub(crate) fn mark(&self, last: Option<&Mark>) -> Option<Mark> {
+        match (self, last) {
+            (Self::Same, Some(m)) => Some(*m),
+            (Self::Added(bytes, modified), Some(m)) => {
+                let mut n = *m;
+                n.len = m.offset.saturating_add(to_u64(bytes.len()));
+                n.modified = *modified;
+                let to = m.offset.saturating_add(to_u64(whole_lines(bytes)));
+                n.advance(bytes, m.offset, to);
+                Some(n)
+            }
+            (Self::Whole(bytes, modified), _) => Some(Mark::whole(bytes, *modified)),
+            _ => None,
+        }
+    }
+}
+
+/// Reads what changed in the file at `path` since its mark `last` (the whole file when there is none).
+pub(crate) fn read_since(path: &Path, last: Option<&Mark>) -> Got {
+    let meta = match std::fs::metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Got::Missing,
+        Err(e) => return Got::Failed(e),
+    };
+    let modified = modified_of(&meta);
+    if let Some(m) = last {
+        if m.len == meta.len() && m.modified == modified && m.offset == m.len {
+            return Got::Same;
+        }
+        if meta.len() >= m.offset
+            && let Ok(Some(bytes)) = added(path, m)
+        {
+            return Got::Added(bytes, modified);
+        }
+    }
+    match std::fs::read(path) {
+        Ok(b) => Got::Whole(b, modified),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Got::Missing,
+        Err(e) => Got::Failed(e),
+    }
+}
+
+/// The bytes of a file after its mark's offset, when its first bytes and the bytes before the offset are as the mark
+/// has them; `None` when they are not.
+fn added(path: &Path, m: &Mark) -> std::io::Result<Option<Vec<u8>>> {
+    let mut f = std::fs::File::open(path)?;
+    let mut head = vec![0u8; to_usize(m.head_len)];
+    f.read_exact(&mut head)?;
+    if hash(&head) != m.head {
+        return Ok(None);
+    }
+    let mut near = vec![0u8; to_usize(m.near_len)];
+    f.seek(SeekFrom::Start(m.offset.saturating_sub(m.near_len)))?;
+    f.read_exact(&mut near)?;
+    if hash(&near) != m.near {
+        return Ok(None);
+    }
+    let mut rest = Vec::new();
+    f.read_to_end(&mut rest)?;
+    Ok(Some(rest))
+}
+
+// ---- Hook logs -------------------------------------------------------------------------------------------------
+
+/// A hook log at its last read: its objects up to its last whole line, kept with the keys the reader reads.
+#[derive(Debug, Clone, Default)]
+struct LogEntry {
+    mark: Mark,
+    /// The whole lines read (the number of the last one).
+    lines: u64,
+    objects: Vec<Value>,
+    skipped: u64,
+    notes: Vec<String>,
+}
+
+impl LogEntry {
+    fn diag(&self) -> Diag {
+        Diag {
+            skipped: self.skipped,
+            notes: self.notes.clone(),
+        }
+    }
+
+    fn put(&self, e: &mut Enc) {
+        self.mark.put(e);
+        e.u64(self.lines);
+        e.len(self.objects.len());
+        for o in &self.objects {
+            e.value(Some(o));
+        }
+        e.u64(self.skipped);
+        e.strs(&self.notes);
+    }
+
+    fn take(d: &mut Dec<'_>) -> Option<Self> {
+        Some(Self {
+            mark: Mark::take(d)?,
+            lines: d.u64()?,
+            objects: d.list(|d| d.value().flatten())?,
+            skipped: d.u64()?,
+            notes: d.strs()?,
+        })
+    }
+}
+
+/// An object of a hook log with only the keys the reader reads.
+fn slim_hook(mut o: Value) -> Value {
+    if let Some(m) = o.as_object_mut() {
+        m.retain(|k, _| HOOK_KEYS.contains(&k.as_str()));
+    }
+    o
+}
+
+/// The objects of a JSON-lines text of whole lines (and, last, the file's unended line) whose first line is line
+/// `first`: as `lines::read_jsonl` reads them (a byte-order mark at the file's start stripped, `\r` stripped, a bad line
+/// skipped and counted with its file and line).
+fn log_objects_of(text: &[u8], first: u64, path: &Path, diag: &mut Diag) -> Vec<Value> {
+    let text = String::from_utf8_lossy(text);
+    let text = if first == 1 {
+        text.strip_prefix('\u{feff}').unwrap_or(&text)
+    } else {
+        &text
+    };
+    crate::lines::parse_lines_at(text, to_usize(first), path, diag)
+        .into_iter()
+        .map(slim_hook)
+        .collect()
+}
+
+/// The objects of the hook log at `path` as `lines::read_jsonl` gives them (with only the keys the reader reads),
+/// parsing only what was added since the cache's last read of it; its skipped lines and notes go to `diag`.
+pub(crate) fn log_objects(cache: &mut Cache, path: &Path, diag: &mut Diag) -> Vec<Value> {
+    cache.logs_read.insert(path.to_path_buf());
+    let last = cache.logs.remove(path);
+    let got = read_since(path, last.as_ref().map(|l| &l.mark));
+    let mark = got.mark(last.as_ref().map(|l| &l.mark));
+    let (mut entry, bytes, whole) = match got {
+        Got::Missing => return Vec::new(),
+        Got::Failed(e) => {
+            diag.note(format!("{}: not read: {e}", path.display()));
+            return Vec::new();
+        }
+        Got::Same => match last {
+            Some(l) => {
+                let out = l.objects.clone();
+                diag.absorb(l.diag());
+                cache.logs.insert(path.to_path_buf(), l);
+                return out;
+            }
+            None => return Vec::new(),
+        },
+        Got::Added(b, _) => (last.unwrap_or_default(), b, false),
+        Got::Whole(b, _) => (LogEntry::default(), b, true),
+    };
+    cache.stats.count(to_u64(bytes.len()), whole);
+    let cut = whole_lines(&bytes);
+    let (done, rest) = bytes.split_at(cut.min(bytes.len()));
+    let mut d = entry.diag();
+    let more = log_objects_of(done, entry.lines.saturating_add(1), path, &mut d);
+    entry.objects.extend(more);
+    entry.lines = entry
+        .lines
+        .saturating_add(to_u64(done.iter().filter(|b| **b == b'\n').count()));
+    entry.skipped = d.skipped;
+    entry.notes.clone_from(&d.notes);
+    if let Some(m) = mark {
+        entry.mark = m;
+    }
+    let mut out = entry.objects.clone();
+    if !rest.is_empty() {
+        out.extend(log_objects_of(
+            rest,
+            entry.lines.saturating_add(1),
+            path,
+            &mut d,
+        ));
+    }
+    diag.absorb(d);
+    cache.logs.insert(path.to_path_buf(), entry);
+    out
+}
+
+// ---- The cache file's encoding -------------------------------------------------------------------------------------
+
+/// The cache file being written: numbers little-endian, a float by its bits (so `NaN` stays `NaN`), a text or a list
+/// led by its length, a JSON value as its text.
+#[derive(Default)]
+pub(crate) struct Enc(Vec<u8>);
+
+impl Enc {
+    fn bytes(&mut self, b: &[u8]) {
+        self.0.extend_from_slice(b);
+    }
+    pub(crate) fn u64(&mut self, v: u64) {
+        self.bytes(&v.to_le_bytes());
+    }
+    pub(crate) fn f64(&mut self, v: f64) {
+        self.u64(v.to_bits());
+    }
+    pub(crate) fn bool(&mut self, v: bool) {
+        self.0.push(u8::from(v));
+    }
+    pub(crate) fn len(&mut self, n: usize) {
+        self.u64(to_u64(n));
+    }
+    pub(crate) fn str(&mut self, s: &str) {
+        self.len(s.len());
+        self.bytes(s.as_bytes());
+    }
+    pub(crate) fn opt_str(&mut self, s: Option<&str>) {
+        self.bool(s.is_some());
+        if let Some(s) = s {
+            self.str(s);
+        }
+    }
+    pub(crate) fn strs(&mut self, v: &[String]) {
+        self.len(v.len());
+        for s in v {
+            self.str(s);
+        }
+    }
+    pub(crate) fn f64s(&mut self, v: &[f64]) {
+        self.len(v.len());
+        for x in v {
+            self.f64(*x);
+        }
+    }
+    pub(crate) fn value(&mut self, v: Option<&Value>) {
+        self.opt_str(v.map(Value::to_string).as_deref());
+    }
+}
+
+/// The cache file being read; every read is `None` past its end or on a value that is not what was written.
+pub(crate) struct Dec<'a> {
+    b: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Dec<'a> {
+    const fn new(b: &'a [u8]) -> Self {
+        Self { b, at: 0 }
+    }
+    fn raw(&mut self, n: usize) -> Option<&'a [u8]> {
+        let end = self.at.checked_add(n)?;
+        let s = self.b.get(self.at..end)?;
+        self.at = end;
+        Some(s)
+    }
+    fn done(&self) -> bool {
+        self.at == self.b.len()
+    }
+    pub(crate) fn u64(&mut self) -> Option<u64> {
+        Some(u64::from_le_bytes(self.raw(8)?.try_into().ok()?))
+    }
+    pub(crate) fn f64(&mut self) -> Option<f64> {
+        Some(f64::from_bits(self.u64()?))
+    }
+    pub(crate) fn bool(&mut self) -> Option<bool> {
+        match self.raw(1)? {
+            [0] => Some(false),
+            [1] => Some(true),
+            _ => None,
+        }
+    }
+    pub(crate) fn len(&mut self) -> Option<usize> {
+        usize::try_from(self.u64()?).ok()
+    }
+    pub(crate) fn str(&mut self) -> Option<String> {
+        let n = self.len()?;
+        String::from_utf8(self.raw(n)?.to_vec()).ok()
+    }
+    pub(crate) fn opt_str(&mut self) -> Option<Option<String>> {
+        if self.bool()? {
+            self.str().map(Some)
+        } else {
+            Some(None)
+        }
+    }
+    pub(crate) fn strs(&mut self) -> Option<Vec<String>> {
+        self.list(Self::str)
+    }
+    pub(crate) fn f64s(&mut self) -> Option<Vec<f64>> {
+        self.list(Self::f64)
+    }
+    /// A JSON value written by [`Enc::value`]: `Some(None)` when none was written.
+    pub(crate) fn value(&mut self) -> Option<Option<Value>> {
+        match self.opt_str()? {
+            Some(s) => serde_json::from_str(&s).ok().map(Some),
+            None => Some(None),
+        }
+    }
+    /// A list led by its length, each item read by `item`.
+    pub(crate) fn list<T>(
+        &mut self,
+        mut item: impl FnMut(&mut Self) -> Option<T>,
+    ) -> Option<Vec<T>> {
+        let n = self.len()?;
+        let mut out = Vec::new();
+        for _ in 0..n {
+            out.push(item(self)?);
+        }
+        Some(out)
+    }
+}
+
+impl Mark {
+    pub(crate) fn put(&self, e: &mut Enc) {
+        for v in [
+            self.len,
+            self.modified,
+            self.head,
+            self.head_len,
+            self.offset,
+            self.near,
+            self.near_len,
+        ] {
+            e.u64(v);
+        }
+    }
+
+    pub(crate) fn take(d: &mut Dec<'_>) -> Option<Self> {
+        Some(Self {
+            len: d.u64()?,
+            modified: d.u64()?,
+            head: d.u64()?,
+            head_len: d.u64()?,
+            offset: d.u64()?,
+            near: d.u64()?,
+            near_len: d.u64()?,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("u1-cache-{name}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn a_file_that_only_grew_gives_only_its_new_bytes() {
+        let p = temp("grew");
+        assert!(std::fs::write(&p, b"{\"a\":1}\n{\"b\"").is_ok());
+        let first = read_since(&p, None);
+        let mark = first.mark(None);
+        assert!(matches!(first, Got::Whole(ref b, _) if b.len() == 12));
+        assert!(mark.is_some_and(|m| m.offset == 8));
+        assert!(std::fs::write(&p, b"{\"a\":1}\n{\"b\":2}\n").is_ok());
+        let second = read_since(&p, mark.as_ref());
+        assert!(matches!(second, Got::Added(ref b, _) if b.as_slice() == b"{\"b\":2}\n"));
+        let mark = second.mark(mark.as_ref());
+        assert!(mark.is_some_and(|m| m.offset == 16 && m.len == 16));
+        assert!(matches!(read_since(&p, mark.as_ref()), Got::Same));
+        assert!(std::fs::remove_file(&p).is_ok());
+    }
+
+    #[test]
+    fn a_rewritten_or_shorter_file_is_read_whole() {
+        let p = temp("rewritten");
+        assert!(std::fs::write(&p, b"{\"a\":1}\n").is_ok());
+        let mark = read_since(&p, None).mark(None);
+        assert!(std::fs::write(&p, b"{\"z\":1}\n{\"b\":2}\n").is_ok());
+        assert!(matches!(read_since(&p, mark.as_ref()), Got::Whole(..)));
+        assert!(std::fs::write(&p, b"{}\n").is_ok());
+        assert!(matches!(read_since(&p, mark.as_ref()), Got::Whole(..)));
+        assert!(std::fs::remove_file(&p).is_ok());
+        assert!(matches!(read_since(&p, mark.as_ref()), Got::Missing));
+    }
+
+    #[test]
+    fn the_encoding_reads_back_what_was_written() {
+        let mut e = Enc::default();
+        e.f64(f64::NAN);
+        e.f64(-0.5);
+        e.opt_str(None);
+        e.strs(&["x".to_string(), "\u{e9}".to_string()]);
+        e.value(Some(&serde_json::json!({"a": [1, 2.5, "b"]})));
+        let mut d = Dec::new(&e.0);
+        assert!(d.f64().is_some_and(f64::is_nan));
+        assert!(d.f64().is_some_and(|x| x.to_bits() == (-0.5f64).to_bits()));
+        assert_eq!(d.opt_str(), Some(None));
+        assert_eq!(d.strs(), Some(vec!["x".to_string(), "\u{e9}".to_string()]));
+        assert_eq!(
+            d.value(),
+            Some(Some(serde_json::json!({"a": [1, 2.5, "b"]})))
+        );
+        assert!(d.done());
+        assert_eq!(d.u64(), None);
+    }
+
+    #[test]
+    fn the_cache_folder_is_the_users_own_under_the_home_given() {
+        let home = Path::new("C:/fixture/home");
+        let dir = cache_dir_of(home);
+        assert!(dir.ends_with(APP_ID));
+        if cfg!(windows) {
+            assert_eq!(dir, home.join("AppData").join("Local").join(APP_ID));
+        }
+        assert!(cache_file_of(home).ends_with(CACHE_FILE));
+    }
+}

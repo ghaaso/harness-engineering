@@ -1,6 +1,7 @@
 //! The reader: the session files to the page's data (level 1 of the Rust move). Design: `DESIGN.md`.
 pub mod app_records;
 pub mod asks;
+pub mod cache;
 pub mod convert;
 pub mod embedded;
 pub mod error;
@@ -69,6 +70,33 @@ pub fn read_all(args: &Args, diag: &mut Diag) -> Result<ToolData, ReadError> {
 /// # Errors
 /// A `ReadError` when the embedded inputs or the sessions folder cannot be read.
 pub fn read_all_from(args: &Args, app_data: &Path, diag: &mut Diag) -> Result<ToolData, ReadError> {
+    read_all_with(args, app_data, None, diag)
+}
+
+/// [`read_all`] with the read cache (`cache.rs`): each session file and hook log is parsed only from where `cache`'s
+/// last read of it ended (the whole file when it is new, rewritten or shorter), and the result is the same as
+/// [`read_all`]'s. Keep one cache for the reads of a run; [`cache::Cache::save`] and [`cache::Cache::load`] keep it
+/// between runs in [`cache::cache_file_of`] the home folder. `cache.stats()` then tells what this read parsed.
+///
+/// # Errors
+/// A `ReadError` when the embedded inputs or the sessions folder cannot be read.
+pub fn read_all_cached(
+    args: &Args,
+    cache: &mut cache::Cache,
+    diag: &mut Diag,
+) -> Result<ToolData, ReadError> {
+    cache.begin();
+    let data = read_all_with(args, &app_data_of(&args.home), Some(&mut *cache), diag);
+    cache.end();
+    data
+}
+
+fn read_all_with(
+    args: &Args,
+    app_data: &Path,
+    mut cache: Option<&mut cache::Cache>,
+    diag: &mut Diag,
+) -> Result<ToolData, ReadError> {
     let replay = embedded::replay()?;
     let px = embedded::parts_index()?;
     let store = args.home.join(".claude").join("projects");
@@ -78,8 +106,11 @@ pub fn read_all_from(args: &Args, app_data: &Path, diag: &mut Diag) -> Result<To
         only: args.folders.clone(),
     };
     let records = app_records::read_records(&app_records::record_folders(app_data), diag);
-    let snap = snapshot::read_snapshot_with(&sources, &records, args.now, &px, diag)?;
-    let hook_lines = hooks::read_hook_logs(&args.logs, diag);
+    let snap = match cache.as_deref_mut() {
+        Some(c) => snapshot::read_snapshot_cached(&sources, &records, args.now, &px, diag, c)?,
+        None => snapshot::read_snapshot_with(&sources, &records, args.now, &px, diag)?,
+    };
+    let hook_lines = hooks::read_hook_logs_with(&args.logs, cache, diag);
     let asks = asks::read_asks(&snap.sessions, &store, args.now - ASK_WINDOW_MS);
     Ok(convert::to_tool_data(
         &snap,
