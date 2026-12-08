@@ -502,3 +502,7 @@ of it start a successor" (record r58-1014).
   Left after the closing run: the eight units not started (S4, S5, S9, S11, S12, S13, S15, S16), which need a cap of
   his (about 59 M expected by the table, about 97 M at the measured 1.65 times, plus coordinators); the owed list in
   the state file; one level-2 run with his program closed; the picture for the Hooks place (tt2-0006), after his yes.
+- 12:03: his word on the week's line, answering the closing box: "Run them now" (record tt2-0007; ts-S18 and ts-S17
+  only). The background wait for the reset was stopped. Coordinator D4 was resumed by a message with his words (its
+  context kept, no fresh coordinator): ts-S18, then ts-S17 as kind run naming step 4.8. Meter at 12:03: five-hour
+  32 %, week 95 %, Fable week 56 %.
