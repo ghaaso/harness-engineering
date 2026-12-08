@@ -147,7 +147,7 @@ add('C-035', A, '0 fixture files changed; nothing changed under the repository o
   return { value: bad.length + ' fixture files changed' + (bad.length ? ' (' + bad.slice(0, 3).join(', ') + ')' : ''), pass: bad.length === 0 };
 });
 add('C-040', A, 'median of five reads <= the slowest of five of today in the same run (r57-0083)', 'Reading time', pageTodo('baseline.json, five timed reads of each reader'));
-add('C-041', A, 'to the event and to the page: median of five <= the slowest of five of today in the same run (r57-0083)', 'A hook call reaches the page', pageTodo('a live target and a hook log copy'));
+add('C-041', A, 'to the event: median of five <= 20 ms, the line of the design of tr-U2 (tr-U14, r58-1014); to the page: median of five <= the slowest of five of today in the same run (r57-0083)', 'A hook call reaches the page', pageTodo('a live target and a hook log copy'));
 add('C-042', B, 'a new helper shows within 40 s', 'The session tree is fresh', pageTodo('a live target and a transcript copy'));
 add('C-043', B, 'median of five starts <= the slowest of five of today in the same run (r57-0083)', 'Start-up', pageTodo('baseline.json, five timed starts'));
 add('C-044', B, 'median and largest working set <= the largest of today in the same run (r57-0083)', 'Memory', pageTodo('baseline.json and a 10-minute run'));

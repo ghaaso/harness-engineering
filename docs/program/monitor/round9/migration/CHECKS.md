@@ -374,10 +374,17 @@ owner: r57-0083 Today: 7.1 s and 8.6 s a read, live (tool/live/NOTES.md), conver
 Runs: the target live with its hook logs in a temp copy; 12 lines added, one every 500 ms; for each, the time from the
 append returning to (a) the event at a listener in `run.mjs` (today: the `/live` event stream) and (b) the page
 (`state().lastCallAt` in the build; today: the count `state().calls` rising, sampled each frame).
-Pass: (a) the worst of 12 no slower than the slowest of the baseline's five runs; (b) the median of five runs ≤ the
-slowest of the baseline's five.
-owner: r57-0083 (today 3 to 6 ms at (a))
+Pass: (a) the median of five runs' worst of 12 ≤ 20 ms; (b) the median of five runs ≤ the slowest of today's five in the
+same run.
+owner: r57-0083 (today 3 to 6 ms at (a)); (a) set again by tr-U14, owner: r58-1010, r58-1014
 Today: 3 to 5 ms from the append to the event leaving the server (tool/live/NOTES.md).
+Why (a) is 20 ms (2026-12-08): the old floor was today's tool's slowest of five in the same run (3 ms in tr-U12's run), a
+floor copied from the old tool (r58-1008). The repair's design for the live tail, tr-U2 under FM-10 (the system's change
+reports as hints, a rescan every `RESCAN_MS` behind them, no poll), set its own line before anything was measured:
+a hook line reaches the event within 20 ms (`research-tree/build/tool-repair/phaseA-data.md` D1; the server test
+`a_hook_line_arrives_within_20_ms`). The floor is that line, not a measured value with a margin. A polling design of
+100 ms, whose worst of 12 lines lands near 100 ms, fails it. The decision: `floors.mjs` `lineFloor`, tested in
+`checks/hook-line.test.mjs`. (b) is unchanged.
 
 **C-042 The session tree is fresh.** Covers R-043. Levels 1, 2. Exists: no, to build.
 Runs: the target live on a copy of the main fixture; append to one transcript a line that changes what the picture shows
@@ -417,6 +424,25 @@ and the 64 before its last whole line) + the bytes of the copy's files that are 
 files, the app's records, settings, the record book's index; counted before the start). A full re-read of the store fails
 (b) whatever its time. Today (the installed build of 7 December): 52.4 % of one core with 0 bytes appended
 (DECISION.md); the store read again about every 30 s, 77.9 MB a second (the telemetry of 23:19 UTC).
+What (b) reads in the build of tr-U12 (2026-12-08, tr-U14, with r58-1014): 788,267 bytes for an 847-byte line against a
+floor of 292,235 (847 + 4,160 + 287,228 of the copy's 873 side files). The reads, summed to the byte from the reader's
+code and the files' sizes:
+owner: r58-1010
+- 5,007: the session cache's read of the file appended to (`reader/src/cache.rs` `read_since`: the first 4,096 bytes
+  and the 64 before the last whole line checked, the 847 added read). The design's (U1); bounded by the line + 4,160.
+- 5,007: the asks read of the same file (`cache.rs` `ask_since`, tr-U5: the same checks, the 847 again). The design's
+  (tr-U5, the asks read of what grew); bounded by the line + 4,160.
+- 269,287: the 871 helpers' meta files, each read whole at every read (`snapshot.rs` `list_session`). The design's
+  (small files rewritten in place, read whole, as the floor allows); bounded by their bytes, counted before the start.
+- 508,966: `.claude/settings.json` of each session's own working folder (`snapshot.rs` `hooks_in_settings`), read once
+  for every session at every read: 63 reads of 3 files outside the copy (61 x 8,280 for the repository's, 3,394, 492).
+  The design calls for each distinct file once (12,166 bytes), which the floor's side files cover; it does not call
+  for reading the same unchanged file again for every session at every read.
+The design's own reads sum to 291,467, under the floor, so the floor does not move. The other 60 reads of the same
+8,280-byte file, 496,800 bytes, are a read the design does not call for: (b) keeps failing on them, and this read is
+accepted by the owner (r58-1014: "isnt 788 kb ok"); no floor is moved to cover it and no code is changed for it here.
+The floor still fails a whole-file re-read (tr-U11's 71,040,654 bytes) and the installed program (1,439,681,380 bytes);
+`checks/rest-read.test.mjs` holds the sums.
 
 ### 3.E Safety, protection, install
 

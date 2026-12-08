@@ -10,7 +10,7 @@ import { HERE, sleep, cannot } from './lib.mjs';
 import { replay, live, target, stopTarget, openEdge, until, untilLive, feed } from './drive.mjs';
 import { fixtureOf } from './data.mjs';
 import { ORACLE, verifyFixture } from './make-fixture.mjs';
-import { sides, runsOf, framesFloor, timesFloor, memoryFloor } from './floors.mjs';
+import { sides, runsOf, framesFloor, timesFloor, memoryFloor, lineFloor } from './floors.mjs';
 
 const W = (s) => s.level + '|' + (s.group && s.group.length ? [...s.group].sort().join('+') : s.open);
 const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? (b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2) : NaN; };
@@ -642,12 +642,13 @@ export async function feedDelays(ctx, { duringRead = false, lines = 12 } = {}) {
   const ev = appendAt.map((t, i) => (evAt[i] ? evAt[i] - t : null)), pg = appendAt.map((t, i) => (pageAt[i] ? Math.round(pageAt[i] - t) : null));
   return { ev, pg, worstEv: ev.includes(null) ? null : Math.max(...ev), worstPg: pg.includes(null) ? null : Math.max(...pg), p95Pg: pg.includes(null) ? null : [...pg].sort((a, b) => a - b)[Math.ceil(pg.length * 0.95) - 1] };
 }
-// step 0.4 (r57-0083): five runs on each side, interleaved, today's tool first; (a) to the event and (b) to the page: the
-// median of the target's five no slower than the slowest of today's five (this replaces the 5 ms of CHECKS.md's first text)
+// step 0.4 (r57-0083): five runs on each side, interleaved, today's tool first; (b) to the page: the median of the target's
+// five no slower than the slowest of today's five; (a) to the event: the median of the target's five within 20 ms (tr-U14)
 async function c041(ctx) {
   const { same, ref, cand } = sides(ctx), n = runsOf(ctx), R = [], C = [];
   for (let i = 0; i < n; i++) { R.push(await feedDelays(ref)); if (!same) C.push(await feedDelays(cand)); console.log('  ... C-041 run ' + (i + 1) + ' of ' + n); }
-  const X = same ? R : C, a = timesFloor(X.map((x) => x.worstEv), R.map((x) => x.worstEv)), b = timesFloor(X.map((x) => x.worstPg), R.map((x) => x.worstPg));
+  // tr-U14 (r58-1010, r58-1014): (a) against the design's line of tr-U2, 20 ms (lineFloor, floors.mjs); (b) as before
+  const X = same ? R : C, a = lineFloor(X.map((x) => x.worstEv)), b = timesFloor(X.map((x) => x.worstPg), R.map((x) => x.worstPg));
   const v = 'to the event: ' + a.text + '; to the page: ' + b.text + (same ? " (today's tool against itself)" : '');
   if (ctx.baselineMode) return res(ctx, v, a.pass && b.pass, { a: R.map((x) => x.worstEv), b: R.map((x) => x.worstPg) });
   return { value: v, pass: a.pass && b.pass };

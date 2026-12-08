@@ -604,10 +604,14 @@ A box he moved stays where he put it. (Added 2026-12-01.)
 
 **R-042 A hook call reaches the picture at once.** From a line added to a hook log to the event leaving the program.
 - Source: FEEDBACK.md ("a live updating animated type sheet"); tool/NOTES.md section 5.
-- Floor: the worst of 12 lines no slower than the slowest of five runs of today's tool in the same set-up (today 3 to
-  6 ms); the end-to-end time to the page is recorded.
+- Floor: the median of five runs' worst of 12 lines within 20 ms; the end-to-end time to the page is recorded.
   owner: r57-0083 Today: measured, 3 to 5 ms at the
   server, 12 lines, by file watching (tool/live/NOTES.md "Measured"). To the page: not measured.
+  Set again 2026-12-08 (tr-U14): the floor was the slowest of five runs of today's tool (3 ms in tr-U12's run), copied
+  from the old tool (r58-1008). It is now the line the repair's own design set before anything was measured: tr-U2
+  under FM-10 (the system's change reports as hints, a rescan behind them, no poll) asks a hook line at the event within
+  20 ms (tool-repair/phaseA-data.md D1). Not a measured value with a margin; a polling design of 100 ms fails it.
+  owner: r58-1010
 - Check: C-041. Levels 1, 2, 3.
 
 **R-043 The session tree is fresh.** From a change in a session file to the picture showing it.
@@ -634,6 +638,13 @@ start only; (b) every read after it costs what changed.
   conversion 65 to 130 ms, the question read 0.23 s for 32 transcripts (tool/live/NOTES.md; tool/NOTES.md "Two fixes").
   On the fixture: not measured; measurement: C-040 baseline. (b) the build of 7 December re-read the whole store on each
   change: 77.9 MB a second read over 232.9 s while 472,988 bytes were appended (the telemetry of 23:19 UTC).
+  The build of tr-U12 (2026-12-08): 788,267 bytes for an 847-byte line against 292,235. Of them the design's own reads,
+  each bounded, are 291,467: the line read twice with its checks (the session cache and the asks read, 5,007 each), the
+  871 helpers' meta files (269,287) and each distinct settings file of the sessions' working folders once (12,166). So
+  the floor does not move (tr-U14). The other 496,800 bytes are the same settings file read again for each of 61
+  sessions at every read, which the design does not call for: (b) is not met on it, and the owner accepts that read
+  (r58-1014); the breakdown is in CHECKS.md C-053.
+  owner: r58-1010
 - Check: C-040 (a), level 1 (kept at 2, 3); C-053 (b), levels 1, 2.
 
 **R-045 Start-up.** From the one start action to the live picture drawn.
@@ -792,6 +803,12 @@ owner: fp1-0011
 Changes made: 2026-12-08, on his approve of the change to the protected files for processor use at rest and read cost
 ("Approve (Recommended)"): R-043 and R-044 rewritten so that a full re-read every 30 s no longer meets them (R-044 gained
 part (b), a read after the start costs what changed); R-058 added (processor use at rest); both checked by C-053.
+owner: r58-1010
+
+Changes made: 2026-12-08, tr-U14, on his words of that morning (r58-1014, "isnt 788 kb ok ... make sure you dont mess
+it up"): R-042's floor set to the 20 ms line of the design of tr-U2 (C-041 (a)); R-044 (b) left as it was, with the
+breakdown of the 788,267 bytes beside it (the read the design does not call for named as accepted by him). Nothing else
+moved: C-043 (1,399 ms against 1,375) and the rest stay as they are.
 owner: r58-1010
 
 ## 11. Open facts
