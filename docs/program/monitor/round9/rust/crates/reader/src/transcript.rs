@@ -7,6 +7,7 @@ use crate::error::Diag;
 use crate::js::{self, display, display_or_empty, get, truthy};
 use crate::lines::{Nesting, parse_line_nesting, parse_line_slim};
 use crate::model::{Card, Launch, LaunchVia, Place, PlanEntry, Said, SaidFacts, Wrap};
+use crate::refusals::{MsgTokens, Ran, ShellWait};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -96,6 +97,8 @@ pub struct Transcript {
     /// Part id to [read, write, named, first use].
     pub uses: BTreeMap<String, [f64; 4]>,
     pub visits: Vec<RawVisit>,
+    /// Its tokens per message, refused calls, commits, checks and meter readings (ts-S5).
+    pub ran: Ran,
 }
 
 /// The first message of a transcript (`measure.mjs` `firstUser`): where it is and whether it is marked as typed by
@@ -121,6 +124,8 @@ impl FirstMessage {
 enum Pending {
     Usage,
     Start(usize),
+    /// A shell call whose result tells a commit or a check's outcome.
+    Shell(ShellWait),
 }
 
 #[derive(Debug, Clone)]
@@ -829,6 +834,10 @@ impl Fold {
         if js::text(get(o, "type")) == Some("attachment") {
             return true;
         }
+        // a stop's hook summary: which of its errors are refusals (`failedHookErrorIndexes`, ts-S5)
+        if js::text(get(o, "subtype")) == Some("stop_hook_summary") {
+            return true;
+        }
         if js::text(get(o, "type")) != Some("user") {
             return false;
         }
@@ -840,12 +849,10 @@ impl Fold {
             .filter(|x| js::text(get(x, "type")) == Some("tool_result"))
             .collect();
         if !results.is_empty() {
-            return results.iter().any(|x| {
-                matches!(
-                    self.pend.get(&display(get(x, "tool_use_id"))),
-                    Some(Pending::Start(_))
-                )
-            });
+            // a result read for its text: a session's start, the meter's reading, a commit or a check's outcome
+            return results
+                .iter()
+                .any(|x| self.pend.contains_key(&display(get(x, "tool_use_id"))));
         }
         if truthy(get(o, "isMeta")) {
             return false;
@@ -864,16 +871,38 @@ impl Fold {
         let mut r = self.r.clone();
         r.tokens = self.usage.values().sum();
         r.visits = visits_of(&self.raw_calls, &self.msgs, &self.usage);
+        r.ran.msg_tokens = self.msg_tokens();
         r
     }
 
     /// [`Self::finish`], the fold let go.
     #[must_use]
     pub fn into_transcript(self) -> Transcript {
+        let msg_tokens = self.msg_tokens();
         let mut r = self.r;
         r.tokens = self.usage.values().sum();
         r.visits = visits_of(&self.raw_calls, &self.msgs, &self.usage);
+        r.ran.msg_tokens = msg_tokens;
         r
+    }
+
+    /// Each message's tokens, once per message id, with the time of its first line (ts-S5): the count `tokens` sums.
+    fn msg_tokens(&self) -> Vec<MsgTokens> {
+        let mut out: Vec<MsgTokens> = self
+            .usage
+            .iter()
+            .map(|(id, tokens)| MsgTokens {
+                id: id.clone(),
+                ms: self
+                    .msg_ix
+                    .get(id)
+                    .and_then(|k| self.msgs.get(*k))
+                    .map_or(f64::NAN, |(_, m)| m.t),
+                tokens: *tokens,
+            })
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
     }
 
     /// Folds one object of the file, read at line `line`.
@@ -896,6 +925,13 @@ impl Fold {
                     .hook_fail_t
                     .push((t, hook_name(px, &norm(&display(Some(e))))));
             }
+        }
+        if typ == "system" && js::text(get(o, "subtype")) == Some("stop_hook_summary") {
+            let place = Place::SessionLine {
+                file: at.file.to_string(),
+                line,
+            };
+            self.r.ran.stop_summary(o, t, &place);
         }
         if typ == "attachment"
             && let Some(a) = get(o, "attachment")
@@ -979,7 +1015,12 @@ impl Fold {
                 {
                     self.r.launched_by = display_or_empty(get(s, "id"));
                 }
-                match launch_via(js::text(get(s, "via"))) {
+                let via = launch_via(js::text(get(s, "via")));
+                // a fork, clear or compact continues another file: the messages it copies are that file's (ts-S5)
+                if via.is_some_and(|v| v != LaunchVia::Launch) {
+                    self.r.ran.derived = true;
+                }
+                match via {
                     Some(via) => self.r.launches.push(Launch {
                         via,
                         id: display_or_empty(get(s, "id")),
@@ -1041,6 +1082,11 @@ impl Fold {
                 if !h.is_empty() {
                     self.r.deny_t.push((t, h));
                 }
+                let place = Place::SessionLine {
+                    file: at.file.to_string(),
+                    line,
+                };
+                self.r.ran.denial(o, t, &place);
             }
         }
         if typ == "user" && message.is_some() && !truthy(get(o, "isMeta")) {
@@ -1078,6 +1124,7 @@ impl Fold {
                 self.r.calls.push(t);
                 touch_parts(&mut self.r.uses, name, i, t, px);
                 let cid = display(get(c, "id"));
+                self.r.ran.call(name, &cid, i, t);
                 if is_agent(name) {
                     self.r.agents.push(t);
                     self.r.agent_calls.push(AgentCall {
@@ -1101,6 +1148,13 @@ impl Fold {
                         if is_file_target(&target) {
                             self.r.wrote.push((target, t, "shell"));
                         }
+                    }
+                    let place = Place::SessionLine {
+                        file: at.file.to_string(),
+                        line,
+                    };
+                    if let Some(wait) = self.r.ran.shell(cmd, t, &place) {
+                        self.pend.insert(cid.clone(), Pending::Shell(wait));
                     }
                 }
                 if let Some(tool) = read_tool(name) {
@@ -1166,6 +1220,20 @@ impl Fold {
                     continue;
                 }
                 let key = display(get(c, "tool_use_id"));
+                let here = || Place::SessionLine {
+                    file: at.file.to_string(),
+                    line,
+                };
+                match self.pend.get(&key) {
+                    Some(Pending::Usage) => self.r.ran.usage_result(c, t, &here()),
+                    // a refused call did not run: its result says nothing of a commit or a check
+                    Some(Pending::Shell(wait)) if !truthy(get(o, "toolDenialKind")) => {
+                        let wait = *wait;
+                        self.pend.remove(&key);
+                        self.r.ran.shell_result(wait, c, t, &here());
+                    }
+                    _ => {}
+                }
                 if let Some(Pending::Start(k)) = self.pend.get(&key) {
                     let txt = match get(c, "content") {
                         Some(Value::String(s)) => s.clone(),
@@ -1469,6 +1537,7 @@ fn put_transcript(e: &mut Enc, r: &Transcript) {
             e.f64(*x);
         }
     }
+    crate::refusals::put_ran(e, &r.ran);
 }
 
 fn take_transcript(d: &mut Dec<'_>) -> Option<Transcript> {
@@ -1544,6 +1613,7 @@ fn take_transcript(d: &mut Dec<'_>) -> Option<Transcript> {
             .into_iter()
             .collect(),
         visits: Vec::new(),
+        ran: crate::refusals::take_ran(d)?,
     })
 }
 
@@ -1560,9 +1630,14 @@ impl Fold {
         for (k, p) in &self.pend {
             e.str(k);
             match p {
-                Pending::Usage => e.bool(false),
+                Pending::Usage => e.len(0),
                 Pending::Start(n) => {
-                    e.bool(true);
+                    e.len(1);
+                    e.len(*n);
+                }
+                Pending::Shell(ShellWait::Commit) => e.len(2),
+                Pending::Shell(ShellWait::Check(n)) => {
+                    e.len(3);
                     e.len(*n);
                 }
             }
@@ -1590,10 +1665,12 @@ impl Fold {
         let usage = d.list(|d| Some((d.str()?, d.f64()?)))?;
         let pend = d.list(|d| {
             let k = d.str()?;
-            let p = if d.bool()? {
-                Pending::Start(d.len()?)
-            } else {
-                Pending::Usage
+            let p = match d.len()? {
+                0 => Pending::Usage,
+                1 => Pending::Start(d.len()?),
+                2 => Pending::Shell(ShellWait::Commit),
+                3 => Pending::Shell(ShellWait::Check(d.len()?)),
+                _ => return None,
             };
             Some((k, p))
         })?;

@@ -23,8 +23,9 @@ fn new_keys() -> Vec<&'static str> {
 }
 
 /// The fields the read fills, as a reason when the source is not there (ts-S2): written with that reason, never left
-/// to read as not sent. The word and the stretch while he was away (ts-S3) likewise.
-const FILLED: [&str; 7] = [
+/// to read as not sent. The word and the stretch while he was away (ts-S3) likewise, and the tokens, cap, commits,
+/// checks, refusals and meter (ts-S5).
+const FILLED: [&str; 14] = [
     "reports",
     "asks",
     "firstMessage",
@@ -32,6 +33,13 @@ const FILLED: [&str; 7] = [
     "planBar",
     "word",
     "stretch",
+    "cap",
+    "treeTokens",
+    "commits",
+    "checks",
+    "refusals",
+    "meter",
+    "tokens24h",
 ];
 
 fn planted() -> Snapshot {
