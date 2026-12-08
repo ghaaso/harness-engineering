@@ -594,3 +594,29 @@ for the drag repair before the rename and is unused. Rule: counted about 279 M (
 | ts-F4 lines by session, spacing | running | | |
 | ts-F8 drag anywhere | running | | |
 | ts-F7 one head | running | | |
+
+**ts-F7 one head landed 17:58 UTC as cfc5627d** (u/ts-F7 82bca75a): with the screens head loaded the old Now/History,
+All sessions/Hooks, Narrower, Jump and clock are not drawn; failure facts name sessions by title. `glue/js/head.test.mjs`
+3 tests fail before, pass after (static, no browser). Hidden, not replaced: History switch, All sessions/Hooks, Narrower,
+Jump, clock, the place text (their keys still run). One FM-05 refusal of its own stray command, stopped. 1.24 M (limit 5).
+
+**The top session's word after his tt2-0013 ("6 hours for a simple tool like this?? wtf"), replacing the order above:**
+(1) S12, S4, S13, S21 now beside the repairs (S13 on the contract's planted data, not waiting for S4); (2) when B1, B2, B3
+have landed, one short helper (build, Sonnet, 2 M) rebuilds the Wasm pair, renews the stamp, lands it, and makes the plain
+release build into `C:/rust-work/ts-P1-program/`; one line to "main"; the top session puts it on 7463; (3) the look (row
+`ts-F6.json`, analyse, Opus, 3 M) opens http://127.0.0.1:7463/ and writes `findings/F6-live-page.md`; its breaking points
+small repairs at once; (4) when the four units and those repairs have landed, the same release build into
+`C:/rust-work/ts-P2-program/`; (5) ts-S23 once, at the very end, lane 1.
+
+Meter 17:59 UTC: five-hour 62 %, week 78 %. Memory 4.2 GB, disk 67 GB. **Started 18:00 UTC** from build cfc5627d, each on a
+warm folder of a landed unit: ts-S12 (build, Sonnet, 11.9 M, target-ts-F2), ts-S4 (build-invariant, Opus, 9.9 M,
+target-ts-F3), ts-S13 (build, Sonnet, 8.9 M, target-tr-U10; needs changed to S18 only), ts-S21 (build-invariant, Opus, 8 M,
+target-tr-U9; needs F3 and F7: its index.html hook lines follow B3, which has landed). Counted at 18:00 UTC: 268.2 + 0.38
++ F5 8.81 + F7 1.24 + D6 5.58 = **284.2 M**; running limits 59 M: 343.2 M. **Does not fit 350 M:** still to come P1 2,
+look 3, P2 2, S23 11, rest of S16 5.9 and the look's repairs: at least 367 M. Told to the top session at 18:00 UTC.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| ts-F7 one head | landed | 1.24 M (limit 5) | cfc5627d |
+| ts-F4, ts-F8 | running | | |
+| ts-S12, ts-S4, ts-S13, ts-S21 | running | | |
