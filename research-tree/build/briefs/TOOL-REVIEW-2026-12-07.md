@@ -513,3 +513,15 @@ of it start a successor" (record r58-1014).
   so about 305 M for the screens in all against the 205 M first set. They start only after ts-S17 has reported (the
   closing run needs a quiet build line), which leaves him time to correct the reading. If the plan's allowance runs
   out, the report says so.
+- 13:13: the closing run ts-S17 handed back (landed 33fe035f, `build` at 018cf080, 6.78 M; `tool-screens/handback/ts-S17.md`).
+  **Breaking: the page is dead.** `front/index.html` line 699 (ts-F2) holds a pattern that is not closed, so the whole
+  page script fails to parse; confirmed by the top session in the landing copy. No unit's tests loaded the page, so it
+  passed every landing. The program `C:/rust-work/ts-S17-program/session-tool.exe` therefore shows a dead page. Suite:
+  1,222 pass, the four owed fail. Level 2: 37 of 119 hold; 23 fail on the dead page, 27 not judged (the port his
+  program holds), 5 need an installer, 15 had no reader data. Met: steady read 291,467 bytes (C-053 holds now), second
+  start 0.27 GB read, rest 1.2 %. Not met: 20 % in the first window after the first read. No screenshots of screens.
+  Owed: C-101.b and C-116 bodies, two lines of the protected list (a gate refused a run helper), the page line.
+- 13:14: D4 resumed by message: ts-S19 (the pattern repaired and a standing test that every page script compiles;
+  build, Sonnet, limit 3 M), then ts-S20 (a short closing run: program rebuilt into `C:/rust-work/ts-S20-program/`,
+  the page loaded with its console read, screenshots, level 2 again; limit 7 M). Screens counted about 187.2 M of
+  205 M before them. Meter at 12:46: week 97 %. The eight units not started wait behind this.
