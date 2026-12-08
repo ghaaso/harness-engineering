@@ -447,6 +447,11 @@ five-hour 9 % (reset 22:00), week 69 % (reset 10 December 06:00). Disk 80 GB, me
 | ts-S5 tokens, caps, refusals | running | | |
 | ts-S11 away, hand over | running | | |
 | ts-S15 older, keys | running | | |
+| ts-S22 owed check bodies (node lane) | first start refused by the migration gate ("its prompt (or a brief it names) must name rust-best-practices (skill R of step 5.9)"); by the top session's word started once more 17:1x UTC with skill R named (build-invariant, Opus, 4 M; copy from 2b2b2d87). Meter before it: five-hour 40 %, week 73 % | | |
+
+Rows written for the later units (limit = expected x 1.65, or as given): `rust-plan/ts-S12.json` (11.9 M, after S5),
+`ts-S4.json` (9.9 M, after S5), `ts-S13.json` (8.9 M, after S4), `ts-S16.json` (5.9 M, after S9), `ts-S21.json` (8 M,
+after S4 and S16: reader and index.html), `ts-S23.json` (run, step 4.8, 11 M, last). Copies are made at each start.
 
 **(D4's) Next, for whoever starts after the week's reset (10 December 06:00 UTC) or by a new word from him:** the four rows and
 copies above are ready; start them (prompt form of ts-S18's: kind and "tool screens ts-S<n>" in the description,

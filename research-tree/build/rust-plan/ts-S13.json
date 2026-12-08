@@ -1,0 +1,49 @@
+{
+ "unit": "ts-S13",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "note": "coordinator D5 (a helper of the top session), 2026-12-08; limit = expected x 1.65 unless the top session gave one; under the owner words tt2-0008 and tt2-0009 (line 305 M)",
+ "parent": "r58-1012, r58-1011, r58-1007 (code tests only), r58-1014 and r58-1008 (no mechanism to pass a check), tt2-0008, tt2-0009",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06",
+  "FM-15"
+ ],
+ "basis": "r57-0173; TOOL-SCREENS-STATE.md units table row S13",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "ts-S4",
+  "ts-S18"
+ ],
+ "expected_M": 5.4,
+ "limit_M": 8.9,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_step": "6.1",
+ "srs_rows": [
+  "R-090",
+  "R-094",
+  "R-095"
+ ],
+ "map": "TOOL-SCREENS-STATE.md units table row S13, 'Every screen' (find); tool-screens/code-map.md, data-map.md; picture 08 with README.md, HANDBACK.md; docs/program/session-tool-picture-2026-12-08/draw.mjs lines 501-523 (the weights); handback/ts-S4.md (the find text as landed)",
+ "files": [
+  "picture src/logic/find.rs (new), src/screens/find.rs, tests; glue/js/screen-find.js with test; glue/js/screens.js: add find to the BUILT list only; logic/jump.rs replaced for sessions only"
+ ],
+ "neighbours": "ts-S16 picture layout group.rs, helpers.rs, files.rs, labels.rs, wall.rs, lines.rs and index.html; ts-S12 screens/refused.rs, tokens.rs. All touch glue/js/screens.js (one line each): add rather than reorder.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "node --test docs/program/monitor/round9/rust/glue/js/screen-find.test.mjs",
+  "node --test docs/program/monitor/round9/rust/glue/js/screens.test.mjs",
+  "node --test docs/program/monitor/round9/rust/glue/js/page-parses.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "'lost genetcs texts' on the fixture gives the five hits of picture 08 in that order, each with why it matched; a query that matches nothing says so; keys /, arrows, Enter, Esc",
+ "target": "C:/rust-work/target-ts-F3",
+ "copy": "C:/rust-work/units/ts-S13"
+}
