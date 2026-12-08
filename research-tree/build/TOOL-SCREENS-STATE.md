@@ -485,6 +485,14 @@ Rows written for the later units (limit = expected x 1.65, or as given): `rust-p
 `ts-S4.json` (9.9 M, after S5), `ts-S13.json` (8.9 M, after S4), `ts-S16.json` (5.9 M, after S9), `ts-S21.json` (8 M,
 after S4 and S16: reader and index.html), `ts-S23.json` (run, step 4.8, 11 M, last). Copies are made at each start.
 
+**D5's hand-back asked for by the harness (17:2x UTC) with ts-S5 and the ts-S9 merge helper running.** Counted: 196.4 +
+D5 about 7.2 + S15 4.92 + S22 11.08 + S11 6.71 + S9 15.33 = about **241.6 M** of 305; running limits S5 13.2, S9 merge 2.
+**Next (D5 or its successor):** wait on `_landed/ts-S9` (new) and `_landed|_failed/ts-S5`; count each and record it (prefix
+td5). Read the meter; at 90 % five-hour wait for 22:00 UTC. Then ts-F5 (row `rust-plan/ts-F5.json`, analyse, Opus, 8.4 M,
+step 4.7; reads ux-audit then design-review SKILL.md; program from the newest build on its own port, lane 2); its repairs
+as units (ts-F4 row for layout); then S12 and S4 (after S5), S13 (after S4), S16 (after F5's repairs; also O on the key
+sheet), S21 (after S4, S16), S23 last.
+
 **(D4's) Next, for whoever starts after the week's reset (10 December 06:00 UTC) or by a new word from him:** the four rows and
 copies above are ready; start them (prompt form of ts-S18's: kind and "tool screens ts-S<n>" in the description,
 Design case: build, SRS.md and FAILURE-MODES.md, the step and wasm-note.md, the token line, his words). Then S12 (after
