@@ -22,6 +22,10 @@ fn new_keys() -> Vec<&'static str> {
         .collect()
 }
 
+/// The fields the read fills, as a reason when the source is not there (ts-S2): written with that reason, never left
+/// to read as not sent.
+const FILLED: [&str; 5] = ["reports", "asks", "firstMessage", "lastWord", "planBar"];
+
 fn planted() -> Snapshot {
     let made = 1_765_000_000_000.0;
     Snapshot {
@@ -64,7 +68,7 @@ fn the_page_data_writes_none_of_the_screens_fields_it_does_not_fill() -> Res<()>
         return Err("the planted session is not on the page".to_string());
     }
     let mut found = Vec::new();
-    for key in new_keys() {
+    for key in new_keys().into_iter().filter(|k| !FILLED.contains(k)) {
         if json.get(key).is_some() {
             found.push(format!("day: {key}"));
         }

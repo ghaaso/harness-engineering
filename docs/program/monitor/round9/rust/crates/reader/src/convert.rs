@@ -13,7 +13,7 @@ use crate::status::{self, Ask, StatusFacts, status_at};
 use crate::takeover::{TakeOverInput, take_overs};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use truth::said::{DaySaid, SessionSaid};
+use truth::said::DaySaid;
 use truth::{AppField, Known, Place, Starter, Why, not_sent};
 
 const DAY: f64 = 1440.0;
@@ -346,6 +346,11 @@ pub fn to_tool_data(
         &replay.tags,
     );
 
+    // the desktop app's own tools (reports, plans) are in some session of the read, or in none
+    let app_tools = snap
+        .sessions
+        .iter()
+        .any(|s| !s.wraps.is_empty() || !s.plan.is_empty());
     let mut sessions: Vec<Session> = shown
         .iter()
         .map(|(s, i)| {
@@ -478,8 +483,8 @@ pub fn to_tool_data(
                         tool: w.tool.clone(),
                     })
                     .collect(),
-                // the screens' facts: not read yet, so not sent (never a default posing as a fact)
-                said: SessionSaid::default(),
+                // the screens' facts the read fills; the rest are not sent (never a default posing as a fact)
+                said: crate::said::session_said(s, app_tools),
             }
         })
         .collect();
