@@ -328,6 +328,12 @@ At 11:4x UTC: the ts-S7 finish landed it as 1c5ea159 (u/ts-S7 7259b056; 0.54 M; 
 Sonnet, 10.4 M, target-ts-F1, copy from 1c5ea159; with ts-S7's leftovers: "More layers"/"Fewer layers", `view.layer`;
 and C-101.b). Running: ts-S10, ts-S8. Rule: 159.50 + 0.54 + S10 10.4 + S8 10.4 + reserve 13 = 193.84 M, under 205.
 
+At 11:53 UTC: ts-S10 landed as 23a9778c (u/ts-S10 f3c66e97; picture 05; 14 Rust and 8 node fail-first tests; the cap not
+known until ts-S5 sends a cap fact; record td3-0105): 4.99 M (limit 10.4). Sum: 159.50 + 0.54 + 4.99 + D3 now 10.65
+(was 7.94) = **167.74 M** counted. Rule for the next in order, ts-S5 (13.2 M): 167.74 + S8 10.4 + 13.2 + reserve 13 =
+204.34 M, 0.66 M under 205, less than D3's own spend until ts-S17 starts and against builders' overruns of up to +136 %:
+refused. ts-S17 follows ts-S8.
+
 Open for the Away screen's unit (ts-S11), by the top session's word at 10:3x UTC: ts-S3 followed R-092 (a later message
 from him ends "new"), against picture 04 (reports new after his 02:52 message); nothing changed now.
 
