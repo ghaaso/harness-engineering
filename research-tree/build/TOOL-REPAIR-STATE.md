@@ -83,10 +83,10 @@ memory read 4.9 to 8.6 GB available; about 2 GB a compiling builder at 4 jobs, h
 | tr-U6 build checks, script slots | first landing undone (its stamp test against tr-L0's page.rs change; a row test with no lib target); redone as tr-U6b on the joined head, stamp renewed (the change was test-only code), landed | 2.04 M | e8daf739 (u/tr-U6b 77f125b5) |
 | tr-U7 replay out of live start | landed | 2.64 M | 884334a0 (u/tr-U7 aac827d4) |
 | tr-L0 three base lints | landed | 0.53 M | 2c52966f (u/tr-L0 1d427609) |
-| tr-FX test data made again | running at 00:20 UTC | 2.91 M so far (limit 6) | |
-| coordinator B1 | | 7.41 M at 00:20 UTC | |
+| tr-FX test data made again | done, partly restored (hand-back tr-FX.md; over its 6 M limit) | 7.62 M | data under C:/rust-work, no commit |
+| coordinator B1 | handed back at 00:3x UTC | 8.59 M at 00:35 UTC (its last calls under 1 M more) | |
 
-Phase B sum at 00:20 UTC: 1.12 + 7.41 + 17.18 + 9.29 + 2.04 + 2.64 + 0.53 + 2.91 = **43.12 M** of 150 M (tr-FX still
+Phase B sum at 00:35 UTC: 1.12 + 8.59 + 17.18 + 9.29 + 2.04 + 2.64 + 0.53 + 7.62 = **49.01 M** of 150 M (no helper
 running). Landing branch `build` at e8daf739 (never pushed). Lander: one process (`LAND_ROW_ONLY=1 node
 research-tree/build/tools/lander.mjs run --copies C:/rust-work/units --log C:/rust-work/units/_lander-run.log --poll
 15`), started by B1 at 00:11 UTC; a successor checks `tasklist` and starts its own only if none runs. The first ready
@@ -108,7 +108,19 @@ the lander runs with `LAND_ROW_ONLY=1` (a switch added to `research-tree/build/t
 rows' whole-crate tests are skipped). tr-FX makes the data again from `migration/checks/make-fixture.mjs` and the
 others and compares with `checks/oracle.sha256`.
 
-**Tests owed to the closing run (they cannot run for want of the data):** reader fp_app_records, fp_convert, fp_oracle,
+**tr-FX's result (00:3x UTC).** Oracle hashes: 3 of 6 equal (first-page facts.json and run.json, l2-sets.json); 3
+differ (main.json, main.snapshot.json, empty.json: made from session files that have grown since 24 November, no copy).
+Made again: oracle/first-page-20261201T1802Z (from fp-r2-oracle), l2-sets.json, oracle/fences (195 cases), the
+fixtures 20261201T1802Z-fp (61 of 64 sessions equal the oracle), 20261124T1708Z, -empty and hostile; its scripts in
+`research-tree/build/tool-repair/tr-FX/`. `cargo test --workspace --locked --no-fail-fast` on the main checkout: 1032
+pass, 4 fail (log C:/rust-work/tr-FX-test.log); 21 of the 25 data-bound tests pass again. **Tests owed now:** fp_convert
+`every_session_of_the_first_page_equals_the_oracle_on_the_fixture` and `the_programs_first_page_equals_the_oracle_for_every_session`,
+fp_starter `every_starter_equals_the_oracle_on_the_fixture` (starter 1e12e9ae: today's app record differs from that of
+1 December; needs the original fixture, which is gone); glue fp_waits_counts
+`the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show` (2 against 1, not data, fails on the base).
+The rows may again name whole-crate tests with these four skipped by name (`-- --skip <name>`).
+
+**Tests owed before tr-FX (kept as the record):** reader fp_app_records, fp_convert, fp_oracle,
 fp_starter, fp_status (and the rest of the 26 reader failures the builders saw on the base); server oracle_replay
 (needs `C:/rust-work/oracle/fences`); glue fp_waits_counts (2 against 1; cause not yet known: data or a fault). tr-FX's
 hand-back lists them one by one.
