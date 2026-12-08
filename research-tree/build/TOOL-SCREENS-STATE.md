@@ -272,7 +272,7 @@ Rule at start: counted 77.35 + D2 about 1 + limits 4.1 + 8.9 + 17.3 + 2.5 = 111.
 | ts-F2 finish | landed 10:01 UTC (merge kept both sides; cache format 5; four suites and clippy pass; record td2-0101) | 0.50 M (limit 4.1) | 3bd71b37 (u/ts-F2 fab3355c) |
 | ts-F3 finish | 10:2x UTC: merged and committed 2b6ca2f4, not landed: picture parity tests layout_helpers, layout_hooks, layout_whole fail at their Hooks and Session levels (draw.js's fixed ten hooks, the cause of tt2-0001); D2 told it to retire those levels only, with reason, in RETIRED.md, then land. Started 10:03 UTC (meter: 5-hour 80 %, weekly 90 %): retire the draw.js group test, merge, land; build, Sonnet, limit 5.8 M | | |
 | ts-S2 what a session said | landed 10:12 UTC (reports with question and offered answers, question options, first and last words, TodoWrite plan bar; not known with no app tools; record td2-0103). Other said fields (word, cap, commits) not sent: S3, S5 | 6.91 M (limit 8.9) | 25d988e0 (u/ts-S2 84dd3755) |
-| ts-S6 the frame | landed 10:1x UTC (with C-010, C-015, C-016, C-023); hand-back awaited at D2's last write | | f7e61148 (u/ts-S6 c85072c5) |
+| ts-S6 the frame | landed 10:1x UTC (with C-010, C-015, C-016, C-023); record td2-0104; C-010 test failed before by reading, not re-run; level-2 run owed (port held) | 17.57 M (limit 17.3) | f7e61148 (u/ts-S6 c85072c5) |
 | ts-H1 allowed-crates hash line | landed 09:53 UTC (FM-02.hash fails before, passes after; one line; record td2-0100). First try undone: the row's tests held prose, which the lander runs as a command | 0.39 M (limit 2.5) | 4612f4f9 (u/ts-H1 b34fe0dc) |
 | tr-U16 start cache (step 1 cap) | landed 10:10 UTC: the cause was one cache file per home shared by every build, which the owner's older program rewrites (6.23 GB with its file, 0.25 GB with its own); one file per build now; restart.rs 4,150 bytes parsed again before, 0 after; record td2-0102. Open: second start 13 to 19 s in the batched read steps | 4.82 M (limit 8; step 1's cap: 35.97 M of 45 M) | u/tr-U16 f3a831e7 |
 | ts-S3 state words, seen record | started 10:12 UTC (meter: 5-hour 82 %, weekly 90 %); Opus, limit 11.6 M, target-tr-U13. Rule: counted about 83.2 + running limits S2 8.9, S6 17.3, F3 5.8, S3 11.6 + reserve 13 = 139.8 M | | |
@@ -292,3 +292,8 @@ target-ts-S0 (after S6's hand-back). Owed: FM-01.oracle on three old oracle file
 ts-F3's server app.rs, guard.rs, tail.rs and index.html hook lines (to S5 or S16); `CLAUDE_CONFIG_DIR` as one store-root
 function for every reader and watcher (ts-F3 reads it in its settings reader only); the second start's 13 to 19 s
 (tr-U16: batched read steps); one level-2 run with the owner's program closed (24 rows); C-053 788,267 bytes.
+
+**D2's stop (10:2x UTC), at its window line.** Sum: 77.35 + D2 about 10.0 + F2 finish 0.50 + H1 0.39 + S2 6.91 + S6
+17.57 = **112.72 M** of 205 M counted. Still running, their hand-backs to the top session: ts-S3 (limit 11.6 M) and
+ts-F3's finish (limit 5.8 M, 1.13 M at its first stop). Rule now: 112.72 + 17.4 running + 13 reserve = 143.1 M; about
+62 M free for S7 (17.3), S14 (7.4), S8 (10.4), S10 (10.4) and on.
