@@ -525,3 +525,20 @@ of it start a successor" (record r58-1014).
   build, Sonnet, limit 3 M), then ts-S20 (a short closing run: program rebuilt into `C:/rust-work/ts-S20-program/`,
   the page loaded with its console read, screenshots, level 2 again; limit 7 M). Screens counted about 187.2 M of
   205 M before them. Meter at 12:46: week 97 %. The eight units not started wait behind this.
+- 13:52: D4 stopped at its limit (5.24 M) having landed ts-S19 (2b2b2d87, 0.67 M: two lines of the page script
+  repaired, line 699's pattern and a raw line break inside a quoted string on line 710; a standing test compiles
+  every script the page uses) and started ts-S20. ts-S20 handed back to the top session (4.31 M;
+  `tool-screens/handback/ts-S20.md`, `tool-screens/ts-S20/`): the page parses, no script error in the console; the
+  program is `C:/rust-work/ts-S20-program/session-tool.exe`; 28 screenshots on the fixture, where Now draws fully and
+  the other screens read "not known" (no screen data in the fixture; 02, 04, 06 to 09 and 14 are not built). Level 2
+  from the main checkout's check set (the copy's was refused to a run helper): 55 of 102 hold; not met C-027, C-022,
+  C-021, C-091 (layout floors of the old picture against the new Now); 23 rows not judged (the port his program holds).
+  The run rewrote tracked files of the main checkout under `migration/checks/runs` and `checks/shots/2`: left as they
+  are, not committed by the top session. Screens counted 195.03 M of 205 M.
+- 13:55: the top session started that program on his real store in background mode (process 20804, port 7463, lane
+  2; a windowed start exits at once because the older program, process 41340, is the one copy with a window). Read
+  from its data, not from the screen: 32 sessions, every project read; words working 3, asks you 3, reported 6,
+  finished 20; no session with starter not known; every session lists files read or written; the three asking
+  sessions carry their question and offered answers; hooks are listed per session from its project's settings. The
+  top session saw two fixture screenshots (Now, the question), not the live page: the design gate refuses the browser
+  pane before the audit skills are loaded, which his ruling r58-1007 rules out; not worked round.
