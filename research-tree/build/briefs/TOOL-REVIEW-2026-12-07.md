@@ -667,3 +667,15 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
   background mode on his real store (process 50048, lane 1). Read from it: `/data.json` 23 sessions, the scope whole,
   the older list filled, six of the seven words present; the page answers. Not seen by the top session: the page
   itself. D7 told to start the look with the two skills at that page; ts-S23 will use lane 2 on port 7464.
+- 22:55 to 23:10: the look with the two skills opened the live page (`tool-screens/findings/F6-live-page.md`). Breaking:
+  P1 drew no picture (ts-F7 had put a class on the body that takes the head buttons' height rule: the stage 0 px
+  tall); the layer count stuck; at 1000 px the list showed 5 of 23 sessions and one twice; a box jumped at the drop
+  and drags on a scrolled stage were lost; failure marks over box text; the away link not known; three screens wider
+  than the window. No box without a line was seen. Repaired and landed: ts-R1, ts-R2; with them ts-S16 (16.6 M on a
+  limit of 5.9 M) and ts-S21 (its landing had failed on a second-start test that ts-S4 broke). D7 at its 14 M limit;
+  resumed with 4 M more for P2 and the start of ts-S23. Screens counted 384.8 M; the line 405 M.
+- 23:20 (clock read): P2 stood (`C:/rust-work/ts-P2-program/`, `build` at 9fdb4e1c). The top session closed the P1
+  copy (50048) and started P2 on port 7463 in background mode (process 24780, lane 1, his real store): data 25
+  sessions, the scope whole; the page answers and its body no longer carries the class. The page itself not seen by
+  the top session; ts-S23, the one closing run, looks at it first and then runs the suite, level 2 and the measures
+  with its own copy in lane 2 on port 7464. Meter at 23:10: five-hour 67 % (reset 03:30 UTC), week 90 %.
