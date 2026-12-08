@@ -571,6 +571,8 @@
         if (own && own.getAttribute('data-a')) { e.preventDefault(); openBox(own); return; }
       }
       var typing = /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || '');
+      // O opens the older sessions from Now (the frame answers the event); on that screen screen-older.js takes the key to close it
+      if (!typing && (e.key === 'o' || e.key === 'O') && window.CustomEvent) { e.preventDefault(); document.dispatchEvent(new window.CustomEvent('screens:open', { detail: { screen: 'older', args: {} } })); return; }
       var bits = G.overlays() | (typing ? 4 : 0), out = G.input('key', 0, 0, bits, e.key);
       if (Object.keys(out).length || (!typing && ['/', '+', '=', '-', ' ', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0) || (onBox && e.key.indexOf('Arrow') === 0)) e.preventDefault();
       handle(out);

@@ -177,7 +177,7 @@ pub fn say(
         ScreenName::Find => Box::new(find::find(input, args.query.as_deref().unwrap_or(""))),
         ScreenName::Question => Box::new(question::question_at(input, session, args.tz_minutes)),
         ScreenName::Stop => Box::new(stop::stop(input, session)),
-        ScreenName::Older => Box::new(older::older(input)),
+        ScreenName::Older => Box::new(older::older_at(input, args.tz_minutes)),
     };
     Some((screen, says.statements().into_iter().cloned().collect()))
 }
