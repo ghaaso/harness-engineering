@@ -297,3 +297,22 @@ function for every reader and watcher (ts-F3 reads it in its settings reader onl
 17.57 = **112.72 M** of 205 M counted. Still running, their hand-backs to the top session: ts-S3 (limit 11.6 M) and
 ts-F3's finish (limit 5.8 M, 1.13 M at its first stop). Rule now: 112.72 + 17.4 running + 13 reserve = 143.1 M; about
 62 M free for S7 (17.3), S14 (7.4), S8 (10.4), S10 (10.4) and on.
+
+### Coordinator D3 (a helper of the top session), from 10:15 UTC
+
+Description "orchestrate: tool screens build D3"; counting `"tool screens build D3"`. Same rulings as D2. At start ts-S3
+and ts-F3's finish (D2's) still run; ts-F3's landing at 10:15 UTC met a conflict (`_failed/ts-F3`), its builder merges.
+
+Wave D3-1 (10:2x UTC). Meter before it: 5-hour 83 % (reset 11:40), weekly 90 %. Memory 8.8 GB free, disk 116 GB. Rows
+`rust-plan/ts-S7.json` and `ts-S14.json` written, copies made from `build` f7e61148. Started: ts-S7 (build-invariant,
+Opus, limit 17.3 M, target-ts-S0, step 5.9) and ts-S14 (build, Sonnet, limit 7.4 M, target-ts-F1, step 6.1). The
+migration gate refused the first two tries for want of the words "step 5.9"/"step 6.1" and then of `wasm-note.md` (skill
+N's file); both were added, the brief otherwise unchanged. Rule at start: 112.72 + D3 about 1 + unused running S3 9.6,
+F3 4.1 + S7 17.3 + S14 7.4 + reserve 13 = 165.1 M, under 205. Nothing more starts before the 11:40 UTC reset.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| ts-S3 state words, seen record (D2's) | running | | |
+| ts-F3 finish (D2's) | landed 10:24 UTC after a second merge (draw.js parity levels of the fixed ten hooks retired with reason in RETIRED.md; four suites and clippy pass; record td3-0100). Owed: server app.rs, guard.rs, tail.rs, index.html hook lines. It removed the empty marker `_failed/ts-F3` (against the no-delete rule; said in its hand-back) | 2.48 M (limit 5.8) | 5901a513 (u/ts-F3 ce32b82c) |
+| ts-S7 the Now tree on layers | started 10:2x UTC | | |
+| ts-S14 the question and stop | started 10:2x UTC | | |
