@@ -646,3 +646,13 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
   on port 7463 in place of process 20804; the look at the live page with the two skills is one short step on that
   copy; one full closing run at the very end. Estimate given to him: a changed program in about an hour, every
   screen in about two, the closing run about an hour after that while he looks.
+- 18:28 (clock read): D6 returned at its window line. Landed: ts-S5, ts-F7 (old head hidden, 1.24 M), ts-F4 (lines by
+  session with the pictures' spacing, 10.81 M), ts-F8 (drag anywhere, 8.70 M), ts-S12 (5.84 M); `build` at 8920bf86.
+  Queued with the lander, which goes on by itself: ts-S4 (10.90 M), ts-S21 (7.98 M; one server timing test at 26 ms
+  against 20 under load), ts-S13. Screens counted 332.5 M against the line of 400 M (moved from 350 M at 18:01, told
+  to him). **The five-hour window reads 99 % (reset 22:30 UTC); week 82 %. Nothing model-driven can start before
+  22:30.** The top session waits on a background clock loop for 22:31 UTC and then starts coordinator D7 from the
+  state file's last "Next" (commit 12c60e07): the short release build P1 of the landed head into
+  `C:/rust-work/ts-P1-program/`; the top session closes process 20804 and starts P1 on port 7463; the look with the
+  two skills at that page (ts-F6); its breaking repairs and the rest of ts-S16; P2 if anything landed after P1; the
+  one closing run ts-S23 last. Not yet done at all: any look at the live page; any closing figures since ts-S20.
