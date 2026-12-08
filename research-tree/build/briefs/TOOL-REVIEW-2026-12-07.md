@@ -488,3 +488,17 @@ of it start a successor" (record r58-1014).
 - 12:01: coordinator D4 started (Opus helper, limit 5 M): ts-S18 (the page opens built screens; a control of an
   unbuilt screen says so; limit 3 M), then ts-S17 as kind run naming step 4.8, as the gate's words ask (limit 11 M);
   a refusal comes back, nothing is re-sent in another form. Meter at 11:59: five-hour 21 %, week 94 %, Fable 53 %.
+- 12:03: **D4 started nothing: the week read 95 % at its first meter reading (12:01), so the stop rule held.** The
+  screens stand at 178.43 M of 205 M, `build` at a43f50f8, nothing running. Waiting for the week's reset on
+  10 December 06:00 UTC: ts-S18 (the page's opening of screens, limit 3 M) and ts-S17 (the closing run, kind run
+  naming step 4.8, limit 11 M); with 2 M for a coordinator the sum comes to 194.43 M. No built program holds the
+  screens yet: the newest program is `C:/rust-work/tr-U15-program` (the repairs under the screen, the starter
+  repair, the screens' data contract; none of the screens). The top session waits on a background clock loop for
+  06:02 UTC of 10 December and then starts a coordinator from the state file's last "Next"; if the app was closed in
+  between, it needs one typed word from him. Put to him: whether the two run now, past the 95 % line (the line is
+  the old top session's reading of his words, r58-1014's note, not his own figure).
+  **For a successor of this top session:** read this section from "The successor top session, tool-top2" down, then
+  `research-tree/build/TOOL-SCREENS-STATE.md` "Progress" to its end and `research-tree/build/tool-screens/COORDINATOR-BRIEF.md`.
+  Left after the closing run: the eight units not started (S4, S5, S9, S11, S12, S13, S15, S16), which need a cap of
+  his (about 59 M expected by the table, about 97 M at the measured 1.65 times, plus coordinators); the owed list in
+  the state file; one level-2 run with his program closed; the picture for the Hooks place (tt2-0006), after his yes.
