@@ -212,11 +212,11 @@ Wave 1 (07:0x UTC). Meter before it: 5-hour 30 %, weekly 85 %. Memory 10.0 GB fr
 |---|---|---|---|
 | the three looks (F1, F2, F3) | done | 4.79 M | none (read only) |
 | ts-F1 starters | landed 07:22 UTC (2 fail-first tests; row suite; record td1-0100); not done: `compact` as continuing, `startChain` | 6.66 M (limit 6.5) | d085629b (u/ts-F1 964c5588) |
-| ts-F2 files and output file | built at its 13 M limit, uncommitted, suite running; given 2.5 M more (15.8 M, held) to finish, commit and land | | |
-| ts-F3 the hooks a session really has | started 07:2x UTC from d085629b | | |
+| ts-F2 files and output file | committed 20ab0280 on u/ts-F2, its row suite passes (5 fail-first tests in reader and picture `fp_file_use.rs`, server `session_file.rs`); landing refused 07:50 UTC by a conflict with ts-S0 in reader convert.rs and model.rs (`_failed/ts-F2`); not merged | 17.05 M (limit 13, then 15.8) | not landed |
+| ts-F3 the hooks a session really has | committed 29872ecb on u/ts-F3; no ready file: picture `tests/layout_group.rs` `group_matches_draw_js_on_every_layout` fails (it judges against the old JavaScript's fixed ten hooks, which the repair removes: to be retired in `crates/picture/tests/RETIRED.md` with its reason, the 10 `hooks_set.rs` tests standing for it); picture clippy not run after the last test edit; not merged with ts-S0 or ts-F2. Not done: server app.rs, guard.rs, tail.rs (one log folder, `.mjs` names), index.html hook lines; managed settings, skill or agent hooks | 16.52 M (limit 13) | not landed |
 | ts-S0 data contract | landed 07:50 UTC (contract tests in truth, reader, picture; row suite; record td1-0102); the seven words live in truth `said::Word` (the picture does not depend on the reader); 11 files under `screens/` with `screens::planted` | 12.99 M (limit 5.5: +136 %) | a5b5bdd8 (u/ts-S0 3e0e0bd3) |
 | ts-S1 requirements and oracle | landed 07:25 UTC (screens.test.mjs 8/8; R-095 to R-103, C-101 to C-116; record td1-0101). Owed: the `crates-allow.txt` hash line (its renewal refused by the permission classifier; tr-U2 changed the file), FM-01.oracle on three old oracle files; C-101.b and C-116 code to ts-S8 and ts-S17; bodies of the rewritten C-001, C-002, C-012, C-021, C-060 to C-062 to ts-S7 | 8.47 M (limit 8) | 80261124 (u/ts-S1 f083a57f) |
-| coordinator D1 | running | 9.87 M at 07:51 UTC | |
+| coordinator D1 | returned at its window ceiling, 07:5x UTC | 10.87 M at 07:52 UTC (its last calls under 0.5 M more) | |
 
 Sum at 07:07 UTC: 4.79 + 2.80 = **7.59 M** of 205 M counted; running limits 6.5 + 8 = 14.5 M (ts-S1 added: 7.59 + 14.5 + 13 reserve = 35.09 M, under 205).
 
@@ -228,3 +228,26 @@ At 07:51 UTC (meter: 5-hour 56 %, weekly 87 %): sum 4.79 + D1 9.87 + F1 6.66 + S
 running limits F2 15.8 + F3 13 = 28.8 M; reserve 13 M: 84.6 M. Wave 3 (S2, S6; rows cut) waits: step 1's closing run
 tr-U15 is ready (`_ready/tr-U15`), so no new cargo builder starts until it has gone. Builders here ran 2 to 136 % over
 their limits; each later start counts its limit at 1.5x in the cap rule.
+
+**D1's stop (07:5x UTC, clock read 07:52).** Sum: 4.79 + D1 10.87 + F1 6.66 + S1 8.47 + S0 12.99 + F2 17.05 + F3 16.52
+= **77.35 M** of 205 M counted, no helper running. Landing branch `build` at a5b5bdd8 (never pushed): ts-F1, ts-S1, ts-S0
+landed. Step 1's closing run tr-U15 was undone by the lander at 07:51 (`_failed/tr-U15`; C1's). Lander: B1's process
+17748. Every builder of this step ran over its limit (F1 +2 %, S1 +6 %, S0 +136 %, F2 +31 %, F3 +27 %): count each new
+limit at 1.5x in the cap rule; at that rate the 205 M carries the Now screens and probably not all of W4 to W5.
+
+**Next, for the coordinator after D1.** Read the meter, then:
+1. ts-F2 finish (kind build, Sonnet, limit 2.5 M; prompt names PLAN.md step 5.1 and skills R and M): in
+   `C:/rust-work/units/ts-F2` merge `build` into u/ts-F2 keeping both sides' fields (ts-S0's flattened fields at the
+   ends of `Session` and `ToolData`, ts-F2's `read`), the row's reader and server tests and clippy, commit, ready file
+   again (a re-queue is an empty new ready file).
+2. ts-F3 finish (kind build, Sonnet, limit 3.5 M; step 6.4, skills R and wasm-note.md): retire `group_matches_draw_js_on_every_layout`
+   in `RETIRED.md` with its reason, picture clippy, merge `build` (after ts-F2 has landed, to merge once), the row's
+   tests, ready file. Its not-done server and page lines stay owed (to ts-S5 or ts-S16, whose files they are).
+3. Wave 3: ts-S2 (row cut, copy made from a5b5bdd8 at `C:/rust-work/units/ts-S2`) and ts-S6 (same, `ts-S6`). Brief each as
+   ts-F1's prompt was (the BUILDER-BRIEF, the row, step: S2 5.1 kind build Sonnet with skills R and M; S6 9.1
+   build-invariant Opus with R, M and wasm-note.md). A start of kind build must name a step whose kind is build.
+4. Then the order above: W2 S5, S7, S12, S14; W3 S3, S8, S10, S11; W4; W5; S17 last. If the cap will not carry all,
+   what waits is S16, S15, S13, then S12.
+Owed: ts-S1's `crates-allow.txt` hash line (renewal refused by the permission classifier; not worked round; for the top
+session), FM-01.oracle on three old oracle files; ts-F1's `compact` and `startChain`; the stamp test and the Wasm pair
+to ts-S17.
