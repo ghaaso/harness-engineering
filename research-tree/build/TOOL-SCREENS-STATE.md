@@ -269,7 +269,8 @@ Rule at start: counted 77.35 + D2 about 1 + limits 4.1 + 8.9 + 17.3 + 2.5 = 111.
 
 | Unit | State | Tokens | Landed as |
 |---|---|---|---|
-| ts-F2 finish | running | | |
+| ts-F2 finish | landed 10:01 UTC (merge kept both sides; cache format 5; four suites and clippy pass; record td2-0101) | 0.50 M (limit 4.1) | 3bd71b37 (u/ts-F2 fab3355c) |
+| ts-F3 finish | started 10:03 UTC (meter: 5-hour 80 %, weekly 90 %): retire the draw.js group test, merge, land; build, Sonnet, limit 5.8 M | | |
 | ts-S2 what a session said | running | | |
 | ts-S6 the frame | running | | |
 | ts-H1 allowed-crates hash line | landed 09:53 UTC (FM-02.hash fails before, passes after; one line; record td2-0100). First try undone: the row's tests held prose, which the lander runs as a command | 0.39 M (limit 2.5) | 4612f4f9 (u/ts-H1 b34fe0dc) |

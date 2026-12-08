@@ -1,13 +1,10 @@
-# ts-F2 hand-back (files and output file): committed, all tests pass, not landed (conflict), stopped at the limit
+# ts-F2 hand-back (files and output file): merged with build and landed
 
-Commit 20ab0280 on u/ts-F2 (C:/rust-work/units/ts-F2):
-- Reader: a `read` list (Read, Grep, Glob) beside `wrote`, merged per path into the data. A PowerShell comparison or a redirect to `$null` is no longer a write. Cache format is now 4.
-- Picture: files drawn by path whatever the project, with read and write marks and a tip saying "recorded". The window runs from the session's start.
-- Glue and page: reads and writes come from the sessions' own lists; the frozen `X.rw` is no longer sent.
-- Server: new read-only `GET /session-file`, serving only paths the session's data lists from a tool call.
+Done: the reader keeps a `read` list (Read, Grep, Glob) beside `wrote`, merged per path. A PowerShell comparison or a redirect to `$null` is no longer a write. The picture draws files by path for any project, with read and write marks. Glue and page take reads and writes from the sessions' own lists. The server has a new read-only `GET /session-file` that serves only paths the session lists.
 
-Tests: the 5 reader and picture fail-first tests failed on the old code (C:/rust-work/ts-F2-fail1.log). The server test did not compile there. Now fmt, the four suites and the four clippy runs all pass (C:/rust-work/ts-F2-suite1.log).
+Merge: `build` into u/ts-F2 (commit fab3355c). Conflicts in reader convert.rs and model.rs were kept on both sides: `read` plus ts-S0's flattened `said`. Both sides had cache format 4, so it is now 5.
 
-Landing: conflict with `build` a5b5bdd8 in reader convert.rs and model.rs, most likely ts-S0's new fields. Not merged; I stopped at the limit.
-Left: merge `build` into u/ts-F2 keeping both sides' fields, run the reader tests and clippy, commit, write the ready file again.
-Tokens: 16.03 M (limit 15.8 M).
+Tests: the first build's fail-first tests failed on the old code and pass now. After the merge fmt, the four suites and the four clippy runs all pass (C:/rust-work/ts-F2-fin.log). Landed (lander log, 10:01 UTC). The stamp test is owed to the closing run.
+
+Not done: nothing. Refusals: none. Nothing rests on his own set-up.
+Tokens: 0.35 M this session (the first build used 16.03 M).
