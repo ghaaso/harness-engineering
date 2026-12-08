@@ -235,6 +235,21 @@ hand-backs land in `handback/`; count each with tokens-self ("tool repair tr-U13
 Then tr-U15 (Sonnet, limit 9 M, row to cut, its brief with the measuring rule above). Phase C counted at hand-back:
 C1 about 2.5 M + tr-U10 first builder 1.17 + tr-U14 4.70 = about 8.4 M, with 14.3 M of running limits.
 
+**Coordinator C2 (a helper of the top session)**, started 2026-12-08 07:0x UTC (clock read); description "orchestrate:
+tool repair phase C second coordinator C2"; counted with tokens-self "phase C second coordinator C2". Phase C at 07:05
+UTC by the top session's count: 14.6 M (C1 4.58, tr-U14 4.70, tr-U10 first 1.17 and second 1.12 so far, tr-U13 3.04 so
+far). Waits for `_landed/` or `_failed/` of tr-U10 and tr-U13 with one background loop (ends after 90 minutes). Row
+`rust-plan/tr-U15.json` cut by C2 (target folder `target-tr-U5`, reused as tr-U12 did; copy cut from `build` once U10
+and U13 have landed). tr-U15 adds `tool-repair/tr-U15/LEVEL2-FAILING.md` in place of tr-L2 (FINDINGS.md there).
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| tr-U10 page side of the data | landed 07:18 UTC (second builder: the third test's fixture session was not on show, now picks one long enough; three fail-first pass; suite passes, four owed and stamp skipped; record tc2-0100) | 3.27 M (1.17 + 2.10; limit 5.5) | 658dfe79 (u/tr-U10 901f17b3) |
+| tr-U13 the cache between starts | landed 07:2x UTC (cause: asks' transcript ends kept one run only; cache keyed on the program file's length and time, so a copied program lost it; now kept in the cache file, key a check of the program's bytes; a second start on an unchanged store parses 0 bytes again, was 2,075; suite 1,095 pass; record tc2-0101). Owed: `CLAUDE_CONFIG_DIR` (root worked out in four files); second start still about 15 s, not reading | 9.57 M (limit 10) | 332b5663 (u/tr-U13 5e87d1f0) |
+| tr-U15 closing run | started 07:3x UTC ("build: tool repair tr-U15 closing run", Sonnet, limit 9 M), copy from `build` at 80261124 (holds the screens' ts-F1 and ts-S1 too). Meter before it: 5-hour 44 %, weekly 86 %; memory 10.2 GB free. Rule: 24.8 + 9 + C2 1.5 = 35.3 M, under 45 | | |
+
+Phase C sum at 07:30 UTC: C1 4.58 + tr-U14 4.70 + tr-U10 3.27 + tr-U13 9.57 + C2 2.70 = **24.82 M** of 45 M.
+
 ## The units
 
 Kinds and models by the tier routes. Sizes are the readers' guesses in changed lines; tokens are taken from the measured
