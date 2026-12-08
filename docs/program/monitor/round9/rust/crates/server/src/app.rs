@@ -220,7 +220,7 @@ pub fn last_project(home: &str) -> Option<PathBuf> {
         .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
         .filter_map(|p| Some((p.metadata().ok()?.modified().ok()?, p)))
         .collect();
-    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.sort_by_key(|f| std::cmp::Reverse(f.0));
     files
         .iter()
         .filter_map(|(_, file)| ran_in(file))

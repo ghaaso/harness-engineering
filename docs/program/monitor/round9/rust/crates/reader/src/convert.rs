@@ -35,7 +35,6 @@ struct Info {
     last_act: Option<f64>,
     run_h: Vec<bool>,
     waits: Vec<Wait>,
-    open_wait: bool,
     turn_live: bool,
     open: bool,
 }
@@ -224,7 +223,6 @@ fn info_of(s: &SnapSession, asks: &BTreeMap<String, LastAsk>, now: f64, base: f6
         last_act,
         run_h,
         waits,
-        open_wait,
         turn_live,
         open,
     }

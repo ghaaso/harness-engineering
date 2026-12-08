@@ -1346,14 +1346,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_dragged_box_gives_at_the_pages_limit_and_pushes_a_box_in_its_way_aside() {
+    fn a_dragged_box_gives_at_the_pages_limit_and_pushes_a_box_in_its_way_aside()
+    -> Result<(), String> {
         let mut p = page_with_boxes();
-        let (Some(a), Some(b)) = (
-            p.boxes.first().map(|x| x.at),
-            p.boxes.get(1).map(|x| (x.id.clone(), x.at)),
-        ) else {
-            panic!("two boxes");
-        };
+        let a = p.boxes.first().map(|x| x.at).ok_or("no first box")?;
+        let b = p
+            .boxes
+            .get(1)
+            .map(|x| (x.id.clone(), x.at))
+            .ok_or("no second box")?;
         // box b lies right of a. Dragged left and up, past the page's limit: while held it gives a little, never far
         p.on_down([30.0, 40.0]);
         assert!(p.on_move([-200.0, -200.0]).is_none());
@@ -1391,6 +1392,7 @@ pub(crate) mod tests {
         assert!(p.on_move([reach, 40.0]).is_none());
         assert!(!p.on_up(0.0).is_empty());
         assert!(p.places.contains_key("a") && p.places.contains_key(&b.0) && p.places_dirty);
+        Ok(())
     }
 
     #[test]
