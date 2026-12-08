@@ -945,38 +945,31 @@ pub struct HookLine {
     pub result: &'static str,
 }
 
-/// `hookLine(name, o)`; `None` for a line without a session or a window-ceiling test marker.
+/// `hookLine(name, o)` by the reader's one rule for passed, refused and failed (`reader::hooks::call_of`), so the
+/// `/fail` answer, the live stream and the page's data never disagree on what failed; `None` for a line without a
+/// session or a window-ceiling test marker.
 pub fn hook_line(name: &str, o: &Json) -> Option<HookLine> {
-    let who = [o.get("session"), o.get("sess")]
-        .into_iter()
-        .flatten()
-        .find(|v| v.truthy())
-        .map(Json::to_js_string)
-        .unwrap_or_default();
-    let session = js::slice_utf16(&who, 8).to_string();
-    if session.is_empty() {
-        return None;
-    }
-    let decision = o.get("decision");
-    if name == "window-ceiling" && field_truthy(o, "ev") && decision.is_none() {
-        return None;
-    }
-    let d = decision
-        .or_else(|| o.get("ev"))
-        .map_or_else(|| "undefined".to_string(), Json::to_js_string);
-    let result = if matches!(
-        d.as_str(),
-        "deny" | "refuse" | "refused" | "block" | "blocked"
-    ) {
-        "refused"
-    } else if matches!(d.as_str(), "error" | "fail" | "failed" | "crash")
-        || field_truthy(o, "error")
-    {
-        "failed"
-    } else {
-        "passed"
-    };
+    let (session, result) = reader::hooks::call_of(name, &value_of(o))?;
     Some(HookLine { session, result })
+}
+
+/// The server's JSON value as the reader's (`serde_json`): the same keys in the same order, a number that is not
+/// finite as `null` (as `JSON.stringify` writes it).
+fn value_of(o: &Json) -> serde_json::Value {
+    use serde_json::Value;
+    match o {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Num(n) => serde_json::Number::from_f64(*n).map_or(Value::Null, Value::Number),
+        Json::Str(s) => Value::String(s.clone()),
+        Json::Arr(a) => Value::Array(a.iter().map(value_of).collect()),
+        Json::Obj(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(k, v)| (k.clone(), value_of(v)))
+                .collect(),
+        ),
+    }
 }
 
 fn is_session_id(s: &str) -> bool {

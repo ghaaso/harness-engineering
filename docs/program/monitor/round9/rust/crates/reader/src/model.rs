@@ -284,6 +284,8 @@ pub struct ToolData {
     pub parts: Vec<Value>,
     pub sessions: Vec<Session>,
     pub events: Vec<Event>,
+    /// Every failure of the sessions on show, each once (`Failure`), first first; an addition to the JavaScript output.
+    pub failures: Vec<Failure>,
     pub owner: Owner,
     pub week: Week,
     pub waiting: Vec<Waiting>,
@@ -434,6 +436,33 @@ pub struct Event {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub n: Option<f64>,
     /// A hook call's log and the byte offset of its line there (`HookLine`): the same pair as the stream's event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<u64>,
+}
+
+/// One failure of a hook in a session, counted once whatever records it (`convert::failures`): a hook-log line the
+/// one rule calls failed (`hooks::call_of`), the app's record of a hook error in the transcript (`hookErrors`), a
+/// window past its line, an Agent call the tier hook did not see. Two records of different kinds for the same session
+/// and hook within a minute are one failure. A failure stays in the list whatever happened after it (his messages, the
+/// hours since): the list holds every failure of the sessions on show, so Now and History count the same.
+#[derive(Debug, Clone, Serialize)]
+pub struct Failure {
+    /// `<session>|<part>|<epoch ms of its first record>`.
+    pub id: String,
+    pub session: String,
+    /// `hook:<name>`; `hook:` alone when the record does not name the hook.
+    pub part: String,
+    /// `hook` (the hook failed), `window` (a window past its line) or `unchecked` (an Agent call the tier hook did not
+    /// see).
+    pub kind: String,
+    /// Its first record's time (minutes, as every time here) and epoch ms.
+    pub t: f64,
+    pub ms: f64,
+    /// How it is known, one entry to a record: `hook log`, `transcript` (recorded), or `worked out: <rule>`.
+    pub from: Vec<String>,
+    /// The hook-log line that records it, when one does: the log and the byte offset of its line, as on its event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub log: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -139,9 +139,9 @@ fn read_all_with(
         cache.as_deref_mut(),
         newest,
     )?;
-    let hook_lines = hooks::read_hook_logs_with(&args.logs, cache, diag);
+    let hook_lines = hooks::read_hook_logs_with(&args.logs, cache.as_deref_mut(), diag);
     snap.scope.not_read = not_read(&store, &args.logs, app_data, &record_folders);
-    let asks = asks::read_asks(&snap.sessions, &store, args.now - ASK_WINDOW_MS);
+    let asks = asks::read_asks_with(&snap.sessions, &store, args.now - ASK_WINDOW_MS, cache);
     Ok(convert::to_tool_data(
         &snap,
         &replay,

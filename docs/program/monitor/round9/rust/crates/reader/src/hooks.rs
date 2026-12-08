@@ -7,9 +7,11 @@ use crate::model::HookLine;
 use serde_json::Value;
 use std::path::Path;
 
-/// One log line to a hook call; `None` for a line that is not one (no session, or a test marker).
+/// What one line of the log of hook `name` says of a call: the session's first 8 characters and `passed`, `refused`
+/// or `failed`; `None` for a line that is not a call (no session, or a window-ceiling test marker). This is the one
+/// rule for "failed": the page's data ([`hook_line`]), the server's `/fail` answer and its live stream all call it.
 #[must_use]
-pub fn hook_line(name: &str, line: &Value) -> Option<HookLine> {
+pub fn call_of(name: &str, line: &Value) -> Option<(String, &'static str)> {
     let source = [get(line, "session"), get(line, "sess")]
         .into_iter()
         .find(|v| truthy(*v))
@@ -27,7 +29,9 @@ pub fn hook_line(name: &str, line: &Value) -> Option<HookLine> {
     if name == "window-ceiling" && truthy(get(line, "ev")) && decision.is_none() {
         return None;
     }
-    let word = js::text(d).unwrap_or("");
+    // the word as JavaScript's `String(d)` gives it, as today's `hookLine` tests it: `["deny"]` is `deny`
+    let word = js::display(d);
+    let word = word.as_str();
     let result = if matches!(word, "deny" | "refuse" | "refused" | "block" | "blocked") {
         "refused"
     } else if matches!(word, "error" | "fail" | "failed" | "crash") || truthy(get(line, "error")) {
@@ -35,6 +39,13 @@ pub fn hook_line(name: &str, line: &Value) -> Option<HookLine> {
     } else {
         "passed"
     };
+    Some((sid, result))
+}
+
+/// One log line to a hook call ([`call_of`]); `None` for a line that is not one (no session, or a test marker).
+#[must_use]
+pub fn hook_line(name: &str, line: &Value) -> Option<HookLine> {
+    let (sid, result) = call_of(name, line)?;
     Some(HookLine {
         ms: 0.0,
         part: format!("hook:{name}"),
@@ -222,6 +233,24 @@ mod tests {
                 &json!({"session": "s", "ev": "test-on", "decision": "ok"})
             )
             .is_some()
+        );
+    }
+
+    /// The word is read as JavaScript's `String(d)` reads it, as today's `hookLine` and the server's `/fail` read it.
+    #[test]
+    fn a_decision_that_is_not_a_string_is_read_as_javascript_prints_it() {
+        let call = |o: &Value| call_of("x", o).map(|(_, r)| r);
+        assert_eq!(
+            call(&json!({"session": "s", "decision": ["deny"], "error": {"x": 1}})),
+            Some("refused")
+        );
+        assert_eq!(
+            call(&json!({"session": "s", "decision": null, "error": "e"})),
+            Some("failed")
+        );
+        assert_eq!(
+            call(&json!({"session": "s", "decision": 5})),
+            Some("passed")
         );
     }
 
