@@ -2,6 +2,7 @@
 //!
 //! - `GET /` and `GET /index.html`: the page (`<front>/index.html`, read fresh each time).
 //! - `GET /data.json`: the latest page data; 503 until the first read step has finished.
+//! - `POST /seen`: "Mark as seen" for one session or all ([`crate::seen`]); `/data.json` carries the marks.
 //! - `GET /live`: server-sent events: `data {madeMs}`, `hook {t, ms, session, part, result}`, `receipt {id, session,
 //!   state, at, reason?}` (what became of an answer or a stop, `answer.rs`), `tick` every 15 s.
 //! - `GET /file`, `GET /fail`, `GET /open`, `POST /outbox`: the fences ([`Fences::handle`]).
@@ -691,9 +692,17 @@ fn route(stream: &mut TcpStream, ctx: &Ctx, head: &http::Head, body: &[u8]) -> s
         ("GET", "/data.json") => {
             let data = live::lock(&ctx.feed).data.clone();
             match data {
-                Some(text) => json(stream, 200, &text, false),
+                Some(text) => {
+                    // his marks of seen, from the program's own file (R-092)
+                    let marks = crate::seen::load(&crate::seen::file_of(&ctx.front));
+                    json(stream, 200, &crate::seen::apply(&text, &marks), false)
+                }
                 None => http::respond(stream, 503, &[("cache-control", CACHE_CONTROL)], b"", false),
             }
+        }
+        ("POST", "/seen") => {
+            let (status, text) = seen_reply(ctx, &req);
+            json(stream, status, &text, false)
         }
         ("GET", "/live") => stream_live(stream, ctx),
         ("GET", "/session-file") => {
@@ -730,6 +739,25 @@ fn settings_reply(file: Option<&Path>, req: &Request<'_>) -> (u16, String) {
         Err(e) if e.kind() == std::io::ErrorKind::InvalidData => refused(400),
         Err(e) => {
             live::log(&format!("the settings could not be saved: {e}"));
+            refused(500)
+        }
+    }
+}
+
+/// `POST /seen`: "Mark as seen" or "Mark all as seen" ([`crate::seen`]), the page only, as the fences.
+fn seen_reply(ctx: &Ctx, req: &Request<'_>) -> (u16, String) {
+    let refused = |status: u16| (status, "{\"ok\":false}".to_owned());
+    if !guard::same_site(req.host, req.origin, req.sec_fetch_site) {
+        return refused(403);
+    }
+    let Some(mark) = crate::seen::mark_of(req.body) else {
+        return refused(400);
+    };
+    let at = ctx.clock.now_ms();
+    match crate::seen::save(&crate::seen::file_of(&ctx.front), &mark, at) {
+        Ok(()) => (200, serde_json::json!({ "ok": true, "at": at }).to_string()),
+        Err(e) => {
+            live::log(&format!("the mark of seen could not be kept: {e}"));
             refused(500)
         }
     }

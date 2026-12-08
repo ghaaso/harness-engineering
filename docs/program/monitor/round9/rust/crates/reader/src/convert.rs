@@ -418,6 +418,26 @@ pub fn to_tool_data(
         .sessions
         .iter()
         .any(|s| !s.wraps.is_empty() || !s.plan.is_empty());
+    // the words (R-092): his last message in each project, and the sessions a later one took over
+    let mut project_human: HashMap<&str, f64> = HashMap::new();
+    for s in &snap.sessions {
+        let last = js::max_of(std::iter::once(0.0).chain(s.humans.iter().copied()));
+        let e = project_human.entry(s.folder.as_str()).or_insert(0.0);
+        *e = js::max_of([*e, last]);
+    }
+    let continued: HashSet<&str> = page
+        .facts
+        .iter()
+        .filter_map(|f| f.takes.as_ref().map(|t| t.from.as_str()))
+        .collect();
+    let word_of = |s: &SnapSession| {
+        let facts = status::word_facts(
+            s,
+            project_human.get(s.folder.as_str()).copied().unwrap_or(0.0),
+            continued.contains(s.id.as_str()),
+        );
+        fact_of(&s.id).map_or_else(not_sent, |f| status::word(&f.status, &facts, app_tools))
+    };
     let mut sessions: Vec<Session> = shown
         .iter()
         .map(|(s, i)| {
@@ -563,7 +583,10 @@ pub fn to_tool_data(
                     })
                     .collect(),
                 // the screens' facts the read fills; the rest are not sent (never a default posing as a fact)
-                said: crate::said::session_said(s, app_tools),
+                said: truth::said::SessionSaid {
+                    word: word_of(s),
+                    ..crate::said::session_said(s, app_tools)
+                },
             }
         })
         .collect();
@@ -825,8 +848,29 @@ pub fn to_tool_data(
         first_page: page.facts,
         next_deadline_ms: page.next_deadline,
         scope: snap.scope.clone(),
-        said: DaySaid::default(),
+        said: DaySaid {
+            stretch: away_stretch(&snap.sessions),
+            ..DaySaid::default()
+        },
     }
+}
+
+/// The stretch while he was away (R-096), in the project of his latest message: his messages and the reports of its
+/// sessions (`status::stretch`).
+fn away_stretch(sessions: &[SnapSession]) -> Known<truth::said::Stretch> {
+    let latest = sessions
+        .iter()
+        .flat_map(|s| s.humans.iter().map(move |t| (*t, s.folder.as_str())))
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    let folder = latest.map(|(_, f)| f);
+    let of_it = || {
+        sessions
+            .iter()
+            .filter(|s| Some(s.folder.as_str()) == folder)
+    };
+    let msgs: Vec<f64> = of_it().flat_map(|s| s.humans.iter().copied()).collect();
+    let reports: Vec<f64> = of_it().flat_map(|s| s.wraps.iter().map(|w| w.t)).collect();
+    status::stretch(&msgs, &reports)
 }
 
 // ---- Failures: one rule, one count ------------------------------------------------------------------------------

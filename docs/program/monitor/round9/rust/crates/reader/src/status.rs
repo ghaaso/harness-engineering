@@ -13,8 +13,10 @@
 //! of a read, and their records must not turn the read's own time into a past one.
 
 use crate::js;
-use crate::model::{StatusChange, StatusTimes, Threshold};
-use truth::{Known, Place, Rule, Status, Why};
+use crate::model::{PlanEntry, SnapSession, StatusChange, StatusTimes, Threshold};
+use serde_json::Value;
+pub use truth::said::{Report, Stretch, StretchEnd, Word};
+use truth::{Known, Place, Rule, Source, Status, Why, not_sent};
 
 /// A question to him that a session's last turn ended with.
 #[derive(Debug, Clone, PartialEq)]
@@ -497,6 +499,218 @@ fn same_status(a: &Known<Status>, b: &Known<Status>) -> bool {
     }
 }
 
+// ---- the words of the screens (R-092, ts-S3) -----------------------------------------------------------------------
+
+/// What the words of the screens read of one session beyond its status at the read (R-092). Times are epoch ms; 0 is
+/// "none" as in [`StatusFacts`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WordFacts {
+    /// Its first dated record.
+    pub start_ms: f64,
+    /// Its last dated record.
+    pub last_record_ms: f64,
+    /// His last message to it: its last turn starts there (at its start when he wrote none).
+    pub last_human_ms: f64,
+    /// Its last closing report: when, and whether it asks him a question.
+    pub last_report: Option<(f64, bool)>,
+    /// Its last question card.
+    pub last_card_ms: Option<f64>,
+    /// A step of its plan (the app's, else its task list) is in progress.
+    pub step_in_progress: bool,
+    /// A later session took its job over ("continued by", a relation, not a word).
+    pub continued: bool,
+    /// His last message in its project, to any session of it.
+    pub project_human_ms: f64,
+}
+
+/// What the words read of a session of the read step; `project_human_ms` and `continued` come from the other sessions.
+#[must_use]
+pub fn word_facts(s: &SnapSession, project_human_ms: f64, continued: bool) -> WordFacts {
+    let in_progress = |p: &PlanEntry| js::text(p.s.as_ref()) == Some("in_progress");
+    let plan = if s.plan.is_empty() {
+        &s.said.todos
+    } else {
+        &s.plan
+    };
+    WordFacts {
+        start_ms: s.t0,
+        last_record_ms: s.t1,
+        last_human_ms: js::max_of(std::iter::once(0.0).chain(s.humans.iter().copied())),
+        last_report: s
+            .wraps
+            .iter()
+            .max_by(|a, b| a.t.total_cmp(&b.t))
+            .map(|w| (w.t, !w.ask_text.is_empty())),
+        last_card_ms: s.said.cards.iter().map(|c| c.t).max_by(f64::total_cmp),
+        step_in_progress: plan.iter().any(in_progress),
+        continued,
+        project_human_ms,
+    }
+}
+
+/// A session's word on the screens at the read (R-092), from its status at the read (`status_at`, whose rules are the
+/// same records read: in a turn, asked you, work under it, archived, said done) and the facts the words add. The first
+/// that applies wins:
+/// 1. not known when its status is not known (never a guess);
+/// 2. asks you: its last question card came after his last message to it and nothing is recorded after it, and no
+///    session took its job over;
+/// 3. working: in a turn;
+/// 4. asks you: its last report asks a question after his last message to it, and no session took its job over;
+/// 5. finished: the app's record says archived, or its summary says completed;
+/// 6. its last turn ended with a report (its last report is at or after his last message to it): a new report when no
+///    message came from him in its project since, else reported (his mark of seen is applied by [`after_seen`]);
+/// 7. working: a session or helper under it works;
+/// 8. stopped with no report: a plan step is in progress;
+/// 9. not known: no rule holds (on a Claude Code without the app's tools, because a report cannot be read there).
+#[must_use]
+pub fn word(status: &Known<Status>, f: &WordFacts, app_tools: bool) -> Known<Word> {
+    let (st, rule) = match status {
+        Known::NotKnown { why } => return Known::not_known(why.clone()),
+        Known::Recorded { value, place } => {
+            if *value == Status::Finished {
+                return Known::recorded(Word::Finished, place.clone());
+            }
+            (*value, None)
+        }
+        Known::WorkedOut { value, rule } => (*value, Some(*rule)),
+    };
+    let asked = |t: f64| t > f.last_human_ms && !f.continued;
+    if f.last_card_ms
+        .is_some_and(|t| asked(t) && t >= f.last_record_ms)
+    {
+        return Known::worked_out(Word::AsksYou, Rule::AskedYou);
+    }
+    if st == Status::Working {
+        return Known::worked_out(Word::Working, Rule::InATurn);
+    }
+    if f.last_report.is_some_and(|(t, asks)| asks && asked(t)) {
+        return Known::worked_out(Word::AsksYou, Rule::AskedYou);
+    }
+    if st == Status::Finished && rule == Some(Rule::SaidDone) {
+        return Known::worked_out(Word::Finished, Rule::SaidDone);
+    }
+    let turn_from = js::max_of([f.last_human_ms, js::num_or(f.start_ms, 0.0)]);
+    if let Some((t, _)) = f.last_report.filter(|(t, _)| *t >= turn_from) {
+        return if t > f.project_human_ms {
+            Known::worked_out(Word::NewReport, Rule::NoMessageFromYouSince)
+        } else {
+            Known::worked_out(Word::Reported, Rule::EndedWithAReport)
+        };
+    }
+    if rule == Some(Rule::WorkUnderIt) {
+        return Known::worked_out(Word::Working, Rule::WorkUnderIt);
+    }
+    if f.step_in_progress {
+        return Known::worked_out(Word::StoppedNoReport, Rule::EndedWithNoReport);
+    }
+    Known::not_known(if app_tools {
+        Why::NoRecord
+    } else {
+        Why::SourceAbsent {
+            source: Source::AppTools,
+        }
+    })
+}
+
+/// The word after his marks (R-092): a new report stops being new once he has marked it seen at or after the time it
+/// was written. `seen` is the time of his mark for the session (its own or "all"): not known when the record of what
+/// he marked cannot be read, and then a new report is not known (he may have marked it), never shown as new.
+#[must_use]
+pub fn after_seen(
+    word: Known<Word>,
+    last_report_ms: Option<f64>,
+    seen: &Known<f64>,
+) -> Known<Word> {
+    let is_new = matches!(
+        &word,
+        Known::WorkedOut {
+            value: Word::NewReport,
+            ..
+        }
+    );
+    if !is_new {
+        return word;
+    }
+    match seen {
+        Known::NotKnown { why } if !matches!(why, Why::NotSent) => Known::not_known(why.clone()),
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. }
+            if last_report_ms.is_some_and(|r| r <= *value) =>
+        {
+            Known::worked_out(Word::Reported, Rule::EndedWithAReport)
+        }
+        _ => word,
+    }
+}
+
+/// Puts his mark into one session of the page's data (`/data.json`'s session object): its `seen` field, and its
+/// `word` after [`after_seen`]. `seen` not sent leaves the object as it was.
+pub fn mark_session(session: &mut serde_json::Map<String, Value>, seen: &Known<f64>) {
+    if seen.is_not_sent() {
+        return;
+    }
+    let read = |key: &str| session.get(key).cloned().unwrap_or(Value::Null);
+    let word: Known<Word> = serde_json::from_value(read("word")).unwrap_or_else(|_| not_sent());
+    let reports: Known<Vec<Report>> =
+        serde_json::from_value(read("reports")).unwrap_or_else(|_| not_sent());
+    let last_report = match &reports {
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => {
+            value.iter().map(|r| r.ms).max_by(f64::total_cmp)
+        }
+        Known::NotKnown { .. } => None,
+    };
+    let word = after_seen(word, last_report, seen);
+    if let Ok(v) = serde_json::to_value(seen) {
+        session.insert("seen".to_string(), v);
+    }
+    if !word.is_not_sent()
+        && let Ok(v) = serde_json::to_value(&word)
+    {
+        session.insert("word".to_string(), v);
+    }
+}
+
+/// Whether a fold may hold a session with this word (R-095): only a session that reported and was seen, finished, or
+/// was continued by another; never one that works, asks, stopped, has a new report not continued, or is not known.
+#[must_use]
+pub fn may_fold(word: &Known<Word>, continued: bool) -> bool {
+    match word {
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => match value {
+            Word::Reported | Word::Finished => true,
+            Word::NewReport => continued,
+            Word::Working | Word::AsksYou | Word::StoppedNoReport => false,
+        },
+        Known::NotKnown { .. } => false,
+    }
+}
+
+/// The stretch while he was away (R-096) in one project: from his last message to now when a report came after it,
+/// else between his last two messages; from his only message to now when he wrote one. Not known with no message.
+#[must_use]
+pub fn stretch(his_messages: &[f64], reports: &[f64]) -> Known<Stretch> {
+    let mut msgs: Vec<f64> = his_messages
+        .iter()
+        .copied()
+        .filter(|t| js::num_truthy(*t))
+        .collect();
+    js::sort_num(&mut msgs, |t| *t);
+    let Some(&last) = msgs.last() else {
+        return Known::not_known(Why::NoRecord);
+    };
+    let before = msgs.len().checked_sub(2).and_then(|k| msgs.get(k)).copied();
+    let open = reports.iter().any(|r| *r > last);
+    let s = match before {
+        Some(from) if !open => Stretch {
+            from_ms: from,
+            to: StretchEnd::Message { ms: last },
+        },
+        _ => Stretch {
+            from_ms: last,
+            to: StretchEnd::Now,
+        },
+    };
+    Known::worked_out(s, Rule::BetweenYourMessages)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -559,5 +773,322 @@ mod tests {
         ));
         assert_eq!(next_deadline(&[f], &times, t0 + 61.0 * MIN_MS), None);
         assert_eq!(next_deadline(&[], &times, now), None);
+    }
+
+    // ---- the words (ts-S3) ----
+
+    fn line(n: u64) -> Place {
+        Place::SessionLine {
+            file: "a.jsonl".to_string(),
+            line: n,
+        }
+    }
+
+    fn by(rule: Rule, st: Status) -> Known<Status> {
+        Known::worked_out(st, rule)
+    }
+
+    /// A session he wrote to at 10, that ran on to 40.
+    fn base() -> WordFacts {
+        WordFacts {
+            start_ms: 1.0,
+            last_record_ms: 40.0,
+            last_human_ms: 10.0,
+            project_human_ms: 10.0,
+            ..WordFacts::default()
+        }
+    }
+
+    fn word_is(k: &Known<Word>, w: Word, r: Rule) -> bool {
+        matches!(k, Known::WorkedOut { value, rule } if *value == w && *rule == r)
+    }
+
+    #[test]
+    fn each_word_comes_from_its_planted_records() {
+        let quiet = by(Rule::LeftUnfinished, Status::Abandoned);
+        // working: in a turn
+        let w = word(&by(Rule::InATurn, Status::Working), &base(), true);
+        assert!(word_is(&w, Word::Working, Rule::InATurn), "{w:?}");
+        // working: a session under it works
+        let w = word(&by(Rule::WorkUnderIt, Status::Quiet), &base(), true);
+        assert!(word_is(&w, Word::Working, Rule::WorkUnderIt), "{w:?}");
+        // asks you: a report with a question after his last message
+        let f = WordFacts {
+            last_report: Some((30.0, true)),
+            ..base()
+        };
+        assert!(word_is(
+            &word(&quiet, &f, true),
+            Word::AsksYou,
+            Rule::AskedYou
+        ));
+        // asks you: an open question card, nothing after it; it wins over working
+        let f = WordFacts {
+            last_card_ms: Some(40.0),
+            ..base()
+        };
+        let w = word(&by(Rule::InATurn, Status::Working), &f, false);
+        assert!(word_is(&w, Word::AsksYou, Rule::AskedYou), "{w:?}");
+        // a card answered (a record after it) asks nothing
+        let f = WordFacts {
+            last_card_ms: Some(20.0),
+            ..base()
+        };
+        assert!(word(&quiet, &f, false).basis() == truth::Basis::NotKnown);
+        // stopped with no report: a plan step in progress, its last turn ended with no report
+        let f = WordFacts {
+            step_in_progress: true,
+            last_report: Some((5.0, false)),
+            ..base()
+        };
+        let w = word(&quiet, &f, true);
+        assert!(
+            word_is(&w, Word::StoppedNoReport, Rule::EndedWithNoReport),
+            "{w:?}"
+        );
+        // reported: its last turn ended with a report, and he wrote in the project since
+        let f = WordFacts {
+            last_report: Some((30.0, false)),
+            project_human_ms: 35.0,
+            ..base()
+        };
+        let w = word(&quiet, &f, true);
+        assert!(word_is(&w, Word::Reported, Rule::EndedWithAReport), "{w:?}");
+        // new report: no message from him in the project since
+        let f = WordFacts {
+            last_report: Some((30.0, false)),
+            ..base()
+        };
+        let w = word(&quiet, &f, true);
+        assert!(
+            word_is(&w, Word::NewReport, Rule::NoMessageFromYouSince),
+            "{w:?}"
+        );
+        // finished: the app's record says archived (recorded there), or its summary says completed
+        let w = word(&Known::recorded(Status::Finished, line(3)), &f, true);
+        assert_eq!(w, Known::recorded(Word::Finished, line(3)));
+        let w = word(&by(Rule::SaidDone, Status::Finished), &base(), true);
+        assert!(word_is(&w, Word::Finished, Rule::SaidDone), "{w:?}");
+        // handed over is a relation, not finished: its own records give its word
+        let w = word(&by(Rule::HandedOver, Status::Finished), &f, true);
+        assert!(
+            word_is(&w, Word::NewReport, Rule::NoMessageFromYouSince),
+            "{w:?}"
+        );
+        // a session whose job was taken over does not ask
+        let f = WordFacts {
+            last_report: Some((30.0, true)),
+            continued: true,
+            ..base()
+        };
+        assert!(!word_is(
+            &word(&quiet, &f, true),
+            Word::AsksYou,
+            Rule::AskedYou
+        ));
+    }
+
+    #[test]
+    fn status_not_known_stays_not_known() {
+        let why = Why::NoRecordByThen { at_ms: 7.0 };
+        let f = WordFacts {
+            last_report: Some((30.0, true)),
+            last_card_ms: Some(40.0),
+            step_in_progress: true,
+            ..base()
+        };
+        assert_eq!(
+            word(&Known::not_known(why.clone()), &f, true),
+            Known::not_known(why)
+        );
+        assert_eq!(
+            word(&Known::not_known(Why::NotSent), &f, true),
+            Known::not_known(Why::NotSent)
+        );
+    }
+
+    #[test]
+    fn every_source_removed_gives_not_known_never_a_guess() {
+        let quiet = by(Rule::JustStopped, Status::Quiet);
+        // no app tools: no report, no plan; nothing else holds
+        assert_eq!(
+            word(&quiet, &base(), false),
+            Known::not_known(Why::SourceAbsent {
+                source: Source::AppTools
+            })
+        );
+        // app tools on this machine, but no record tells
+        assert_eq!(word(&quiet, &base(), true), Known::not_known(Why::NoRecord));
+        // no app records: no archive and no summary, so never finished
+        assert!(!word_is(
+            &word(&quiet, &base(), true),
+            Word::Finished,
+            Rule::SaidDone
+        ));
+        // the seen record cannot be read: a new report is not known, never shown as new or as seen
+        let new = Known::worked_out(Word::NewReport, Rule::NoMessageFromYouSince);
+        let why = Why::SourceAbsent {
+            source: Source::SeenRecord,
+        };
+        assert_eq!(
+            after_seen(new.clone(), Some(30.0), &Known::not_known(why.clone())),
+            Known::not_known(why)
+        );
+        // no record of marks at all: the new report stays new
+        assert_eq!(after_seen(new.clone(), Some(30.0), &not_sent()), new);
+        // no session file: no record
+        let w = word(
+            &Known::not_known(Why::NoRecord),
+            &WordFacts::default(),
+            true,
+        );
+        assert_eq!(w, Known::not_known(Why::NoRecord));
+        // no message from him anywhere: the stretch is not known
+        assert_eq!(stretch(&[], &[30.0]), Known::not_known(Why::NoRecord));
+    }
+
+    #[test]
+    fn a_report_after_his_last_message_is_new_until_he_marks_it_seen() {
+        let new = Known::worked_out(Word::NewReport, Rule::NoMessageFromYouSince);
+        let mark = |t: f64| {
+            Known::recorded(
+                t,
+                Place::Read {
+                    source: "seen".to_string(),
+                    at_ms: t,
+                },
+            )
+        };
+        // a mark before the report leaves it new
+        assert_eq!(after_seen(new.clone(), Some(30.0), &mark(20.0)), new);
+        // a mark at or after it: reported
+        let w = after_seen(new.clone(), Some(30.0), &mark(30.0));
+        assert!(word_is(&w, Word::Reported, Rule::EndedWithAReport), "{w:?}");
+        // other words are not changed by a mark
+        let working = Known::worked_out(Word::Working, Rule::InATurn);
+        assert_eq!(after_seen(working.clone(), Some(1.0), &mark(99.0)), working);
+        // in the page's data
+        let mut s = serde_json::Map::new();
+        s.insert(
+            "word".to_string(),
+            serde_json::to_value(&new).unwrap_or(Value::Null),
+        );
+        s.insert(
+            "reports".to_string(),
+            serde_json::json!({"how": "recorded", "value": [{"ms": 30.0, "text": "done"}],
+                "place": {"kind": "session_line", "file": "a.jsonl", "line": 4}}),
+        );
+        mark_session(&mut s, &mark(31.0));
+        assert_eq!(
+            s.get("word").and_then(|w| w.get("value")),
+            Some(&serde_json::json!("reported"))
+        );
+        assert_eq!(
+            s.get("seen").and_then(|w| w.get("value")),
+            Some(&serde_json::json!(31.0))
+        );
+        // no marks recorded: the object stays as it was
+        let before = s.clone();
+        mark_session(&mut s, &not_sent());
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn a_fold_never_holds_a_session_that_works_asks_or_stopped() {
+        for w in Word::ALL {
+            let k = Known::worked_out(w, Rule::CountedFromFacts);
+            for continued in [false, true] {
+                let folds = may_fold(&k, continued);
+                match w {
+                    Word::Working | Word::AsksYou | Word::StoppedNoReport => {
+                        assert!(!folds, "{w:?}");
+                    }
+                    Word::NewReport => assert_eq!(folds, continued),
+                    Word::Reported | Word::Finished => assert!(folds),
+                }
+            }
+        }
+        assert!(!may_fold(&Known::not_known(Why::NoRecord), true));
+    }
+
+    #[test]
+    fn the_stretch_is_between_his_last_two_messages_or_open_from_the_last() {
+        let between = stretch(&[50.0, 10.0, 30.0], &[20.0, 40.0]);
+        assert!(
+            matches!(between, Known::WorkedOut { value: Stretch { from_ms, to: StretchEnd::Message { ms } }, rule: Rule::BetweenYourMessages }
+            if from_ms.to_bits() == 30.0f64.to_bits() && ms.to_bits() == 50.0f64.to_bits())
+        );
+        let open = stretch(&[10.0, 30.0], &[40.0]);
+        assert!(
+            matches!(open, Known::WorkedOut { value: Stretch { from_ms, to: StretchEnd::Now }, .. }
+            if from_ms.to_bits() == 30.0f64.to_bits())
+        );
+        let only = stretch(&[10.0], &[]);
+        assert!(matches!(
+            only,
+            Known::WorkedOut {
+                value: Stretch {
+                    to: StretchEnd::Now,
+                    ..
+                },
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn the_word_facts_are_read_from_the_session() {
+        use crate::model::{Card, PlanEntry, Wrap};
+        let s = SnapSession {
+            t0: 1.0,
+            t1: 40.0,
+            humans: vec![5.0, 10.0],
+            wraps: vec![
+                Wrap {
+                    t: 30.0,
+                    ask_text: "Go on?".to_string(),
+                    ..Wrap::default()
+                },
+                Wrap {
+                    t: 20.0,
+                    ..Wrap::default()
+                },
+            ],
+            said: crate::model::SaidFacts {
+                cards: vec![Card {
+                    t: 25.0,
+                    ..Card::default()
+                }],
+                todos: vec![PlanEntry {
+                    c: Some(serde_json::json!("a")),
+                    s: Some(serde_json::json!("in_progress")),
+                }],
+                ..crate::model::SaidFacts::default()
+            },
+            ..SnapSession::default()
+        };
+        let f = word_facts(&s, 12.0, true);
+        assert_eq!(
+            f,
+            WordFacts {
+                start_ms: 1.0,
+                last_record_ms: 40.0,
+                last_human_ms: 10.0,
+                last_report: Some((30.0, true)),
+                last_card_ms: Some(25.0),
+                step_in_progress: true,
+                continued: true,
+                project_human_ms: 12.0,
+            }
+        );
+        // the app's plan outranks the task list
+        let s = SnapSession {
+            plan: vec![PlanEntry {
+                c: None,
+                s: Some(serde_json::json!("completed")),
+            }],
+            ..s
+        };
+        assert!(!word_facts(&s, 0.0, false).step_in_progress);
     }
 }

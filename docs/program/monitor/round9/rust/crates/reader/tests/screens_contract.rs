@@ -23,8 +23,16 @@ fn new_keys() -> Vec<&'static str> {
 }
 
 /// The fields the read fills, as a reason when the source is not there (ts-S2): written with that reason, never left
-/// to read as not sent.
-const FILLED: [&str; 5] = ["reports", "asks", "firstMessage", "lastWord", "planBar"];
+/// to read as not sent. The word and the stretch while he was away (ts-S3) likewise.
+const FILLED: [&str; 7] = [
+    "reports",
+    "asks",
+    "firstMessage",
+    "lastWord",
+    "planBar",
+    "word",
+    "stretch",
+];
 
 fn planted() -> Snapshot {
     let made = 1_765_000_000_000.0;

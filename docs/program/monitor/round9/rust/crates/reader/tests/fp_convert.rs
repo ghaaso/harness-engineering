@@ -361,6 +361,8 @@ fn every_fact_of_today_but_the_parent_is_unchanged_by_the_first_page() -> Res<()
             if let Some(m) = s.as_object_mut() {
                 m.remove("starter");
                 m.remove("status");
+                // the screens' word rests on the status, a fact of the first page (ts-S3)
+                m.remove("word");
             }
         }
         Ok(v)
