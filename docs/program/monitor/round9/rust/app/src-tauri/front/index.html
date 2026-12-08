@@ -229,7 +229,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2.5
 text.wo { text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 text.nk { font-style: italic; fill: #566272; }
 /* with the screens head drawn (screens.js loaded), the old head's switches are not: Now, Find and Hand over are in the screens head */
-body.scr #pages, body.scr #levels, body.scr #jumpb, body.scr #clock { display: none; }
+body.scr-head #pages, body.scr-head #levels, body.scr-head #jumpb, body.scr-head #clock { display: none; }
 #levels button[aria-disabled="true"] { color: #6b7686; border-color: #c3c9d2; cursor: default; }
 #levels button[aria-disabled="true"]:hover { background: #fff; }
 .n:focus-visible { outline: none; }
@@ -923,7 +923,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     var up = G.update; G.update = function () { var r = up.apply(this, arguments); scrDirty = true; return r; };
     $('key').innerHTML = window.Screens.marksHtml();
     SCR = window.Screens.router(scrIo);
-    document.body.classList.add('scr');
+    document.body.classList.add('scr-head');
     SCR.start(location.hash);
     function go(ev) { var b = ev.target.closest && ev.target.closest('[data-screen]'); if (b) { closeSheet(); jumpClose(); SCR.open(b.getAttribute('data-screen')); } }
     $('screens').addEventListener('click', go); $('screensEnd').addEventListener('click', go);
@@ -993,7 +993,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     state: function () {
       var f = LASTF || [], flights = 0, folds = 0;
       if (booted) { var s = G.tool.air('hook'); flights = s.flights.length; folds = s.folds.length; }
-      return { page: page, live: LIVE, m: m, clock: D.hm(Math.floor(m)), level: level, open: open, group: group, rel: ST && ST.header.rel, panes: panes.map(function (p) { return p.kind + ': ' + p.title + (p.keep ? ' (kept)' : ''); }), near: 26, reach: 52, sel: sel, links: ST && ST.header.sel, playing: playing, speed: speed, cap: CAP, scale: f[10], scroll: f.length ? [Math.round(f[13]), Math.round(f[14])] : null, rails: ST && ST.header.rails, nodes: booted ? G.nodeCount() : 0, flights: flights, folds: folds, calls: BASECALLS + pushed, sessions: D.sessions.length, pending: pending.length };
+      return { view: ST ? ST.view : null, page: page, live: LIVE, m: m, clock: D.hm(Math.floor(m)), level: level, open: open, group: group, rel: ST && ST.header.rel, panes: panes.map(function (p) { return p.kind + ': ' + p.title + (p.keep ? ' (kept)' : ''); }), near: 26, reach: 52, sel: sel, links: ST && ST.header.sel, playing: playing, speed: speed, cap: CAP, scale: f[10], scroll: f.length ? [Math.round(f[13]), Math.round(f[14])] : null, rails: ST && ST.header.rails, nodes: booted ? G.nodeCount() : 0, flights: flights, folds: folds, calls: BASECALLS + pushed, sessions: D.sessions.length, pending: pending.length };
     },
     counts: function () { return booted ? G.input('counts', 0, 0, 0, '') : null; },
     statements: function () { return booted ? G.input('statements', 0, 0, 0, '').statements : []; },

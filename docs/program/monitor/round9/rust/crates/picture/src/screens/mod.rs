@@ -23,7 +23,7 @@ pub mod tokens;
 pub mod tree;
 
 use crate::layout::input::ScreensInput;
-use truth::{Known, Statement, Why};
+use truth::{Known, Rule, Statement, Why};
 
 /// The screens by name, as the page routes to them and the address names them (R-093).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -195,18 +195,15 @@ pub struct Head {
 #[must_use]
 pub fn head(input: &ScreensInput) -> Head {
     let a = away::away(input);
-    let entries: Vec<&Statement> = a
-        .trees
-        .iter()
-        .flat_map(|t| &t.entries)
-        .flat_map(|e| [&e.when, &e.word, &e.title, &e.text])
-        .collect();
     let away = if a.stretch.mark == truth::Basis::NotKnown {
-        Statement::new("While you were away: not known", a.stretch.under.clone())
+        Statement::new("While you were away: not known", a.stretch.under)
     } else {
-        let mut under = a.stretch.under.clone();
-        under.extend(entries.iter().flat_map(|s| s.under.iter().cloned()));
-        Statement::new(a.entry_count().to_string(), under)
+        // the count is of the entries the stretch holds, counted from the facts; what one entry says of its own time or
+        // word is not what the count rests on
+        let count = a.entry_count().to_string();
+        let mut under = a.stretch.under;
+        under.push(Known::worked_out((), Rule::CountedFromFacts));
+        Statement::new(count, under)
     };
     Head { away }
 }

@@ -17,7 +17,7 @@
     '.hx .btns button{border:1px solid #888;background:#fff;border-radius:6px;padding:8px 16px;font:inherit;cursor:pointer}.hx .btns .copy{background:#1b1b1b;border-color:#1b1b1b;color:#fff}' +
     '.hx h2{font-size:19px;margin:26px 0 6px}.hx h2 small{font-size:13px;font-weight:400;color:#3a3f47}.hx .sec{max-width:1280px}' +
     '.hx .r{display:grid;grid-template-columns:28px minmax(0,1fr);gap:0 10px;padding:12px 0;border-top:1px solid #e3e1da}.hx .r b{display:block;font-weight:600}' +
-    '.hx .r span.s{line-height:1.5}.hx .none{color:#3a3f47}.hx .state-line{min-height:1.3em;margin:10px 0 0}</style>';
+    '.hx .r span.s{line-height:1.5}.hx .none{color:#3a3f47}.hx .state-line{min-height:1.3em;margin:10px 0 0}.hx,.hx *{overflow-wrap:anywhere}</style>';
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function said(st) {

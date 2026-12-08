@@ -37,3 +37,29 @@ tags.forEach((t, i) => {
     assert.doesNotThrow(() => new vm.Script(fs.readFileSync(file, 'utf8'), { filename: file }));
   });
 });
+
+test('no style rule for a class the page script puts on body also sets the head buttons\' size (ts-R1, B1)', () => {
+  const script = tags.map((t) => t[2]).join('\n');
+  const classes = new Set();
+  for (const m of script.matchAll(/document\.body\.classList\.add\(([^)]*)\)/g)) {
+    for (const c of m[1].matchAll(/['"]([\w-]+)['"]/g)) classes.add(c[1]);
+  }
+  assert.ok(classes.size > 0, 'the page puts no class on body');
+  const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((s) => s[1]).join('\n');
+  for (const c of classes) {
+    for (const r of css.matchAll(/(^|\})\s*([^{}@]+)\{([^}]*)\}/g)) {
+      const sels = r[2].split(',').map((s) => s.trim());
+      if (sels.some((s) => s === '.' + c || s === '.' + c + ':hover') && /\b(height|padding|border-radius)\s*:/.test(r[3])) {
+        assert.fail('rule ".' + c + '" sizes elements and the page puts "' + c + '" on body: ' + r[2].trim());
+      }
+    }
+  }
+});
+
+test('window.__tool.state() of the page carries the picture\'s view (the layer control reads view.layer) (ts-R1, B2)', () => {
+  const at = html.indexOf('window.__tool = {');
+  const from = html.indexOf('state: function ()', at);
+  const to = html.indexOf('counts: function', from);
+  assert.ok(at > 0 && from > at && to > from, 'the page defines __tool.state');
+  assert.match(html.slice(from, to), /\bview\s*:\s*ST\b/, '__tool.state() has no view key, so the layer control falls back to the screen statement');
+});

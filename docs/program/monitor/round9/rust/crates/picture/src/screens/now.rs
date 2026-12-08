@@ -9,11 +9,21 @@
 
 use super::question::{title, value};
 use super::{Layer, Says, not_known, not_sent};
-use crate::layout::input::{ScreenSession, ScreensInput};
+use crate::layout::input::{ScreenSession, ScreensInput, SessionFiles};
 use truth::said::Word;
 use truth::{Known, Rule, Starter, Statement, Why};
 
 const MIN_MS: f64 = 60_000.0;
+
+/// The data with each session once: a session whose id is a file of another session (the reader joined them, R-091) is
+/// that session's, not a session of its own (`boxes.rs` does the same). The data without `firstPage` is returned as it is.
+fn once(input: &ScreensInput) -> ScreensInput {
+    let owner = SessionFiles::owners(&input.joined);
+    let mut one = input.clone();
+    one.sessions
+        .retain(|s| owner.get(s.id.as_str()).is_none_or(|o| *o == s.id));
+    one
+}
 
 /// One session on Now.
 #[derive(Debug, Clone, PartialEq)]
@@ -89,6 +99,12 @@ fn started_by_you(s: &ScreenSession) -> bool {
 /// order), and the sessions that do not, each with the reason.
 fn place(input: &ScreensInput) -> (Vec<Placed<'_>>, Vec<(&ScreenSession, Known<()>)>) {
     let sessions = &input.sessions;
+    let owner = SessionFiles::owners(&input.joined);
+    let own = |id: &str| {
+        owner
+            .get(id)
+            .map_or_else(|| id.to_owned(), |o| (*o).to_owned())
+    };
     let mut placed: Vec<Placed<'_>> = Vec::new();
     let mut seen: Vec<&str> = Vec::new();
     let mut stack: Vec<(&ScreenSession, u32)> = sessions
@@ -111,7 +127,7 @@ fn place(input: &ScreensInput) -> (Vec<Placed<'_>>, Vec<(&ScreenSession, Known<(
             | Known::WorkedOut {
                 value: Starter::Session { id },
                 ..
-            } => *id == s.id,
+            } => own(id) == s.id,
             _ => false,
         };
         let kids: Vec<&ScreenSession> = sessions.iter().filter(started).collect();
@@ -131,7 +147,7 @@ fn place(input: &ScreensInput) -> (Vec<Placed<'_>>, Vec<(&ScreenSession, Known<(
                 | Known::WorkedOut {
                     value: Starter::Session { id },
                     ..
-                } if !sessions.iter().any(|o| o.id == *id) => {
+                } if !sessions.iter().any(|o| o.id == own(id)) => {
                     Why::StarterHasNoFile { id: id.clone() }
                 }
                 _ => Why::NoRecord,
@@ -176,7 +192,9 @@ fn needing(input: &ScreensInput) -> Vec<Needing<'_>> {
 
 /// What Now says on `input` at `layer`.
 #[must_use]
-pub fn now(input: &ScreensInput, layer: Layer) -> Now {
+pub fn now(whole: &ScreensInput, layer: Layer) -> Now {
+    let one = once(whole);
+    let input = &one;
     if input.sessions.is_empty() {
         return Now {
             needs_you: not_sent("What needs you"),
@@ -231,7 +249,7 @@ pub fn now(input: &ScreensInput, layer: Layer) -> Now {
         needs_when,
         needs_step,
         needs_why,
-        away: away(input),
+        away: away(whole),
         layer: layer_statement(&placed, &loose, at, top),
         scope: scope(input, &counted),
         shown,
