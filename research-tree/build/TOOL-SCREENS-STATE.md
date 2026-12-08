@@ -382,6 +382,22 @@ a43f50f8 by `kit-unit start`. ts-S18 started (build, Sonnet, limit 3 M, step 6.1
 
 Sum at ts-S17's start: 177.81 + D4 1.91 + S18 0.71 = **180.43 M** counted; + S17 11 + D4 rest 2 = 193.43 M, under 205.
 
+**ts-S17 landed as 018cf080 (u/ts-S17 33fe035f): 6.78 M (limit 11).** Wasm pair rebuilt, stamp renewed; fmt, clippy
+clean; tests 1,222 pass, 4 fail (glue fp_waits_counts stale; reader fp_oracle, fp_convert, fp_starter). **Breaking:**
+`front/index.html` line 699 `String(u.path).replace(/\/g, '/')` (from ts-F2, 20ab0280) is not a closed pattern, so the page
+script does not parse and the page is dead; 23 level-2 rows fail on it and no screen could be screenshotted. Its own
+one-character change was refused (a run helper changes no code). Level 2: 37 of 119 hold, 82 fail; not judged 27 (port
+7449 held by the owner's program), 5 (no installer), 15 (C-101 to C-115, no reader data). Not met: real-store rest 20.0 %
+in window 1 after the first read (floor 3 %). Met: C-053 291,467 bytes, second start 0.27 GB, rest 1.2 %, C-040 811 ms.
+Owed: C-101.b and C-116 bodies; two lines of protected.sha256 (gate: "only a build-invariant helper changes the floor
+check"). Program `C:/rust-work/ts-S17-program/` (dead page). Hand-back `tool-screens/handback/ts-S17.md`.
+
+By the top session's word (tt2-0007, tt2-0008), two more: **ts-S19** the page script parses (build, Sonnet, limit 3 M,
+step 6.1; the pattern matches a backslash, and a node test that every script of the page compiles), **started 12:2x UTC**
+from 018cf080 (meter: five-hour 47 %, weekly 97 %); then **ts-S20**, the closing run again, short (run, step 4.8, limit
+7 M) into `C:/rust-work/ts-S20-program/`, results `tool-screens/ts-S20/`. Rule: 177.81 + D4 3.70 + S18 0.71 + S17 6.78 =
+**189.00 M** counted; + S19 3 + S20 7 + D4 rest 1.3 = 200.3 M, under 205.
+
 **(Superseded) Next, for the coordinator after the weekly reset (10 December 06:00 UTC).** ts-S18 first (row
 `rust-plan/ts-S18.json` in the form of `ts-S8.json`, copy from `build` a43f50f8, target-ts-F1 warm), then ts-S17 as kind
 run (row `rust-plan/ts-S17.json`, copy `C:/rust-work/units/ts-S17` made from a43f50f8, to be refreshed to ts-S18's

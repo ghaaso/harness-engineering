@@ -1,0 +1,43 @@
+{
+ "unit": "ts-S19",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "note": "coordinator D4 (a helper of the top session), 2026-12-08; the page script parses: index.html line 699 regex not closed (ts-F2), found by ts-S17; owner words tt2-0007, tt2-0008",
+ "parent": "r58-1012, r58-1011, r58-1007 (code tests only), r58-1014 and r58-1008 (no mechanism to pass a check), tt2-0007",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "basis": "r57-0173; TOOL-SCREENS-STATE.md Progress (D3: index.html lacks the line answering screens:open)",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "ts-S8",
+  "ts-S10"
+ ],
+ "expected_M": 1.5,
+ "limit_M": 3,
+ "skills": [
+  "N"
+ ],
+ "plan_step": "6.1",
+ "srs_rows": [
+  "R-094",
+  "R-095"
+ ],
+ "map": "research-tree/build/TOOL-SCREENS-STATE.md Progress, D3's part (ts-S8 landed: 'index.html lacks one line answering screens:open'); glue/js/screen-now.js lines 15, 138, 178 (who sends screens:open and with what detail); glue/js/screens.js (the routing); the 'What cannot be built as drawn' section",
+ "files": [
+  "app/src-tauri/front/index.html (the one place that listens for screens:open)",
+  "glue/js/screens.js (the routing: which screen is built and opens, which is not built in this round) and its test glue/js/screens.test.mjs; nothing else"
+ ],
+ "neighbours": "none running. Built screens: tree (Now), session, question, stop and those landed by ts-S3, S6, S7, S8, S10, S14. Not built in this round: one coordinator, Away, Hand over, Refused calls, Tokens, Find, Older.",
+ "tests": [
+  "node --test docs/program/monitor/round9/rust/glue/js/screens.test.mjs",
+  "node --test docs/program/monitor/round9/rust/glue/js/screen-now.test.mjs"
+ ],
+ "oracle": "node, fail-first: every control that sends screens:open (See its sessions, the away link, Older and the rest) either opens its screen, when that screen is built, or shows in plain words that the screen is not built yet and does nothing else (R-094); none does nothing. Fails on a43f50f8, passes after.",
+ "target": "C:/rust-work/target-ts-F1",
+ "copy": "C:/rust-work/units/ts-S19"
+}
