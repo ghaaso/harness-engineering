@@ -175,7 +175,7 @@ pub fn say(
         ScreenName::Refused => Box::new(refused::refused(input)),
         ScreenName::Tokens => Box::new(tokens::tokens(input)),
         ScreenName::Find => Box::new(find::find(input, args.query.as_deref().unwrap_or(""))),
-        ScreenName::Question => Box::new(question::question(input, session)),
+        ScreenName::Question => Box::new(question::question_at(input, session, args.tz_minutes)),
         ScreenName::Stop => Box::new(stop::stop(input, session)),
         ScreenName::Older => Box::new(older::older(input)),
     };
