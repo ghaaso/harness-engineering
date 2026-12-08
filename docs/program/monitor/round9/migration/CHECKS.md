@@ -402,6 +402,22 @@ Runs: the bytes of everything the build needs at run time beyond Windows 11 and 
 plugin's folder); the size of any page file meant for the app's pane. Pass: ≤ 94,709,377 bytes; a pane page ≤ 500,000
 bytes. Today: Node 93,915,464 + the files the tool reads 793,913 (SRS R-047).
 
+**C-053 Rest and a steady read.** Covers R-058, R-044 (b), R-043 (the cost of a change shown). Levels 1, 2. Exists: yes,
+`checks/rest-read.mjs` (added 2026-12-08; its decision tested by `checks/rest-read.test.mjs`).
+owner: r58-1010
+Runs: the target on a copy of the main fixture (any user's store, as make-fixture.mjs copies it; on any lane, its own
+ports). After its first full read (`/data.json` answers and its `scope`, where the program gives one, is whole) and 10 s:
+(a) the process's CPU time over 30 s from the system's counters (Windows `Win32_Process` kernel and user time; Linux
+`/proc`), the bytes of every transcript and hook log of the copy summed before and after; (b) one line appended to the
+newest transcript (its last whole line with a new id), the bytes the process reads (`ReadTransferCount`; Linux `rchar`)
+from the append until the read that takes it in has sent its `data` event, plus 2 s.
+Pass: (a) 0 bytes appended in the window and CPU under 3 % of one core; (b) the line taken in within 60 s and the bytes
+read at most the line's bytes + 4,160 (U1's checks before the added bytes of the file appended to: its first 4,096 bytes
+and the 64 before its last whole line) + the bytes of the copy's files that are not transcripts or hook logs (helpers' meta
+files, the app's records, settings, the record book's index; counted before the start). A full re-read of the store fails
+(b) whatever its time. Today (the installed build of 7 December): 52.4 % of one core with 0 bytes appended
+(DECISION.md); the store read again about every 30 s, 77.9 MB a second (the telemetry of 23:19 UTC).
+
 ### 3.E Safety, protection, install
 
 **C-046 Safe reading and local only.** Covers R-020, R-021, R-054. Levels 1, 2, 3. Exists: no, to build (the refusals
@@ -614,6 +630,7 @@ Pass: at least two levels reached; below the group view a path back; only the op
 | C-050 | R-034 | 3 | tests yes; the switch to build |
 | C-051 | R-034, R-036 | 3 | to build |
 | C-052 | R-035 | 3 | to build |
+| C-053 | R-058, R-044 (b), R-043 | 1, 2 | yes (rest-read.mjs, 2026-12-08) |
 | C-060 | R-001, R-022, R-057 | 1, 2 | a person |
 | C-061 | R-001, R-026, R-051 | 1, 2 | a person (him) |
 | C-062 | R-056, R-060 to R-074 | 1, 2 | a: to build; b: a person |
@@ -626,6 +643,8 @@ owner: r58-0039
 54 checks: 49 run by the script, 4 by a person (C-060, C-061, C-063, C-064), and C-062 half by each. 23 exist today, at
 least in part, as code that drives today's tool or its hooks (C-001 to C-020, C-023, C-024, C-050); 6 of those judge pass
 or fail by themselves (C-001 to C-004, C-020, and C-050's tests). The other 31 are to build or are a person's.
+Added 2026-12-08: C-053 (run by the script), 55 checks.
+owner: r58-1010
 
 ## 7. Tokens
 `node research-tree/build/tools/tokens-self.mjs "RSRS"`, run as the last step of this helper:
