@@ -1576,13 +1576,14 @@ impl Glue {
                 .after_layout(pic.missing, pic.header.group.is_some());
             self.page.set_layers(pic.header.layers.map_or(0, |l| l.of));
             self.page.boxes.clone_from(&pic.boxes);
-            let cam = next_cam(
+            // a box in his hand keeps the camera; let go, the camera fits the grown picture (Page::camera)
+            let cam = self.page.camera(next_cam(
                 self.page.cam.as_ref(),
                 &pic.bb,
                 self.stage,
                 self.page.jump,
                 self.page.instant_next,
-            );
+            ));
             let mut flags = 16.0;
             if moved(self.page.cam.as_ref(), &cam) {
                 flags += 1.0;
