@@ -57,7 +57,7 @@ pub(super) fn title(s: &ScreenSession) -> &str {
 }
 
 /// `HH:MM` of `ms` in the page's time zone (minutes east of UTC).
-fn clock(ms: f64, tz_minutes: f64) -> String {
+pub(super) fn clock(ms: f64, tz_minutes: f64) -> String {
     let r = (ms / MIN_MS + tz_minutes).rem_euclid(1440.0);
     format!(
         "{:02}:{:02}",
