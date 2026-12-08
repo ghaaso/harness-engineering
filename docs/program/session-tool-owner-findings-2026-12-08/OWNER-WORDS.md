@@ -1,0 +1,33 @@
+# The owner's findings on the repaired session tool, 8 December 2026
+
+He opened the program built by the closing run of step 1 (started for him at 06:51 UTC, port 7461) and wrote these in
+the old top session, which relayed them to the top session tool-top2 at about 06:56 UTC. His words are unedited and
+outrank every brief made from them. What was "checked" is the old top session's check, relayed, not repeated here.
+
+## 1. A Hooks row under a session of a project that has no hooks (record tt2, screenshot 01)
+
+The session "FYP Cure documentation consolidation" of another project, above a Hooks row of ten boxes named after this
+repository's hooks (Start hook, Window ceiling, Tier hook, Plan gate, Count gate, Fan-out gate, Creep gate, Record
+guard, Journal watch, Owner report), each "quiet now" or "not fired today".
+
+"i dont recall setting up hooks in that repo, are these hooks even usable in the curefound repo if not isnt this page misleading?"
+
+Checked by the old top session: his user settings hold no hooks; this repository's settings hold them; the other
+project has no `.claude` directory.
+
+## 2. The answer panel, the output file, the files view (screenshot 02)
+
+The same session's answer panel: one quoted line of its report, an answer box, the buttons Go on, Hold on, Show me
+first, Answer.
+
+"also it isnt showing enough about the session for me to give an answer, i cant even see the output file in the tool, also it says no files read or written on even though it has read files theres logical problems there as well"
+
+## 3. "starter not known" over sessions another session started (screenshot 03)
+
+The opening view: seven boxes labelled "starter not known" (the model build's top, the trial, the two studies, the
+picture session, the repair's coordinator, the successor top session), drawn loose beside the sessions he started.
+
+"start not known for so many session means the tool isnt able to tell the code isnt working we should know starter of all sessions it shouldnt be that hard and they be arranged and abstracted accordingly"
+
+Known to the old top session: each was started by it with the app's start tool, and the app's own record of a session
+carries the session that started it.
