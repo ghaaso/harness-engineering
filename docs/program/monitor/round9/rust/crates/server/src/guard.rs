@@ -115,7 +115,8 @@ pub struct Config {
     pub home: PathBuf,
     /// The hook logs (`HOOK_LOGS`, else `<repo>/.claude/logs`).
     pub logs: PathBuf,
-    /// The session folders that exist under `<home>/.claude/projects` (today's `FOLDERS`).
+    /// The session folders searched; empty searches every project folder of `<home>/.claude/projects` as it is at
+    /// each request (`app::session_folders`), those made after the start included.
     pub folders: Vec<PathBuf>,
     /// `tool/live/outbox.jsonl`.
     pub outbox: PathBuf,
@@ -502,7 +503,14 @@ impl<L: Launcher> Fences<L> {
     fn transcript_items(&self, name: &str, sid: &str) -> Vec<Item> {
         let needle = format!("hooks/{name}.{HOOK_SCRIPT_EXT}");
         let mut items = Vec::new();
-        for dir in &self.folders {
+        let every;
+        let folders = if self.folders.is_empty() {
+            every = crate::app::session_folders(&self.home);
+            &every
+        } else {
+            &self.folders
+        };
+        for dir in folders {
             let Some(file) = first_transcript(dir, sid) else {
                 continue;
             };

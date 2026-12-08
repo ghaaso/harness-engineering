@@ -31,6 +31,37 @@ pub struct Snapshot {
     pub sessions: Vec<SnapSession>,
     /// What the first page reads (empty when the read was made without the app's records and today's files).
     pub first_page: FirstPageInput,
+    /// How much of the store this read covers (the session files; what else was not read is added by the caller).
+    pub scope: Scope,
+}
+
+/// How much of the user's Claude Code data a read covers, so that what was not read is never shown as absent (R-090,
+/// R-052). The first read after a start goes newest session files first, in batches, and each batch's data says how far
+/// it got; `whole` once every session file of the store is read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scope {
+    /// Project folders of the store whose every session file was read.
+    pub projects_read: u64,
+    /// Project folders in the store.
+    pub projects: u64,
+    /// Session files read (a session's own file; its helpers' files come with it).
+    pub files_read: u64,
+    /// Session files in the store.
+    pub files: u64,
+    /// Every session file of the store was read.
+    pub whole: bool,
+    /// What the read could not read, each with why (no hook logs, no desktop app records, no store).
+    pub not_read: Vec<NotRead>,
+}
+
+/// A source of data the read could not read, and why.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct NotRead {
+    /// What it is, in plain words.
+    pub what: String,
+    /// Why it was not read.
+    pub why: String,
 }
 
 /// One session of the read step (`slim` in snapshot).
@@ -209,6 +240,11 @@ pub struct HookLine {
     pub session: String,
     /// `passed`, `refused` or `failed`.
     pub result: String,
+    /// The log it is in: the log file's name without `.jsonl` (the stream's `log`).
+    pub log: String,
+    /// Where its line starts in that log, in bytes (the stream's `off`): with `log`, the line's identity, the same in
+    /// the page's data and in the stream.
+    pub off: u64,
 }
 
 // ---- the page's data (output) ---------------------------------------------------------------------
@@ -238,6 +274,13 @@ pub struct ToolData {
     pub first_page: Vec<FirstPageFacts>,
     /// The two times the status rules used, with their samples.
     pub status_times: StatusTimes,
+    /// The first time after the read at which a status word changes with no file written (a session crosses the
+    /// in-turn or the picked-up time), epoch ms; `None` when none does. The server reads again then. Not in the page's
+    /// data: the status words it shows come from the read made at that time.
+    #[serde(skip)]
+    pub next_deadline_ms: Option<f64>,
+    /// How much of the store and of the user's other data this read covers.
+    pub scope: Scope,
 }
 
 /// A shown session.
@@ -353,6 +396,11 @@ pub struct Event {
     pub kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub n: Option<f64>,
+    /// A hook call's log and the byte offset of its line there (`HookLine`): the same pair as the stream's event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<u64>,
 }
 
 /// His messages and his times away.

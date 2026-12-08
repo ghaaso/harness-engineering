@@ -23,7 +23,7 @@ use crate::answer::Relay;
 use crate::error::ServeError;
 use crate::guard::{self, CACHE_CONTROL, CONTENT_TYPE, Config, Fences, Reply, Request, VsCode};
 use crate::http::{self, Incoming};
-use crate::live::{self, Clock, Feed, HubMsg, ReadPlan, Shared};
+use crate::live::{self, Clock, Feed, HubMsg, ReadPlan, Shared, WatchPlan};
 use crate::outbox::READ_AT_MOST;
 use crate::settings;
 use crate::tail::Tail;
@@ -37,8 +37,6 @@ const IDLE: Duration = Duration::from_secs(30);
 /// The content policy of the page (FM-20). The picture is Wasm: `'wasm-unsafe-eval'` lets the browser compile it and never
 /// `'unsafe-eval'`, which would let text run as code. The page's own script is inline and its data comes from this server.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
-/// The research runs' session folder that today's server also watches.
-const RESEARCH_FOLDER: &str = "C--research-runs-2026-11-harness-leads";
 
 /// Where the program looks and listens.
 #[derive(Debug, Clone)]
@@ -158,16 +156,21 @@ pub fn dash(p: &str) -> String {
     p.replace([':', '\\', '/'], "-")
 }
 
-/// The session folders today's server watches and searches: the repository's, its library's, the research runs';
-/// those that exist.
-pub fn session_folders(repo: &str, home: &str) -> Vec<PathBuf> {
+/// Every project folder of the store of sessions (`<home>/.claude/projects`, where Claude Code keeps them for any user)
+/// as it is now, sorted: the program reads, watches and searches every project, not one repository's. Listed again at
+/// each use, so a project folder made after the start is found.
+pub fn session_folders(home: &str) -> Vec<PathBuf> {
     let store = Path::new(home).join(".claude").join("projects");
-    let library = guard::win_resolve(repo, "library");
-    [dash(repo), dash(&library), RESEARCH_FOLDER.to_string()]
-        .into_iter()
-        .map(|f| store.join(f))
-        .filter(|p| p.exists())
-        .collect()
+    let mut folders: Vec<PathBuf> = std::fs::read_dir(&store)
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                .map(|e| e.path())
+                .collect()
+        })
+        .unwrap_or_default();
+    folders.sort();
+    folders
 }
 
 /// The repository a folder belongs to: the nearest folder at or above it that holds `.git`; where that is a work
@@ -268,8 +271,8 @@ struct Ctx {
     settings: Option<PathBuf>,
     /// The page folder: `wasm/` in it holds scripts built after the program (the plan view).
     front: PathBuf,
-    /// The session folders: `/plan.json` reads its transcripts from them.
-    folders: Vec<PathBuf>,
+    /// The home folder: `/plan.json` reads its transcripts from every project folder of its store ([`session_folders`]).
+    home: String,
 }
 
 /// [`Page`] as a request thread keeps it.
@@ -384,38 +387,40 @@ fn serve_with(
     settings: Option<PathBuf>,
 ) -> Result<(), ServeError> {
     let clock = opts.now.map_or_else(Clock::system, Clock::fixed);
-    let folders = session_folders(&opts.repo, &opts.home);
     let feed: Shared = Arc::new(Mutex::new(Feed::default()));
     let (hub_tx, hub_rx) = mpsc::channel();
     let (sig_tx, sig_rx) = mpsc::channel();
     let tail = Tail::start(&opts.logs);
     let port = listener.local_addr().map_or(opts.port, |a| a.port());
     live::log(&format!(
-        "http://{HOST}:{port}  (watching {} session folders and {} hook logs in {})",
-        folders.len(),
+        "http://{HOST}:{port}  (watching {} project folders and {} hook logs in {})",
+        session_folders(&opts.home).len(),
         tail.count(),
         opts.logs.display()
     ));
     live::spawn_hub(hub_rx, Arc::clone(&feed), clock)?;
     live::spawn_tail(tail, opts.logs.clone(), hub_tx.clone())?;
+    let home = PathBuf::from(&opts.home);
     let plan = ReadPlan {
-        home: PathBuf::from(&opts.home),
+        home: home.clone(),
         repo: PathBuf::from(&opts.repo),
         logs: opts.logs.clone(),
-        folders: folders.clone(),
+        folders: Vec::new(),
         clock,
+        gap_ms: live::GAP_MS,
+        first_batch: live::FIRST_BATCH,
+        cache_file: Some(reader::cache::cache_file_of(&home)),
     };
     live::spawn_reader(sig_rx, plan, Arc::clone(&feed), hub_tx.clone())?;
-    live::spawn_watcher(folders.clone(), sig_tx.clone())?;
+    live::spawn_watcher(WatchPlan::of_home(&home), sig_tx.clone())?;
     if sig_tx.send(()).is_err() {
         live::log("the read thread has stopped");
     }
-    let plan_folders = folders.clone();
     let config = Config {
         repo: PathBuf::from(&opts.repo),
-        home: PathBuf::from(&opts.home),
+        home,
         logs: opts.logs.clone(),
-        folders,
+        folders: Vec::new(),
         outbox: opts.front.join("live").join("outbox.jsonl"),
     };
     let relay = Relay::new(clock, Some(opts.front.join("live").join("relay.jsonl")));
@@ -427,7 +432,7 @@ fn serve_with(
         clock,
         settings,
         front: opts.front.clone(),
-        folders: plan_folders,
+        home: opts.home.clone(),
     });
     for stream in listener.incoming() {
         let Ok(stream) = stream else {
@@ -473,7 +478,7 @@ fn plan_json(stream: &mut TcpStream, ctx: &Ctx, query: &str) -> std::io::Result<
         .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
         .map(str::to_owned)
         .collect();
-    match plan_of(&ctx.folders, &named, ctx.clock.now_ms()) {
+    match plan_of(&session_folders(&ctx.home), &named, ctx.clock.now_ms()) {
         Ok(text) => json(stream, 200, &text, false),
         Err(why) => json(
             stream,
@@ -737,8 +742,8 @@ mod tests {
     #[test]
     fn the_project_folder_names_are_dashed_as_today() {
         assert_eq!(
-            dash("C:\\Users\\User\\Documents\\projects\\harness-engineering"),
-            "C--Users-User-Documents-projects-harness-engineering"
+            dash("C:\\Users\\someone\\code\\shop"),
+            "C--Users-someone-code-shop"
         );
         assert_eq!(dash("C:/a/b"), "C--a-b");
     }

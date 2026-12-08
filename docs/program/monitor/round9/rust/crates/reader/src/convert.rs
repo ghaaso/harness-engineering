@@ -484,6 +484,8 @@ pub fn to_tool_data(
             result: h.result.clone(),
             kind: None,
             n: None,
+            log: Some(h.log.clone()),
+            off: Some(h.off),
         });
     }
     for (s, _) in &shown {
@@ -514,6 +516,8 @@ pub fn to_tool_data(
                 .to_string(),
                 kind: Some(mk.kind.clone()),
                 n: None,
+                log: None,
+                off: None,
             });
         }
         for (pid, u) in &s.uses {
@@ -537,6 +541,8 @@ pub fn to_tool_data(
                 result: "passed".to_string(),
                 kind: None,
                 n: Some(n),
+                log: None,
+                off: None,
             });
         }
     }
@@ -682,6 +688,8 @@ pub fn to_tool_data(
         skipped,
         status_times: page.times,
         first_page: page.facts,
+        next_deadline_ms: page.next_deadline,
+        scope: snap.scope.clone(),
     }
 }
 
@@ -694,6 +702,8 @@ pub struct FirstPage {
     pub times: StatusTimes,
     /// The short id of every file of a session of the first page, to the session's index in `facts`.
     pub of_file: HashMap<String, usize>,
+    /// The first time after `now` at which a status changes with no new record (`status::next_deadline`).
+    pub next_deadline: Option<f64>,
 }
 
 /// One session of the first page while its facts are worked out.
@@ -1018,6 +1028,7 @@ pub fn first_page(input: &FirstPageInput, now: f64) -> FirstPage {
     let times = status::times(&facts);
     let now_status = status_at(&facts, &times, now, now);
     let mut changes = status::changes(&facts, &times, now).into_iter();
+    let next_deadline = status::next_deadline(&facts, &times, now);
     let out: Vec<FirstPageFacts> = members
         .iter()
         .zip(starters)
@@ -1045,6 +1056,7 @@ pub fn first_page(input: &FirstPageInput, now: f64) -> FirstPage {
         facts: out,
         times,
         of_file,
+        next_deadline,
     }
 }
 

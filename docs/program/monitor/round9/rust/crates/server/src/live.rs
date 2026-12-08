@@ -1,6 +1,7 @@
 //! The live feed behind the page, as today's server keeps it: the read step (the reader, at most once per
-//! [`GAP_MS`], after a change of the session files), the latest page data for `/data.json`, and the events of `/live`
-//! (`data` after each read, `hook` for each new hook-log line, `tick` every [`TICK_MS`]). Each part runs on its own
+//! [`GAP_MS`], after a change of the session files or the app's records, and at the next status deadline), the latest
+//! page data for `/data.json`, and the events of `/live` (`data` after each read, `hook` for each new hook-log line,
+//! `tick` every [`TICK_MS`]). Each part runs on its own
 //! thread; the stream's clients are owned by one hub thread and reached through a channel (FAILURE-MODES.md FM-06,
 //! FM-14).
 
@@ -25,8 +26,9 @@ pub const TICK_MS: u64 = 15_000;
 /// How often the session folders are walked for a changed transcript the system did not report. A report tells the
 /// read thread at once; the walk only catches a report the system dropped (FAILURE-MODES.md FM-10), so it is rare.
 pub const WALK_MS: u64 = 10_000;
-/// How deep below a session folder transcripts are looked for (`<session>/subagents/<agent>.jsonl` is two).
-const WATCH_DEPTH: u32 = 4;
+/// How deep below a watched folder files are looked for: from the store, `<project>/<session>/subagents/<agent>.jsonl`
+/// is four folders down; an app record is at most three below its record folder.
+const WATCH_DEPTH: u32 = 5;
 
 /// Writes one line to the program's error stream; false when even that fails.
 pub fn log(msg: &str) -> bool {
@@ -154,27 +156,43 @@ pub struct ReadPlan {
     pub repo: PathBuf,
     /// The hook logs.
     pub logs: PathBuf,
-    /// The session folders read (today's three, those that exist); empty reads none, as today's server.
+    /// The project folders read, by name; empty reads every project folder of the store as it is at each read, those
+    /// made after the start included.
     pub folders: Vec<PathBuf>,
     /// The clock that gives the read its "now".
     pub clock: Clock,
+    /// At most one read in this many milliseconds ([`GAP_MS`] in the program).
+    pub gap_ms: u64,
+    /// The first read after the start reads this many of the newest session files, then twice as many each time,
+    /// sending the data after each batch, until every file is read ([`FIRST_BATCH`] in the program).
+    pub first_batch: usize,
+    /// Where the read cache is kept between starts (`reader::cache::cache_file_of` the home folder); `None` keeps it
+    /// only while the program runs.
+    pub cache_file: Option<PathBuf>,
 }
 
-/// A folder name Windows does not allow (`<` and `>`), so it names no folder of the store.
-const NO_FOLDER: &str = "<none>";
+/// The first batch of the first read: the newest this many session files.
+pub const FIRST_BATCH: usize = 64;
+/// The read cache is written to its file after a whole read at most this often.
+pub const SAVE_MS: u64 = 300_000;
+/// The longest wait for a status deadline; a later one is waited for again from there.
+const LONGEST_WAIT_MS: f64 = 3_600_000.0;
 
-/// The reader's folder list for the server's folders. The reader reads every folder for an empty list (the checks'
-/// reader command); the server reads none when none of its folders exists, so it passes a name no folder has.
-pub fn reader_folders(folders: &[PathBuf]) -> Vec<PathBuf> {
-    if folders.is_empty() {
-        vec![PathBuf::from(NO_FOLDER)]
-    } else {
-        folders.to_vec()
-    }
+/// What one read step gave the read thread.
+#[derive(Debug, Clone, Copy)]
+struct ReadOut {
+    /// Every session file of the store was read.
+    whole: bool,
+    /// The next status deadline (epoch ms on the plan's clock).
+    next_deadline: Option<f64>,
 }
 
-/// Starts the read thread: it reads at once when told, but never sooner than [`GAP_MS`] after the last read; changes
-/// told while it waits or reads are folded into the next read.
+/// Starts the read thread: it reads at once when told, and at the next status deadline (a time at which a status word
+/// changes with nothing written), but never sooner than the plan's gap after the last read; changes told while it
+/// waits or reads are folded into the next read. It keeps the read cache (`reader::cache`): each read parses only what
+/// was added since the last, and the cache is loaded from its file at the start and written back after whole reads, so
+/// a start parses in full only the files changed since the last run. The first read goes newest session files first,
+/// in batches, with the data sent after each batch; its `scope` says how much is read until it is whole.
 ///
 /// # Errors
 /// `ServeError::Thread` when the thread cannot start.
@@ -184,10 +202,31 @@ pub fn spawn_reader(
     feed: Shared,
     hub: Sender<HubMsg>,
 ) -> Result<JoinHandle<()>, ServeError> {
-    let gap = Duration::from_millis(GAP_MS);
+    let gap = Duration::from_millis(plan.gap_ms);
     spawn("read step", Some(reader::lines::STACK_BYTES), move || {
+        let mut cache = load_cache(plan.cache_file.as_deref());
+        let mut saved: Option<Instant> = None;
         let mut last: Option<Instant> = None;
-        while signal.recv().is_ok() {
+        let mut deadline: Option<f64> = None;
+        let mut first = true;
+        loop {
+            let told = match deadline {
+                Some(at) => {
+                    let wait = wait_for(at - plan.clock.now_ms());
+                    match signal.recv_timeout(wait) {
+                        Ok(()) => true,
+                        Err(RecvTimeoutError::Timeout) => plan.clock.now_ms() >= at,
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    }
+                }
+                None => signal.recv().is_ok(),
+            };
+            if deadline.is_none() && !told {
+                break;
+            }
+            if !told {
+                continue;
+            }
             if let Some(at) = last {
                 let wait = gap.saturating_sub(at.elapsed());
                 if !wait.is_zero() {
@@ -196,13 +235,77 @@ pub fn spawn_reader(
             }
             while signal.try_recv().is_ok() {}
             last = Some(Instant::now());
-            read_once(&plan, &feed, &hub);
+            let out = if first {
+                first = false;
+                read_in_batches(&plan, &feed, &hub, &mut cache)
+            } else {
+                read_once(&plan, &feed, &hub, &mut cache, None)
+            };
+            deadline = out.and_then(|o| o.next_deadline);
+            if out.is_some_and(|o| o.whole)
+                && saved.is_none_or(|s| s.elapsed().as_millis() >= u128::from(SAVE_MS))
+            {
+                save_cache(&cache, plan.cache_file.as_deref());
+                saved = Some(Instant::now());
+            }
         }
     })
 }
 
-/// One read step: the reader as a library, the result kept as JSON text, a `data` event sent.
-fn read_once(plan: &ReadPlan, feed: &Mutex<Feed>, hub: &Sender<HubMsg>) {
+/// How long to wait for a deadline `ms` milliseconds ahead: none when it has passed, at most [`LONGEST_WAIT_MS`].
+fn wait_for(ms: f64) -> Duration {
+    Duration::try_from_secs_f64(ms.clamp(0.0, LONGEST_WAIT_MS) / 1000.0).unwrap_or(Duration::ZERO)
+}
+
+/// The cache kept by the last run, or an empty one (a cache of another build, or none, is not used: the read is whole).
+fn load_cache(file: Option<&Path>) -> reader::cache::Cache {
+    let Some(file) = file else {
+        return reader::cache::Cache::default();
+    };
+    let mut diag = reader::error::Diag::default();
+    let cache = reader::cache::Cache::load(file, &mut diag);
+    for n in &diag.notes {
+        log(n);
+    }
+    cache
+}
+
+fn save_cache(cache: &reader::cache::Cache, file: Option<&Path>) {
+    if let Some(file) = file
+        && let Err(e) = cache.save(file)
+    {
+        log(&format!("the read cache was not kept: {e}"));
+    }
+}
+
+/// The first read: the newest [`ReadPlan::first_batch`] session files, then twice as many each time until every file
+/// is read, each batch's data sent at once. With the cache each file is parsed once over the batches.
+fn read_in_batches(
+    plan: &ReadPlan,
+    feed: &Mutex<Feed>,
+    hub: &Sender<HubMsg>,
+    cache: &mut reader::cache::Cache,
+) -> Option<ReadOut> {
+    let mut newest = plan.first_batch.max(1);
+    loop {
+        let out = read_once(plan, feed, hub, cache, Some(newest))?;
+        if out.whole {
+            return Some(out);
+        }
+        newest = newest.saturating_mul(2);
+    }
+}
+
+/// One read step: the reader as a library with the cache (the newest `newest` session files only, or all), the result
+/// kept as JSON text, a `data` event sent. `None` when the read failed (the cache is then let go: a reader that
+/// stopped half way may have left it part done).
+fn read_once(
+    plan: &ReadPlan,
+    feed: &Mutex<Feed>,
+    hub: &Sender<HubMsg>,
+    cache: &mut reader::cache::Cache,
+    newest: Option<usize>,
+) -> Option<ReadOut> {
     lock(feed).reading = true;
     let t0 = Instant::now();
     let args = reader::Args {
@@ -210,25 +313,34 @@ fn read_once(plan: &ReadPlan, feed: &Mutex<Feed>, hub: &Sender<HubMsg>) {
         home: plan.home.clone(),
         repo: plan.repo.clone(),
         logs: plan.logs.clone(),
-        folders: reader_folders(&plan.folders),
+        folders: plan.folders.clone(),
     };
-    let outcome = std::panic::catch_unwind(|| {
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut diag = reader::error::Diag::default();
-        let data = reader::read_all(&args, &mut diag);
+        let data = reader::read_newest_cached(&args, cache, newest, &mut diag);
         (data, diag.skipped)
-    });
+    }));
     let read_ms = millis(t0.elapsed());
     let made = match outcome {
         Ok((Ok(data), skipped)) => match serde_json::to_string(&data) {
             Ok(text) => {
+                let s = &data.scope;
                 log(&format!(
-                    "read step {read_ms} ms, {} KB, {skipped} lines skipped",
-                    text.len().checked_div(1024).unwrap_or_default()
+                    "read step {read_ms} ms, {} KB, {skipped} lines skipped, {} of {} session files",
+                    text.len().checked_div(1024).unwrap_or_default(),
+                    s.files_read,
+                    s.files
                 ));
                 let mut f = lock(feed);
                 f.data = Some(Arc::new(text));
                 f.made_ms = data.made_ms;
-                Some(data.made_ms)
+                Some((
+                    data.made_ms,
+                    ReadOut {
+                        whole: s.whole,
+                        next_deadline: data.next_deadline_ms,
+                    },
+                ))
             }
             Err(e) => {
                 log(&format!("conversion failed: {e}"));
@@ -241,34 +353,67 @@ fn read_once(plan: &ReadPlan, feed: &Mutex<Feed>, hub: &Sender<HubMsg>) {
         }
         Err(_) => {
             log("the read step stopped: the reader panicked");
+            *cache = reader::cache::Cache::default();
             None
         }
     };
     lock(feed).reading = false;
-    if let Some(ms) = made {
-        let obj = Json::Obj(vec![("madeMs".to_string(), Json::Num(ms))]);
-        if hub.send(HubMsg::Event("data", obj)).is_err() {
-            log("the hub has stopped");
+    let (ms, out) = made?;
+    let obj = Json::Obj(vec![("madeMs".to_string(), Json::Num(ms))]);
+    if hub.send(HubMsg::Event("data", obj)).is_err() {
+        log("the hub has stopped");
+    }
+    Some(out)
+}
+
+/// What the watch looks at: the store of sessions (`<home>/.claude/projects`, every project folder in it, those made
+/// after the start included) and the desktop app's record folders, both found the way Claude Code and the app place them
+/// for any user. The roots are listed again at each walk, so a record folder made after the start is watched.
+#[derive(Debug, Clone)]
+pub struct WatchPlan {
+    /// The store of sessions.
+    pub store: PathBuf,
+    /// The user's local application data (`reader::app_data_of`): the app's records are under it.
+    pub app_data: PathBuf,
+}
+
+impl WatchPlan {
+    /// The plan for the user whose home folder is `home`.
+    pub fn of_home(home: &Path) -> Self {
+        Self {
+            store: home.join(".claude").join("projects"),
+            app_data: reader::app_data_of(home),
         }
+    }
+
+    /// The folders watched now: the store and every record folder that exists.
+    fn roots(&self) -> Vec<PathBuf> {
+        std::iter::once(self.store.clone())
+            .chain(reader::app_records::record_folders(&self.app_data))
+            .collect()
     }
 }
 
-/// Starts the watch of the session folders: a changed, new or removed `.jsonl` below them tells the read thread. The
-/// system reports such a change at once (the watch is made before this returns); every [`WALK_MS`] the folders are
-/// walked too, for a report the system dropped, and a folder not watched yet (made after the start) is watched.
+/// Whether a changed file is one a read reads: a session or helper transcript (`.jsonl`), a helper's meta file or an
+/// app record (`.json`).
+fn read_by_the_reader(p: &Path) -> bool {
+    p.extension().is_some_and(|x| x == "jsonl" || x == "json")
+}
+
+/// Starts the watch of the store and the app's records: a changed, new or removed transcript, helper meta file or app
+/// record below them tells the read thread (an archive flag set in the app alone included). The system reports such a
+/// change at once (the watch is made before this returns); every [`WALK_MS`] the folders are walked too, for a report
+/// the system dropped, and a folder not watched yet (the store or a record folder made after the start) is watched.
 ///
 /// # Errors
 /// `ServeError::Thread` when the thread cannot start.
-pub fn spawn_watcher(
-    folders: Vec<PathBuf>,
-    signal: Sender<()>,
-) -> Result<JoinHandle<()>, ServeError> {
+pub fn spawn_watcher(plan: WatchPlan, signal: Sender<()>) -> Result<JoinHandle<()>, ServeError> {
     let (tx, rx) = mpsc::channel();
     let mut watch = FolderWatch::new(&tx);
-    watch.arm(&folders);
+    watch.arm(&plan.roots());
     let every = Duration::from_millis(WALK_MS);
     spawn("watch", None, move || {
-        let mut seen = scan(&folders);
+        let mut seen = scan(&plan.roots());
         loop {
             let changed = match rx.recv_timeout(every) {
                 Ok(()) => {
@@ -276,8 +421,9 @@ pub fn spawn_watcher(
                     true
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    watch.arm(&folders);
-                    let now = scan(&folders);
+                    let roots = plan.roots();
+                    watch.arm(&roots);
+                    let now = scan(&roots);
                     let changed = now != seen;
                     seen = now;
                     changed
@@ -291,7 +437,7 @@ pub fn spawn_watcher(
     })
 }
 
-/// The system's change reports for the session folders, each watched with everything below it.
+/// The system's change reports for the watched folders, each watched with everything below it.
 struct FolderWatch {
     tx: Sender<()>,
     watcher: Option<RecommendedWatcher>,
@@ -316,11 +462,7 @@ impl FolderWatch {
                 notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
                     let wanted = match res {
                         Ok(ev) => {
-                            ev.need_rescan()
-                                || ev
-                                    .paths
-                                    .iter()
-                                    .any(|p| p.extension().is_some_and(|x| x == "jsonl"))
+                            ev.need_rescan() || ev.paths.iter().any(|p| read_by_the_reader(p))
                         }
                         Err(_) => true,
                     };
@@ -351,7 +493,7 @@ impl FolderWatch {
 
 type Seen = HashMap<PathBuf, (u64, Option<SystemTime>)>;
 
-/// Every `.jsonl` below the folders with its size and time.
+/// Every file a read reads below the folders, with its size and time.
 fn scan(folders: &[PathBuf]) -> Seen {
     let mut seen = HashMap::new();
     for f in folders {
@@ -373,7 +515,7 @@ fn walk(dir: &Path, depth: u32, seen: &mut Seen) {
             if let Some(d) = depth.checked_sub(1) {
                 walk(&path, d, seen);
             }
-        } else if path.extension().is_some_and(|x| x == "jsonl") {
+        } else if read_by_the_reader(&path) {
             seen.insert(path, (meta.len(), meta.modified().ok()));
         }
     }
@@ -510,51 +652,195 @@ mod tests {
         );
     }
 
-    /// A home whose store holds one other project's session, and a repository with no session folder of its own.
-    fn other_project_home() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("server-folders-{}", std::process::id()));
-        std::fs::remove_dir_all(&d).ok();
-        let project = d
-            .join("home")
-            .join(".claude")
-            .join("projects")
-            .join("C--other-project");
-        std::fs::create_dir_all(&project).ok();
-        std::fs::create_dir_all(d.join("repo").join(".claude").join("logs")).ok();
-        let line = "{\"type\":\"user\",\"sessionId\":\"s1\",\"uuid\":\"u1\",\"cwd\":\"C:\\\\other\\\\project\",\
-                    \"timestamp\":\"2026-11-18T10:00:00.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n\
-                    {\"type\":\"assistant\",\"sessionId\":\"s1\",\"uuid\":\"u2\",\"timestamp\":\"2026-11-18T10:01:00.000Z\",\
-                    \"message\":{\"id\":\"m1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"c1\",\
-                    \"name\":\"Bash\",\"input\":{\"command\":\"ls\"}}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n";
-        std::fs::write(project.join("s1.jsonl"), line).ok();
-        d
+    /// "Now" of the tests' reads: 18 November 2026, about 11:06 UTC.
+    const NOW: f64 = 1_795_000_000_000.0;
+
+    /// A session of two lines dated that morning (a message from him and a call), written to `<project>/<sid>.jsonl`.
+    fn write_session(project: &Path, sid: &str) {
+        std::fs::create_dir_all(project).ok();
+        let a = serde_json::json!({"type": "user", "sessionId": sid, "cwd": "/srv/work", "timestamp":
+            "2026-11-18T10:00:00.000Z", "message": {"role": "user", "content": "hello"}});
+        let b = serde_json::json!({"type": "assistant", "sessionId": sid, "timestamp": "2026-11-18T10:01:00.000Z",
+            "message": {"id": format!("m-{sid}"), "role": "assistant", "content": [{"type": "tool_use",
+            "id": format!("c-{sid}"), "name": "Bash", "input": {"command": "ls"}}],
+            "usage": {"input_tokens": 10, "output_tokens": 5}}});
+        std::fs::write(project.join(format!("{sid}.jsonl")), format!("{a}\n{b}\n")).ok();
     }
 
-    fn sessions_read(d: &Path, folders: Vec<PathBuf>) -> Option<usize> {
-        let args = reader::Args {
-            now: 1_795_000_000_000.0,
-            home: d.join("home"),
-            repo: d.join("repo"),
-            logs: d.join("repo").join(".claude").join("logs"),
-            folders,
+    /// The read plan of a made-up home, as the program makes it, with a short gap between reads and no cache file.
+    fn plan_of(home: &Path, gap_ms: u64, first_batch: usize) -> ReadPlan {
+        let repo = home.join("work").join("repo");
+        ReadPlan {
+            home: home.to_path_buf(),
+            logs: repo.join(".claude").join("logs"),
+            repo,
+            folders: Vec::new(),
+            clock: Clock::fixed(NOW),
+            gap_ms,
+            first_batch,
+            cache_file: None,
+        }
+    }
+
+    /// Waits up to `wait` for the next `data` event.
+    fn next_data(rx: &Receiver<HubMsg>, wait: Duration) -> bool {
+        let Some(end) = Instant::now().checked_add(wait) else {
+            return false;
         };
-        let mut diag = reader::error::Diag::default();
-        reader::read_all(&args, &mut diag)
-            .ok()
-            .map(|data| data.sessions.len())
+        loop {
+            match rx.recv_timeout(end.saturating_duration_since(Instant::now())) {
+                Ok(HubMsg::Event("data", _)) => return true,
+                Ok(_) => {}
+                Err(_) => return false,
+            }
+        }
     }
 
+    /// The ids of the sessions in the feed's latest data, sorted.
+    fn feed_sessions(feed: &Shared) -> Vec<String> {
+        let text = lock(feed).data.clone();
+        let data: serde_json::Value = text
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        let mut ids: Vec<String> = data
+            .get("sessions")
+            .and_then(|s| s.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|s| s.get("id").and_then(|i| i.as_str()).map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        ids.sort();
+        ids
+    }
+
+    /// A read thread and a watch on a made-up home, told to read once at the start, as the program starts them.
+    fn start(plan: ReadPlan) -> (Shared, Receiver<HubMsg>) {
+        let feed: Shared = Arc::default();
+        let (hub_tx, hub_rx) = mpsc::channel();
+        let (sig_tx, sig_rx) = mpsc::channel();
+        let watch = WatchPlan::of_home(&plan.home);
+        assert!(spawn_reader(sig_rx, plan, Arc::clone(&feed), hub_tx).is_ok());
+        assert!(spawn_watcher(watch, sig_tx.clone()).is_ok());
+        assert!(sig_tx.send(()).is_ok());
+        (feed, hub_rx)
+    }
+
+    /// Three projects whose names have nothing to do with the repository: the program's folders are all three, and its
+    /// read holds the sessions of all three.
     #[test]
-    fn no_session_folder_reads_no_session() {
-        let d = other_project_home();
-        let repo = d.join("repo").to_string_lossy().into_owned();
-        let home = d.join("home").to_string_lossy().into_owned();
-        let folders = crate::app::session_folders(&repo, &home);
-        assert!(folders.is_empty());
-        assert_eq!(sessions_read(&d, Vec::new()), Some(1));
-        assert_eq!(sessions_read(&d, reader_folders(&folders)), Some(0));
-        let own = vec![PathBuf::from("C--other-project")];
-        assert_eq!(reader_folders(&own), own);
+    fn session_folders_with_three_unrelated_projects_reads_all_three() {
+        let d = fresh("three");
+        let home = d.join("someone");
+        let store = home.join(".claude").join("projects");
+        for (project, sid) in [
+            ("-home-sam-shop", "a1a1a1a1-1"),
+            ("D--clients-api", "b2b2b2b2-2"),
+            ("C--notes", "c3c3c3c3-3"),
+        ] {
+            write_session(&store.join(project), sid);
+        }
+        let mut folders = crate::app::session_folders(&home.to_string_lossy());
+        folders.sort();
+        assert_eq!(
+            folders,
+            [
+                store.join("-home-sam-shop"),
+                store.join("C--notes"),
+                store.join("D--clients-api")
+            ]
+        );
+        let (feed, rx) = start(plan_of(&home, 100, FIRST_BATCH));
+        assert!(next_data(&rx, Duration::from_secs(5)), "no data");
+        assert_eq!(feed_sessions(&feed), ["a1a1a1a1", "b2b2b2b2", "c3c3c3c3"]);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// A project folder made after the start is watched and read: its session is in the data within 3 s.
+    #[test]
+    fn a_project_folder_created_after_start_is_read() {
+        let d = fresh("later");
+        let home = d.join("home");
+        let store = home.join(".claude").join("projects");
+        std::fs::create_dir_all(&store).ok();
+        let (feed, rx) = start(plan_of(&home, 100, FIRST_BATCH));
+        assert!(next_data(&rx, Duration::from_secs(5)), "no first data");
+        assert!(feed_sessions(&feed).is_empty());
+        write_session(&store.join("C--new-project"), "d4d4d4d4-4");
+        let at = Instant::now();
+        let mut ids = Vec::new();
+        while at.elapsed() < Duration::from_secs(3) && ids.is_empty() {
+            if next_data(&rx, Duration::from_secs(3).saturating_sub(at.elapsed())) {
+                ids = feed_sessions(&feed);
+            }
+        }
+        assert_eq!(ids, ["d4d4d4d4"], "after {:?}", at.elapsed());
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// The desktop app's record of a session changed alone (archived in the app, no transcript written) starts a read.
+    #[test]
+    fn an_archive_only_record_change_triggers_a_read() {
+        let d = fresh("archive");
+        let home = d.join("home");
+        write_session(
+            &home.join(".claude").join("projects").join("C--p"),
+            "e5e5e5e5-5",
+        );
+        let records = reader::app_data_of(&home)
+            .join("Claude-Data")
+            .join("profile-1")
+            .join("claude-code-sessions")
+            .join("org")
+            .join("account");
+        std::fs::create_dir_all(&records).ok();
+        let record = records.join("local_1.json");
+        let body = |archived: bool| {
+            serde_json::json!({"sessionId": "local_1", "cliSessionId": "e5e5e5e5-5", "isArchived": archived})
+                .to_string()
+        };
+        std::fs::write(&record, body(false)).ok();
+        let (_feed, rx) = start(plan_of(&home, 100, FIRST_BATCH));
+        assert!(next_data(&rx, Duration::from_secs(5)), "no first data");
+        std::thread::sleep(Duration::from_millis(200));
+        while rx.try_recv().is_ok() {}
+        std::fs::write(&record, body(true)).ok();
+        assert!(
+            next_data(&rx, Duration::from_secs(3)),
+            "no read after the record changed"
+        );
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// The first read goes in batches of the newest files: five sessions with a first batch of two give three data
+    /// events (two, four, then all five files), the last whole.
+    #[test]
+    fn the_first_read_sends_data_after_each_batch_until_whole() {
+        let d = fresh("batches");
+        let home = d.join("home");
+        let store = home.join(".claude").join("projects");
+        for k in 0..5 {
+            write_session(
+                &store.join(format!("C--p{k}")),
+                &format!("f{k}f{k}f{k}f{k}-{k}"),
+            );
+        }
+        let (feed, rx) = start(plan_of(&home, 10_000, 2));
+        let mut events = 0_u32;
+        while next_data(&rx, Duration::from_secs(5)) {
+            events = events.saturating_add(1);
+            if events == 3 {
+                break;
+            }
+        }
+        assert_eq!(events, 3);
+        let text = lock(&feed).data.clone().unwrap_or_default();
+        assert!(
+            text.contains("\"filesRead\":5,\"files\":5,\"whole\":true"),
+            "{text}"
+        );
+        assert_eq!(feed_sessions(&feed).len(), 5);
         std::fs::remove_dir_all(&d).ok();
     }
 
@@ -739,13 +1025,13 @@ mod tests {
     #[test]
     fn a_transcript_append_signals_the_reader_within_100_ms() {
         let d = fresh("watch");
-        let project = d.join("C--some-project");
+        let project = d.join(".claude").join("projects").join("C--some-project");
         let helpers = project.join("s1").join("subagents");
         std::fs::create_dir_all(&helpers).ok();
         let transcript = helpers.join("agent-1.jsonl");
         append(&transcript, "{}\n");
         let (tx, rx) = std::sync::mpsc::channel();
-        assert!(spawn_watcher(vec![project], tx).is_ok());
+        assert!(spawn_watcher(WatchPlan::of_home(&d), tx).is_ok());
         std::thread::sleep(Duration::from_millis(50));
         while rx.try_recv().is_ok() {}
         let at = append(&transcript, "{}\n");

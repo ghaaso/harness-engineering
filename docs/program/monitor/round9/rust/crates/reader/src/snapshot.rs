@@ -8,8 +8,8 @@ use crate::error::{Diag, ReadError};
 use crate::js::{self, display_or_empty, get, truthy};
 use crate::lines::{Nesting, read_jsonl};
 use crate::model::{
-    FileFacts, FileSession, FirstPageInput, Launch, LaunchVia, Mark, SnapHelper, SnapSession,
-    Snapshot, Visit,
+    FileFacts, FileSession, FirstPageInput, Launch, LaunchVia, Mark, Scope, SnapHelper,
+    SnapSession, Snapshot, Visit,
 };
 use crate::status::HelperSpan;
 use crate::transcript::{Fold, FoldAt, RawVisit, Transcript, TranscriptCtx, word_before_colon};
@@ -438,6 +438,7 @@ fn read_jobs(
     px: &PartsIndex,
     reminder: Option<&Regex>,
     cache: Option<&mut Cache>,
+    partial: bool,
 ) -> Vec<Option<JobRead>> {
     let Some(cache) = cache else {
         return par_map(jobs, |job| {
@@ -466,6 +467,15 @@ fn read_jobs(
             Update::Drop => {}
         }
         reads.push(Some(out.read));
+    }
+    if partial {
+        // a read of part of the store keeps what the cache held of the files it did not read
+        let read: HashSet<&PathBuf> = jobs.iter().map(|j| &j.path).collect();
+        for (p, c) in cache.files.drain() {
+            if !read.contains(&p) {
+                kept.insert(p, c);
+            }
+        }
     }
     cache.files = kept;
     reads
@@ -677,7 +687,10 @@ fn read_hook_logs_of(repo: &Path, mut cache: Option<&mut Cache>) -> HashMap<&'st
     for h in HOOKS {
         let path = repo.join(".claude").join("logs").join(format!("{h}.jsonl"));
         let lines = match cache.as_deref_mut() {
-            Some(c) => cache::log_objects(c, &path, &mut scratch),
+            Some(c) => cache::log_objects(c, &path, &mut scratch)
+                .into_iter()
+                .map(|(_, o)| o)
+                .collect(),
             None => read_jsonl(&path, &mut scratch),
         };
         let installed = if lines.is_empty() {
@@ -884,7 +897,7 @@ pub fn read_snapshot(
     px: &PartsIndex,
     diag: &mut Diag,
 ) -> Result<Snapshot, ReadError> {
-    read_all_files(sources, None, now_ms, px, diag, None)
+    read_all_files(sources, None, now_ms, px, diag, None, None)
 }
 
 /// Reads every stored session and its helpers, and what the first page reads: today's files joined into sessions by
@@ -900,7 +913,7 @@ pub fn read_snapshot_with(
     px: &PartsIndex,
     diag: &mut Diag,
 ) -> Result<Snapshot, ReadError> {
-    read_all_files(sources, Some(records), now_ms, px, diag, None)
+    read_all_files(sources, Some(records), now_ms, px, diag, None, None)
 }
 
 /// [`read_snapshot_with`], parsing only what changed in each file since `cache`'s last read (`cache.rs`): the same
@@ -916,7 +929,68 @@ pub fn read_snapshot_cached(
     diag: &mut Diag,
     cache: &mut Cache,
 ) -> Result<Snapshot, ReadError> {
-    read_all_files(sources, Some(records), now_ms, px, diag, Some(cache))
+    read_all_files(sources, Some(records), now_ms, px, diag, Some(cache), None)
+}
+
+/// [`read_snapshot_with`] of the `newest` session files of the store only (all when `None` or when it covers them all),
+/// with the cache when given: the first read after a start goes in batches of the newest files, each batch's data
+/// coming at once. A session's file is newer by the latest change of it or of its helpers' files. `Snapshot::scope`
+/// says how many files and project folders were read of how many; a read of all of them is the same as
+/// [`read_snapshot_with`]'s. The cache keeps what it held of the files not read this time.
+///
+/// # Errors
+/// `ReadError::Io` when the folder of the sessions cannot be listed.
+pub fn read_snapshot_part(
+    sources: &Sources,
+    records: &[AppRecord],
+    now_ms: f64,
+    px: &PartsIndex,
+    diag: &mut Diag,
+    cache: Option<&mut Cache>,
+    newest: Option<usize>,
+) -> Result<Snapshot, ReadError> {
+    read_all_files(sources, Some(records), now_ms, px, diag, cache, newest)
+}
+
+/// The session files to read when only the `newest` are wanted: the indices into `files` of the `newest` written
+/// last; `None` (all of them) when `newest` is `None` or covers them all.
+fn newest_of(
+    dirs: &[PathBuf],
+    files: &[(usize, String)],
+    newest: Option<usize>,
+) -> Option<HashSet<usize>> {
+    let n = newest.filter(|n| *n < files.len())?;
+    let mut by_time: Vec<(u128, usize)> = files
+        .iter()
+        .enumerate()
+        .map(|(k, (d, f))| (dirs.get(*d).map_or(0, |dir| written(dir, f)), k))
+        .collect();
+    by_time.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    Some(by_time.into_iter().take(n).map(|(_, k)| k).collect())
+}
+
+/// When a session last wrote: the latest time of change of its own file `file` in `dir` and of its helpers' files, in
+/// ns since 1970 (0 when none can be told).
+fn written(dir: &Path, file: &str) -> u128 {
+    let of = |m: std::fs::Metadata| {
+        m.modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos())
+    };
+    let own = std::fs::metadata(dir.join(file)).map_or(0, of);
+    let id = file.strip_suffix(".jsonl").unwrap_or(file);
+    let helpers = std::fs::read_dir(dir.join(id).join("subagents"))
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .filter(|e| e.file_name().to_string_lossy().ends_with(".jsonl"))
+                .filter_map(|e| e.metadata().ok())
+                .map(of)
+                .max()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    own.max(helpers)
 }
 
 /// The read; the first page's input is read only when the app's records are given (`Some`, which may be empty).
@@ -927,8 +1001,13 @@ fn read_all_files(
     px: &PartsIndex,
     diag: &mut Diag,
     mut cache: Option<&mut Cache>,
+    newest: Option<usize>,
 ) -> Result<Snapshot, ReadError> {
     let logs = read_hook_logs_of(&sources.repo, cache.as_deref_mut());
+    let mut scope = Scope {
+        whole: true,
+        ..Scope::default()
+    };
     // the first page's reading of each file needs the reminder pattern; without it the first page is read empty
     let reminder = Regex::new(REMINDER).ok();
     let pulse_rx = records.and(reminder.as_ref());
@@ -946,15 +1025,41 @@ fn read_all_files(
             .filter(|p| chosen(p, &sources.only))
             .collect();
         dirs.sort();
+        let files: Vec<(usize, String)> = dirs
+            .iter()
+            .enumerate()
+            .flat_map(|(d, dir)| {
+                sorted_names(dir, |n| n.ends_with(".jsonl"))
+                    .into_iter()
+                    .map(move |f| (d, f))
+            })
+            .collect();
+        let picked = newest_of(&dirs, &files, newest);
+        let read = |k: usize| picked.as_ref().is_none_or(|p| p.contains(&k));
         let mut jobs: Vec<Job> = Vec::new();
         let mut listed: Vec<SessionFiles> = Vec::new();
-        for dir in dirs {
-            for f in sorted_names(&dir, |n| n.ends_with(".jsonl")) {
-                let id = f.replacen(".jsonl", "", 1);
-                listed.push(list_session(&dir.join(&f), &id, &dir, &mut jobs));
-            }
+        for (k, (d, f)) in files.iter().enumerate() {
+            let Some(dir) = dirs.get(*d).filter(|_| read(k)) else {
+                continue;
+            };
+            let id = f.replacen(".jsonl", "", 1);
+            listed.push(list_session(&dir.join(f), &id, dir, &mut jobs));
         }
-        let mut reads = read_jobs(&jobs, px, pulse_rx, cache);
+        let unread: HashSet<usize> = files
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| !read(*k))
+            .map(|(_, (d, _))| *d)
+            .collect();
+        scope = Scope {
+            projects_read: count(dirs.len().saturating_sub(unread.len())),
+            projects: count(dirs.len()),
+            files_read: count(listed.len()),
+            files: count(files.len()),
+            whole: picked.is_none(),
+            not_read: Vec::new(),
+        };
+        let mut reads = read_jobs(&jobs, px, pulse_rx, cache, picked.is_some());
         for f in &listed {
             paths.insert(
                 (folder_name(&f.folder_path), f.id.clone()),
@@ -1052,7 +1157,13 @@ fn read_all_files(
         base,
         sessions: slim,
         first_page,
+        scope,
     })
+}
+
+/// A count for the page's data.
+fn count(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
 }
 
 /// A time as read, or `NaN` (not known) for a file with no dated record, whose time is read as 0.
