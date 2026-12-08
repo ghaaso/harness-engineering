@@ -38,6 +38,21 @@ const POINTS = {
   ],
   'build.mjs': [[/^const PROJ = join\(homedir\(\), '\.claude', 'projects', '[^']*'\);$/m, (v) => `const PROJ = join(homedir(), '.claude', 'projects', ${q(v.folder)});`]],
 };
+// R-092 as changed on 2026-12-08 (owner: r58-1012, "Yes, these" to the fourteen pictures): the status words of the approved
+// screens, by the rules of docs/program/session-tool-picture-2026-12-08/README.md ("The rules the pictures use"). The scripts
+// above stay frozen with their six old words (OLD_STATUS_WORDS), a record that judges nothing new. A session's word on the
+// screens is judged against the screens oracle (screens-oracle.mjs, C-115), never mapped from an old word.
+export const STATUS_WORDS = ['working', 'asks you', 'stopped, no report', 'reported', 'new report', 'finished', 'not known'];
+export const STATUS_RULES = {
+  working: 'in a turn',
+  'asks you': 'a report or a question card carries a question and no answer follows',
+  'stopped, no report': 'the last turn ended with no report after it, a plan step was in progress, nothing it started works',
+  reported: 'its last turn ended with a report; the report is quoted, not judged',
+  'new report': 'a report written while no message came from him in this project, until he marks it seen or writes in the project',
+  finished: 'the app\'s record or its last report says so',
+  'not known': 'no rule holds',
+};
+export const OLD_STATUS_WORDS = ['working', 'waits for you', 'quiet', 'finished', 'abandoned', 'not known'];
 export const localMidnight = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
 // The scripts, pointed at the fixture. Refuses a script whose sha256 is not its SOURCES line, and a constant not found once.
