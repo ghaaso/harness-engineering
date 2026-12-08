@@ -213,6 +213,7 @@ pub const fn field_name(field: AppField) -> &'static str {
         AppField::LastTurnEdgeAt => "lastTurnEdgeAt",
         AppField::LastActivityAt => "lastActivityAt",
         AppField::CreatedAt => "createdAt",
+        AppField::PriorCliSessionIds => "priorCliSessionIds",
     }
 }
 

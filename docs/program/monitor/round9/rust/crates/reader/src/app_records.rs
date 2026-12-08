@@ -44,15 +44,21 @@ pub struct AppRecord {
     pub archived_ms: f64,
     /// `spawnedFrom.sessionId`: the app id of the session that started it; empty when the key is absent.
     pub spawned_from: String,
+    /// `priorCliSessionIds`: the session files this session wrote before the app moved it onto its current file, in
+    /// the order the record lists them; empty when the key is absent or holds no list (a missing field is no record).
+    pub prior_cli: Vec<String>,
     pub summary: Option<TurnSummary>,
 }
 
 /// Look-ups into a list of records: by the session file's id (`cliSessionId`, then `lastAssistantCliSessionId` where
-/// no record has it as `cliSessionId`) and by the app's own id.
+/// no record has it as `cliSessionId`), by the app's own id, and by an earlier file of a session (`priorCliSessionIds`).
 #[derive(Debug, Clone, Default)]
 pub struct AppIndex {
     pub by_cli: HashMap<String, usize>,
     pub by_local: HashMap<String, usize>,
+    /// An earlier file of a session to its record: only where no record has that file as `cliSessionId` and exactly
+    /// one record lists it in `priorCliSessionIds` (two records claiming one file name no session for it).
+    pub by_prior: HashMap<String, usize>,
 }
 
 impl AppIndex {
@@ -74,7 +80,41 @@ impl AppIndex {
                 index.by_local.insert(record.local.clone(), at);
             }
         }
+        let mut claimed: HashMap<&str, Option<usize>> = HashMap::new();
+        for (at, record) in records.iter().enumerate() {
+            for prior in record
+                .prior_cli
+                .iter()
+                .filter(|p| !p.is_empty() && **p != record.cli)
+            {
+                claimed
+                    .entry(prior.as_str())
+                    .and_modify(|k| {
+                        if *k != Some(at) {
+                            *k = None;
+                        }
+                    })
+                    .or_insert(Some(at));
+            }
+        }
+        for (prior, at) in claimed {
+            if let Some(at) = at
+                && !records.iter().any(|r| r.cli == prior)
+            {
+                index.by_prior.insert(prior.to_string(), at);
+            }
+        }
         index
+    }
+
+    /// The record of the session a file belongs to: the record naming it as `cliSessionId` (or
+    /// `lastAssistantCliSessionId`), else the one record listing it in `priorCliSessionIds`.
+    #[must_use]
+    pub fn session_record(&self, file: &str) -> Option<usize> {
+        self.by_cli
+            .get(file)
+            .or_else(|| self.by_prior.get(file))
+            .copied()
     }
 }
 
@@ -179,6 +219,16 @@ fn record_of(o: &Value, file: String) -> AppRecord {
         archived_ms: num(get(o, "archiveSetAtMs")),
         spawned_from: get(o, "spawnedFrom")
             .map_or_else(String::new, |s| or_empty(get(s, "sessionId"))),
+        prior_cli: get(o, "priorCliSessionIds")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(Value::as_str)
+                    .filter(|id| !id.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
         summary,
     }
 }

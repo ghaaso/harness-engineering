@@ -343,6 +343,214 @@ fn every_recorded_start_is_a_starter_with_its_place() -> Res<()> {
     }
 }
 
+// ---- a starter whose session the app rolled onto a second file (his finding tt2-0003, 8 Dec) ----------------------
+//
+// The shapes of the seven sessions of 8 Dec that were drawn "starter not known": the starter's app record names its
+// current file in `cliSessionId` and its earlier file in `priorCliSessionIds`; five children carry a launch line naming
+// the earlier file and `spawnedFrom` the starter's app id; one child's launch line lists both files of the starter (the
+// current first). A guard child's launch line names a genuinely different session (its own app record, its own file)
+// while its app record names the starter: the records disagree.
+
+/// The starter's earlier file (`priorCliSessionIds`) and its current file (`cliSessionId`).
+const S1: &str = "d1d1d1d1-0000-4000-8000-0000000000d1";
+const S2: &str = "d2d2d2d2-0000-4000-8000-0000000000d2";
+/// The children that name the earlier file only.
+const KIDS: [&str; 5] = [
+    "e1e1e1e1-0000-4000-8000-0000000000e1",
+    "e2e2e2e2-0000-4000-8000-0000000000e2",
+    "e3e3e3e3-0000-4000-8000-0000000000e3",
+    "e4e4e4e4-0000-4000-8000-0000000000e4",
+    "e5e5e5e5-0000-4000-8000-0000000000e5",
+];
+/// The child whose launch line lists both files of the starter.
+const K6: &str = "e6e6e6e6-0000-4000-8000-0000000000e6";
+/// A session of its own, started by him; and the child whose two records name it and the starter.
+const O: &str = "f1f1f1f1-0000-4000-8000-0000000000f1";
+const G: &str = "f2f2f2f2-0000-4000-8000-0000000000f2";
+
+/// One session file: its launch line when given (entries named in order), its title, its first message (typed by him
+/// when `typed`), one reply; dated `minutes` before now, its last write set to its last line.
+fn session_file(
+    dir: &Path,
+    id: &str,
+    launched_by: &[&str],
+    typed: bool,
+    minutes: u64,
+    cwd: &str,
+) -> Res<()> {
+    let mut lines = Vec::new();
+    if !launched_by.is_empty() {
+        let entries: Vec<Value> = launched_by
+            .iter()
+            .map(|by| json!({ "type": "session", "id": by, "via": "launch", "started": id }))
+            .collect();
+        lines.push(json!({ "type": "derived-from", "sessionId": id, "sessions": entries }));
+    }
+    lines.push(json!({ "type": "custom-title", "customTitle": short(id), "sessionId": id }));
+    let mut first = json!({ "type": "user", "timestamp": at(minutes, false)?, "sessionId": id, "cwd": cwd,
+                            "uuid": format!("u-{}", short(id)), "message": { "role": "user", "content": "x" } });
+    if typed && let Some(o) = first.as_object_mut() {
+        o.insert("turnOrigin".into(), json!("human"));
+    }
+    lines.push(first);
+    lines.push(json!({ "type": "assistant", "timestamp": at(minutes.saturating_sub(1), false)?,
+                       "sessionId": id, "cwd": cwd, "uuid": format!("a-{}", short(id)),
+                       "message": { "id": format!("msg-{}", short(id)), "role": "assistant", "model": "m",
+                                    "content": [{ "type": "text", "text": "y" }], "stop_reason": "end_turn",
+                                    "usage": { "input_tokens": 1, "output_tokens": 1 } } }));
+    let text: Vec<String> = lines.iter().map(Value::to_string).collect();
+    let file = dir.join(format!("{id}.jsonl"));
+    write(&file, &format!("{}\n", text.join("\n")))?;
+    let last = NOW_MS.saturating_sub(minutes.saturating_sub(1).saturating_mul(60_000));
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .and_then(|f| {
+            let when = SystemTime::UNIX_EPOCH
+                .checked_add(Duration::from_millis(last))
+                .ok_or_else(|| std::io::Error::other("a time out of range"))?;
+            f.set_modified(when)
+        })
+        .map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// The rolled starter's fixture: session files under `home`, the app's records under `app`.
+fn plant_rolled(name: &str) -> Res<PathBuf> {
+    let fx = std::env::temp_dir().join(format!("fp-f1-{name}-{}", std::process::id()));
+    if fx.exists() {
+        std::fs::remove_dir_all(&fx).map_err(|e| format!("{}: {e}", fx.display()))?;
+    }
+    let repo = fx.join("repo");
+    let cwd = repo.to_string_lossy().replace('\\', "/");
+    write(&repo.join(".claude").join("settings.json"), "{}\n")?;
+    write(&repo.join("library").join("INDEX.md"), "# index\n")?;
+    std::fs::create_dir_all(repo.join(".claude").join("logs")).map_err(|e| e.to_string())?;
+    let proj = fx
+        .join("home")
+        .join(".claude")
+        .join("projects")
+        .join("C--fx-repo");
+    let records = fx
+        .join("app")
+        .join("Claude-Data")
+        .join("claude_fx")
+        .join("claude-code-sessions")
+        .join("a1")
+        .join("b1");
+    session_file(&proj, S1, &[], true, 60, &cwd)?;
+    session_file(&proj, S2, &[], false, 50, &cwd)?;
+    session_file(&proj, O, &[], true, 48, &cwd)?;
+    let record = |id: &str, by: Option<&str>, minutes: u64| {
+        let created = NOW_MS.saturating_sub(minutes.saturating_mul(60_000));
+        let mut r = json!({ "sessionId": local(id), "cliSessionId": id, "title": short(id), "createdAt": created,
+                            "lastActivityAt": created.saturating_add(60_000), "isArchived": false });
+        if let (Some(by), Some(o)) = (by, r.as_object_mut()) {
+            o.insert("spawnedFrom".into(), json!({ "sessionId": local(by) }));
+            o.insert(
+                "startChain".into(),
+                json!({ "firstSessionId": local(by), "depth": 1 }),
+            );
+        }
+        r
+    };
+    let mut starter = record(S2, None, 60);
+    if let Some(o) = starter.as_object_mut() {
+        o.insert("priorCliSessionIds".into(), json!([S1]));
+        o.insert(
+            "priorCliSessionLeftAt".into(),
+            json!({ S1: NOW_MS.saturating_sub(3_000_000) }),
+        );
+    }
+    let mut apps = vec![(S2, starter), (O, record(O, None, 48))];
+    for (k, kid) in KIDS.iter().enumerate() {
+        let minutes = 45_u64.saturating_sub(u64::try_from(k).unwrap_or(0).saturating_mul(3));
+        session_file(&proj, kid, &[S1], false, minutes, &cwd)?;
+        apps.push((*kid, record(kid, Some(S2), minutes)));
+    }
+    session_file(&proj, K6, &[S2, S1], false, 28, &cwd)?;
+    apps.push((K6, record(K6, Some(S2), 28)));
+    session_file(&proj, G, &[O], false, 25, &cwd)?;
+    apps.push((G, record(G, Some(S2), 25)));
+    for (id, r) in apps {
+        write(&records.join(format!("{}.json", local(id))), &r.to_string())?;
+    }
+    Ok(fx)
+}
+
+fn first_page_of(fx: &Path) -> Res<Vec<Value>> {
+    let data = run_reader(fx);
+    std::fs::remove_dir_all(fx).map_err(|e| format!("{}: {e}", fx.display()))?;
+    data?
+        .get("firstPage")
+        .and_then(Value::as_array)
+        .cloned()
+        .ok_or_else(|| "the data has no firstPage".to_string())
+}
+
+#[test]
+fn a_starter_rolled_onto_a_second_file_is_one_session_and_names_its_children() -> Res<()> {
+    let page = first_page_of(&plant_rolled("rolled")?)?;
+    let row = |id: &str| page.iter().find(|f| text(f, "id") == short(id));
+    let mut faults = Vec::new();
+    // the starter is one session of both files, the earlier first, standing at its current file
+    match row(S2) {
+        None => faults.push(format!("{}: not on the first page", short(S2))),
+        Some(f) => {
+            let files: Vec<&str> = f
+                .get("files")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let names = |id: &str| files.iter().position(|x| x.starts_with(&short(id)));
+            if files.len() != 2 || names(S1) != Some(0) || names(S2) != Some(1) {
+                faults.push(format!(
+                    "the starter's files are {files:?}, the app record names {S1} then {S2}"
+                ));
+            }
+        }
+    }
+    if row(S1).is_some() {
+        faults.push(format!(
+            "{}: the earlier file stands as a session of its own",
+            short(S1)
+        ));
+    }
+    let want = json!({ "kind": "session", "id": short(S2) });
+    for kid in KIDS.iter().chain([&K6]) {
+        let starter = row(kid)
+            .and_then(|f| f.get("starter"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        if text(&starter, "how") != "recorded" || starter.get("value") != Some(&want) {
+            faults.push(format!("{}: starter {starter}", short(kid)));
+        }
+    }
+    if faults.is_empty() {
+        Ok(())
+    } else {
+        Err(faults.join("; "))
+    }
+}
+
+#[test]
+fn a_launch_line_and_an_app_record_naming_different_sessions_still_disagree() -> Res<()> {
+    let page = first_page_of(&plant_rolled("disagree")?)?;
+    let starter = page
+        .iter()
+        .find(|f| text(f, "id") == short(G))
+        .and_then(|f| f.get("starter"))
+        .cloned()
+        .ok_or("the guard child is not on the first page")?;
+    let why = starter.get("why").cloned().unwrap_or(Value::Null);
+    if text(&starter, "how") == "not known" && text(&why, "kind") == "records_disagree" {
+        Ok(())
+    } else {
+        Err(format!("the guard child's starter is {starter}"))
+    }
+}
+
 #[test]
 fn a_starter_that_ran_the_day_before_is_given_with_its_own_starter() -> Res<()> {
     // P's starter H ran the day before: the page keeps H (read from its own file) with its own start, so the chain

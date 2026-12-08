@@ -450,3 +450,70 @@ fn the_planted_cases_give_not_known_and_the_records_give_their_starter() -> Res<
     assert_eq!(got.0, Known::recorded(Starter::You, line(&y1, 2)));
     Ok(())
 }
+
+/// A store with no app records at all (a terminal user's): each file is its own session, and every starter the
+/// session files record is given. A launch line that lists two files of its starter (the shape of c5a27de9 and
+/// 0a4f6d29 on 8 Dec, the current file first) is one starter, recorded once at that line (his finding tt2-0003).
+#[test]
+fn with_no_app_records_the_session_files_alone_give_every_recorded_starter() -> Res<()> {
+    let dir = std::env::temp_dir().join(format!("fp-f1-no-app-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let [s1, s2, a, b, y, n] = ["a1", "a2", "a3", "a4", "a5", "a6"].map(planted_id);
+    let title =
+        |sid: &str| format!(r#"{{"type":"custom-title","customTitle":"t","sessionId":"{sid}"}}"#);
+    let msg = |sid: &str, human: bool| {
+        let origin = if human {
+            r#""turnOrigin":"human","#
+        } else {
+            ""
+        };
+        format!(
+            r#"{{"type":"user","timestamp":"2026-12-01T13:00:00.000Z","sessionId":"{sid}",{origin}"message":{{"role":"user","content":"go"}}}}"#
+        )
+    };
+    let launched = |sid: &str, by: &[&String]| {
+        let entries: Vec<String> = by
+            .iter()
+            .map(|b| format!(r#"{{"type":"session","via":"launch","id":"{b}","started":"{sid}"}}"#))
+            .collect();
+        format!(
+            r#"{{"type":"derived-from","sessionId":"{sid}","sessions":[{}]}}"#,
+            entries.join(",")
+        )
+    };
+    let files = [
+        (&s1, vec![title(&s1), msg(&s1, true)]),
+        (&s2, vec![title(&s2), msg(&s2, false)]),
+        (&a, vec![launched(&a, &[&s1]), title(&a), msg(&a, false)]),
+        (
+            &b,
+            vec![launched(&b, &[&s2, &s1]), title(&b), msg(&b, false)],
+        ),
+        (&y, vec![title(&y), msg(&y, true)]),
+        (&n, vec![title(&n), msg(&n, false)]),
+    ];
+    for (id, lines) in &files {
+        std::fs::write(dir.join(format!("{id}.jsonl")), lines.join("\n"))
+            .map_err(|e| e.to_string())?;
+    }
+    let folder = Folder::new(dir.clone())?;
+    let own = |id: &str| folder.has_file(id).then(|| id.to_string());
+    let of = |id: &String| starter(&folder, std::slice::from_ref(id), None, &own);
+    let got = (of(&a)?, of(&b)?, of(&y)?, of(&n)?);
+    std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+    let line = |id: &String, n: u64| Place::SessionLine {
+        file: folder.path(id).display().to_string().replace('\\', "/"),
+        line: n,
+    };
+    assert_eq!(
+        got.0,
+        Known::recorded(Starter::Session { id: s1.clone() }, line(&a, 1))
+    );
+    assert_eq!(
+        got.1,
+        Known::recorded(Starter::Session { id: s2 }, line(&b, 1))
+    );
+    assert_eq!(got.2, Known::recorded(Starter::You, line(&y, 2)));
+    assert_eq!(got.3, Known::not_known(Why::NoStarterRecord));
+    Ok(())
+}
