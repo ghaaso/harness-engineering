@@ -771,3 +771,10 @@ side-chat line and picture 06's group titles (no field in the data); ts-R1 and t
 **ts-R1 landed 23:4x UTC as 296471d6** (merge finisher faa592c7, both sides' page-parses tests kept; R1 merge tokens 0.31 M). D7 tokens 14.07 M.
 Every repair of the live look's breaking points has landed on build 296471d6; the owner's copy (50048, P1) still draws nothing
 until P2. **D7 returns here; the Next above stands, from its step (2), P2.**
+
+**The top session's word after D7's return (23:10 UTC):** D7 finishes P2 and the start of ts-S23 itself, 4 M more (18 M in all); the
+screens' line moves to 405 M. ts-S23 also opens http://127.0.0.1:7463/ once, reads the console, and says first whether the Now tree
+draws and each screen opens from the head; one line to "main" when it is started; its hand-back goes to the top session.
+Meter 23:1x UTC: five-hour 78 %, week 91 %. Disk 23 GB, memory 2.3 GB (under the brief's 4 GB; one builder alone, two jobs, because
+the owner's copy draws nothing until P2). **ts-P2 started 23:1x UTC** (build, Sonnet, limit 3 M, row `ts-P2.json`, copy
+`C:/rust-work/units/ts-P2` from 296471d6, folder target-ts-S0; stops if the disk would read under 21 GB). Rule: 384.8 + 3 = 387.8 M.
