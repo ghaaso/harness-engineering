@@ -629,3 +629,13 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
   The hand-over section above stays as the brief for a successor when he wants one.
   Coordinator D6 started (Opus helper, limit 14 M) with the order of the hand-over: ts-S5's landing, ts-F5, its
   repairs, ts-S23, then the rest. Meter at 17:35: five-hour 9 % (reset 22:30), week 72 %, Fable week 2 %.
+- 17:50: ts-F5 handed back at 8.81 M **without opening the page**: its copy could not start beside process 20804
+  (lane 2's one-copy port), and a start in a third lane was refused by the app and not retried. Its findings are from
+  the code (`tool-screens/findings/F5-built-screens.md`): B1 no line when a starter runs on two files; B2 a drag is
+  walled at the picture's top-left and by every fixed thing; B3 the old head beside the new one; crowding not
+  measured. D6 started the three repairs.
+- 17:56: his words, relayed by the old top session, unedited: "it shouldnt be this fucking complicated to do" (record
+  tt2-0012). What follows (the top sessions' reading): one copy only. When the repairs have landed, ts-S23 builds the
+  program; the top session then closes process 20804 and starts the new program on port 7463 on his real store; the
+  pass with the two skills looks at that page, the one he has in front of him; no second copy, no lanes. He is told
+  when something he can open has changed or when something needs him, not each waiting state.
