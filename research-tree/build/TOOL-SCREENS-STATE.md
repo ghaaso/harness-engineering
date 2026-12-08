@@ -446,7 +446,7 @@ five-hour 9 % (reset 22:00), week 69 % (reset 10 December 06:00). Disk 80 GB, me
 | ts-S9 one coordinator | running | | |
 | ts-S5 tokens, caps, refusals | running | | |
 | ts-S11 away, hand over | running | | |
-| ts-S15 older, keys | running | | |
+| ts-S15 older, keys | landed 17:2x UTC (record td5-0100). Not done: n over stopped sessions; O on the sheet of keys (given to ts-S16); page.rs keys; rows open the tree screen (S9) | 4.92 M (limit 7.4) | fbf71ac6 (u/ts-S15 fdd03b5a) |
 | ts-S22 owed check bodies (node lane) | first start refused by the migration gate ("its prompt (or a brief it names) must name rust-best-practices (skill R of step 5.9)"); by the top session's word started once more 17:1x UTC with skill R named (build-invariant, Opus, 4 M; copy from 2b2b2d87). Meter before it: five-hour 40 %, week 73 % | | |
 
 Rows written for the later units (limit = expected x 1.65, or as given): `rust-plan/ts-S12.json` (11.9 M, after S5),
