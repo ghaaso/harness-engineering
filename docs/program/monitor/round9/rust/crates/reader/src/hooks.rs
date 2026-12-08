@@ -114,6 +114,47 @@ pub fn log_lines(
     path: &Path,
     diag: &mut Diag,
 ) -> Vec<LogLine> {
+    log_lines_numbered(bytes, at, first, path, diag)
+        .into_iter()
+        .map(|(off, _, v)| (off, v))
+        .collect()
+}
+
+/// The key under which a hook log's object carries its line's number in the file (from 1), where the snapshot's read of
+/// the logs sets it ([`with_line`]): the place a fact read from the line rests on.
+pub(crate) const LINE_KEY: &str = "_n";
+
+/// `o` with its line's number set under [`LINE_KEY`].
+pub(crate) fn with_line(mut o: Value, line: u64) -> Value {
+    if let Some(m) = o.as_object_mut() {
+        m.insert(LINE_KEY.to_string(), Value::from(line));
+    }
+    o
+}
+
+/// The objects of a hook log with the number of each one's line, read as [`log_lines`] reads them, whole (no cache).
+pub(crate) fn read_numbered(path: &Path, diag: &mut Diag) -> Vec<Value> {
+    match std::fs::read(path) {
+        Ok(bytes) => log_lines_numbered(&bytes, 0, 1, path, diag)
+            .into_iter()
+            .map(|(_, line, v)| with_line(v, line))
+            .collect(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => {
+            diag.note(format!("{}: not read: {e}", path.display()));
+            Vec::new()
+        }
+    }
+}
+
+/// [`log_lines`], each object with the number of its line (from `first`) as well as its offset.
+pub(crate) fn log_lines_numbered(
+    bytes: &[u8],
+    at: u64,
+    first: usize,
+    path: &Path,
+    diag: &mut Diag,
+) -> Vec<(u64, u64, Value)> {
     let mut out = Vec::new();
     let mut next = at;
     for (n, raw) in bytes.split(|b| *b == b'\n').enumerate() {
@@ -131,7 +172,11 @@ pub fn log_lines(
             continue;
         }
         match crate::lines::parse_line(line) {
-            Ok(v) if v.is_object() => out.push((off, v)),
+            Ok(v) if v.is_object() => out.push((
+                off,
+                u64::try_from(n.saturating_add(first)).unwrap_or(u64::MAX),
+                v,
+            )),
             Ok(_) => {}
             Err(e) => Diag::skip(
                 diag,

@@ -27,10 +27,10 @@ const NEAR_BYTES: u64 = 64;
 /// The cache file's first bytes.
 const MAGIC: &[u8; 4] = b"U1RC";
 /// The cache file's layout; a file of another layout or another build of the program is not used.
-const FORMAT: u64 = 2;
+const FORMAT: u64 = 3;
 /// The keys of a hook log's line the reader reads (`hooks::hook_line`, `read_hook_logs`, `snapshot::marks_of`).
-const HOOK_KEYS: [&str; 10] = [
-    "t", "session", "sess", "decision", "ev", "error", "agent", "ctx", "line", "what",
+const HOOK_KEYS: [&str; 12] = [
+    "t", "session", "sess", "decision", "ev", "error", "agent", "ctx", "line", "what", "tu", "desc",
 ];
 
 /// The folder where the program keeps its cache for the user whose home folder is `home`, found the way the desktop
@@ -453,9 +453,9 @@ fn slim_hook(mut o: Value) -> Value {
 /// The objects of a JSON-lines text of whole lines (and, last, the file's unended line) that starts at byte `at` of the
 /// file with line `first`: as `lines::read_jsonl` reads them (`hooks::log_lines`), each with its line's offset.
 fn log_objects_of(text: &[u8], at: u64, first: u64, path: &Path, diag: &mut Diag) -> Vec<LogLine> {
-    crate::hooks::log_lines(text, at, to_usize(first), path, diag)
+    crate::hooks::log_lines_numbered(text, at, to_usize(first), path, diag)
         .into_iter()
-        .map(|(off, o)| (off, slim_hook(o)))
+        .map(|(off, line, o)| (off, crate::hooks::with_line(slim_hook(o), line)))
         .collect()
 }
 

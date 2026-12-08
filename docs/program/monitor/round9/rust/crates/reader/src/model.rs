@@ -96,6 +96,22 @@ pub struct SnapSession {
     pub ev: Vec<Visit>,
     pub marks: Vec<Mark>,
     pub helpers: Vec<SnapHelper>,
+    /// Every file the session or its helpers wrote by a call, by path, whatever the parts index names.
+    pub wrote: Vec<SnapWrote>,
+}
+
+/// A file written by calls: the calls to one path, joined.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SnapWrote {
+    /// The path as the first call gave it.
+    pub path: String,
+    /// The first and the last call (epoch ms).
+    pub t0: f64,
+    pub t1: f64,
+    /// How many calls wrote it.
+    pub n: u64,
+    /// The tool of the first call: `Write`, `Edit`, `MultiEdit`, `NotebookEdit` or `shell` (a redirection).
+    pub tool: String,
 }
 
 // ---- what the read step gives the first page (R-090, R-091; filled by `snapshot::read_snapshot_with`) ---------------
@@ -174,6 +190,9 @@ pub struct SnapHelper {
     pub t1: f64,
     pub tokens: f64,
     pub ev: Vec<Visit>,
+    /// What the helper is called: the description of the call that started it, with how that is known; `None` when the
+    /// read did not work it out (shown as not sent).
+    pub label: Option<Known<String>>,
 }
 
 /// A plan item as the transcript holds it (`c` text, `s` status); a missing key stays missing.
@@ -311,6 +330,21 @@ pub struct Session {
     /// His messages (minutes).
     pub owner: Vec<f64>,
     pub helpers: Vec<Helper>,
+    /// The files it or its helpers wrote by a call, by path, whatever the parts index names (minutes, as every time here).
+    pub wrote: Vec<Written>,
+}
+
+/// A file written by calls, as the page's data holds it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Written {
+    pub path: String,
+    /// The first and the last call.
+    pub start: f64,
+    pub end: f64,
+    /// How many calls wrote it.
+    pub n: u64,
+    /// The tool of the first call: `Write`, `Edit`, `MultiEdit`, `NotebookEdit` or `shell`.
+    pub tool: String,
 }
 
 /// When a session ran (R-090). Not known is not open: a session with no dated record has neither a start nor an end, so
@@ -379,6 +413,9 @@ pub struct Helper {
     pub tokens: f64,
     /// `kind:<kind>` when the parts list has it, else empty.
     pub parts: Vec<String>,
+    /// What it is called: the description of the call that started it, recorded in the hook log, the call or the helper's
+    /// meta file, or not known (never guessed).
+    pub label: Known<String>,
 }
 
 /// A hook call, a failure the read step reports, or a part's first use.

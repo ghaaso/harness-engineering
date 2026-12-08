@@ -6,6 +6,7 @@ use crate::js::{self, MIN_MS, display, feq, num_or, r1, truthy};
 use crate::model::{
     Away, Day, Event, FileFacts, FirstPageFacts, FirstPageInput, Helper, HookLine, LastAsk, Launch,
     Owner, PlanItem, Session, SnapSession, Snapshot, StatusTimes, Times, ToolData, Waiting, Week,
+    Written,
 };
 use crate::starter::{StarterInput, starter_of_sessions};
 use crate::status::{self, Ask, StatusFacts, status_at};
@@ -384,6 +385,7 @@ pub fn to_tool_data(
                         } else {
                             Vec::new()
                         },
+                        label: h.label.clone().unwrap_or_else(not_sent),
                         kind,
                     }
                 })
@@ -464,6 +466,17 @@ pub fn to_tool_data(
                 tokens_total,
                 owner: i.humans.iter().map(|h| m(*h)).collect(),
                 helpers,
+                wrote: s
+                    .wrote
+                    .iter()
+                    .map(|w| Written {
+                        path: w.path.clone(),
+                        start: m(w.t0),
+                        end: m(w.t1),
+                        n: w.n,
+                        tool: w.tool.clone(),
+                    })
+                    .collect(),
             }
         })
         .collect();

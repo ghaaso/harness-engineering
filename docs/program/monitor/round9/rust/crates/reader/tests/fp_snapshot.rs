@@ -14,7 +14,7 @@
 use reader::app_records::AppRecord;
 use reader::embedded::parts_index;
 use reader::error::Diag;
-use reader::model::{Launch, LaunchVia, Place};
+use reader::model::{Known, Launch, LaunchVia, Place};
 use reader::snapshot::{FileLink, Sources, join_files, read_snapshot};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -379,4 +379,142 @@ fn every_planted_session_is_read() {
         matches!(&ids, Ok(got) if *got == want),
         "sessions read: {ids:?}"
     );
+}
+
+// ---- a helper's label, joined from the call that started it (T9) ----------------------------------------------------------
+
+/// What a planted helper's files hold: the description the Agent call gave, the helper's meta file, and the hook log's
+/// line for the call, when the store has hook logs.
+struct Helped {
+    call_desc: &'static str,
+    meta: Value,
+    log_line: Option<Value>,
+}
+
+/// A session with one helper, planted, read, and the helper's label as the read step gives it.
+fn helper_label(name: &str, h: &Helped) -> Result<Known<String>, String> {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fp_snapshot_label_{name}"));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    let sid = uuid("c4");
+    let proj = dir.join("projects").join("labelled");
+    let sub = proj.join(&sid).join("subagents");
+    let logs = dir.join("repo").join(".claude").join("logs");
+    for d in [&sub, &logs] {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let call = json!({"type": "assistant", "timestamp": at(30.0), "sessionId": sid,
+        "message": {"id": "msg_call", "role": "assistant", "model": "claude-sonnet-4-5",
+                    "content": [{"type": "tool_use", "id": "toolu_h1", "name": "Agent",
+                                 "input": {"description": h.call_desc, "prompt": "go"}}],
+                    "stop_reason": "tool_use", "usage": {"input_tokens": 100, "output_tokens": 20}}});
+    let lines = [human(&sid, 31.0, "Start."), call, reply(&sid, 29.0, "c")];
+    let body: String = lines.iter().map(|v| format!("{v}\n")).collect();
+    std::fs::write(proj.join(format!("{sid}.jsonl")), body).map_err(|e| e.to_string())?;
+    std::fs::write(
+        sub.join("agent-ab12cd.meta.json"),
+        h.meta.to_string().as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
+    std::fs::write(
+        sub.join("agent-ab12cd.jsonl"),
+        format!("{}\n", reply(&sid, 28.0, "h")),
+    )
+    .map_err(|e| e.to_string())?;
+    if let Some(l) = &h.log_line {
+        let other = json!({"t": 1, "session": short(&sid), "what": "session"});
+        std::fs::write(logs.join("tier-hook.jsonl"), format!("{other}\n{l}\n"))
+            .map_err(|e| e.to_string())?;
+    }
+    let px = parts_index().map_err(|e| e.to_string())?;
+    let sources = Sources {
+        store: dir.join("projects"),
+        repo: dir.join("repo"),
+        only: Vec::new(),
+    };
+    let snap =
+        read_snapshot(&sources, NOW, &px, &mut Diag::default()).map_err(|e| e.to_string())?;
+    snap.sessions
+        .into_iter()
+        .find(|s| s.id == short(&sid))
+        .and_then(|s| s.helpers.into_iter().next())
+        .and_then(|h| h.label)
+        .ok_or_else(|| "no helper with a label".to_string())
+}
+
+fn meta_with(desc: Option<&str>, tool_use: Option<&str>) -> Value {
+    let mut m = json!({"agentType": "general-purpose", "finished": true});
+    if let (Some(o), Some(d)) = (m.as_object_mut(), desc) {
+        o.insert("description".to_string(), json!(d));
+    }
+    if let (Some(o), Some(t)) = (m.as_object_mut(), tool_use) {
+        o.insert("toolUseId".to_string(), json!(t));
+    }
+    m
+}
+
+#[test]
+fn a_helpers_label_equals_the_hook_logs_desc() {
+    let h = Helped {
+        call_desc: "Collect cell biology texts (as the call gave it)",
+        meta: meta_with(
+            Some("Collect cell biology texts: first pass"),
+            Some("toolu_h1"),
+        ),
+        log_line: Some(
+            json!({"t": 5, "session": short(&uuid("c4")), "tu": "toolu_h1",
+                              "desc": "Collect cell biology texts", "agent_id": null}),
+        ),
+    };
+    let got = helper_label("log", &h);
+    assert!(
+        matches!(&got, Ok(Known::Recorded { value, place: Place::HookLog { file, line } })
+            if value == "Collect cell biology texts" && file.ends_with("tier-hook.jsonl") && *line == 2),
+        "label: {got:?}"
+    );
+}
+
+#[test]
+fn a_helper_with_no_hook_log_takes_its_label_from_the_agent_call() {
+    let h = Helped {
+        call_desc: "Collect cell biology texts",
+        meta: meta_with(
+            Some("Collect cell biology texts: first pass"),
+            Some("toolu_h1"),
+        ),
+        log_line: None,
+    };
+    let got = helper_label("call", &h);
+    assert!(
+        matches!(&got, Ok(Known::Recorded { value, place: Place::SessionLine { file, line } })
+            if value == "Collect cell biology texts" && file.ends_with(".jsonl") && *line == 2),
+        "label: {got:?}"
+    );
+}
+
+#[test]
+fn a_helper_whose_call_is_not_named_takes_the_meta_files_description() {
+    let h = Helped {
+        call_desc: "another call",
+        meta: meta_with(Some("Collect cell biology texts: first pass"), None),
+        log_line: None,
+    };
+    let got = helper_label("meta", &h);
+    assert!(
+        matches!(&got, Ok(Known::Recorded { value, place: Place::Read { source, .. } })
+            if value == "Collect cell biology texts: first pass" && source == "agent-ab12cd.meta.json"),
+        "label: {got:?}"
+    );
+}
+
+#[test]
+fn a_helper_nothing_names_is_not_known_and_never_guessed() {
+    let h = Helped {
+        call_desc: "the only call, but nothing ties the helper to it",
+        meta: meta_with(None, None),
+        log_line: None,
+    };
+    let got = helper_label("none", &h);
+    assert!(matches!(&got, Ok(Known::NotKnown { .. })), "label: {got:?}");
 }
