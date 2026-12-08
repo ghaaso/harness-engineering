@@ -656,3 +656,9 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
   `C:/rust-work/ts-P1-program/`; the top session closes process 20804 and starts P1 on port 7463; the look with the
   two skills at that page (ts-F6); its breaking repairs and the rest of ts-S16; P2 if anything landed after P1; the
   one closing run ts-S23 last. Not yet done at all: any look at the live page; any closing figures since ts-S20.
+- 22:31 (clock read): the five-hour window reset (0 %; week 83 %, Fable week 16 %). While it was shut the lander
+  landed ts-S4 and ts-S13 (`build` at 75f1190a); ts-S21's landing failed (`_failed/ts-S21`); the builder of ts-S13 was
+  cut by the limit after its merge had been committed. Disk 40 GB free. Coordinator D7 started (Opus helper, limit
+  14 M): P1 (the release program of the landed head, `C:/rust-work/ts-P1-program/`) first; ts-S21's landing beside
+  it; then the top session puts P1 on port 7463; the look with the two skills at that page; small repairs with the
+  rest of ts-S16 and the owed lines; P2; the one closing run ts-S23 last. At most three helpers at a time.
