@@ -471,3 +471,10 @@ of it start a successor" (record r58-1014).
   ts-S8 and ts-S10 after the five-hour reset; later units only as far as the cap rule lets each start; ts-S17 the
   closing run last, 11 M in reserve. By the top session's sum the cap carries the Now screens (S7, S8), the question
   (S14), one session (S10) and the closing run; S5, S9, S11, S12, S4, S13, S15, S16 probably wait.
+- 11:46: his words on the Hooks row, typed to the top session (record tt2-0006; unedited in
+  `docs/program/session-tool-owner-findings-2026-12-08/OWNER-WORDS.md` section 4): the row is of little use, a list
+  would do; that place should say more about the harness or the workflow a user runs. No picture of the fourteen
+  covers it; a new approach is one picture from real data and his yes first. Nothing started on it. State then: ts-F3,
+  ts-S3, ts-S14 and ts-S7 landed (`build` at 1c5ea159), ts-S8 and ts-S10 running, the screens about 160 M of 205 M;
+  meter at 11:46: five-hour 7 % (reset 16:40), week 93 %, Fable week 51 %. At 95 % nothing new starts, so the closing
+  run ts-S17 may have to wait for the week's reset on 10 December 06:00 UTC.
