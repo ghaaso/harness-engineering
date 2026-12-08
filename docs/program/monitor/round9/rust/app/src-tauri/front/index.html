@@ -696,7 +696,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     var want = id.slice(5), hit = null;
     (D.sessions || []).some(function (s) {
       return ['wrote', 'read'].some(function (k) {
-        return (s[k] || []).some(function (u) { if (u.tool !== 'shell' && String(u.path).replace(/\/g, '/') === want) { hit = { sid: s.id, path: u.path }; return true; } return false; });
+        return (s[k] || []).some(function (u) { if (u.tool !== 'shell' && String(u.path).replace(/\\/g, '/') === want) { hit = { sid: s.id, path: u.path }; return true; } return false; });
       });
     });
     if (!hit) return;
@@ -707,8 +707,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     if (!SERVED) return setBody(d, '<div class="pmsg">' + HOWTO + '</div>');
     getJson('/session-file?session=' + encodeURIComponent(d.sid) + '&path=' + encodeURIComponent(d.rel)).then(function (j) {
       var when = j.ok && j.mtime ? '<div class="pmsg">The file as it is now (last changed ' + esc(new Date(j.mtime).toLocaleString()) + '); the session read or wrote it by a tool call.</div>' : '';
-      setBody(d, when + fileHtml(d.rel, j), j.ok ? d.rel + ' · ' + j.text.split('
-').length + ' lines' : '');
+      setBody(d, when + fileHtml(d.rel, j), j.ok ? d.rel + ' · ' + j.text.split('\n').length + ' lines' : '');
     });
   }
   function openPart(id) {
