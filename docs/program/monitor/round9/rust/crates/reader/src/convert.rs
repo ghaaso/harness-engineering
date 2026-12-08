@@ -4,9 +4,9 @@ use crate::app_records::{AppIndex, AppRecord};
 use crate::embedded::Replay;
 use crate::js::{self, MIN_MS, display, feq, num_or, r1, truthy};
 use crate::model::{
-    Away, Day, Event, Failure, FileFacts, FirstPageFacts, FirstPageInput, Helper, HookLine,
-    LastAsk, Launch, Owner, PlanItem, Session, SnapSession, Snapshot, StatusTimes, Times, ToolData,
-    Waiting, Week, Written,
+    Away, Day, Event, Failure, FileFacts, FirstPageFacts, FirstPageInput, Helper, HookFired,
+    HookLine, LastAsk, Launch, Owner, PlanItem, Session, SessionHooks, SnapHooks, SnapSession,
+    Snapshot, StatusTimes, Times, ToolData, Waiting, Week, Written,
 };
 use crate::starter::{StarterInput, starter_of_sessions};
 use crate::status::{self, Ask, StatusFacts, status_at};
@@ -260,6 +260,73 @@ fn add_range(days: &mut [Day], field: usize, a: f64, b: f64, base_ms: f64, first
     }
 }
 
+/// A session's hooks for the page: what its project sets up, and each hook its transcripts record firing, counted.
+fn session_hooks(h: &SnapHooks, m: &dyn Fn(f64) -> f64) -> SessionHooks {
+    let mut fired: Vec<HookFired> = Vec::new();
+    for (t, part, name, event, result) in &h.fired {
+        let at = m(*t);
+        let f = match fired.iter().position(|f| f.part == *part) {
+            Some(k) => fired.get_mut(k),
+            None => {
+                fired.push(HookFired {
+                    part: part.clone(),
+                    name: name.clone(),
+                    event: event.clone(),
+                    n: 0,
+                    first: at,
+                    last: at,
+                    refused: 0,
+                    failed: 0,
+                });
+                fired.last_mut()
+            }
+        };
+        if let Some(f) = f {
+            f.n = f.n.saturating_add(1);
+            f.first = f.first.min(at);
+            f.last = f.last.max(at);
+            match result.as_str() {
+                "refused" => f.refused = f.refused.saturating_add(1),
+                "failed" => f.failed = f.failed.saturating_add(1),
+                _ => {}
+            }
+        }
+    }
+    SessionHooks {
+        project: h.project.clone(),
+        set: h.set.clone(),
+        fired,
+        read: h.read.clone(),
+    }
+}
+
+/// The parts list with a part for each hook a shown session sets up or fired that the list does not name: the page
+/// names and opens a hook by its part (group `Hooks`, its file the script its command runs, when it names one).
+fn with_hook_parts(parts: &[Value], sessions: &[Session]) -> Vec<Value> {
+    let mut out = parts.to_vec();
+    let mut have: HashSet<String> = parts
+        .iter()
+        .filter_map(|p| js::text(js::get(p, "id")).map(str::to_string))
+        .collect();
+    for s in sessions {
+        let set = s
+            .hooks
+            .set
+            .iter()
+            .map(|h| (&h.part, &h.name, h.command.as_str()));
+        let fired = s.hooks.fired.iter().map(|f| (&f.part, &f.name, ""));
+        for (part, name, command) in set.chain(fired) {
+            if have.insert(part.clone()) {
+                out.push(serde_json::json!({
+                    "id": part, "name": name, "group": "Hooks",
+                    "file": crate::settings_hooks::script_of(command),
+                }));
+            }
+        }
+    }
+    out
+}
+
 /// The page's data from the read step's sessions, the hook logs and the asks.
 #[must_use]
 pub fn to_tool_data(
@@ -477,6 +544,7 @@ pub fn to_tool_data(
                         tool: w.tool.clone(),
                     })
                     .collect(),
+                hooks: session_hooks(&s.hooks, &m),
             }
         })
         .collect();
@@ -719,7 +787,7 @@ pub fn to_tool_data(
         made_ms: made,
         replay_start,
         replay_end,
-        parts: replay.parts.clone(),
+        parts: with_hook_parts(&replay.parts, &sessions),
         sessions,
         events,
         failures,

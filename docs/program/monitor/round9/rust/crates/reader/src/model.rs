@@ -98,6 +98,8 @@ pub struct SnapSession {
     pub helpers: Vec<SnapHelper>,
     /// Every file the session or its helpers wrote by a call, by path, whatever the parts index names.
     pub wrote: Vec<SnapWrote>,
+    /// The hooks set up for it and seen firing.
+    pub hooks: SnapHooks,
 }
 
 /// A file written by calls: the calls to one path, joined.
@@ -304,6 +306,43 @@ pub struct ToolData {
     pub scope: Scope,
 }
 
+/// The hooks of a session as the read step keeps them: what its project sets up and what its transcripts record firing.
+#[derive(Debug, Clone, Default)]
+pub struct SnapHooks {
+    /// The session's folder (its project), when its transcript records one.
+    pub project: Option<String>,
+    pub set: Vec<crate::settings_hooks::HookSet>,
+    pub read: Vec<crate::settings_hooks::SettingsRead>,
+    /// (epoch ms, part, name, event, result) of each hook record of the session's and its helpers' transcripts.
+    pub fired: Vec<(f64, String, String, String, String)>,
+}
+
+/// The hooks of a shown session (his finding tt2-0001): those its project's settings, its local settings, the user's
+/// settings and its plugins set up, each recorded in its file (`read` lists every file looked at, found or not), and
+/// those its transcripts record firing. `project` is `null` when no transcript records the session's folder: then
+/// which hooks are set up is not known.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SessionHooks {
+    pub project: Option<String>,
+    pub set: Vec<crate::settings_hooks::HookSet>,
+    pub fired: Vec<HookFired>,
+    pub read: Vec<crate::settings_hooks::SettingsRead>,
+}
+
+/// One hook a session's transcripts record firing: how often, first and last (minutes), and how often it refused or
+/// failed.
+#[derive(Debug, Clone, Serialize)]
+pub struct HookFired {
+    pub part: String,
+    pub name: String,
+    pub event: String,
+    pub n: u64,
+    pub first: f64,
+    pub last: f64,
+    pub refused: u64,
+    pub failed: u64,
+}
+
 /// A shown session.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -334,6 +373,8 @@ pub struct Session {
     pub helpers: Vec<Helper>,
     /// The files it or its helpers wrote by a call, by path, whatever the parts index names (minutes, as every time here).
     pub wrote: Vec<Written>,
+    /// The hooks set up for it and seen firing, each with how it is known.
+    pub hooks: SessionHooks,
 }
 
 /// A file written by calls, as the page's data holds it.

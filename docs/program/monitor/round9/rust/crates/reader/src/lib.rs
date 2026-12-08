@@ -12,6 +12,7 @@ pub mod measure;
 pub mod model;
 pub mod paths;
 pub mod plan;
+pub mod settings_hooks;
 pub mod snapshot;
 pub mod starter;
 pub mod status;
@@ -122,7 +123,7 @@ fn read_all_with(
 ) -> Result<ToolData, ReadError> {
     let replay = embedded::replay()?;
     let px = embedded::parts_index()?;
-    let store = args.home.join(".claude").join("projects");
+    let store = settings_hooks::config_dir_of(&args.home).join("projects");
     let sources = snapshot::Sources {
         store: store.clone(),
         repo: args.repo.clone(),

@@ -15,42 +15,56 @@ use super::{Ctx, Out, Put, uniq};
 use super::{HOOKS_SOURCE, Readings, SECONDS};
 use truth::{Known, Rule, Why};
 
-/// One group of hooks under a caption.
-#[derive(Debug, Clone, Copy)]
-pub struct HookGroup {
-    pub cap: &'static str,
-    pub hooks: &'static [&'static str],
+/// Claude Code's hook events in the order a session meets them: the wall groups its hooks under these words. An event
+/// the list does not hold comes after them; a hook whose event the data does not give comes last.
+const EVENTS: [&str; 12] = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PermissionRequest",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "Notification",
+    "SubagentStart",
+    "SubagentStop",
+    "PreCompact",
+    "Stop",
+    "SessionEnd",
+];
+
+/// The caption of hooks whose event the data does not give.
+const NO_EVENT: &str = "event not recorded";
+
+/// Where an event comes on the wall.
+fn event_rank(event: &str) -> (usize, usize) {
+    match EVENTS.iter().position(|e| *e == event) {
+        Some(k) => (0, k),
+        None if event.is_empty() => (2, 0),
+        None => (1, 0),
+    }
 }
 
-/// `GROUPS` of draw.js.
-pub const GROUPS: [HookGroup; 5] = [
-    HookGroup {
-        cap: "when a session starts",
-        hooks: &["hook:library-start"],
-    },
-    HookGroup {
-        cap: "the session\u{2019}s window",
-        hooks: &["hook:window-ceiling"],
-    },
-    HookGroup {
-        cap: "when a helper starts",
-        hooks: &[
-            "hook:tier-hook",
-            "hook:plan-gate",
-            "hook:count-gate",
-            "hook:fanout-gate",
-            "hook:creep-gate",
-        ],
-    },
-    HookGroup {
-        cap: "writes to the record",
-        hooks: &["hook:record-guard", "hook:journal-watch"],
-    },
-    HookGroup {
-        cap: "what reaches you",
-        hooks: &["hook:owner-report"],
-    },
-];
+/// Where a hook is set up, in the words the wall writes: whose settings hold it.
+fn source_word(source: &str) -> &'static str {
+    match source {
+        "user" => "your settings",
+        "project" => "this project",
+        "local" => "this project, local",
+        "plugin" => "a plugin",
+        _ => "",
+    }
+}
+
+/// The settings files looked at, in the words the wall writes.
+fn read_word(source: &str) -> &'static str {
+    match source {
+        "user" => "your settings",
+        "project" => "the project\u{2019}s settings",
+        "local" => "its local settings",
+        "plugin" => "its plugins",
+        _ => "",
+    }
+}
 
 /// A hook's result for a session, ranked `passed < refused < failed` (`rank`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -74,8 +88,13 @@ pub struct GateRows {
 pub struct Gate {
     pub id: String,
     pub name: String,
-    /// Index into `GROUPS`.
+    /// Index into [`Wall::groups`].
     pub group: usize,
+    /// Where it is set up (`your settings`, `this project` ...); empty when the data does not say.
+    pub source: String,
+    /// How often the session's transcripts record it firing, and first when (minutes); `None` when they record none.
+    pub fired_n: Option<f64>,
+    pub fired_first: Option<f64>,
     pub rows: GateRows,
     pub fired: bool,
     pub worst: Option<HookResult>,
@@ -109,6 +128,10 @@ pub struct HookLine {
 pub struct Wall {
     /// `HOOKS_ON`: levels 0 to 2.
     pub on: bool,
+    /// The captions of the groups, Claude Code's event names, in wall order.
+    pub groups: Vec<String>,
+    /// When no hook is drawn: the plain line saying so, and how that is known (the files looked at).
+    pub none: Option<(String, String)>,
     /// Level 0: the hooks are one block (`block`), not a wall.
     pub compact: bool,
     /// The hooks block of the first page (R-001 as approved): set at level 0.
@@ -207,14 +230,6 @@ fn result_of(result: &str) -> Option<HookResult> {
     }
 }
 
-/// `hookName(id)`: the part's name, or the id.
-fn hook_name(ctx: &Ctx<'_>, id: &str) -> String {
-    ctx.day
-        .parts
-        .get(id)
-        .map_or_else(|| id.to_string(), |p| p.name.clone())
-}
-
 /// One of the four rows of a hook (`ROWS`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RowKind {
@@ -252,6 +267,156 @@ fn set_result(m: &mut Vec<(String, String)>, h: &str, result: &str) {
         Some(slot) => slot.1 = result.to_string(),
         None => m.push((h.to_string(), result.to_string())),
     }
+}
+
+/// Whether the session `id` is one the hooks are drawn for: the opened one, or the picked ones of a group, or all.
+fn considered(tree: &Tree, id: &str) -> bool {
+    let node = tree.all.iter().position(|n| n.id == id);
+    match tree.focus {
+        Some(f) => tree.all.get(f).is_some_and(|n| n.id == id),
+        None => tree.group.is_none() || node.and_then(|i| tree.all.get(i)).is_some_and(|n| n.pick),
+    }
+}
+
+/// The hooks of the sessions drawn for, from the data's own lists (his finding tt2-0001): those each session's project,
+/// its local and the user's settings set up, and those its transcripts record firing, grouped by Claude Code's event.
+/// Data that sends no list for a session (older data) gives the parts it names as hooks, their event not recorded. With
+/// none, the plain line that says so and the files looked at.
+fn gather(ctx: &Ctx<'_>, tree: &Tree) -> (Vec<String>, Vec<Gate>, Option<(String, String)>) {
+    let mut gates: Vec<(String, Gate)> = Vec::new();
+    let mut add = |id: &str, name: &str, event: &str, source: &str, fired: Option<(f64, f64)>| {
+        let k = match gates.iter().position(|(_, g)| g.id == id) {
+            Some(k) => k,
+            None => {
+                let name = ctx.day.parts.get(id).map_or_else(
+                    || {
+                        if name.is_empty() {
+                            id.to_string()
+                        } else {
+                            name.to_string()
+                        }
+                    },
+                    |p| p.name.clone(),
+                );
+                gates.push((
+                    event.to_string(),
+                    Gate {
+                        id: id.to_string(),
+                        name,
+                        source: source.to_string(),
+                        ..Gate::default()
+                    },
+                ));
+                gates.len().saturating_sub(1)
+            }
+        };
+        if let Some((ev, g)) = gates.get_mut(k) {
+            if ev.is_empty() {
+                *ev = event.to_string();
+            }
+            if g.source.is_empty() {
+                g.source = source.to_string();
+            }
+            if let Some((n, first)) = fired {
+                g.fired_n = Some(g.fired_n.unwrap_or(0.0) + n);
+                g.fired_first = Some(g.fired_first.map_or(first, |f| js::min(f, first)));
+            }
+        }
+    };
+    let (mut any, mut unsent, mut unknown) = (false, false, false);
+    let (mut projects, mut read): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
+    for x in &ctx.state.sessions {
+        if !considered(tree, &x.id) {
+            continue;
+        }
+        any = true;
+        match ctx
+            .day
+            .sessions
+            .iter()
+            .find(|s| s.id == x.id)
+            .and_then(|s| s.hooks.as_ref())
+        {
+            None => unsent = true,
+            Some(h) => {
+                match &h.project {
+                    Some(p) if !projects.contains(&p.as_str()) => projects.push(p),
+                    Some(_) => {}
+                    None => unknown = true,
+                }
+                for r in &h.read {
+                    let w = read_word(&r.source);
+                    if !w.is_empty() && !read.contains(&w) {
+                        read.push(w);
+                    }
+                }
+                for e in &h.set {
+                    add(&e.part, &e.name, &e.event, source_word(&e.source), None);
+                }
+                for f in &h.fired {
+                    add(
+                        &f.part,
+                        &f.name,
+                        &f.event,
+                        "seen firing",
+                        Some((f.n, f.first)),
+                    );
+                }
+            }
+        }
+    }
+    if unsent {
+        for (id, p) in &ctx.day.parts {
+            if p.group == "Hooks" {
+                add(id, &p.name, "", "", None);
+            }
+        }
+    }
+    let mut order: Vec<usize> = (0..gates.len()).collect();
+    order.sort_by_key(|k| gates.get(*k).map(|(ev, _)| event_rank(ev)));
+    let mut groups: Vec<String> = Vec::new();
+    let mut out: Vec<Gate> = Vec::new();
+    for k in order {
+        let Some((ev, g)) = gates.get(k) else {
+            continue;
+        };
+        let cap = if ev.is_empty() { NO_EVENT } else { ev.as_str() };
+        if groups.last().is_none_or(|c| c != cap) {
+            groups.push(cap.to_string());
+        }
+        out.push(Gate {
+            group: groups.len().saturating_sub(1),
+            ..g.clone()
+        });
+    }
+    let none = if !out.is_empty() {
+        None
+    } else if !any {
+        Some((
+            "No session on show to read hooks for".to_string(),
+            String::new(),
+        ))
+    } else if unknown && projects.is_empty() {
+        Some((
+            "Which hooks are set up is not known".to_string(),
+            "no record names this session\u{2019}s project folder".to_string(),
+        ))
+    } else {
+        let whose = if projects.len() > 1 {
+            "these projects"
+        } else {
+            "this project"
+        };
+        Some((
+            format!("No hooks are set up for {whose}"),
+            if read.is_empty() {
+                String::new()
+            } else {
+                format!("looked in {}: none holds a hook", read.join(", "))
+            },
+        ))
+    };
+    (groups, out, none)
 }
 
 /// Every hook's worst result per session, and the tags in each hook's rows.
@@ -330,7 +495,8 @@ fn size_gates(ctx: &Ctx<'_>, mem: &mut Memory, wall: &mut Wall) {
     let m = ctx.measure;
     let mut max_rows = 1.0_f64;
     for g in &mut wall.gates {
-        g.fired = ctx.cfg.fired.get(&g.id).copied().unwrap_or(false);
+        g.fired = ctx.cfg.fired.get(&g.id).copied().unwrap_or(false)
+            || g.fired_first.is_some_and(|f| f <= ctx.cfg.now);
         g.worst = if !g.rows.failed.is_empty() {
             Some(HookResult::Failed)
         } else if !g.rows.refused.is_empty() {
@@ -354,8 +520,8 @@ fn size_gates(ctx: &Ctx<'_>, mem: &mut Memory, wall: &mut Wall) {
             }
             w = js::max(w, rw + 7.0);
         }
-        if !g.fired {
-            w = js::max(w, tw(m, "not fired today", 13.0, 400.0) + 26.0);
+        if let Some(line) = state_line(g) {
+            w = js::max(w, tw(m, &line, 13.0, 400.0) + 26.0);
         }
         g.w = js::max(w, 112.0);
         keep_width(mem, g);
@@ -483,16 +649,10 @@ pub fn lay_wall(
     };
     wall.wall_bottom = wall.y_wall;
     if on {
-        for (gi, g) in GROUPS.iter().enumerate() {
-            for h in g.hooks {
-                wall.gates.push(Gate {
-                    id: (*h).to_string(),
-                    name: hook_name(ctx, h),
-                    group: gi,
-                    ..Gate::default()
-                });
-            }
-        }
+        let (groups, gates, none) = gather(ctx, tree);
+        wall.groups = groups;
+        wall.gates = gates;
+        wall.none = none;
         collect_rows(ctx, tree, &mut wall.gates);
         if wall.compact {
             place_block(ctx, readings, &mut wall);
@@ -510,6 +670,8 @@ pub fn lay_wall(
                     ));
                 }
             }
+        } else if wall.gates.is_empty() {
+            place_none(ctx, &mut wall);
         } else {
             size_gates(ctx, mem, &mut wall);
             let max_w = ctx.cfg.max_w.filter(|w| js::truthy(*w)).unwrap_or(1e9);
@@ -531,6 +693,17 @@ pub fn lay_wall(
     }
     session_anchors(tree, wall.y_a, out);
     Ok(wall)
+}
+
+/// The wall with no hook: one plain line and how it is known, inside the frame.
+fn place_none(ctx: &Ctx<'_>, wall: &mut Wall) {
+    let m = ctx.measure;
+    let (text, under) = wall.none.clone().unwrap_or_default();
+    wall.wall_w = js::max(tw(m, &text, 14.0, 600.0), tw(m, &under, 13.0, 400.0));
+    wall.n_rows = 1;
+    wall.gh = 44.0;
+    wall.wp = wall.gh + 72.0;
+    wall.wall_bottom = wall.y_wall + wall.gh + 30.0;
 }
 
 /// Which session draws a line to which hook (`n.hookLines`), in the order of the sessions drawn.
@@ -620,9 +793,13 @@ pub fn wrap_rows(wall: &mut Wall, max_w: f64) {
     let mut rows_w: Vec<f64> = Vec::new();
     let mut at = 0_usize;
     wall.segs.clear();
-    for (gi, g) in GROUPS.iter().enumerate() {
-        let mut seg: Option<usize> = None;
-        for i in 0..g.hooks.len() {
+    let gs: Vec<usize> = wall.gates.iter().map(|g| g.group).collect();
+    let mut seg: Option<usize> = None;
+    for (i, gi) in gs.iter().copied().enumerate() {
+        {
+            if i > 0 && gs.get(i.saturating_sub(1)) != Some(&gi) {
+                seg = None;
+            }
             let Some(gt) = wall.gates.get_mut(at) else {
                 break;
             };
@@ -648,7 +825,7 @@ pub fn wrap_rows(wall: &mut Wall, max_w: f64) {
             if let Some(s) = wall.segs.get_mut(si) {
                 s.x1 = wxp;
             }
-            last_gap = if i.saturating_add(1) < g.hooks.len() {
+            last_gap = if gs.get(i.saturating_add(1)) == Some(&gi) {
                 GIN
             } else {
                 gout
@@ -729,11 +906,12 @@ fn draw_frame(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
     });
     {
         for s in &wall.segs {
-            let Some(group) = GROUPS.get(s.group) else {
+            let Some(cap) = wall.groups.get(s.group) else {
                 continue;
             };
+            let in_group = wall.gates.iter().filter(|g| g.group == s.group).count();
             let sy = js::num(s.row) * wall.wp;
-            let cw = tw(m, group.cap, 13.0, 400.0) / 2.0;
+            let cw = tw(m, cap, 13.0, 400.0) / 2.0;
             let cx = (s.x0 + s.x1) / 2.0;
             out.keep.push(Bounds {
                 x0: cx - cw,
@@ -744,11 +922,11 @@ fn draw_frame(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
             label(
                 out,
                 (cx - wx0, sy + wall.gh + 58.0),
-                group.cap,
+                cap,
                 (13.0, 400.0, colors::GREY),
                 Some("middle"),
             );
-            if group.hooks.len() > 1 {
+            if in_group > 1 {
                 let d = [
                     Seg::M(js::r1(s.x0 - wx0), sy + wall.gh + 42.0),
                     Seg::H(js::r1(s.x1 - wx0)),
@@ -764,6 +942,10 @@ fn draw_frame(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
                 out.list.end();
             }
         }
+    }
+    if let Some((text, under)) = &wall.none {
+        label(out, (16.0, 54.0), text, (14.0, 600.0, colors::INK), None);
+        label(out, (16.0, 76.0), under, (13.0, 400.0, colors::GREY), None);
     }
     out.list.end();
 }
@@ -870,6 +1052,28 @@ fn draw_row(ctx: &Ctx<'_>, g: &Gate, kind: RowKind, word: &str, ry: f64, out: &m
     }
 }
 
+/// The line under a hook's name when it has no rows: where it is set up, and whether it fired (`not fired today`,
+/// `fired 3 times` as its transcripts record, `quiet now`).
+fn state_line(g: &Gate) -> Option<String> {
+    let any = g.worst.is_some() || !g.rows.earlier.is_empty();
+    let state = if !g.fired {
+        "not fired today".to_string()
+    } else if any {
+        return None;
+    } else {
+        match g.fired_n {
+            Some(n) if js::feq(n, 1.0) => "fired once".to_string(),
+            Some(n) => format!("fired {n} times"),
+            None => "quiet now".to_string(),
+        }
+    };
+    Some(if g.source.is_empty() || g.source == "seen firing" {
+        state
+    } else {
+        format!("{} \u{b7} {state}", g.source)
+    })
+}
+
 /// The inside of a hook at levels 1 and 2: its name, its state and a row for each kind of result it has.
 fn draw_full(ctx: &Ctx<'_>, g: &Gate, out: &mut Out) {
     let fill = if g.fired { colors::INK } else { colors::FAINT };
@@ -880,21 +1084,16 @@ fn draw_full(ctx: &Ctx<'_>, g: &Gate, out: &mut Out) {
         (15.5, 600.0, fill),
         Some("middle"),
     );
-    let any = g.worst.is_some() || !g.rows.earlier.is_empty();
-    if !g.fired {
+    if let Some(line) = state_line(g) {
         label(
             out,
             (g.w / 2.0, 47.0),
-            "not fired today",
-            (13.0, 400.0, colors::FAINT),
-            Some("middle"),
-        );
-    } else if !any {
-        label(
-            out,
-            (g.w / 2.0, 47.0),
-            "quiet now",
-            (13.0, 400.0, colors::GREY),
+            &line,
+            (
+                13.0,
+                400.0,
+                if g.fired { colors::GREY } else { colors::FAINT },
+            ),
             Some("middle"),
         );
     }
@@ -1056,11 +1255,18 @@ pub fn draw_wall(ctx: &Ctx<'_>, wall: &Wall, out: &mut Out) {
             Some(HookResult::Passed) => (colors::PASS, 1.6),
             None => ("#c3c9d2", 1.6),
         };
-        let cap = GROUPS.get(g.group).map_or("", |x| x.cap);
-        let tip = format!(
-            "{} \u{b7} {}{}",
-            g.name, cap, " · click opens it at the side"
-        );
+        let cap = wall.groups.get(g.group).map_or("", String::as_str);
+        let tip = if g.source.is_empty() {
+            format!(
+                "{} \u{b7} {}{}",
+                g.name, cap, " · click opens it at the side"
+            )
+        } else {
+            format!(
+                "{} \u{b7} {} \u{b7} {}{}",
+                g.name, cap, g.source, " · click opens it at the side"
+            )
+        };
         let act = format!("h:{}", g.id);
         out.begin_put(&Put {
             key: &format!("h:{}", g.id),
