@@ -449,6 +449,18 @@ five-hour 9 % (reset 22:00), week 69 % (reset 10 December 06:00). Disk 80 GB, me
 | ts-S15 older, keys | landed 17:2x UTC (record td5-0100). Not done: n over stopped sessions; O on the sheet of keys (given to ts-S16); page.rs keys; rows open the tree screen (S9) | 4.92 M (limit 7.4) | fbf71ac6 (u/ts-S15 fdd03b5a) |
 | ts-S22 owed check bodies (node lane) | first start refused by the migration gate ("its prompt (or a brief it names) must name rust-best-practices (skill R of step 5.9)"); by the top session's word started once more 17:1x UTC with skill R named (build-invariant, Opus, 4 M; copy from 2b2b2d87). Meter before it: five-hour 40 %, week 73 % | | |
 
+ts-S11 met a conflict on landing (17:16 UTC; glue/js/screens.js and screens.test.mjs, the built list): back to its builder
+for the one merge.
+
+**Meter 17:2x UTC: five-hour 73 % (reset 22:00), week 76 %.** At 90 % of the five-hour window nothing starts; what runs
+finishes or is cut, and the build waits for 22:00 UTC.
+
+**The owner's point on the page on 7463 (passed on by the top session about 17:22 UTC):** loose boxes ("orphan nodes")
+on Now. The data has every starter recorded; what the page draws loose is not established. Unit **ts-F4 boxes drawn
+without their starter** (row `rust-plan/ts-F4.json`; build-invariant, Opus, 12 M for look and repair): the look into
+`tool-screens/findings/F4-loose-boxes.md` first, nothing changed, then the repair with a test that fails today. It
+starts after S9, S11 and S15 have landed and before ts-S16.
+
 Rows written for the later units (limit = expected x 1.65, or as given): `rust-plan/ts-S12.json` (11.9 M, after S5),
 `ts-S4.json` (9.9 M, after S5), `ts-S13.json` (8.9 M, after S4), `ts-S16.json` (5.9 M, after S9), `ts-S21.json` (8 M,
 after S4 and S16: reader and index.html), `ts-S23.json` (run, step 4.8, 11 M, last). Copies are made at each start.
