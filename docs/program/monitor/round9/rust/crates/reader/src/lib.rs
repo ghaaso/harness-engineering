@@ -40,6 +40,20 @@ pub struct Args {
     pub folders: Vec<PathBuf>,
 }
 
+/// The store of sessions for the user whose home folder is `home`, where Claude Code keeps it for any user: the
+/// `projects` folder of its config folder, that is `CLAUDE_CONFIG_DIR` when the variable is set, else `<home>/.claude`.
+/// Every reader and watcher finds the store through this one function, so the place read and the place watched agree.
+#[must_use]
+pub fn store_of(home: &Path) -> PathBuf {
+    settings_hooks::config_dir_of(home).join("projects")
+}
+
+/// [`store_of`] with the config folder's variable given (`None` or empty: not set).
+#[must_use]
+pub fn store_at(home: &Path, config_env: Option<&std::ffi::OsStr>) -> PathBuf {
+    settings_hooks::config_dir(home, config_env).join("projects")
+}
+
 /// Hours back from now in which a session's end is read for an open question.
 const ASK_WINDOW_MS: f64 = 48.0 * 3_600_000.0;
 
@@ -125,7 +139,7 @@ fn read_all_with(
 ) -> Result<ToolData, ReadError> {
     let replay = embedded::replay()?;
     let px = embedded::parts_index()?;
-    let store = settings_hooks::config_dir_of(&args.home).join("projects");
+    let store = store_of(&args.home);
     let sources = snapshot::Sources {
         store: store.clone(),
         repo: args.repo.clone(),
@@ -243,6 +257,21 @@ pub fn parse_app_data(argv: &[String], home: &Path) -> Result<PathBuf, ReadError
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ts-S21: the store is the config folder's `projects`: `CLAUDE_CONFIG_DIR` when set, else `<home>/.claude`.
+    #[test]
+    fn the_store_is_under_claude_config_dir_when_set_else_under_the_home() {
+        let home = Path::new("/h/sam");
+        assert_eq!(store_at(home, None), home.join(".claude").join("projects"));
+        assert_eq!(
+            store_at(home, Some(std::ffi::OsStr::new(""))),
+            home.join(".claude").join("projects")
+        );
+        assert_eq!(
+            store_at(home, Some(std::ffi::OsStr::new("/srv/conf"))),
+            Path::new("/srv/conf").join("projects")
+        );
+    }
 
     #[test]
     fn the_arguments_are_read() {

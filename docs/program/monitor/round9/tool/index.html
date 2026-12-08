@@ -489,12 +489,14 @@ function layoutPicture(D, cfg, measureText) {
 
   // ---------- hooks ----------
   var HOOKS_ON = LEVEL <= 2, COMPACT = LEVEL === 0;
-  var GROUPS = [
-    { cap: 'when a session starts', hooks: ['hook:library-start'] },
-    { cap: 'the session’s window', hooks: ['hook:window-ceiling'] },
-    { cap: 'when a helper starts', hooks: ['hook:tier-hook', 'hook:plan-gate', 'hook:count-gate', 'hook:fanout-gate', 'hook:creep-gate'] },
-    { cap: 'writes to the record', hooks: ['hook:record-guard', 'hook:journal-watch'] },
-    { cap: 'what reaches you', hooks: ['hook:owner-report'] }];
+  // the hooks the data names (parts of group Hooks: those the sessions' settings set up, fired or logged), grouped by
+  // Claude Code's event as a session's settings or transcript give it; no table of one repository's hook names
+  var GROUPS = (function () {
+    var ev = {}, by = {}, out = [];
+    (D.sessions || []).forEach(function (x) { var h = x.hooks || {}; (h.set || []).concat(h.fired || []).forEach(function (k) { if (k.part && k.event && !ev[k.part]) ev[k.part] = k.event; }); });
+    (D.parts || []).forEach(function (p) { if (p.group !== 'Hooks') return; var cap = ev[p.id] || 'event not recorded'; if (!by[cap]) { by[cap] = { cap: cap, hooks: [] }; out.push(by[cap]); } if (by[cap].hooks.indexOf(p.id) < 0) by[cap].hooks.push(p.id); });
+    return out;
+  })();
   var GIN = 12, GOUT = COMPACT ? 22 : 30, gates = {}, gateList = [], wallW = 0, rank = { passed: 1, refused: 2, failed: 3 };
   var ROWS = [['failed', 'failed'], ['refused', 'refused'], ['passed', 'let through'], ['earlier', 'failed earlier']];
   var yA = treeBottom + 8, yWall = treeBottom + 92, GH = 36, wallBottom = yWall, wsegs = [], nWallRows = 1, WP = 0;
