@@ -686,3 +686,12 @@ again with rust-best-practices named, as the gate asks. Rule: 338.0 + 3 = 341 M.
 | ts-S13 find | landed 18:38 | 4.66 M (limit 8.9) | 75f1190a |
 | ts-S21 store root, hook lines | undone 18:36 (second-start test, see above) | 7.98 M | |
 | ts-P1 release program | running | | |
+
+**ts-P1 landed 22:3x UTC** as 0775fd8e (u/ts-P1 79d32265: Wasm pair rebuilt, picture.stamp renewed, stamp test 6 of 6);
+the release program stands in `C:/rust-work/ts-P1-program/` (four exes, 22:39 UTC); 0.30 M by tokens-self (limit 3).
+One line to "main" sent: the top session puts it on 7463 in place of 20804. Record td7-0100.
+**ts-S21 finisher started 22:3x UTC** (build-invariant, Opus, limit 4 M, in the S21 copy, folder target-tr-U9; merges build,
+repairs the second-start test at its cause, runs the 20 ms test once alone; the first start was refused by the migration
+gate: "must name wasm-note.md (skill N of step 5.9)"; started again with it named). Meter 22:37 UTC: five-hour 17 %, week
+85 %. Memory 5.1 GB, disk 39 GB. Counted: 338.0 + P1 0.30 + D7 difference 3.46 = **341.8 M**; running limit 4: 345.8 M.
+The look's row `rust-plan/ts-F6.json` refitted: needs ts-P1, limit 3 M.
