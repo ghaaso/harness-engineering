@@ -450,3 +450,14 @@ of it start a successor" (record r58-1014).
   rest under the cap, by what he needs first: ts-F2 and ts-F3 finished; ts-S2, ts-S6; ts-S3, ts-S7, ts-S14; ts-S8,
   ts-S10; then ts-S5, ts-S9, ts-S11, ts-S12, ts-S4, ts-S13, ts-S15, ts-S16 as far as the cap goes; ts-S17 (11 M) in
   reserve; each limit the expected figure times 1.65. Meter at 07:55: five-hour 58 % (reset 11:40), week 88 %.
+- 09:46: the closing run tr-U15 had handed back (landed 2fc7787e, 5.34 M; `tool-repair/handback/tr-U15.md`, record
+  tt2-0103): rest 1.1 to 1.6 % on the real store; a second start still read 6.23 GB (not met, cause not found); level 2
+  holds 51 of 119, 24 rows not judged because the program left running for him held a port, 4 broken by tr-U10 in the
+  page's head, 17 new screen rows that cannot run yet. Program: `C:/rust-work/tr-U15-program/session-tool.exe --port
+  7462` with `SESSION_TOOL_LANE=2` while 7461 runs. Phase C counted 31.15 M of 45 M.
+- His answers, 09:46 and 09:47 UTC: the one hash line for the allowed-crates file, "Renew it (Recommended)" (tt2-0004);
+  the screens' coordinator, first skipped, then "Start it" (tt2-0005), after he asked "so this session got wasted?".
+- 09:49: coordinator D2 started (Opus helper, limit 14 M) with a plain brief: ts-F2 and ts-F3 finished first, the hash
+  line as a small unit, the four broken head rows given to ts-S6, a unit tr-U16 for the start cache in the built
+  program (cause first; counted under phase C's 45 M), then the order by what he needs first under the 205 M.
+  Meter at 09:48: five-hour 65 % (reset 11:40), week 88 %, Fable week 47 %. The screens stood still from 07:56 to 09:49.
