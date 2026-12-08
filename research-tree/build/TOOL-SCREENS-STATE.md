@@ -546,3 +546,19 @@ G/js/screen-session.js; build, Sonnet, 10.4 M); rows in the form of `rust-plan/t
 or the migration gate refuses it). Warm folders free: target-ts-F1 (after S14), target-tr-U13, target-ts-F2, target-ts-F3.
 Then S5, S9, S11, S12, S4, S13, S15, S16 as the cap goes; ts-S17 last. Open for the top session: R-092 against picture 04
 (ts-S3's hand-back). Owed list unchanged from D2's, plus ts-F3's server and page hook lines.
+
+### Coordinator D6 (a helper of the top session), from 17:36 UTC
+
+Description "orchestrate: tool screens build D6"; counting `"tool screens build D6"`; limit 14 M. Line 350 M (the top
+session's word). ts-S5 confirmed landed (`_landed/ts-S5`, build 4afd394a; finisher counted 2.57 M by tokens-self, D5
+wrote 2.38). Counted sum at 17:40 UTC: 268.2 + S5 finish difference 0.19 + D5 difference 0.19 + D6 0.6 = **about 269.2 M**.
+
+Meter 17:39 UTC: five-hour 16 % (reset 22:30), week 73 %. Disk 75 GB free, memory 7.4 GB free; lander 17748 runs.
+
+**ts-F5 started 17:41 UTC** (analyse, Opus, limit 8.4 M, step 4.7; copy `C:/rust-work/units/ts-F5` from 4afd394a by
+`kit-unit start`; build folder target-ts-F3; Wasm pair rebuilt in its copy only, not committed; program on port 7465,
+lane 2). Rule: 269.2 + 8.4 = 277.6 M, under 350.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| ts-F5 built screens on the live page | running | | none (changes nothing) |
