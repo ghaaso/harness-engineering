@@ -398,6 +398,21 @@ from 018cf080 (meter: five-hour 47 %, weekly 97 %); then **ts-S20**, the closing
 7 M) into `C:/rust-work/ts-S20-program/`, results `tool-screens/ts-S20/`. Rule: 177.81 + D4 3.70 + S18 0.71 + S17 6.78 =
 **189.00 M** counted; + S19 3 + S20 7 + D4 rest 1.3 = 200.3 M, under 205.
 
+**ts-S19 landed as 2b2b2d87 (u/ts-S19 406b4d88): 0.67 M (limit 3).** Line 699 now `/\\/g`; a second parse fault at line
+710 (a raw newline inside `split('...')`, now `'\n'`); new `glue/js/page-parses.test.mjs` compiles every inline and loaded
+script with `vm.Script` (all classic, asserted), failed before, passes after; glue js tests 86 of 86. One refusal met (a
+`git stash list`, dropped).
+
+**ts-S20 started (12:3x UTC)**, the closing run again: kind run, step 4.8, Sonnet, limit 7 M; row `rust-plan/ts-S20.json`,
+copy `C:/rust-work/units/ts-S20` from 2b2b2d87; program to `C:/rust-work/ts-S20-program/`; results `tool-screens/ts-S20/`,
+hand-back `tool-screens/handback/ts-S20.md` (to the top session). Meter before it: five-hour 56 %, weekly 98 %. Sum:
+177.81 + D4 4.75 + S18 0.71 + S17 6.78 + S19 0.67 = **190.72 M** counted; + S20 7 = 197.72 M, under 205.
+
+**D4 returns at its 5 M limit (D4 about 4.9 M) with ts-S20 running.** The top session takes ts-S20's results from its
+hand-back and counts it (`"tool screens ts-S20"`). Owed: C-101.b and C-116 bodies and two lines of protected.sha256
+(build-invariant); ts-F3's server and page hook lines; the cap fact (S5); R-092 against picture 04 (S11); real-store rest
+20.0 % in window 1 (floor 3 %). Not built: S4, S5, S9, S11, S12, S13, S15, S16.
+
 **(Superseded) Next, for the coordinator after the weekly reset (10 December 06:00 UTC).** ts-S18 first (row
 `rust-plan/ts-S18.json` in the form of `ts-S8.json`, copy from `build` a43f50f8, target-ts-F1 warm), then ts-S17 as kind
 run (row `rust-plan/ts-S17.json`, copy `C:/rust-work/units/ts-S17` made from a43f50f8, to be refreshed to ts-S18's
