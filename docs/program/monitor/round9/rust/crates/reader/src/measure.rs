@@ -856,7 +856,7 @@ fn rw(parts: &[Part], repo: &str, home: &Path, sessions: &[String]) -> Result<Va
         abs: &abs,
         t0: js::base_ms() + DAY_OFFSET_MS,
     };
-    let proj = home.join(".claude").join("projects");
+    let proj = crate::store_of(home);
     let mut folders: Vec<PathBuf> = std::fs::read_dir(&proj)
         .map_err(|source| ReadError::Io {
             path: proj.clone(),

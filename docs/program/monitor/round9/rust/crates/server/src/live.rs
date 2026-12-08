@@ -405,7 +405,7 @@ fn read_once(
     Some(out)
 }
 
-/// What the watch looks at: the store of sessions (`<home>/.claude/projects`, every project folder in it, those made
+/// What the watch looks at: the store of sessions (`reader::store_of`, every project folder in it, those made
 /// after the start included) and the desktop app's record folders, both found the way Claude Code and the app place them
 /// for any user. The roots are listed again at each walk, so a record folder made after the start is watched.
 #[derive(Debug, Clone)]
@@ -420,7 +420,7 @@ impl WatchPlan {
     /// The plan for the user whose home folder is `home`.
     pub fn of_home(home: &Path) -> Self {
         Self {
-            store: home.join(".claude").join("projects"),
+            store: reader::store_of(home),
             app_data: reader::app_data_of(home),
         }
     }

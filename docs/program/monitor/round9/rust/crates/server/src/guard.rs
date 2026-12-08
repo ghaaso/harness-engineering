@@ -36,10 +36,6 @@ const ITEMS_MAX: usize = 80;
 const FIELDS_MAX: usize = 700;
 const TRANSCRIPT_TEXT_MAX: usize = 3000;
 
-/// The extension of a hook's script as the app names it in a transcript's hook errors: text to match, not a program
-/// this crate runs.
-const HOOK_SCRIPT_EXT: &str = "mjs";
-
 const OUTSIDE: &str = "it is outside the repository";
 const NO_FILE: &str = "there is no such file";
 const HIDDEN: &str = "git internals and env files are not shown";
@@ -505,7 +501,6 @@ impl<L: Launcher> Fences<L> {
     }
 
     fn transcript_items(&self, name: &str, sid: &str) -> Vec<Item> {
-        let needle = format!("hooks/{name}.{HOOK_SCRIPT_EXT}");
         let mut items = Vec::new();
         let every;
         let folders = if self.folders.is_empty() {
@@ -519,7 +514,7 @@ impl<L: Launcher> Fences<L> {
                 continue;
             };
             for e in self.hook_errors(&file) {
-                if e.text.replace('\\', "/").contains(&needle) {
+                if names_hook(&e.text, name) {
                     let text = js::trim(strip_bracket_prefix(&e.text));
                     items.push(Item {
                         ms: Json::Num(e.ms),
@@ -976,8 +971,28 @@ fn is_session_id(s: &str) -> bool {
     s.len() == 8 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// Whether `s` is a hook's name as the page knows it (`reader::settings_hooks::part_of` after `hook:`): lower case
+/// letters, digits, `-`, `_` and `.`, not starting with `.`, whatever the script's type (`lint` of `lint.sh`, `guard`
+/// of `node guard.js`). It holds no separator, so `<logs>/<name>.jsonl` stays in the log folder.
 fn is_hook_name(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|b| b == b'-' || b.is_ascii_lowercase())
+    !s.is_empty()
+        && !s.starts_with('.')
+        && s.chars()
+            .all(|c| matches!(c, '-' | '_' | '.') || (c.is_alphanumeric() && !c.is_uppercase()))
+}
+
+/// Whether a hook error the app recorded (`[<command>]: <text>`) is the hook named `name`: the command in brackets
+/// names it as the reader names a hook set up in settings (`reader::settings_hooks::hook_name`), whatever its script's
+/// type; else the text names a file `<name>.<any extension>` in some folder.
+fn names_hook(text: &str, name: &str) -> bool {
+    let part = format!("hook:{name}");
+    let by_command = text
+        .strip_prefix('[')
+        .and_then(|rest| rest.find("]:").and_then(|end| rest.get(..end)))
+        .is_some_and(|command| {
+            reader::settings_hooks::part_of(&reader::settings_hooks::hook_name(command)) == part
+        });
+    by_command || text.replace('\\', "/").contains(&format!("/{name}."))
 }
 
 fn field(o: &Json, key: &str) -> Json {
@@ -1274,6 +1289,29 @@ mod tests {
         for (p, want) in cases {
             assert_eq!(never_found(p), want, "{p}");
         }
+    }
+
+    /// ts-S21: a hook is named as the settings name it, whatever its script's type; nothing with a separator passes.
+    #[test]
+    fn a_hook_of_any_script_type_is_named_and_found_in_its_errors() {
+        for ok in ["format_check", "lint", "plan-gate", "v2.check"] {
+            assert!(is_hook_name(ok), "{ok}");
+        }
+        for bad in ["", ".hidden", "a/b", "a\\b", "Lint", "x y"] {
+            assert!(!is_hook_name(bad), "{bad}");
+        }
+        assert!(names_hook(
+            "[python3 tools/format_check.py]: boom",
+            "format_check"
+        ));
+        assert!(names_hook("[bash ./lint.sh]: exit 1", "lint"));
+        assert!(names_hook(
+            "[node \"C:\\x\\hooks\\plan-gate.mjs\"]: no plan",
+            "plan-gate"
+        ));
+        assert!(names_hook("error in C:/x/hooks/plan-gate.mjs", "plan-gate"));
+        assert!(!names_hook("[bash ./lint.sh]: exit 1", "plan-gate"));
+        assert!(!names_hook("[node x/hooks/plan-gate.mjs]: no", "gate"));
     }
 
     /// Expected values printed by Node v24 with today's `hookLine` from `tool/live/convert`.

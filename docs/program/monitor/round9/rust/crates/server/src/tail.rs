@@ -232,7 +232,10 @@ pub fn hook_event(hook: &str, o: &Json) -> Option<Json> {
         ("t".to_string(), Json::Num(minutes)),
         ("ms".to_string(), t.clone()),
         ("session".to_string(), Json::Str(h.session)),
-        ("part".to_string(), Json::Str(format!("hook:{hook}"))),
+        (
+            "part".to_string(),
+            Json::Str(reader::settings_hooks::part_of(hook)),
+        ),
         ("result".to_string(), Json::Str(h.result.to_string())),
     ]))
 }

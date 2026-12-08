@@ -42,13 +42,15 @@ pub fn call_of(name: &str, line: &Value) -> Option<(String, &'static str)> {
     Some((sid, result))
 }
 
-/// One log line to a hook call ([`call_of`]); `None` for a line that is not one (no session, or a test marker).
+/// One log line to a hook call ([`call_of`]); `None` for a line that is not one (no session, or a test marker). Its part
+/// is the hook's id as the settings name it (`settings_hooks::part_of` the log's file name), so a log and a hook set up
+/// in settings are one part whatever the script's type.
 #[must_use]
 pub fn hook_line(name: &str, line: &Value) -> Option<HookLine> {
     let (sid, result) = call_of(name, line)?;
     Some(HookLine {
         ms: 0.0,
-        part: format!("hook:{name}"),
+        part: crate::settings_hooks::part_of(name),
         session: sid,
         result: result.to_string(),
         log: name.to_string(),

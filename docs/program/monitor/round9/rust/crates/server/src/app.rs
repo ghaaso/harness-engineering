@@ -162,11 +162,11 @@ pub fn dash(p: &str) -> String {
     p.replace([':', '\\', '/'], "-")
 }
 
-/// Every project folder of the store of sessions (`<home>/.claude/projects`, where Claude Code keeps them for any user)
+/// Every project folder of the store of sessions (`reader::store_of`, where Claude Code keeps them for any user)
 /// as it is now, sorted: the program reads, watches and searches every project, not one repository's. Listed again at
 /// each use, so a project folder made after the start is found.
 pub fn session_folders(home: &str) -> Vec<PathBuf> {
-    let store = Path::new(home).join(".claude").join("projects");
+    let store = reader::store_of(Path::new(home));
     let mut folders: Vec<PathBuf> = std::fs::read_dir(&store)
         .map(|rd| {
             rd.filter_map(Result::ok)
@@ -201,12 +201,10 @@ pub fn repository_of(start: &Path) -> PathBuf {
     named.unwrap_or_else(|| top.to_path_buf())
 }
 
-/// Whether `<home>/.claude/projects` holds a sessions folder for this repository.
+/// Whether the store of sessions (`reader::store_of`) holds a sessions folder for this repository.
 #[must_use]
 pub fn has_sessions(repo: &Path, home: &str) -> bool {
-    Path::new(home)
-        .join(".claude")
-        .join("projects")
+    reader::store_of(Path::new(home))
         .join(dash(&repo.to_string_lossy()))
         .is_dir()
 }
@@ -218,7 +216,7 @@ pub fn has_sessions(repo: &Path, home: &str) -> bool {
 /// folder that still exists and has a sessions folder. `None` where no session file leads to one.
 #[must_use]
 pub fn last_project(home: &str) -> Option<PathBuf> {
-    let store = Path::new(home).join(".claude").join("projects");
+    let store = reader::store_of(Path::new(home));
     let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&store)
         .ok()?
         .filter_map(Result::ok)
