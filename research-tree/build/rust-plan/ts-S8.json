@@ -1,0 +1,47 @@
+{
+ "unit": "ts-S8",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "note": "coordinator D3 (a helper of the top session), 2026-12-08; limit = expected x 1.65 (top session ruling)",
+ "parent": "r58-1012, r58-1011, r58-1007 (code tests only), r58-1014 and r58-1008 (no mechanism to pass a check)",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06",
+  "FM-15"
+ ],
+ "basis": "r57-0173; TOOL-SCREENS-STATE.md units table row S8",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "ts-S6",
+  "ts-S7"
+ ],
+ "expected_M": 6.3,
+ "limit_M": 10.4,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_step": "6.1",
+ "srs_rows": [
+  "R-095",
+  "R-096",
+  "R-101"
+ ],
+ "map": "research-tree/build/TOOL-SCREENS-STATE.md row S8, 'Every screen' (Now) and 'What cannot be built as drawn'; tool-screens/code-map.md and data-map.md; pictures 01 and 10 in docs/program/session-tool-picture-2026-12-08/shots with README.md and HANDBACK.md (10 lacks the words and bars) and OWNER-WORDS-2026-12-08.md",
+ "files": [
+  "picture src/screens/now.rs and tests/screen_now.rs (new); glue/js/screen-now.js with screen-now.test.mjs (new); the body of C-101.b in migration/checks as its row in CHECKS.md reads (owed by ts-S1)"
+ ],
+ "neighbours": "ts-S7 (landed before you) wrote picture layout/boxes.rs, cards.rs, mod.rs, logic/views.rs, logic/page.rs: use its layers, do not change them; ts-S10 writes screens/session.rs and glue/js/screen-session.js. Touch only your own screen files.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "node --test docs/program/monitor/round9/rust/glue/js/screen-now.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "cargo: the fixture's headline equals facts.json's for picture 01 (asks you first, then stopped with no report; 'No session is asking you a question' when none); node: at 1000 px the list has every session of the tree in order, each with its word and bar; each source removed in turn gives not known, never a guess",
+ "target": "C:/rust-work/target-ts-F1",
+ "copy": "C:/rust-work/units/ts-S8"
+}
