@@ -105,3 +105,9 @@ end of the state file's order (S16, S15, S13, then S12), never one of these thre
 Describe a unit by what it builds ("ts-S1 requirements and oracle"). A refused start is never renamed and tried
 again: it comes back to the top session in your return. A brief's `Deliverable:` line names a path first. ts-S1 does
 not wait for `tool-repair/tr-L2/FINDINGS.md` (read that file: it says what replaces the look).
+
+**Owed from step 1, found by tr-U13 (added 07:2x UTC):** `CLAUDE_CONFIG_DIR` is not honoured: the store root is worked
+out in four files, so one place cannot be changed alone. It belongs in one function that every reader and watcher
+calls; fold it into the reader unit whose files fit best (ts-F3 reads the user's settings from the same folder), with
+a test on a store moved by that variable (r58-1011). Also open, not explained: a second start takes about 15 s with
+almost nothing read (tr-U13's hand-back); the closing run tr-U15 measures it again.

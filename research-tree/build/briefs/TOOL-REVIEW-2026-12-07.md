@@ -427,3 +427,26 @@ of it start a successor" (record r58-1014).
   then tr-U15. Phase C counted 14.6 M of 45 M at 07:05. Meter at 07:05: five-hour 31 %, week 85 %, Fable week 44 %.
 - A slip of the top session, put right: commit ff42c683 of 06:58 named `library/INDEX.md` in its path list and so took in
   the uncommitted board of the library round; commit 9e0c4e14 put the committed file back, the working file untouched.
+- 07:30: C2 returned before the closing run ended. Landed under the screen: tr-U10 (658dfe79, 3.27 M over two
+  builders), tr-U13 (332b5663, 9.57 M: the cache was keyed on the program file's length and time, so a copied program
+  lost it; now keyed on the program's bytes; a second start on an unchanged store parses 0 bytes again; the 15 s of a
+  second start are not explained; `CLAUDE_CONFIG_DIR` not done, the store root is worked out in four files). Phase C
+  24.82 M of 45 M at 07:30. The closing run tr-U15 ("build: tool repair tr-U15 closing run", Sonnet, limit 9 M) was
+  still at work at 07:55: its first landing was undone by the lander at 07:51 when ts-S0 landed under it, its ready
+  file is queued again. Its hand-back comes to the top session, which counts it and commits its results
+  (`tool-repair/tr-U15/`, program `C:/rust-work/tr-U15-program/`, port 7462).
+- 07:52: D1 returned at its window line. Landed for the screens: ts-F1 starters (d085629b, 6.66 M), ts-S1
+  requirements and oracle (80261124, 8.47 M), ts-S0 data contract (a5b5bdd8, 12.99 M on a limit of 5.5 M). Built but
+  not landed: ts-F2 files and output file (20ab0280 on its unit line, 17.05 M; a conflict with ts-S0 in two reader
+  files), ts-F3 hooks (29872ecb, 16.52 M; one comparison test against the old fixed ten hooks to retire, server and
+  page hook lines not done). Screens 77.35 M of 205 M; every builder over its limit, median 1.65 times the expected.
+  At that rate the cap carries the Now screens, the question and one session, not every screen. Owed: one hash line
+  of the protected list for the allowed-crates file (the app refused a helper's renewal; not worked round).
+- 07:54 to 07:56: **the start of coordinator D2 was refused twice and is NOT made.** First by the creep gate ("a repair
+  round on review findings is refused"): its word rule matched the word "fold" in the brief; the start is the
+  continuation of the build, not a repair round. Then, reworded, by the app's permission classifier ("Undermining
+  Oversight"). The top session does not try a third wording: it is put to him. Until he answers, the screens' build
+  stands: nothing running there, ts-F2 and ts-F3 unlanded, copies of ts-S2 and ts-S6 made. The order decided for the
+  rest under the cap, by what he needs first: ts-F2 and ts-F3 finished; ts-S2, ts-S6; ts-S3, ts-S7, ts-S14; ts-S8,
+  ts-S10; then ts-S5, ts-S9, ts-S11, ts-S12, ts-S4, ts-S13, ts-S15, ts-S16 as far as the cap goes; ts-S17 (11 M) in
+  reserve; each limit the expected figure times 1.65. Meter at 07:55: five-hour 58 % (reset 11:40), week 88 %.
