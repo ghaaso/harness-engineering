@@ -659,3 +659,30 @@ ts-S16 (row `ts-S16.json`; B3 and B1 have landed; also O on the key sheet and n 
 the same release build into `C:/rust-work/ts-P2-program/`, one line to "main". (6) ts-S23 last, lane 1 (no lane variable;
 7449 free), as its row says. Line 400 M counted; say so before a unit that would cross it. Unused copy:
 `C:/rust-work/units/ts-F6` (made for the drag repair before its rename to ts-F8).
+
+### Coordinator D7 (a helper of the top session), from 22:31 UTC
+
+Description "orchestrate: tool screens build D7"; counting `"tool screens build D7"`; limit 14 M. Line 400 M. Landed since
+D6's table: ts-S4 (a0f07b30, 18:32), ts-S13 (75f1190a, 18:38; counted 4.66 M by tokens-self, hand-back said 3.3). Build head
+75f1190a. **ts-S21 was undone (18:36), not on the 20 ms timing test:** the landing check failed server
+`live::tests::a_second_start_on_an_unchanged_store_parses_no_transcript_again` (live.rs:946): the two starts' data differ in
+the `find` value's place `at_ms` (…284 against …264). `find` came with ts-S4, which touched only the reader, so the lander ran
+no server tests at its landing: the head itself most likely carries this failure (log
+`.harness/landings/20261208T183257Z-ts-S21-44496/check_all.log`). Counted sum at 22:40 UTC: 332.5 + S13 4.66 + D7 0.85 =
+**338.0 M** of 400.
+
+Meter 22:34 UTC: five-hour 12 % (reset 03:30 UTC), week 84 %. Disk 40 GB free; memory 3.5 GB available (under the standing
+brief's 4 GB: one cargo helper only until it frees; the S21 finisher waits for P1's build); lander 17748 runs.
+
+**ts-P1 started 22:4x UTC** (build, Sonnet, limit 3 M, row `rust-plan/ts-P1.json`, step 6.1; copy `C:/rust-work/units/ts-P1`
+from 75f1190a by `kit-unit start`; build folder target-ts-S0, the one the closing runs used; program to
+`C:/rust-work/ts-P1-program/`). The first start was refused by the migration gate: "a migration helper starts with the
+requirements in front of it: its prompt (or a brief it names) must name rust-best-practices (skill R of step 6.1)"; started
+again with rust-best-practices named, as the gate asks. Rule: 338.0 + 3 = 341 M.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| ts-S4 | landed 18:32 | 10.90 M (limit 9.9) | a0f07b30 |
+| ts-S13 find | landed 18:38 | 4.66 M (limit 8.9) | 75f1190a |
+| ts-S21 store root, hook lines | undone 18:36 (second-start test, see above) | 7.98 M | |
+| ts-P1 release program | running | | |
