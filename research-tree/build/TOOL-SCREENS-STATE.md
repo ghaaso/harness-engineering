@@ -444,7 +444,7 @@ five-hour 9 % (reset 22:00), week 69 % (reset 10 December 06:00). Disk 80 GB, me
 | Unit | State | Tokens | Landed as |
 |---|---|---|---|
 | ts-S9 one coordinator | committed 0ebb3fd1, handed back over its limit; landing met a conflict 17:21 UTC (screens.js, screens.test.mjs: the built list); a merge helper ("tool screens ts-S9 merge", build, Sonnet, 2 M) started (meter five-hour 79 %, week 77 %). The screen is drawn in the page from its statements (layout boxes.rs, cards.rs, lines.rs unchanged); not carried by the data: last record's time, the side chat line, its tokens | 15.33 M (limit 11.5) | |
-| ts-S5 tokens, caps, refusals | running | | |
+| ts-S5 tokens, caps, refusals | committed 6a037b4b on u/ts-S5 (refusals.rs new; cap, treeTokens, commits, checks per session; refusals, meter, tokens24h per day; cache layout 6; 8 fail-first tests in tests/screens_spent.rs, each source removed), handed back at 19.68 M (limit 13.2) before the row's suites ran; a finisher ("tool screens ts-S5 finish", build-invariant, Opus, 4 M) started 17:2x UTC (meter five-hour 81 %, week 77 %). Left by the builder: `C:/rust-work/units/ts-S5-before`, `target-ts-S5-before` (fail-first run) | 19.68 M (limit 13.2) | |
 | ts-S11 away, hand over | running | | |
 | ts-S15 older, keys | landed 17:2x UTC (record td5-0100). Not done: n over stopped sessions; O on the sheet of keys (given to ts-S16); page.rs keys; rows open the tree screen (S9) | 4.92 M (limit 7.4) | fbf71ac6 (u/ts-S15 fdd03b5a) |
 | ts-S22 owed check bodies (node lane) | first start refused by the migration gate ("its prompt (or a brief it names) must name rust-best-practices (skill R of step 5.9)"); by the top session's word started once more 17:1x UTC with skill R named (build-invariant, Opus, 4 M; copy from 2b2b2d87). Meter before it: five-hour 40 %, week 73 % | | |
@@ -492,6 +492,12 @@ td5). Read the meter; at 90 % five-hour wait for 22:00 UTC. Then ts-F5 (row `rus
 step 4.7; reads ux-audit then design-review SKILL.md; program from the newest build on its own port, lane 2); its repairs
 as units (ts-F4 row for layout); then S12 and S4 (after S5), S13 (after S4), S16 (after F5's repairs; also O on the key
 sheet), S21 (after S4, S16), S23 last.
+
+**The line will not carry everything (17:23 UTC).** Counted: 196.4 + D5 8.84 + S15 4.92 + S22 11.08 + S11 6.71 + S9 15.33
++ S5 19.68 = **263.0 M**; running limits S9 merge 2 + S5 finish 4 = 269 M. Left under 305: about 36 M. Still to run at
+their limits: F5 8.4, its repairs (about 12), S12 11.9, S4 9.9, S13 8.9, S16 5.9, S21 8, S23 11 = about 76 M. The
+builders of this wave ran 1.3 to 2.8 times their limits. By the brief's order F5 comes first, then S12, S4; the rest
+waits for a word from the top session on the line.
 
 **(D4's) Next, for whoever starts after the week's reset (10 December 06:00 UTC) or by a new word from him:** the four rows and
 copies above are ready; start them (prompt form of ts-S18's: kind and "tool screens ts-S<n>" in the description,
