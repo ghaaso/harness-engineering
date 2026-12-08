@@ -274,4 +274,5 @@ Rule at start: counted 77.35 + D2 about 1 + limits 4.1 + 8.9 + 17.3 + 2.5 = 111.
 | ts-S2 what a session said | running | | |
 | ts-S6 the frame | running | | |
 | ts-H1 allowed-crates hash line | landed 09:53 UTC (FM-02.hash fails before, passes after; one line; record td2-0100). First try undone: the row's tests held prose, which the lander runs as a command | 0.39 M (limit 2.5) | 4612f4f9 (u/ts-H1 b34fe0dc) |
-| tr-U16 start cache (step 1 cap) | running | | |
+| tr-U16 start cache (step 1 cap) | landed 10:10 UTC: the cause was one cache file per home shared by every build, which the owner's older program rewrites (6.23 GB with its file, 0.25 GB with its own); one file per build now; restart.rs 4,150 bytes parsed again before, 0 after; record td2-0102. Open: second start 13 to 19 s in the batched read steps | 4.82 M (limit 8; step 1's cap: 35.97 M of 45 M) | u/tr-U16 f3a831e7 |
+| ts-S3 state words, seen record | started 10:12 UTC (meter: 5-hour 82 %, weekly 90 %); Opus, limit 11.6 M, target-tr-U13. Rule: counted about 83.2 + running limits S2 8.9, S6 17.3, F3 5.8, S3 11.6 + reserve 13 = 139.8 M | | |
