@@ -170,8 +170,8 @@ pub fn say(
         ScreenName::Now => Box::new(now::now(input, layer)),
         ScreenName::Tree => Box::new(tree::tree(input, session)),
         ScreenName::Session => Box::new(session::session_at(input, session, args.tz_minutes)),
-        ScreenName::Away => Box::new(away::away(input)),
-        ScreenName::Handover => Box::new(handover::handover(input)),
+        ScreenName::Away => Box::new(away::away_at(input, args.tz_minutes)),
+        ScreenName::Handover => Box::new(handover::handover_at(input, args.tz_minutes)),
         ScreenName::Refused => Box::new(refused::refused(input)),
         ScreenName::Tokens => Box::new(tokens::tokens(input)),
         ScreenName::Find => Box::new(find::find(input, args.query.as_deref().unwrap_or(""))),
@@ -195,13 +195,18 @@ pub struct Head {
 #[must_use]
 pub fn head(input: &ScreensInput) -> Head {
     let a = away::away(input);
-    let entries: Vec<&Statement> = a.trees.iter().flat_map(|t| &t.entries).collect();
+    let entries: Vec<&Statement> = a
+        .trees
+        .iter()
+        .flat_map(|t| &t.entries)
+        .flat_map(|e| [&e.when, &e.word, &e.title, &e.text])
+        .collect();
     let away = if a.stretch.mark == truth::Basis::NotKnown {
         Statement::new("While you were away: not known", a.stretch.under.clone())
     } else {
         let mut under = a.stretch.under.clone();
         under.extend(entries.iter().flat_map(|s| s.under.iter().cloned()));
-        Statement::new(entries.len().to_string(), under)
+        Statement::new(a.entry_count().to_string(), under)
     };
     Head { away }
 }
