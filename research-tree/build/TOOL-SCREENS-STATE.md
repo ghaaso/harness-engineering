@@ -270,9 +270,25 @@ Rule at start: counted 77.35 + D2 about 1 + limits 4.1 + 8.9 + 17.3 + 2.5 = 111.
 | Unit | State | Tokens | Landed as |
 |---|---|---|---|
 | ts-F2 finish | landed 10:01 UTC (merge kept both sides; cache format 5; four suites and clippy pass; record td2-0101) | 0.50 M (limit 4.1) | 3bd71b37 (u/ts-F2 fab3355c) |
-| ts-F3 finish | started 10:03 UTC (meter: 5-hour 80 %, weekly 90 %): retire the draw.js group test, merge, land; build, Sonnet, limit 5.8 M | | |
-| ts-S2 what a session said | running | | |
-| ts-S6 the frame | running | | |
+| ts-F3 finish | 10:2x UTC: merged and committed 2b6ca2f4, not landed: picture parity tests layout_helpers, layout_hooks, layout_whole fail at their Hooks and Session levels (draw.js's fixed ten hooks, the cause of tt2-0001); D2 told it to retire those levels only, with reason, in RETIRED.md, then land. Started 10:03 UTC (meter: 5-hour 80 %, weekly 90 %): retire the draw.js group test, merge, land; build, Sonnet, limit 5.8 M | | |
+| ts-S2 what a session said | landed 10:12 UTC (reports with question and offered answers, question options, first and last words, TodoWrite plan bar; not known with no app tools; record td2-0103). Other said fields (word, cap, commits) not sent: S3, S5 | 6.91 M (limit 8.9) | 25d988e0 (u/ts-S2 84dd3755) |
+| ts-S6 the frame | landed 10:1x UTC (with C-010, C-015, C-016, C-023); hand-back awaited at D2's last write | | f7e61148 (u/ts-S6 c85072c5) |
 | ts-H1 allowed-crates hash line | landed 09:53 UTC (FM-02.hash fails before, passes after; one line; record td2-0100). First try undone: the row's tests held prose, which the lander runs as a command | 0.39 M (limit 2.5) | 4612f4f9 (u/ts-H1 b34fe0dc) |
 | tr-U16 start cache (step 1 cap) | landed 10:10 UTC: the cause was one cache file per home shared by every build, which the owner's older program rewrites (6.23 GB with its file, 0.25 GB with its own); one file per build now; restart.rs 4,150 bytes parsed again before, 0 after; record td2-0102. Open: second start 13 to 19 s in the batched read steps | 4.82 M (limit 8; step 1's cap: 35.97 M of 45 M) | u/tr-U16 f3a831e7 |
 | ts-S3 state words, seen record | started 10:12 UTC (meter: 5-hour 82 %, weekly 90 %); Opus, limit 11.6 M, target-tr-U13. Rule: counted about 83.2 + running limits S2 8.9, S6 17.3, F3 5.8, S3 11.6 + reserve 13 = 139.8 M | | |
+
+At 10:2x UTC: sum 77.35 + D2 8.95 + F2 finish 0.50 + H1 0.39 + S2 6.91 = **94.10 M** of 205 M counted (S6 not yet
+counted); running limits S6 17.3, S3 11.6, F3 5.8 = 34.7 M; reserve 13 M: 141.8 M. Step 1's cap: 31.15 + tr-U16 4.82 =
+35.97 M of 45 M. Landing branch `build` at f7e61148: ts-F2, ts-H1, ts-S2, ts-S6, tr-U16 landed in D2.
+
+**Next, for the coordinator after D2.** D2 returns at its window line with ts-S3 (and perhaps ts-F3's finish) running;
+their hand-backs come to the top session. Count ts-S6 (`"tool screens ts-S6"`) and ts-S3, ts-F3 finish at their
+hand-backs and record them (prefix of your own). Read the meter, then in the top session's order: ts-S7 and ts-S14 (both
+need ts-S6, landed); then ts-S8 with ts-S10 (one session, with the files and output file of ts-F2; S8 after S7); then
+ts-S5, ts-S9, ts-S11, ts-S12, ts-S4, ts-S13, ts-S15, ts-S16 as the cap goes; ts-S17 last (11 M + 2 M reserve). Limits
+= expected x 1.65. Rows: copy `rust-plan/ts-S3.json`'s form; a row's `tests` must be commands (the lander runs them;
+prose undid ts-H1's first landing). Warm build folders free: target-ts-F1, target-ts-F2, target-tr-U13 (after S3),
+target-ts-S0 (after S6's hand-back). Owed: FM-01.oracle on three old oracle files; ts-F1's `compact` and `startChain`;
+ts-F3's server app.rs, guard.rs, tail.rs and index.html hook lines (to S5 or S16); `CLAUDE_CONFIG_DIR` as one store-root
+function for every reader and watcher (ts-F3 reads it in its settings reader only); the second start's 13 to 19 s
+(tr-U16: batched read steps); one level-2 run with the owner's program closed (24 rows); C-053 788,267 bytes.
