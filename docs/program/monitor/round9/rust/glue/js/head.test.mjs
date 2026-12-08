@@ -14,12 +14,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const html = fs.readFileSync(path.join(HERE, '../../app/src-tauri/front/index.html'), 'utf8');
 const head = html.slice(html.indexOf('<div id="head">'), html.indexOf('<div id="mid">'));
 
-// the ids the page hides once the screens head is drawn: `body.scr #x { display: none }` rules
+// the ids the page hides once the screens head is drawn: `body.scr-head #x { display: none }` rules
 function hiddenIds() {
   const ids = new Set();
   for (const m of html.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{\s*display:\s*none;?\s*\}/g)) {
     for (const sel of m[1].split(',')) {
-      const s = sel.trim().match(/^body\.scr\s+#([\w-]+)$/);
+      const s = sel.trim().match(/^body\.scr-head\s+#([\w-]+)$/);
       if (s) ids.add(s[1]);
     }
   }
@@ -50,7 +50,7 @@ function visibleHead() {
 
 test('the page marks itself as having the screens head once screens.js is loaded', () => {
   assert.ok(html.includes('src="/wasm/screens.js"'));
-  assert.match(html, /document\.body\.classList\.add\('scr'\)/);
+  assert.match(html, /document\.body\.classList\.add\('scr-head'\)/);
 });
 
 test('with the screens head: one Now, no All sessions/Hooks switch, no Narrower, no Jump', () => {

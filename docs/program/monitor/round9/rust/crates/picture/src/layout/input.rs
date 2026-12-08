@@ -599,26 +599,97 @@ pub struct Memory {
 /// screens' facts of the day. Read from the same JSON as [`Day`]; every field the data does not carry reads as not known
 /// (`Why::NotSent`), so data made before these fields existed still reads.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(from = "RawScreensInput")]
 pub struct ScreensInput {
     /// When the reader made the data (epoch ms), or not known.
+    pub made: Known<f64>,
+    /// Every session of the data, in its order.
+    pub sessions: Vec<ScreenSession>,
+    /// The screens' facts of the day.
+    pub day: truth::said::DaySaid,
+    /// The reader's take-overs (`firstPage[].takes`, always worked out): who continued whose job, by which rule
+    /// (picture 02's "continued by", ts-S9). `None` when the data carries no `firstPage`: then whether a session was
+    /// continued is not known.
+    pub take_overs: Option<Vec<TakeOverFact>>,
+    /// The files the reader joined into each session (`firstPage[].id` and `files`; R-091). Empty when the data carries
+    /// no `firstPage`: then every session stands as its own.
+    pub joined: Vec<SessionFiles>,
+}
+
+/// The fields of the data as they stand in the JSON; [`ScreensInput`] is made from them.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawScreensInput {
     #[serde(
         default = "truth::not_sent",
         rename = "madeMs",
         deserialize_with = "made_of"
     )]
-    pub made: Known<f64>,
-    /// Every session of the data, in its order.
+    made: Known<f64>,
     #[serde(default)]
-    pub sessions: Vec<ScreenSession>,
-    /// The screens' facts of the day.
+    sessions: Vec<ScreenSession>,
     #[serde(flatten)]
-    pub day: truth::said::DaySaid,
-    /// The reader's take-overs (`firstPage[].takes`, always worked out): who continued whose job, by which rule
-    /// (picture 02's "continued by", ts-S9). `None` when the data carries no `firstPage`: then whether a session was
-    /// continued is not known.
-    #[serde(default, rename = "firstPage", deserialize_with = "takes_of")]
-    pub take_overs: Option<Vec<TakeOverFact>>,
+    day: truth::said::DaySaid,
+    #[serde(default, rename = "firstPage")]
+    first_page: Option<Vec<FirstPageEntry>>,
+}
+
+/// One entry of the data's `firstPage`: the session, its files, and the job it took over.
+#[derive(Deserialize)]
+struct FirstPageEntry {
+    id: String,
+    #[serde(default)]
+    files: Vec<String>,
+    #[serde(default)]
+    takes: Option<TakesFact>,
+}
+
+#[derive(Deserialize)]
+struct TakesFact {
+    from: String,
+    rule: Rule,
+}
+
+impl From<RawScreensInput> for ScreensInput {
+    fn from(raw: RawScreensInput) -> Self {
+        let mut joined = Vec::new();
+        let take_overs = raw.first_page.map(|list| {
+            let mut takes = Vec::new();
+            for e in list {
+                joined.push(SessionFiles {
+                    id: e.id.clone(),
+                    files: e.files,
+                });
+                if let Some(t) = e.takes {
+                    takes.push(TakeOverFact {
+                        by: e.id,
+                        from: t.from,
+                        rule: t.rule,
+                    });
+                }
+            }
+            takes
+        });
+        Self {
+            made: raw.made,
+            sessions: raw.sessions,
+            day: raw.day,
+            take_overs,
+            joined,
+        }
+    }
+}
+
+impl ScreensInput {
+    /// The session a file of the data is one of (R-091): the id of the one `firstPage` entry that names it, or the file's
+    /// own id when the reader joined it to none or two entries claim it.
+    #[must_use]
+    pub fn owner_of<'a>(&'a self, id: &'a str) -> &'a str {
+        SessionFiles::owners(&self.joined)
+            .get(id)
+            .copied()
+            .unwrap_or(id)
+    }
 }
 
 /// Nothing sent: no sessions, and every fact not known (`Why::NotSent`).
@@ -629,37 +700,9 @@ impl Default for ScreensInput {
             sessions: Vec::new(),
             day: truth::said::DaySaid::default(),
             take_overs: None,
+            joined: Vec::new(),
         }
     }
-}
-
-/// The take-overs of the data's `firstPage`: each entry's `takes` (`{from, rule}`) as session `id` continuing `from`.
-fn takes_of<'de, D: serde::Deserializer<'de>>(
-    de: D,
-) -> Result<Option<Vec<TakeOverFact>>, D::Error> {
-    #[derive(Deserialize)]
-    struct Takes {
-        from: String,
-        rule: Rule,
-    }
-    #[derive(Deserialize)]
-    struct Entry {
-        id: String,
-        #[serde(default)]
-        takes: Option<Takes>,
-    }
-    let list = Option::<Vec<Entry>>::deserialize(de)?;
-    Ok(list.map(|l| {
-        l.into_iter()
-            .filter_map(|e| {
-                e.takes.map(|t| TakeOverFact {
-                    by: e.id,
-                    from: t.from,
-                    rule: t.rule,
-                })
-            })
-            .collect()
-    }))
 }
 
 /// The data's `madeMs`, read where the reader writes it (the reader's own read, `Place::Read`).

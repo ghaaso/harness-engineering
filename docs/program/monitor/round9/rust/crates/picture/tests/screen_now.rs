@@ -292,3 +292,66 @@ fn the_page_gets_the_statements_in_the_order_the_screen_draws_them() {
     assert_eq!(direct.rows.len(), 1, "layer 1 draws only his own session");
     assert_eq!(CHILD, "p2");
 }
+
+#[test]
+fn a_session_joined_into_another_is_listed_once_and_its_children_stay_in_the_tree() {
+    let mut a = session(
+        "aaaa1111",
+        "Migration orchestration",
+        None,
+        Some(Word::Working),
+    );
+    plan(&mut a, 1, 6, Some("wait"));
+    let mut b = session(
+        "bbbb2222",
+        "Migration orchestration",
+        None,
+        Some(Word::Working),
+    );
+    plan(&mut b, 4, 5, Some("land"));
+    let kid = session("cccc3333", "a child", Some("aaaa1111"), Some(Word::Working));
+    let mut data = input(vec![a, b, kid]);
+    data.joined = vec![picture::layout::input::SessionFiles {
+        id: "bbbb2222".to_owned(),
+        files: vec!["aaaa1111".to_owned(), "bbbb2222".to_owned()],
+    }];
+    let n = now::now(&data, Layer(2));
+    assert_eq!(titles(&n), ["Migration orchestration", "a child"]);
+    let alone = now::now(&input(data.sessions), Layer(2));
+    assert_eq!(
+        titles(&alone).len(),
+        3,
+        "with no firstPage every session stands as its own"
+    );
+}
+
+#[test]
+fn the_data_s_first_page_files_are_read() -> Result<(), String> {
+    let d: ScreensInput = serde_json::from_str(
+        r#"{"sessions": [], "firstPage": [{"id": "b", "files": ["a", "b"]}, {"id": "c"}]}"#,
+    )
+    .map_err(|e| e.to_string())?;
+    assert_eq!(d.joined.len(), 2);
+    assert_eq!(d.owner_of("a"), "b");
+    assert_eq!(d.owner_of("c"), "c");
+    Ok(())
+}
+
+#[test]
+fn the_away_line_is_not_known_only_when_the_stretch_is_and_not_because_one_entry_has_a_gap() {
+    let mut data = planted::away();
+    let n = now::now(&data, Layer(1));
+    assert!(!n.away.text.contains("not known"), "{}", n.away.text);
+    assert_ne!(n.away.mark, Basis::NotKnown);
+    let head = picture::screens::head(&data);
+    assert_ne!(head.away.mark, Basis::NotKnown);
+    // a session whose word is not known gives an entry that rests on a gap: the count of entries is still worked out
+    for s in &mut data.sessions {
+        s.said.reports = Known::not_known(Why::NoRecord);
+    }
+    let head = picture::screens::head(&data);
+    assert_ne!(head.away.mark, Basis::NotKnown);
+    data.day.stretch = Known::not_known(Why::NoRecord);
+    let n = now::now(&data, Layer(1));
+    assert!(n.away.text.contains("not known"));
+}

@@ -14,7 +14,7 @@
     '.rx .gh b{font-size:17px}.rx .gh .chev{justify-self:end;color:#555}' +
     '.rx .body{padding:0 24px 18px}.rx pre{margin:0 0 16px;padding:14px 16px;background:#f3f1ea;border-radius:8px;white-space:pre-wrap;font:13px/1.5 ui-monospace,Consolas,monospace}' +
     '.rx table{border-collapse:collapse;width:100%}.rx th{font-weight:400;color:#555;text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid #d8d6ce}' +
-    '.rx td{padding:10px 8px 10px 0;border-bottom:1px solid #ece9e1;vertical-align:top}.rx td .own{display:block;margin-top:4px;font:12px/1.4 ui-monospace,Consolas,monospace;color:#555}</style>';
+    '.rx td{padding:10px 8px 10px 0;border-bottom:1px solid #ece9e1;vertical-align:top}.rx td .own{display:block;margin-top:4px;font:12px/1.4 ui-monospace,Consolas,monospace;color:#555}.rx,.rx *{overflow-wrap:anywhere}</style>';
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function said(st) {
