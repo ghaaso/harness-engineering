@@ -86,6 +86,8 @@ memory read 4.9 to 8.6 GB available; about 2 GB a compiling builder at 4 jobs, h
 | tr-FX test data made again | done, partly restored (hand-back tr-FX.md; over its 6 M limit) | 7.62 M | data under C:/rust-work, no commit |
 | tr-U8 connection state | landed 00:43 UTC (connection.test.mjs 8 pass; serve, fmt, clippy; record tb2-0100) | 0.90 M | cf8113b2 (u/tr-U8 130f91c0) |
 | tr-U3 every project, no misses | landed 01:09 UTC (10 new tests; workspace 1,068 pass, 4 owed skipped; record tb2-0101); not done: `CLAUDE_CONFIG_DIR`, other repositories' hook logs | 23.66 M (limit 17) | b446f74a (u/tr-U3 1a57c219) |
+| tr-U4 helper labels, files written | landed 01:27 UTC (8 new tests; workspace 1,075 pass, 4 owed skipped; record tb2-0102) | 6.51 M (limit 6) | cc885de3 (u/tr-U4 9c9b1e56) |
+| tr-U11 standing checks of rest and read (r58-1010) | landed 01:28 UTC (C-053; rest-read.test.mjs 10/10; ready file by B2: the builder held it because the joined head fails C-053's steady read, a fault in reader `asks.rs`, not in its files; record tb2-0103) | 11.14 M (limit 5.5) | 672da980 (u/tr-U11 95cc8428) |
 | coordinator B1 | handed back at 00:3x UTC | 8.59 M at 00:35 UTC (its last calls under 1 M more) | |
 
 Phase B sum at 00:35 UTC: 1.12 + 8.59 + 17.18 + 9.29 + 2.04 + 2.64 + 0.53 + 7.62 = **49.01 M** of 150 M (no helper
@@ -105,7 +107,11 @@ weekly 78 %; memory 6.4 GB free): "build-invariant: tool repair tr-U9 actions" (
 repair tr-U4 helper labels" (Sonnet, limit 6 M), copies from `build` at b446f74a; U9 edits picture, so its stamp test
 is owed to U12. Phase B sum at 01:09 UTC: 49.01 + B2 5.33 + U8 0.90 + U3 23.66 = **78.90 M**; with wave 3's limits
 104.9 M; U12 6 M in reserve. Owed from U3: `CLAUDE_CONFIG_DIR` (another person's store moved by that variable) and other
-repositories' hook logs; candidate for U10's or a later unit's row. If B2 stops before they land, the next coordinator waits for `_landed/tr-U3`, `_landed/tr-U8` (or `_failed/`) and their
+repositories' hook logs; candidate for U10's or a later unit's row.
+U11 started early (01:1x UTC, beside wave 3: it needs only U3 and writes only the protected migration files, disjoint):
+"build-invariant: tool repair tr-U11 rest and read checks" (Opus: the migration gate lets only build-invariant change
+checks/; limit 5.5 M), copy from b446f74a, owner record r58-1010 in its brief; memory 5.7 GB free; meter as at 01:09.
+Committed limits now 110.4 M; U12 6 M in reserve; left to start after: U5 (12), U10 (5.5). If B2 stops before they land, the next coordinator waits for `_landed/tr-U3`, `_landed/tr-U8` (or `_failed/`) and their
 hand-backs, counts each with tokens-self, then cuts wave 3 (U9 after U3 and U8; U4 after U3) the same way. B2's own
 count: about 0.4 M at hand-back (not yet counted by script). Phase B sum before wave 2: 49.01 M; with the two limits
 running: at most 71.4 M committed.
