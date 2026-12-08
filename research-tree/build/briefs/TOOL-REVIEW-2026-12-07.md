@@ -639,3 +639,10 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
   program; the top session then closes process 20804 and starts the new program on port 7463 on his real store; the
   pass with the two skills looks at that page, the one he has in front of him; no second copy, no lanes. He is told
   when something he can open has changed or when something needs him, not each waiting state.
+- 17:58 (clock read): his words, relayed by the old top session, unedited: "6 hours for a simple tool like this?? wtf"
+  (record tt2-0013). The cycle is cut (sent to D6): ts-S12, ts-S4, ts-S13, ts-S21 start together beside the three
+  repairs, reusing warm build directories (disk 67 GB free, memory 4.9 GB); no closing run between stages: a short
+  release build of the landed head (`C:/rust-work/ts-P1-program/`, later `ts-P2-program`) that the top session puts
+  on port 7463 in place of process 20804; the look at the live page with the two skills is one short step on that
+  copy; one full closing run at the very end. Estimate given to him: a changed program in about an hour, every
+  screen in about two, the closing run about an hour after that while he looks.
