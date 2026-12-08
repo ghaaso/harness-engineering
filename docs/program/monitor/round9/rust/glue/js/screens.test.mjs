@@ -170,7 +170,8 @@ test('every control that sends screens:open opens its screen or says it is not b
       assert.equal(p.on, 'now');
     }
   }
-  for (const name of ['tree', 'away', 'handover', 'refused', 'tokens', 'find']) assert.ok(!Screens.BUILT.includes(name), name + ' is not built in this round');
+  for (const name of ['tree', 'refused', 'tokens', 'find']) assert.ok(!Screens.BUILT.includes(name), name + ' is not built in this round');
+  for (const name of ['away', 'handover']) assert.ok(Screens.BUILT.includes(name), name + ' is built (ts-S11)');
   assert.equal(Screens.answer(page().r, { screen: 'nowhere' }).opened, false);
   assert.match(Screens.answer(page().r, null).message, /cannot open anything/);
 });
