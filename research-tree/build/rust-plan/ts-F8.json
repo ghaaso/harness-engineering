@@ -1,0 +1,46 @@
+{
+ "unit": "ts-F8",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "note": "coordinator D6 (a helper of the top session), 2026-12-08; ts-F5's finding B2: a box can be dragged anywhere and stays, the canvas growing; limit = expected x 1.65",
+ "parent": "the owner's words on the page on port 7463 (2026-12-08, about 17:20 UTC, typed to the top session): 'it still had orphan nodes there. So I think the algorithm is still not up to par'; r58-1012, r58-1011, r58-1007 (code tests only), r58-1014 and r58-1008 (no mechanism to pass a check), tt2-0003 (one app session on two files); tt2-0011 ('also some boxes are conjusted as fuck ...'); findings/F5-built-screens.md B2",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06",
+  "FM-15"
+ ],
+ "basis": "r57-0173; the top session's reading of the program's data: every starter recorded (7 by him, 22 by a session in the data, none not known); the old top session in the data twice (two transcript files)",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "ts-F5"
+ ],
+ "expected_M": 5,
+ "limit_M": 8.3,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_step": "5.9",
+ "srs_rows": [
+  "R-006",
+  "R-090",
+  "R-095"
+ ],
+ "map": "research-tree/build/tool-screens/findings/F5-built-screens.md B2; tool-screens/code-map.md",
+ "files": [
+  "picture crates/picture/src/logic/page.rs (drag_places: no top-left wall, fixed things push only on overlap at the drop), crates/picture/src/layout/mod.rs (the picture's bounds taken after apply_places), glue/js/glue.js only if its scroll clamp stops a grown canvas; tests in page.rs and crates/picture/tests"
+ ],
+ "neighbours": "ts-F4 writes layout/lines.rs and tree/mod.rs; ts-F7 writes front/index.html. Touch only page.rs, layout/mod.rs (apply_places and the bounds), glue.js's clamp and your tests.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader -p picture -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "a box dragged to (-400,-300) and to (+3000,+2000) beyond the bounds and let go stays where the hand put it; the next layout's bounds hold it and the stage can scroll to it; a refresh keeps it there (R-006); no other box moves",
+ "target": "C:/rust-work/target-ts-F1",
+ "copy": "C:/rust-work/units/ts-F8"
+}

@@ -562,3 +562,35 @@ lane 2). Rule: 269.2 + 8.4 = 277.6 M, under 350.
 | Unit | State | Tokens | Landed as |
 |---|---|---|---|
 | ts-F5 built screens on the live page | running | | none (changes nothing) |
+
+**ts-F5 handed back 17:5x UTC at 8.81 M (limit 8.4): the page was not opened.** Its lane-2 start on 7465 exited at
+once (lane 2's one-copy port 7450 is held by the owner's 20804); its lane-3 start was refused by the classifier:
+"Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Destructive or Unwanted
+Actions]." Not retried; passed to the top session. Findings from the code (`findings/F5-built-screens.md`): **B1** no line
+from a starter on two files to its children (layout/lines.rs `line_kind` compares file ids, the tree places by session);
+**B2** a drag is walled at the picture's top-left and pushed by every fixed thing (logic/page.rs `drag_places`); **B3** the
+old head and its letter codes beside the new head (front/index.html 241-248, `failFacts`). Crowding not measured: the
+code wraps child rows 12 px apart where pictures 01 and 13 show one row of narrower boxes. The 20804 program still runs.
+
+**The top session's word after his tt2-0012 ("it shouldnt be this fucking complicated to do"):** one copy of the
+program, the page looked at where it runs. Order: (1) land B1 with the pictures' spacing, B2, B3; (2) ts-S23 at once
+(builds into `C:/rust-work/ts-S23-program/`, suite and level 2; starts no copy for a page look; lane 1, no lane variable,
+port 7449 free, its copy closed again); (3) two lines to "main" and wait: the top session starts the new program on 7463;
+(4) **ts-F6, the pass of the two skills** (row `rust-plan/ts-F6.json`, analyse, Opus, 6 M) opens http://127.0.0.1:7463/,
+starts nothing; findings `findings/F6-live-page.md`, shots `findings/F6-shots/`; (5) repairs of its breaking findings,
+then the rest of the order.
+
+Meter 17:55 UTC: five-hour 50 %, week 77 %. **Started 17:5x UTC:** ts-F4 lines by session and spacing (build-invariant,
+Opus, 12 M; row refitted), ts-F8 drag anywhere (build-invariant, Opus, 8.3 M; the drag repair was first rowed as ts-F6,
+renamed when the top session gave ts-F6 to the pass), ts-F7 one head (build, Sonnet, 5 M). Copies from 4afd394a. The
+first starts of F4 and F8 were refused by the migration gate ("its prompt (or a brief it names) must name wasm-note.md
+(skill N of step 5.9)"); started again with wasm-note.md named, as the gate asks. Copy `C:/rust-work/units/ts-F6` was made
+for the drag repair before the rename and is unused. Rule: counted about 279 M (268.2 + S5 finish 0.19 + D5 0.19 + F5
+8.81 + D6 about 1.7) + 12 + 8.3 + 5 = 304.3 M; with ts-S23 11, ts-F6 6 = 321.3 M, under 350.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| ts-F5 built screens (code reading; page not opened) | handed back | 8.81 M (limit 8.4) | none (changes nothing) |
+| ts-F4 lines by session, spacing | running | | |
+| ts-F8 drag anywhere | running | | |
+| ts-F7 one head | running | | |
