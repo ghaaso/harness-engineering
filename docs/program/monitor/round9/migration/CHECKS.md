@@ -140,6 +140,7 @@ Runs, in order, from view 0 at 03:29:
 10. wheel far away: `1|`;
 11. wheel far away again, at Hooks: `1|`.
 Pass: 11 of 11 as wanted; 0 page errors.
+Rewritten 2026-12-08 (owner: r58-1012): see section 3.J, "The level-2 checks that judged the old screen".
 
 **C-002 The step buttons.** Covers R-002, R-015, R-068. Levels 1, 2. Exists: yes, with pass and fail (`fix`, part 2).
 Runs: 1. home, step "One session" (`#l2`): `0|`, and every session shown is outlined (`.n.pick[data-k^="s:"]` count > 0),
@@ -147,6 +148,7 @@ none 2 s later; 2. step "Its files" (`#l3`): `0|`; 3. `#l1` then `#l2`: `1|`; 4.
 6. `#l2`: `2|UX`; 7. `#l1`: `1|`; 8. `#l2`: `1|`; 9. Esc: `0|`; 10. Narrower: `1|`; 11. Narrower again: `1|`; 12. open the
 page with `level=2` and no session named: `1|`.
 Pass: 12 of 12 as wanted; the outline count > 0 at once and 0 after 2 s; 0 page errors.
+Rewritten 2026-12-08 (owner: r58-1012): see section 3.J, "The level-2 checks that judged the old screen".
 
 **C-003 Result labels cover nothing.** Covers R-006, R-028, R-067. Levels 1, 2. Exists: yes, with pass and fail (`fix`,
 part 3, `walk`).
@@ -222,6 +224,7 @@ edge − 40, top + 90 (BR2 was opened last): `1|`; c. home, wheel midway between
 `2|HAP+UX` and `state().rel` not empty; d. home, wheel at the stage's left + 170, BR2's bottom − 20: `1|`; again: `1|`
 and a hint on how to point is shown.
 Pass: a to d as stated.
+Rewritten 2026-12-08 (owner: r58-1012): see section 3.J, "The level-2 checks that judged the old screen".
 
 **C-013 The dragged box.** Covers R-013, R-014. Levels 1, 2. Exists: a to c yes, prints only (`side`, "the dragged box");
 d and e no, to build.
@@ -281,6 +284,7 @@ Runs: a fixed list of states: every state of C-017, C-005 steps 1 to 4, the four
 session.
 Pass: in every state, the build's set contains the baseline's set (more passes), counts at least as large, and every
 failure event of a shown session has its mark.
+Rewritten 2026-12-08 (owner: r58-1012): see section 3.J, "The level-2 checks that judged the old screen".
 
 **C-022 Smallest text.** Covers R-009, R-057. Levels 1, 2. Exists: no, to build (`scale` is in `state()` today).
 Runs: in each state of C-021, every text on the picture with opacity > 0.05: its font size times its screen scale
@@ -310,6 +314,7 @@ is reported).
 **C-027 Height of the live Now page.** Covers R-009, R-073. Levels 1, 2. Exists: no, to build. **Baseline.**
 Runs: the target live on the main fixture, 1870 x 1050, Now, view 0. Pass: the page's full height ≤ the baseline's
 (today: 1,572 px on the live data of 17:53, tool/NOTES.md "Two fixes", 2; not on the fixture).
+Retired 2026-12-08 (`checks/accepted.json`, owner: r58-1014): see section 3.J.
 
 **C-028 Lines on the picture.** Covers R-007, R-061. Levels 1, 2. Exists: no, to build. **Baseline.**
 Runs: in each state of C-021, count the lines drawn (started, waits for you, failure, file links; arrows in flight not
@@ -520,14 +525,17 @@ an absence of his), view All sessions. A person who has never seen the tool; ten
 Questions: Q1. What is running now? Q2. Which parts are at work? Q3. What happened since he left? Q4. What broke, in
 which part, and where? Q5. Open session <named> and hook <named>.
 Pass: Q1 to Q4 right against the fixture's data; Q5 one click each. Today: never done.
+Rewritten 2026-12-08 (owner: r58-1012): see section 3.J, "The level-2 checks that judged the old screen".
 
 **C-061 His look.** Covers R-001, R-026, R-051. Levels 1, 2. He sees the first working window of the level beside the
 reference shots (section 4) at the same moments, as soon as it works (CLAUDE.md rule 8). Pass: his yes, his words
 recorded.
+Rewritten 2026-12-08 (owner: r58-1012): see section 3.J, "The level-2 checks that judged the old screen".
 
 **C-062 What must never come back.** Covers R-056, R-060 to R-074. Levels 1, 2. a (script): 0 `<table>` elements in the
 page. b (a person): goes through SRS section 8 on the build at the reference moments, with the rejected round 8 pages
 (`monitor/round8/clickable/final/`) beside it. Pass: a. 0; b. none seen.
+Rewritten 2026-12-08 (owner: r58-1012): see section 3.J, "The level-2 checks that judged the old screen".
 
 **C-063 Answer and stop reach the session.** Covers R-025. Level 1 on. Built once F-01 is known; run with his word.
 Runs: a throwaway session; from the tool, an answer with a random word; then a stop. Pass: the answer is in that
@@ -582,6 +590,79 @@ within 1 s of the transcript's; tokens shown.
 
 **C-086 One level at a time.** Covers R-086. Level 2. Exists: yes.
 Pass: at least two levels reached; below the group view a path back; only the opened box's nodes shown, others as stubs.
+
+### 3.J The approved screens of 8 December (added 2026-12-08, ts-S1)
+owner: r58-1012
+
+The fourteen pictures he approved ("Yes, these") are judged by what each says, against the **screens oracle**:
+`checks/screens-oracle.mjs` turns the picture session's `facts.json` (237 statements, each with how it is known, made by its
+own `draw.mjs`, `measure.mjs` and `scan.mjs` on the real files at the reading of 8 December 02:58:38 local) into the
+statements each screen must make, frozen in `C:/rust-work/oracle/screens-20261208/` (`facts.json`, `expected.json`; their
+lines in `checks/oracle.sha256`, so FM-01.oracle holds them). The fixture: `C:/rust-work/fixtures/20261208-screens`, the
+session files and hook logs as they stood at that reading, later lines left out, and the app's records as copied on 8
+December (`screens-oracle.mjs --make-fixture`). FM-01's rule holds: expected values from JavaScript run on real files.
+
+How a statement is judged (`bind` in expected.json, with the reason beside each that is not exact): **exact**, the build's
+statement holds the picture's words (case, spacing and curly quotes aside) with the same mark; **pattern**, the same words with
+any numbers (counts from the picture's head-and-tail read of each file, token sums of the installed tool; SRS R-001);
+**at-least**, refusal counts from the hook logs alone, which the reader's count from logs and transcripts must reach;
+**scope**, the picture's "5 other projects not read": the screen states which projects it read. Marks: recorded, worked out,
+not known, and a session's own words (a recorded statement marked as a quote). More statements than the oracle's pass; a
+missing one, or one with another mark, fails and the line names its id (for example `S04.02`).
+
+How the build is read: the Wasm pair's export `screen(name, args)` (ts-S6) after `update(<the reader's data on the fixture>)`,
+the data from `--screens-data <file>` or `targets.json` `build.screensData` (screen 03: `--screens-data-03`,
+`build.screensData03`: the reader run with now 2026-12-07T14:22:40Z). A build with no `screen` export fails each check with
+that reason: today's build fails C-101 to C-115 so.
+
+**C-101 to C-114 The fourteen screens.** Covers R-001 and, by screen, R-095 (12, 13), R-096 (04), R-097 (06), R-098 (07),
+R-099 (08), R-100 (09), R-101 (14), R-102 (11), R-056, R-063 and R-064 (02, 05, 06, 11). Level 2. Exists: yes
+(screens-oracle.mjs; tests in screens.test.mjs). C-1nn judges picture nn: C-101 Now, C-102 one coordinator, C-103 a question,
+C-104 away, C-105 one session, C-106 refused calls, C-107 tokens, C-108 find, C-109 hand over, C-110 Now at 1000 px, C-111
+stop, C-112 one layer, C-113 every layer, C-114 older. Pass: every expected statement of that screen with its mark, as bound.
+
+**C-101.b What needs him is in view.** Covers R-001. Level 2. To build (ts-S8). Runs: the build on the screens fixture,
+1870 x 1050, Now. Pass: the block of what needs him (the headline and its buttons, or "No session is asking you a question")
+lies within the first 1,050 px of the page. Reasoning: Now is for seeing what needs him without scrolling (his words: "there
+has to be some efficient way of getting to those sessions"); picture 01 draws it first. It takes the place of C-027 on Now.
+
+**C-115 The status words.** Covers R-092. Level 2. Exists: yes (screens-oracle.mjs). Pass: on 01, 12, 13 and 14 the count of
+each word (working, asks you, stopped with no report, reported, new report, finished, not known) equals the oracle's.
+
+**C-116 Anyone's Claude Code.** Covers R-103, R-097, R-098. Level 2. To build (ts-S17, from the screen units' tests). Runs:
+each screen on a copy of the screens fixture with, in turn, the hook logs, the app's records, the state files and the briefs'
+token limits removed. Pass: 0 page errors and 0 panics; every statement the oracle rests on the removed source is not known
+or absent, never a value; the others as C-101 to C-114.
+
+#### The level-2 checks that judged the old screen
+Not confirmed by a run: `research-tree/build/tool-repair/tr-U15/LEVEL2-FAILING.md` did not exist when this was written, and
+level 2 was not run here; each id below comes from the requirement changes themselves. Their bodies are rewritten by the unit
+that builds the behaviour they judge; until then they fail on the new Now by design, never by a mechanism added to pass.
+- **C-001** rewritten. Steps 1 to 8 (a session open) stand. Steps 9 to 11 become: home is Now; the wheel far away changes the
+  layer (to 2 of N, then back to 1 of N) and the view stays Now. Reason: R-002 and R-011 as changed. Body (behaviour.mjs, the
+  fix group) by ts-S7, which builds the wheel on Now.
+- **C-002** rewritten. On Now the step control changes the layer and `state().level` stays 0; the four views are reached from
+  a session's page (One session, Its files) and by keys (Hooks, All sessions), with the wanted states as before from there.
+  Reason: R-002 as changed. Body (fp-page.mjs) by ts-S7.
+- **C-012** rewritten. (a) stands with a session's page open; (b) to (d) on Now: the wheel changes the layer and never opens
+  Hooks or two sessions; the between-two rule (R-012) holds with a session's page open. Reason: R-011 as changed. Body by ts-S7.
+- **C-021** rewritten. The baseline's view-0 states (the old All sessions page) are not judged against the old picture's sets;
+  Now's content is judged by C-101, C-112 to C-115; the states of views 1 to 3 stand. Reason: R-001 as changed (the approved
+  Now draws titles, not codes, by layers). Body (page.mjs) by ts-S7.
+- **C-027** retired (`checks/accepted.json`, r58-1014): its floor was the old tool's page height (1,572 px), a floor copied
+  from the old tool on a page that is replaced; C-101.b takes its place with a floor from the picture and the use.
+- **C-060** rewritten. On the screens fixture: Q1 what needs you now; Q2 what is working; Q3 what happened while you were
+  away; Q4 which calls were refused and did they pass later; Q5 find the session about the lost genetics texts typed with a
+  wrong letter, and open it. Pass as before. Reason: R-001 as changed.
+- **C-061** rewritten. He sees the first working build beside the fourteen pictures
+  (`docs/program/session-tool-picture-2026-12-08/shots/`). Reason: R-001.
+- **C-062** rewritten. (a) 0 table elements on the replay page (Now and the four views), as before; the two tables he approved
+  (05 helpers, 06 a refusal group) are judged by C-105 and C-106, and no table has sessions as rows and hooks as columns.
+  (b) as before, with the fourteen pictures as the approved reference. Reason: R-063 as changed.
+- **FM-01.picture, OneWord** (fm-more.mjs): a session box holds one of R-092's words as changed (`STATUS_WORDS`,
+  first-page-oracle.mjs). Reason: R-092 as changed.
+- C-030, C-031, C-090 and FM-01.data are unchanged: they compare the reader's facts, and the first-page oracle of 1 December
+  keeps its old six words as a record.
 
 ## 4. Reference screenshots (for a person; never pixel targets)
 
@@ -664,6 +745,10 @@ Pass: at least two levels reached; below the group view a path back; only the op
 | C-064 | R-021 | 1, 2 | a person |
 | C-070 | R-080 | per entry | to build |
 | C-081 to C-086 | R-081 to R-086 | 2 | bodies built (pv-plan.mjs); run at level 2's gate |
+| C-101 to C-114 | R-001, R-056, R-063, R-064, R-095 to R-102 | 2 | yes (screens-oracle.mjs); no screen exists yet |
+| C-101.b | R-001 | 2 | to build (ts-S8) |
+| C-115 | R-092 | 2 | yes (screens-oracle.mjs) |
+| C-116 | R-097, R-098, R-103 | 2 | to build (ts-S17) |
 owner: r58-0039
 
 54 checks: 49 run by the script, 4 by a person (C-060, C-061, C-063, C-064), and C-062 half by each. 23 exist today, at
@@ -671,6 +756,9 @@ least in part, as code that drives today's tool or its hooks (C-001 to C-020, C-
 or fail by themselves (C-001 to C-004, C-020, and C-050's tests). The other 31 are to build or are a person's.
 Added 2026-12-08: C-053 (run by the script), 55 checks.
 owner: r58-1010
+Added 2026-12-08 (ts-S1): C-101 to C-116 and C-101.b, 72 checks; C-027 retired (accepted.json); C-001, C-002, C-012, C-021,
+C-060, C-061 and C-062 rewritten (section 3.J).
+owner: r58-1012
 
 ## 7. Tokens
 `node research-tree/build/tools/tokens-self.mjs "RSRS"`, run as the last step of this helper:

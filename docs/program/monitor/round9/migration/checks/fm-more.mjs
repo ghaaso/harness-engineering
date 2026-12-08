@@ -1,5 +1,6 @@
 // The bodies of the failure-mode checks that fm.mjs listed as "check body not written" (RCHK2). fm.mjs looks each id up here.
 // Each fails with "not installed" or "not built" until the toolchain, the workspace or the program it needs exists.
+import { STATUS_WORDS } from './first-page-oracle.mjs';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -80,7 +81,7 @@ export const RETIRED = [
     srs: 'R-007 as changed (lines only for started, took over, a failure and the picked file\'s links), R-001', judged: 'FewerLines here (R-007 (a)); each line\'s kind by fp-B2\'s view-0 sets and the picture test StarterLines' },
 ];
 const OLD_WORD = /^(working|quiet( \d+ min)?|ended( \d\d:\d\d)?|waits for you( · \d+ min)?|finished|abandoned|not known)$/;
-const WORDS = ['working', 'waits for you', 'quiet', 'finished', 'abandoned', 'not known'];
+const WORDS = STATUS_WORDS;                                   // R-092 as changed 2026-12-08 (owner: r58-1012): OneWord judges the screens' words
 const normText = (t) => String(t).replace(/\s+/g, ' ').trim();
 // js, wasm: the frozen and the Wasm sets; j: pictureSets().judge. Pure, so a planted case can be judged.
 // The property checks, per replay layout (each from an SRS line of RETIRED):
