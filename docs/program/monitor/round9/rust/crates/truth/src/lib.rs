@@ -72,6 +72,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod said;
+
 /// A fact with how it is known. The only way to the value is a `match` with an arm for `NotKnown`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "how")]
@@ -147,6 +149,13 @@ impl<T> Known<T> {
     /// What the fact rests on, without its value: the record under a statement (`Statement::under`).
     pub fn ground(&self) -> Known<()> {
         self.as_ref().map(|_| ())
+    }
+
+    /// Whether the data given to the page did not carry the fact (`Why::NotSent`). A field of the screens' data that is
+    /// not sent is left out of the JSON, so data made before the field existed and data that does not fill it read the
+    /// same: not known.
+    pub const fn is_not_sent(&self) -> bool {
+        matches!(self, Self::NotKnown { why: Why::NotSent })
     }
 }
 
@@ -264,6 +273,25 @@ pub enum Rule {
     /// lists the facts under it.
     #[serde(rename = "counted from the facts under it")]
     CountedFromFacts,
+    /// Stopped with no report: its last turn ended with no report after it, a plan step was in progress, and nothing
+    /// it started works (R-092).
+    #[serde(rename = "its last turn ended with no report")]
+    EndedWithNoReport,
+    /// Reported: its last turn ended with a report (R-092).
+    #[serde(rename = "its last turn ended with a report")]
+    EndedWithAReport,
+    /// New report: written while no message came from him in the project, and not marked seen since (R-092).
+    #[serde(rename = "no message from you in the project since")]
+    NoMessageFromYouSince,
+    /// What a refused call was followed by: the next allowed call of the same session (R-097).
+    #[serde(rename = "the next allowed call of the same session")]
+    NextAllowedCall,
+    /// The stretch while he was away: between his last two messages in the project, or from his last to now (R-096).
+    #[serde(rename = "between your messages")]
+    BetweenYourMessages,
+    /// A hit of find: the words typed matched a word of its title, first message or last report (R-099).
+    #[serde(rename = "matched the words you typed")]
+    MatchedYourWords,
 }
 
 impl Rule {
@@ -283,6 +311,12 @@ impl Rule {
             Self::JustStopped => "just stopped",
             Self::LeftUnfinished => "left unfinished",
             Self::CountedFromFacts => "counted from the facts under it",
+            Self::EndedWithNoReport => "its last turn ended with no report",
+            Self::EndedWithAReport => "its last turn ended with a report",
+            Self::NoMessageFromYouSince => "no message from you in the project since",
+            Self::NextAllowedCall => "the next allowed call of the same session",
+            Self::BetweenYourMessages => "between your messages",
+            Self::MatchedYourWords => "matched the words you typed",
         }
     }
 }
@@ -303,6 +337,39 @@ pub enum Why {
     NoRecordByThen { at_ms: f64 },
     /// The data given to the page did not carry the fact.
     NotSent,
+    /// The source the fact rests on is not on this machine: a Claude Code without the desktop app, the owner's hook
+    /// logs or his briefs (R-103).
+    SourceAbsent { source: Source },
+}
+
+/// A source of facts that only some set-ups have (R-103; TOOL-SCREENS-STATE.md, "Absent on another machine").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    /// The desktop app's own records of its sessions (`claude-code-sessions/**/local_*.json`).
+    AppRecords,
+    /// The desktop app's tools written into a session file: reports and questions (`wrap_up`), plans (`update_plan`),
+    /// the plan's meter (`get_usage`). A Claude Code in a terminal has none.
+    AppTools,
+    /// Hook logs of the repository's own hooks (`.claude/logs/*.jsonl`).
+    HookLogs,
+    /// A brief that states a token cap (`token limit N M` in a first message).
+    Briefs,
+    /// The tool's own record of what he marked seen.
+    SeenRecord,
+}
+
+impl Source {
+    /// The source in plain words, as a screen names what it could not read.
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::AppRecords => "the desktop app's records",
+            Self::AppTools => "the desktop app's reports, plans and meter",
+            Self::HookLogs => "hook logs",
+            Self::Briefs => "briefs that state a cap",
+            Self::SeenRecord => "the record of what you marked seen",
+        }
+    }
 }
 
 /// A session's status word (R-092). "Not known" is not a status: it is [`Known::NotKnown`].

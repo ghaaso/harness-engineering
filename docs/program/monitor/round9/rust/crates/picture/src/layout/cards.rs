@@ -63,6 +63,7 @@ fn why_words(why: &truth::Why) -> &'static str {
         truth::Why::RecordsDisagree { .. } => "the records disagree",
         truth::Why::NoRecordByThen { .. } => "no record by then",
         truth::Why::NotSent => "the data did not carry it",
+        truth::Why::SourceAbsent { source } => source.words(),
     }
 }
 

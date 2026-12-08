@@ -22,3 +22,11 @@ every other node, field and the over layer is still compared with draw.js on eve
 
 The test count does not fall: `layout_tree.rs`, `layout_cards.rs` and `layout_lines.rs` each keep their unit's test,
 which now runs what is left of the parity and its unit's property checks. Each also gains one test per property check.
+
+## Retired by the hooks repair (ts-F3, tt2-0001)
+
+| Retired class (where it was compared) | His finding that changes it | Judged now by |
+|---|---|---|
+| `layout_group.rs`, `group_matches_draw_js_on_every_layout`: the hook boxes, their order and captions against draw.js's fixed ten hooks (`GROUPS`) | tt2-0001 (the hooks shown with a session are the ones its own project sets up; no fixed ten boxes, a project without hooks says so) | The ten tests of `crates/reader/tests/hooks_set.rs` (five) and `crates/picture/tests/hooks_set.rs` (five): no hooks said in plain words, other names grouped by Claude Code's event, the user's hooks marked as the user's, a hook only fired in the transcript drawn as fired, another repository's hooks never drawn |
+
+Nothing else was retired by this repair.

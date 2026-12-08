@@ -158,6 +158,26 @@ pub struct Session {
     /// it ([`SessionFiles::owners`]). `None` where none or several name it: the file is its own session (R-090: a join is
     /// never guessed from tags, names or times). Set when the day is read, never by the data's session itself.
     pub joined: Option<String>,
+    /// Every file it or its helpers wrote by a call, by path, whatever project it lies in (the reader's `wrote`;
+    /// recorded in its transcript). Empty when the data carries none.
+    pub wrote: Vec<PathUse>,
+    /// Every file or folder it or its helpers read by a call (`Read`, `Grep`, `Glob`), by path (the reader's `read`).
+    pub read: Vec<PathUse>,
+}
+
+/// One path a session read or wrote by calls, as the reader joins them: the path as the first call gave it, the first
+/// and the last call (minutes), how many calls, the first call's tool.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct PathUse {
+    pub path: String,
+    #[serde(default)]
+    pub start: f64,
+    #[serde(default)]
+    pub end: f64,
+    #[serde(default)]
+    pub n: f64,
+    #[serde(default)]
+    pub tool: String,
 }
 
 /// A session as the data writes it: `start` and `end` (`null` while it runs) where its times are known, else a
@@ -177,6 +197,10 @@ struct SessionWire {
     waits: Vec<Wait>,
     #[serde(default)]
     hooks: Option<SessionHooks>,
+    #[serde(default)]
+    wrote: Vec<PathUse>,
+    #[serde(default)]
+    read: Vec<PathUse>,
 }
 
 impl From<SessionWire> for Session {
@@ -191,6 +215,8 @@ impl From<SessionWire> for Session {
             waits: w.waits,
             hooks: w.hooks,
             joined: None,
+            wrote: w.wrote,
+            read: w.read,
         }
     }
 }
@@ -506,11 +532,13 @@ pub struct Config {
     pub places: BTreeMap<String, [f64; 2]>,
 }
 
-/// What the files view reads that does not change with the minute: `cfg.links` and `cfg.rw`.
+/// What the files view reads that does not change with the minute: `cfg.links`, and `rw`: each session's reads and
+/// writes by file, made from the session's own `read` and `wrote` lists ([`super::files::session_rw`]), never from a
+/// table frozen into the page.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct FileFacts {
     pub links: Links,
-    /// `cfg.rw(sessionId)`: per session, its files' reads and writes in their key order.
+    /// Per session, its files' reads and writes in their key order: a part id, or `path:` and the path.
     pub rw: BTreeMap<String, Vec<(String, ReadWrite)>>,
 }
 
@@ -522,7 +550,7 @@ pub struct FileUse {
 }
 
 /// Reads and writes of one file today (`rw[part]`).
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
 pub struct ReadWrite {
     #[serde(default)]
     pub read: f64,
@@ -548,4 +576,82 @@ pub struct Memory {
     pub widths: BTreeMap<String, f64>,
     /// `mem.rows`.
     pub rows: Option<f64>,
+}
+
+// ---- the screens of 8 December (R-092, R-095 to R-103; ts-S0's contract) -------------------------------------------
+
+/// What the screens read of the page's data (`/data.json`): its sessions with the screens' facts of each, and the
+/// screens' facts of the day. Read from the same JSON as [`Day`]; every field the data does not carry reads as not known
+/// (`Why::NotSent`), so data made before these fields existed still reads.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreensInput {
+    /// When the reader made the data (epoch ms), or not known.
+    #[serde(
+        default = "truth::not_sent",
+        rename = "madeMs",
+        deserialize_with = "made_of"
+    )]
+    pub made: Known<f64>,
+    /// Every session of the data, in its order.
+    #[serde(default)]
+    pub sessions: Vec<ScreenSession>,
+    /// The screens' facts of the day.
+    #[serde(flatten)]
+    pub day: truth::said::DaySaid,
+}
+
+/// Nothing sent: no sessions, and every fact not known (`Why::NotSent`).
+impl Default for ScreensInput {
+    fn default() -> Self {
+        Self {
+            made: truth::not_sent(),
+            sessions: Vec::new(),
+            day: truth::said::DaySaid::default(),
+        }
+    }
+}
+
+/// The data's `madeMs`, read where the reader writes it (the reader's own read, `Place::Read`).
+fn made_of<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Known<f64>, D::Error> {
+    let ms = Option::<f64>::deserialize(de)?;
+    Ok(match ms {
+        Some(at_ms) if at_ms.is_finite() => Known::recorded(
+            at_ms,
+            truth::Place::Read {
+                source: "the session store".to_owned(),
+                at_ms,
+            },
+        ),
+        _ => truth::not_sent(),
+    })
+}
+
+/// One session as the screens read it: who it is, its title, who started it, and the screens' facts of it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenSession {
+    pub id: String,
+    /// Its title as the data gives it (the reader writes the id when it has none).
+    #[serde(default)]
+    pub name: String,
+    /// Who started it, or not known.
+    #[serde(default = "truth::not_sent")]
+    pub starter: Known<Starter>,
+    /// The screens' facts of it.
+    #[serde(flatten)]
+    pub said: truth::said::SessionSaid,
+}
+
+impl ScreenSession {
+    /// A session with only its id: every fact not sent.
+    #[must_use]
+    pub fn new(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: String::new(),
+            starter: truth::not_sent(),
+            said: truth::said::SessionSaid::default(),
+        }
+    }
 }
