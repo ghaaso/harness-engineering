@@ -620,3 +620,42 @@ look 3, P2 2, S23 11, rest of S16 5.9 and the look's repairs: at least 367 M. To
 | ts-F7 one head | landed | 1.24 M (limit 5) | cfc5627d |
 | ts-F4, ts-F8 | running | | |
 | ts-S12, ts-S4, ts-S13, ts-S21 | running | | |
+
+**The top session's word, 18:0x UTC: the line moves to 400 M counted; nothing waits (P1, the look, its repairs, the rest of S16, P2, S23 last).**
+
+**Landed 18:23 to 18:27 UTC:** ts-F4 (B1 and the spacing) as ab9350fa, u/ts-F4 4a3eccad: a line goes by session, not file
+(a record naming any file joined into the parent's session counts); a row of children stays one row while the page is
+wide enough (boxes narrow 240 to 145 px, then the gap 26 to 9 px, then wrap; box to children 44 px, picture 13 shows 43);
+fail-first tests 1, 2, 4 in fp_now_layers.rs fail on 4afd394a and pass (3, not-known starter, passes on both as a guard);
+10.81 M (limit 12). ts-F8 (B2, drag) as 56c60007, u/ts-F8 53334d71: no top-left wall (drag and arrow keys); fixed things push
+only at the drop; `Page::camera` held still while a box is held, refit on letting go; glue.js no longer scrolls after the held
+box; `glue/tests/drag_anywhere.rs` 3 of 4 fail first, node `drag-scroll.test.mjs` fails first; two old wall tests rewritten;
+one call outside its row in glue/src/lib.rs; one FM-02 refusal (`.skip(`), line rewritten; 8.70 M (limit 8.3). ts-S12
+(screens 06 refused calls, 07 tokens) as 8920bf86 (u/ts-S12 3d9c64f4); 5.84 M (limit 11.9).
+**Queued with the lander at 18:27 UTC:** ts-S4 (b0cde0cc; older, olderNotKnown, find filled; cache layout 7; 4 fail-first
+tests; 10.90 M, limit 9.9; left `C:/rust-work/units/ts-S4-before`), ts-S21 (db9653bf; `reader::store_of` honours
+CLAUDE_CONFIG_DIR for reader, server and watcher; /fail takes any hook name; index.html hook groups from the data; 2 fail-first
+server tests; **server `a_hook_line_arrives_within_20_ms` fails, worst 26 ms with five cargo jobs running, not run on the
+base**: the lander may undo it; not done: /open outside home; 7.98 M, limit 8; left `ts-S21-before`, `target-ts-S21-before`),
+ts-S13 (ready file written; its builder still running at 18:27, 3.79 M of 8.9).
+
+**Meter 18:27 UTC: five-hour 99 % (reset 22:30 UTC), week 82 %.** Nothing starts before the reset. Counted at 18:27 UTC:
+268.2 + 0.38 + F5 8.81 + F7 1.24 + F4 10.81 + F8 8.70 + S12 5.84 + S4 10.90 + S21 7.98 + D6 9.6 = **332.5 M** of 400;
+running S13 (limit 8.9). B1, B2 and B3 have landed: P1 is due.
+
+**D6 returns at its window line, 18:28 UTC.** **Next, for the coordinator after D6 (after 22:30 UTC):** read the meter.
+(1) See ts-S4, ts-S21, ts-S13 land (`_landed` or `_failed`; a failed one gets one finisher sized to what is left: merge
+`build` in its own copy, its row's tests, ready file again; S21's 20 ms timing test run on the base too before judging it);
+count S13 (`"tool screens ts-S13 the find screen"`) and record each (journal, own prefix). (2) **P1** (the top session's
+order after tt2-0013): one helper, kind build, Sonnet, limit 2 M, described by what it builds ("build: tool screens ts-P1
+release program of the landed head"; name PLAN.md step 6.1 and wasm-note.md or the migration gate refuses it): rebuilds the
+Wasm pair (tool-screens/ts-S17/RESULTS.md lines 15-16), renews the stamp, lands it, and makes the plain release build into
+`C:/rust-work/ts-P1-program/`; no suite, no level 2, no measures; one line to "main"; the top session puts it on 7463.
+(3) Straight after the top session says it runs: **the look** (row `rust-plan/ts-F6.json`; analyse, Opus, limit 3 M; loads
+ux-audit then design-review SKILL.md with Read; starts nothing; opens http://127.0.0.1:7463/, drags a box, steps the
+layers, measures the smallest gaps against pictures 01, 12, 13, reads the head; `findings/F6-live-page.md` and `F6-shots/`;
+if it cannot open the page, its first line says so). Its breaking points become small repairs at once. (4) The rest of
+ts-S16 (row `ts-S16.json`; B3 and B1 have landed; also O on the key sheet and n over stopped sessions from ts-S15). (5) P2:
+the same release build into `C:/rust-work/ts-P2-program/`, one line to "main". (6) ts-S23 last, lane 1 (no lane variable;
+7449 free), as its row says. Line 400 M counted; say so before a unit that would cross it. Unused copy:
+`C:/rust-work/units/ts-F6` (made for the drag repair before its rename to ts-F8).
