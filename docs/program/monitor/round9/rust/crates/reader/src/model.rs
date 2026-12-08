@@ -17,6 +17,7 @@ use crate::status::HelperSpan;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use truth::said::{DaySaid, SessionSaid};
 
 // ---- the read step's output (input of the conversion) -------------------------------------------
 
@@ -302,6 +303,10 @@ pub struct ToolData {
     pub next_deadline_ms: Option<f64>,
     /// How much of the store and of the user's other data this read covers.
     pub scope: Scope,
+    /// What the screens of 8 December read of the day (R-096 to R-101), each field with how it is known; a field the read
+    /// does not fill is not sent and is left out of the JSON (times here are epoch ms).
+    #[serde(flatten)]
+    pub said: DaySaid,
 }
 
 /// A shown session.
@@ -334,6 +339,10 @@ pub struct Session {
     pub helpers: Vec<Helper>,
     /// The files it or its helpers wrote by a call, by path, whatever the parts index names (minutes, as every time here).
     pub wrote: Vec<Written>,
+    /// What the screens of 8 December read of it (R-092, R-095 to R-103), each field with how it is known; a field the
+    /// read does not fill is not sent and is left out of the JSON (times here are epoch ms).
+    #[serde(flatten)]
+    pub said: SessionSaid,
 }
 
 /// A file written by calls, as the page's data holds it.
