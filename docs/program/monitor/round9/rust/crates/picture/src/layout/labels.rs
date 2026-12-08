@@ -58,7 +58,7 @@ pub fn draw_file_labels(
     let tag = tree
         .focus
         .and_then(|i| tree.all.get(i))
-        .map_or("", |n| n.tag.as_str());
+        .map_or("", |n| n.shown());
     let m = ctx.measure;
     let sel = ctx.cfg.sel.as_str();
     let (n_lines, n_marked) = drawn;

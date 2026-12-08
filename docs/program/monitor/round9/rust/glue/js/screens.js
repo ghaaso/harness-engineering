@@ -45,6 +45,7 @@
     ['n, p', 'the next or the previous session that waits for you'],
     ['Space', 'play or pause the replay'],
     ['← →', 'a minute back or on in the replay; with a box in focus, move the box'],
+    ['O', 'older sessions: every older top session, newest first'],
     ['P', 'the plan view'],
     ['Tab', 'every box and control in turn; Enter opens it']
   ];

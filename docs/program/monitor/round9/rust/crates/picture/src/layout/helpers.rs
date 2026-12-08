@@ -7,7 +7,7 @@ use super::draw::{Attr, Layer, Seg, Tag, Val};
 use super::input::Helper;
 use super::js;
 use super::shapes::{TextSpec, colors, icon, text as put_text};
-use super::text::tw;
+use super::text::{fit, tw};
 use super::tree::{HelperSlot, Tree};
 use super::wall::Wall;
 use super::{Ctx, Out, Put};
@@ -395,7 +395,7 @@ pub fn draw_helpers(
     let tag = tree
         .focus
         .and_then(|i| tree.all.get(i))
-        .map_or("", |n| n.tag.as_str());
+        .map_or("", |n| n.shown());
     let my2 = (wall.y_a + lay.y_top) / 2.0;
     if !hs.is_empty() {
         let d = [
@@ -467,7 +467,14 @@ pub fn draw_helpers(
         );
         out.list.end();
     }
-    draw_labels(tag, hs, lay, parts, wall, out);
+    let title = fit(
+        ctx.measure,
+        &format!("Helpers of {tag}"),
+        14.5,
+        700.0,
+        TITLE_W,
+    );
+    draw_labels(&title, hs, lay, parts, wall, out);
     for e in parts {
         draw_part(e, out);
     }
@@ -501,9 +508,12 @@ fn draw_helper(h: Option<&Helper>, q: &HelperSlot, out: &mut Out) {
     out.list.end();
 }
 
+/// The most width the title of the helpers' label has before it is cut, in px.
+const TITLE_W: f64 = 260.0;
+
 /// `lab:helpers` and `lab:parts`.
 fn draw_labels(
-    tag: &str,
+    title: &str,
     hs: &[HelperSlot],
     lay: &HelperLayout,
     parts: &[PartSlot],
@@ -511,19 +521,18 @@ fn draw_labels(
     out: &mut Out,
 ) {
     let lab_x = -wall.wall_w / 2.0 - 16.0;
-    let title = format!("Helpers of {tag}");
     let head = (14.5, 700.0, colors::GREY);
     if hs.is_empty() {
         let at = (lab_x, lay.y_h - 26.0);
         put_plain(out, "lab:helpers", "lab", at, (260.0, 20.0));
-        put_t(out, (0.0, 14.0), &title, head, None, false);
+        put_t(out, (0.0, 14.0), title, head, None, false);
         let faint = (13.5, 400.0, colors::FAINT);
         put_t(out, (0.0, 44.0), "none started yet", faint, None, false);
         out.list.end();
     } else {
         let at = (lab_x, lay.y_h - 26.0);
         put_plain(out, "lab:helpers", "lab", at, (200.0, 20.0));
-        put_t(out, (0.0, 14.0), &title, head, None, true);
+        put_t(out, (0.0, 14.0), title, head, None, true);
         if hs.iter().any(|q| !q.run) {
             let y = 26.0 + if lay.two { 18.5 } else { HH / 2.0 + 4.5 };
             let faint = (13.0, 400.0, colors::FAINT);

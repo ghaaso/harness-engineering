@@ -104,11 +104,17 @@ fn the_box_started_by_a_session_not_on_show_says_so_and_has_no_line_from_him() -
             "at {w} px: RMTA's starter is not said as recorded and not on show: {about_rmta:?}"
         );
         assert!(
-            !list.iter().any(|s| text(s) == "RMTA started by you"),
+            !list.iter().any(|s| {
+                s.pointer("/about/session").and_then(Value::as_str) == Some("rmta")
+                    && text(s).ends_with(" started by you")
+            }),
             "at {w} px: a line from him comes to RMTA"
         );
         assert!(
-            list.iter().any(|s| text(s) == "MMSA started by you"),
+            list.iter().any(|s| {
+                s.pointer("/about/session").and_then(Value::as_str) == Some("mmsa")
+                    && text(s).ends_with(" started by you")
+            }),
             "at {w} px: no line from him to MMSA"
         );
     }

@@ -109,7 +109,7 @@ test('the footer of marks and the sheet of keys say what the pictures say', () =
   for (const w of ['read in a record', 'worked out by a named rule', 'not known', 'a session’s own words']) assert.ok(f.includes(w), w);
   assert.match(f, /data-keys[^>]*><kbd>\?<\/kbd> keys/);
   const k = Screens.keysHtml();
-  for (const key of ['?', 'Esc', '/', 'n, p', 'Tab']) assert.ok(k.includes('<kbd>' + key + '</kbd>'), key);
+  for (const key of ['?', 'Esc', '/', 'n, p', 'O', 'Tab']) assert.ok(k.includes('<kbd>' + key + '</kbd>'), key);
 });
 
 test('a screen with no renderer of its own draws every statement with its mark', () => {
