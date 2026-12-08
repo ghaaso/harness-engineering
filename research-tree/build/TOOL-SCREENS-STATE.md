@@ -747,3 +747,23 @@ time and side-chat line, picture 06's group titles (no field in `SessionSaid`). 
 Counted: 352.6 + 16.62 + D7 difference 1.26 = **370.5 M**; running R1 5, R2 5: 380.5; with P2 3 and S23 11: **394.5 M**, under
 400 with 5.5 M of room; helpers have run up to 2.8 times their limits, so a unit over its limit can cross the line: say so to
 the top session before ts-S23 if the counted sum then leaves under 11 M.
+
+**ts-R2 landed 23:2x UTC** (u/ts-R2 476a8019; record td7-0104; 4.60 M, limit 5): the box jumped at the drop (refit to 0.95 kept
+the first box's point, not the held one; glue.js now keeps the held point under the hand); **B4's cause:** the scroll-bar guard used
+offsetX/Y, which Edge measures from the picture's corner on a box, so presses on a scrolled stage were dropped; now measured from
+the stage's edge; cards.rs `now_face` shortens the last line by the chevron and mark. 3 fail-first tests.
+**ts-R1 committed** (u/ts-R1 c83f6826; 5.59 M, limit 5): B1 body class renamed `scr-head` (index.html 232, 926), B2 `__tool.state()`
+carries `view`, B3 a joined session listed once and the list follows the layer, (d) the head's away count rests on the stretch,
+(e) `overflow-wrap:anywhere` on Hand over, Refused, Away. **Its landing stopped on a text conflict** in
+`glue/js/page-parses.test.mjs` (23:06 UTC); **ts-R1 merge** started 23:2x UTC (build, Sonnet, limit 1.5 M; meter five-hour 44 %,
+week 88 %). Counted at 23:3x UTC: 352.6 + S16 16.62 + R2 4.60 + R1 5.59 + D7 difference 3.70 = **383.1 M**; with the merge 1.5,
+P2 3 and S23 11: **398.6 M of 400**. D7 at 12.69 M of its 14 M.
+
+**Next, for the coordinator after D7 (replaces D7's earlier Next):** read the meter. (1) See `_landed/ts-R1` (or `_failed`: its
+words to the top session; no second finisher without the top session, the line has 1.4 M of room); count `"tool screens ts-R1
+merge"`; record it. (2) **P2** at once (row `ts-P1.json` copied to `ts-P2.json`; `kit-unit start ts-P2`; build, Sonnet, limit 3 M; the
+prompt names rust-best-practices, wasm-note.md, PLAN.md step 6.1; folder target-ts-S0; program into `C:/rust-work/ts-P2-program/`;
+starts no copy); one line to "main"; the top session puts it on 7463 in place of 50048 (the owner's copy now draws nothing until P2).
+(3) **ts-S23 last**, lane 2 (`SESSION_TOOL_LANE=2`) on port 7464, as the earlier Next says. Its 11 M crosses 400 M if anything
+before it ran over: say so to the top session before starting it, with the counted sum. Owed: picture 02's last-record time and
+side-chat line and picture 06's group titles (no field in the data); ts-R1 and ts-R2 not seen in a browser (P2 then S23's shots).
