@@ -469,6 +469,18 @@ without their starter** (row `rust-plan/ts-F4.json`; build-invariant, Opus, 12 M
 `tool-screens/findings/F4-loose-boxes.md` first, nothing changed, then the repair with a test that fails today. It
 starts after S9, S11 and S15 have landed and before ts-S16.
 
+**ts-S11 landed 17:20 UTC as f2d7c89d** (u/ts-S11 7a8aaf2b, merge a433997e; record td5-0102): 6.71 M (limit 11.9).
+Picture 04 holds over R-092 (a report stays new until marked seen). Not done: the page reloading on `screens:seen`
+(index.html), per-entry open, "went on" entries, a stop's date.
+
+**His further words (tt2-0011, passed on by the top session):** "also some boxes are conjusted as fuck use the ui skills
+for this shit bro wtf also they are limited in a space i cant drag wherever tf i want". The look of ts-F4 is replaced by
+**ts-F5 the built screens on the live page** (row `rust-plan/ts-F5.json`; PLAN.md step 4.7, analyse, Opus, 8.4 M;
+ux-audit then design-review, once): (a) loose boxes, (b) crowding, (c) the drag bound, (d) the old head's switches and
+codes, (e) the rest, into `findings/F5-built-screens.md`, nothing changed. After S9 has landed; then the repairs as units
+by the files the causes name, each with a fail-first test, before ts-S16 and ts-S23. `ts-F4.json` stays as the layout
+repair's row, to be fitted to F5's findings.
+
 Rows written for the later units (limit = expected x 1.65, or as given): `rust-plan/ts-S12.json` (11.9 M, after S5),
 `ts-S4.json` (9.9 M, after S5), `ts-S13.json` (8.9 M, after S4), `ts-S16.json` (5.9 M, after S9), `ts-S21.json` (8 M,
 after S4 and S16: reader and index.html), `ts-S23.json` (run, step 4.8, 11 M, last). Copies are made at each start.
