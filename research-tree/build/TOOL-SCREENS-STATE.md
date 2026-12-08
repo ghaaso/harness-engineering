@@ -695,3 +695,11 @@ repairs the second-start test at its cause, runs the 20 ms test once alone; the 
 gate: "must name wasm-note.md (skill N of step 5.9)"; started again with it named). Meter 22:37 UTC: five-hour 17 %, week
 85 %. Memory 5.1 GB, disk 39 GB. Counted: 338.0 + P1 0.30 + D7 difference 3.46 = **341.8 M**; running limit 4: 345.8 M.
 The look's row `rust-plan/ts-F6.json` refitted: needs ts-P1, limit 3 M.
+
+**P1 runs for the owner (top session, 22:40 UTC):** 20804 closed; `C:/rust-work/ts-P1-program/session-tool.exe --port 7463`
+started as process 50048, lane 1, his real store (23 sessions). It is now the owner's copy: never stopped, its folder never
+touched. **Lane 1's one-copy port is held: ts-S23 runs in lane 2 (`SESSION_TOOL_LANE=2`) on port 7464.**
+Meter 22:4x UTC: five-hour 20 %, week 85 %. **The look (ts-F6) started 22:4x UTC** (analyse, Opus, limit 3 M; row
+`ts-F6.json`). The first start was refused by the design gate: "this start is design work (it names the skill ux-audit) but its
+prompt and brief do not name the table (fp1-0003); name both, so the helper loads the table's skills for its case"; started
+again with fp1-0003 and fp1-0002 named. Rule: 341.8 + S21 finisher 4 + look 3 = 348.8 M.
