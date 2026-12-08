@@ -430,7 +430,25 @@ target-ts-F1), `ts-S15.json` (build, Sonnet, 7.4 M, step 6.1, target-tr-U13); co
 D4 6.72 M. Sum: 195.03 + D4's spend since the top session's count (about 1.4 M) = about **196.4 M** counted; nothing
 running. Rule for the wave when it can start: 196.4 + 11.5 + 13.2 + 11.9 + 7.4 = 240.4 M, under 305.
 
-**Next, for whoever starts after the week's reset (10 December 06:00 UTC) or by a new word from him:** the four rows and
+### Coordinator D5 (a helper of the top session), from 17:04 UTC
+
+Description "orchestrate: tool screens build D5"; counting `"tool screens build D5"`; limit 14 M. By his words tt2-0008
+and tt2-0009 ("continue onwards please") the line is 305 M and the week's meter stops nothing. Meter at 17:05 UTC:
+five-hour 9 % (reset 22:00), week 69 % (reset 10 December 06:00). Disk 80 GB, memory 9.6 GB free; lander 17748 runs;
+`build` at 2b2b2d87.
+
+**Wave D5-1 started 17:06 UTC:** ts-S9 (build-invariant, Opus, 11.5 M), ts-S5 (build-invariant, Opus, 13.2 M), ts-S11
+(build, Sonnet, 11.9 M; picture 04 holds over R-092), ts-S15 (build, Sonnet, 7.4 M), in the copies D4 made. Rule: 196.4
++ D5 1.08 + 11.5 + 13.2 + 11.9 + 7.4 = 241.5 M, under 305.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| ts-S9 one coordinator | running | | |
+| ts-S5 tokens, caps, refusals | running | | |
+| ts-S11 away, hand over | running | | |
+| ts-S15 older, keys | running | | |
+
+**(D4's) Next, for whoever starts after the week's reset (10 December 06:00 UTC) or by a new word from him:** the four rows and
 copies above are ready; start them (prompt form of ts-S18's: kind and "tool screens ts-S<n>" in the description,
 Design case: build, SRS.md and FAILURE-MODES.md, the step and wasm-note.md, the token line, his words). Then S12 (after
 S5), S4 (after S5: reader files), S13 (after S4), S16 (after S9: lines.rs).
