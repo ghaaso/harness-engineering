@@ -778,3 +778,5 @@ draws and each screen opens from the head; one line to "main" when it is started
 Meter 23:1x UTC: five-hour 78 %, week 91 %. Disk 23 GB, memory 2.3 GB (under the brief's 4 GB; one builder alone, two jobs, because
 the owner's copy draws nothing until P2). **ts-P2 started 23:1x UTC** (build, Sonnet, limit 3 M, row `ts-P2.json`, copy
 `C:/rust-work/units/ts-P2` from 296471d6, folder target-ts-S0; stops if the disk would read under 21 GB). Rule: 384.8 + 3 = 387.8 M.
+**ts-P2 landed 23:1x UTC as 9fdb4e1c** (u/ts-P2 0acbc3bc; stamp test 6 of 6); program stands in `C:/rust-work/ts-P2-program/`
+(four exes); P2 tokens 0.50 M. One line to "main" sent. D7 tokens 16.96 M. Disk 22 GB.
