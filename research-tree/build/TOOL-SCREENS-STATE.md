@@ -370,7 +370,19 @@ a43f50f8; `_ready` empty.
 December 06:00 UTC). At 95 % nothing new starts. D4 counted 0.62 M. Sum: 177.81 + 0.62 = **178.43 M** of 205 M counted;
 nothing running.
 
-**Next, for the coordinator after the weekly reset (10 December 06:00 UTC).** ts-S18 first (row
+**The owner's word, 12:05 UTC: "Run them now" (tt2-0007; ts-S18 and ts-S17 only, past the 95 % line).** Meter at
+12:06: five-hour 32 %, weekly 95 %. Row `rust-plan/ts-S18.json` written, copy `C:/rust-work/units/ts-S18` made from
+a43f50f8 by `kit-unit start`. ts-S18 started (build, Sonnet, limit 3 M, step 6.1, wasm-note.md). Rule: 178.43 + D4 about
+1 + S18 3 + reserve 13 = 195.4 M, under 205. The paragraph below is superseded by this word.
+
+| Unit | State | Tokens | Landed as |
+|---|---|---|---|
+| ts-S18 the page's opening of screens | landed 12:05 UTC (index.html answers `screens:open`; glue/js/screens.js routes a built screen open and says any other is not built yet, R-094; fail-first test in screens.test.mjs; record td4-0100). Its hand-back went to the top session; the file `tool-screens/handback/ts-S18.md` is not on disk | 0.71 M (limit 3) | fb7d8ceb (u/ts-S18 291ce483) |
+| ts-S17 the closing run | **started** 12:1x UTC as kind run naming step 4.8 (Sonnet, limit 11 M; tt2-0007, tt2-0008), copy brought forward to fb7d8ceb, row `rust-plan/ts-S17.json` set to kind run. Meter before it: five-hour 36 %, weekly 96 %. Its results: `tool-screens/ts-S17/`, hand-back `tool-screens/handback/ts-S17.md` | | |
+
+Sum at ts-S17's start: 177.81 + D4 1.91 + S18 0.71 = **180.43 M** counted; + S17 11 + D4 rest 2 = 193.43 M, under 205.
+
+**(Superseded) Next, for the coordinator after the weekly reset (10 December 06:00 UTC).** ts-S18 first (row
 `rust-plan/ts-S18.json` in the form of `ts-S8.json`, copy from `build` a43f50f8, target-ts-F1 warm), then ts-S17 as kind
 run (row `rust-plan/ts-S17.json`, copy `C:/rust-work/units/ts-S17` made from a43f50f8, to be refreshed to ts-S18's
 landing). Rule then: 178.43 + S18 3 + S17 11 + its coordinator 2 = 194.43 M, under 205. If the run-kind start is
