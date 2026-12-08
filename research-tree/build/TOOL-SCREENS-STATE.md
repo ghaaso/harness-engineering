@@ -703,3 +703,9 @@ Meter 22:4x UTC: five-hour 20 %, week 85 %. **The look (ts-F6) started 22:4x UTC
 `ts-F6.json`). The first start was refused by the design gate: "this start is design work (it names the skill ux-audit) but its
 prompt and brief do not name the table (fp1-0003); name both, so the helper loads the table's skills for its case"; started
 again with fp1-0003 and fp1-0002 named. Rule: 341.8 + S21 finisher 4 + look 3 = 348.8 M.
+**ts-S16 started 22:5x UTC beside the look** (build, Sonnet, limit 5.9 M, row `ts-S16.json`; copy `C:/rust-work/units/ts-S16` from
+0775fd8e, folder target-ts-S0): titles in place of codes, plus the owed lines (reload on `screens:seen`; O on the key sheet, n
+over stopped sessions; picture 02's last-record time and side-chat line and picture 06's group titles only where the data holds
+them, else listed as owed with the missing field). Meter as read for the look (five-hour 20 %, week 85 %; not read again in its
+own message before this start). Memory 4.0 GB, disk 36 GB. Three helpers run (S21 finisher, look, S16). Rule: 348.8 + 5.9 =
+354.7 M.
