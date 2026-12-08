@@ -41,3 +41,7 @@ carries the session that started it.
 On the program with the new screens, opened at port 7463:
 
 "By the way, I opened that open local hosted page, and it still had orphan nodes there. So I think the algorithm is still not up to par. It might still be shitty. If I'm wrong, let me know."
+
+## 6. Crowded boxes, dragging confined, use the UI skills (typed to the top session tool-top2, about 17:20 UTC; record tt2-0011)
+
+"also some boxes are conjusted as fuck use the ui skills for this shit bro wtf also they are limited in a space i cant drag wherever tf i want"

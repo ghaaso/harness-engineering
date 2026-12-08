@@ -573,3 +573,8 @@ of it start a successor" (record r58-1014).
   ts-S11 running. **Meter at about 17:17: five-hour 73 % (9 % at 17:04), week 76 % (69 % at 17:04): the windows fill
   several times faster than this morning; why is not known.** D5 told to stop starts at 90 % of the five-hour window
   and carry on after its reset at 22:00 UTC.
+- 17:20 (clock read): his words on crowded boxes, dragging confined to a space, and the UI skills (record tt2-0011;
+  OWNER-WORDS section 6). What follows by the skills table (fp1-0003): after a build, once, ux-audit on the live page
+  then design-review. Given to D5 by message as unit ts-F5, which takes ts-F4's look with it: one pass with the two
+  skills on the live page on his real store (loose boxes, crowding, the drag limit, the old switches beside the new
+  head), findings in `tool-screens/findings/F5-built-screens.md`, then repair units by the files the causes name.
