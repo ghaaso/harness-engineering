@@ -529,7 +529,7 @@ fn starter_name(ctx: &Ctx<'_>, id: &str) -> String {
         .iter()
         .find(|s| s.id == id)
         .map(|s| {
-            if layered(ctx) {
+            if layered(ctx) || ctx.cfg.titles {
                 s.name.as_str()
             } else {
                 s.tag.as_str()
@@ -803,25 +803,27 @@ pub fn card(ctx: &Ctx<'_>, n: &SessionNode, bx: Option<&WorkBox>, list: &mut Dra
             (Attr::StrokeWidth, Val::Num(sw)),
         ],
     );
-    let tg_w = tw(m, &n.tag, 13.5, 700.0) + 16.0;
-    rect(
-        list,
-        &[
-            (Attr::X, Val::Num(10.0)),
-            (Attr::Y, Val::Num(9.0)),
-            (Attr::Width, Val::Num(js::r1(tg_w))),
-            (Attr::Height, Val::Num(23.0)),
-            (Attr::Rx, Val::Num(6.0)),
-            (Attr::Fill, Val::Str(chip)),
-        ],
-    );
-    label(
-        list,
-        (10.0 + tg_w / 2.0, 25.5),
-        &n.tag,
-        (13.5, 700.0, "#fff"),
-        Some("middle"),
-    );
+    if !ctx.cfg.titles {
+        let tg_w = tw(m, &n.tag, 13.5, 700.0) + 16.0;
+        rect(
+            list,
+            &[
+                (Attr::X, Val::Num(10.0)),
+                (Attr::Y, Val::Num(9.0)),
+                (Attr::Width, Val::Num(js::r1(tg_w))),
+                (Attr::Height, Val::Num(23.0)),
+                (Attr::Rx, Val::Num(6.0)),
+                (Attr::Fill, Val::Str(chip)),
+            ],
+        );
+        label(
+            list,
+            (10.0 + tg_w / 2.0, 25.5),
+            &n.tag,
+            (13.5, 700.0, "#fff"),
+            Some("middle"),
+        );
+    }
     card_status(ctx, n, bx, &known, list);
     let mut ty = 52.0;
     let title_fill = if working || waiting {
@@ -1032,14 +1034,20 @@ pub fn pill(ctx: &Ctx<'_>, n: &SessionNode, list: &mut DrawList) {
     );
     pill_mark(list, n, &known);
     let tc = if going(st) { colors::INK } else { colors::GREY };
-    label(list, (10.0 + n.mark, 17.8), &n.tag, (13.0, 700.0, tc), None);
-    label(
-        list,
-        (10.0 + n.mark + tw(m, &n.tag, 13.0, 700.0) + 7.0, 17.8),
-        &n.title_fit,
-        (13.0, 400.0, colors::GREY),
-        None,
-    );
+    let mut tx = 10.0 + n.mark;
+    if ctx.cfg.titles {
+        label(list, (tx, 17.8), &n.title_fit, (13.0, 600.0, tc), None);
+    } else {
+        label(list, (tx, 17.8), &n.tag, (13.0, 700.0, tc), None);
+        tx += tw(m, &n.tag, 13.0, 700.0) + 7.0;
+        label(
+            list,
+            (tx, 17.8),
+            &n.title_fit,
+            (13.0, 400.0, colors::GREY),
+            None,
+        );
+    }
     if fails {
         open_failed(list, n);
         rect(
@@ -1109,9 +1117,10 @@ pub fn quote_tip(ctx: &Ctx<'_>, n: &SessionNode, bx: Option<&WorkBox>) -> String
     let known = card_known(ctx, n, bx);
     let word = status_word(&known).map_or("not known", Status::word);
     let how = how_known(&known);
-    if layered(ctx) {
-        // Now draws titles, never codes (R-001 as changed): the pop-up names the session by its title alone
-        return format!("{} · {word}, {how}", n.name);
+    if layered(ctx) || ctx.cfg.titles {
+        // titles, never codes (R-001 as changed): the pop-up names the session by its title alone
+        let who = if ctx.cfg.titles { n.shown() } else { &n.name };
+        return format!("{who} · {word}, {how}");
     }
     let holder = bx
         .and_then(|b| ctx.day.sessions.get(b.holder))

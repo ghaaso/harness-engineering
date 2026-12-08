@@ -541,6 +541,10 @@ pub struct Config {
     /// layouts). The layout clamps it to 1..=N.
     #[serde(default)]
     pub layer: Option<u32>,
+    /// Sessions are named by their titles in every drawn word (R-001 as changed: titles in place of codes); the code
+    /// stays the key of a click, a mark and a line. Off lays the words out as the frozen layouts have them.
+    #[serde(default)]
+    pub titles: bool,
 }
 
 /// What the files view reads that does not change with the minute: `cfg.links`, and `rw`: each session's reads and

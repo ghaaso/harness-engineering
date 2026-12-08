@@ -9,7 +9,7 @@ use super::hits::{Bounds, BoxKind, HitBox, HookAnchor, SessAnchor};
 use super::input::{Level, Memory};
 use super::js;
 use super::shapes::{TextSpec, check, colors, dia, tag_w, text as put_text, tri};
-use super::text::{dur, tw};
+use super::text::{MeasureText, dur, fit, tw};
 use super::tree::Tree;
 use super::{Ctx, Out, Put, uniq};
 use super::{HOOKS_SOURCE, Readings, SECONDS};
@@ -81,6 +81,8 @@ pub struct GateRows {
     pub refused: Vec<String>,
     pub passed: Vec<String>,
     pub earlier: Vec<String>,
+    /// The words that name each session of the rows, by its code (the rows hold the codes, which are keys).
+    pub names: std::collections::BTreeMap<String, String>,
 }
 
 /// One hook on the wall (`gates[h]`).
@@ -247,7 +249,47 @@ const ROWS: [(RowKind, &str); 4] = [
     (RowKind::Earlier, "failed earlier"),
 ];
 
+/// The most width a session's name has on a chip of a hook's row before it is cut, in px.
+const CHIP_NAME_W: f64 = 150.0;
+
+/// The widest a hook's chips run on one line of a row before they go on to the next, in px (titles are wider than codes).
+const CHIP_LINE_W: f64 = 500.0;
+
+/// The chips of one row, one line each: `(code, what the chip says, its width)`. The frozen layouts (titles off) keep
+/// one line; with titles on, a chip that would pass `CHIP_LINE_W` starts the next line.
+fn chip_lines(
+    ctx: &Ctx<'_>,
+    rows: &GateRows,
+    tags: &[String],
+    lead: f64,
+) -> Vec<Vec<(String, String, f64)>> {
+    let m = ctx.measure;
+    let mut lines: Vec<Vec<(String, String, f64)>> = vec![Vec::new()];
+    let mut x = lead;
+    for t in tags {
+        let chip = rows.chip(m, t);
+        let w = tag_w(m, &chip);
+        let full = ctx.cfg.titles && x + w > CHIP_LINE_W && x > lead;
+        if full {
+            lines.push(Vec::new());
+            x = lead;
+        }
+        if let Some(line) = lines.last_mut() {
+            line.push((t.clone(), chip, w));
+        }
+        x += w + 5.0;
+    }
+    lines
+}
+
 impl GateRows {
+    /// What the chip of the session with this code says: its name, cut to the chip's width, else the code.
+    fn chip(&self, m: &dyn MeasureText, tag: &str) -> String {
+        self.names
+            .get(tag)
+            .map_or_else(|| tag.to_string(), |s| fit(m, s, 12.5, 700.0, CHIP_NAME_W))
+    }
+
     fn of(&self, kind: RowKind) -> &[String] {
         match kind {
             RowKind::Failed => &self.failed,
@@ -432,6 +474,9 @@ fn collect_rows(ctx: &Ctx<'_>, tree: &mut Tree, gates: &mut [Gate]) {
         if skip {
             continue;
         }
+        let shown = node
+            .and_then(|i| tree.all.get(i))
+            .map_or_else(|| x.tag.clone(), |n| n.shown().to_string());
         let mut m: Vec<(String, String)> = Vec::new();
         for h in ctx.cfg.hook_pass.get(&x.id).into_iter().flatten() {
             set_result(&mut m, h, "passed");
@@ -451,6 +496,7 @@ fn collect_rows(ctx: &Ctx<'_>, tree: &mut Tree, gates: &mut [Gate]) {
             let Some(gate) = gates.iter_mut().find(|g| g.id == *h) else {
                 continue;
             };
+            gate.rows.names.insert(x.tag.clone(), shown.clone());
             match result_of(res) {
                 Some(HookResult::Passed) => gate.rows.passed.push(x.tag.clone()),
                 Some(HookResult::Refused) => gate.rows.refused.push(x.tag.clone()),
@@ -476,6 +522,7 @@ fn collect_rows(ctx: &Ctx<'_>, tree: &mut Tree, gates: &mut [Gate]) {
                     && !g.rows.failed.contains(&n.tag)
                 {
                     g.rows.earlier.push(n.tag.clone());
+                    g.rows.names.insert(n.tag.clone(), n.shown().to_string());
                 }
             }
         }
@@ -513,12 +560,13 @@ fn size_gates(ctx: &Ctx<'_>, mem: &mut Memory, wall: &mut Wall) {
             if tags.is_empty() {
                 continue;
             }
-            rows += 1.0;
-            let mut rw = 12.0 + 18.0 + tw(m, word, 13.0, 600.0) + 8.0;
-            for t in tags {
-                rw += tag_w(m, t) + 5.0;
+            let lead = 12.0 + 18.0 + tw(m, word, 13.0, 600.0) + 8.0;
+            let lines = chip_lines(ctx, &g.rows, tags, lead);
+            rows += js::num(lines.len());
+            for line in &lines {
+                let rw = lead + line.iter().map(|(_, _, cw)| cw + 5.0).sum::<f64>();
+                w = js::max(w, rw + 7.0);
             }
-            w = js::max(w, rw + 7.0);
         }
         if let Some(line) = state_line(g) {
             w = js::max(w, tw(m, &line, 13.0, 400.0) + 26.0);
@@ -960,7 +1008,13 @@ fn event_of(kind: RowKind) -> Option<&'static str> {
 }
 
 /// One tag chip of a row at `(x, ry, w)`, wrapped in its event group when it opens something.
-fn draw_chip_tag(kind: RowKind, g: &Gate, t: &str, at: (f64, f64, f64), out: &mut Out) {
+fn draw_chip_tag(
+    kind: RowKind,
+    g: &Gate,
+    (t, said): (&str, &str),
+    at: (f64, f64, f64),
+    out: &mut Out,
+) {
     let (x, ry, w) = at;
     let ev = event_of(kind);
     if let Some(ev) = ev {
@@ -1013,7 +1067,7 @@ fn draw_chip_tag(kind: RowKind, g: &Gate, t: &str, at: (f64, f64, f64), out: &mu
     label(
         out,
         (x + w / 2.0, ry + 15.4),
-        t,
+        said,
         (12.5, 700.0, tag_fill),
         Some("middle"),
     );
@@ -1023,7 +1077,7 @@ fn draw_chip_tag(kind: RowKind, g: &Gate, t: &str, at: (f64, f64, f64), out: &mu
 }
 
 /// One row of a hook (the mark, the word, one chip per tag) at height `ry`.
-fn draw_row(ctx: &Ctx<'_>, g: &Gate, kind: RowKind, word: &str, ry: f64, out: &mut Out) {
+fn draw_row(ctx: &Ctx<'_>, g: &Gate, kind: RowKind, word: &str, ry: f64, out: &mut Out) -> usize {
     let m = ctx.measure;
     let (x0, cy) = (12.0_f64, ry + 11.0);
     match kind {
@@ -1044,12 +1098,18 @@ fn draw_row(ctx: &Ctx<'_>, g: &Gate, kind: RowKind, word: &str, ry: f64, out: &m
         (13.0, 600.0, word_fill),
         None,
     );
-    let mut x = x0 + 18.0 + tw(m, word, 13.0, 600.0) + 8.0;
-    for t in g.rows.of(kind) {
-        let w = tag_w(m, t);
-        draw_chip_tag(kind, g, t, (x, ry, w), out);
-        x += w + 5.0;
+    let lead = x0 + 18.0 + tw(m, word, 13.0, 600.0) + 8.0;
+    let lines = chip_lines(ctx, &g.rows, g.rows.of(kind), lead);
+    let mut y = ry;
+    for line in &lines {
+        let mut x = lead;
+        for (t, chip, w) in line {
+            draw_chip_tag(kind, g, (t, chip), (x, y, *w), out);
+            x += w + 5.0;
+        }
+        y += 25.0;
     }
+    lines.len()
 }
 
 /// The line under a hook's name when it has no rows: where it is set up, and whether it fired (`not fired today`,
@@ -1102,8 +1162,8 @@ fn draw_full(ctx: &Ctx<'_>, g: &Gate, out: &mut Out) {
         if g.rows.of(kind).is_empty() {
             continue;
         }
-        draw_row(ctx, g, kind, word, ry, out);
-        ry += 25.0;
+        let used = draw_row(ctx, g, kind, word, ry, out);
+        ry += 25.0 * js::num(used);
     }
 }
 

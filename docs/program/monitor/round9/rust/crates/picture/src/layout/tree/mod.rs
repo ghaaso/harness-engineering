@@ -44,6 +44,9 @@ pub struct SessionNode {
     pub id: String,
     pub tag: String,
     pub name: String,
+    /// The words that name it in the picture: its title (R-001 as changed), or empty where the layout is the frozen
+    /// one and its code names it. The code stays the key of every click, mark and line.
+    pub label: String,
     /// Its start; `None` when its times are not known (R-090): no time is written for it.
     pub start: Option<f64>,
     /// `working`, `waiting`, `quiet` or `ended`.
@@ -178,7 +181,42 @@ const BAND_P: f64 = 14.0;
 /// How much taller a band grows for each further line of its words.
 const BAND_LINE: f64 = 24.0;
 
+impl SessionNode {
+    /// The words that name this session in a drawn text or a tip.
+    #[must_use]
+    pub fn shown(&self) -> &str {
+        if self.label.is_empty() {
+            &self.tag
+        } else {
+            &self.label
+        }
+    }
+}
+
+/// The words that name a session of the day in a drawn text: its title when the layout draws titles (a session
+/// without one is said to have none), else its code.
+#[must_use]
+pub fn label_of(ctx: &Ctx<'_>, s: &super::input::Session) -> String {
+    if !ctx.cfg.titles {
+        return s.tag.clone();
+    }
+    if s.name.trim().is_empty() {
+        "A session with no title".to_string()
+    } else {
+        s.name.clone()
+    }
+}
+
 impl Tree {
+    /// The words that name the session with this code; the code itself where the tree does not hold it.
+    #[must_use]
+    pub fn label_of_tag<'a>(&'a self, tag: &'a str) -> &'a str {
+        self.all
+            .iter()
+            .find(|n| n.tag == tag)
+            .map_or(tag, SessionNode::shown)
+    }
+
     /// A node's number by a reader; `0` for an index that is not there (draw.js would read `undefined`).
     fn val(&self, i: usize, f: fn(&SessionNode) -> f64) -> f64 {
         self.all.get(i).map_or(0.0, f)
@@ -293,6 +331,11 @@ fn select_opened(ctx: &Ctx<'_>, opened: &[BoxId]) -> Tree {
             id: s.id.clone(),
             tag: s.tag.clone(),
             name: s.name.clone(),
+            label: if cfg.titles {
+                label_of(ctx, s)
+            } else {
+                String::new()
+            },
             start: s.times.start(),
             open: matches!(state.as_str(), "working" | "waiting" | "quiet"),
             state,
@@ -450,8 +493,12 @@ pub fn size_pill(ctx: &Ctx<'_>, n: &mut SessionNode) {
     } else {
         0.0
     };
-    n.pill_w =
-        10.0 + n.mark + tw(m, &n.tag, 13.0, 700.0) + 7.0 + tw(m, &n.title_fit, 13.0, 400.0) + 11.0;
+    let code_w = if ctx.cfg.titles {
+        0.0
+    } else {
+        tw(m, &n.tag, 13.0, 700.0) + 7.0
+    };
+    n.pill_w = 10.0 + n.mark + code_w + tw(m, &n.title_fit, 13.0, 400.0) + 11.0;
     n.badge_w = if n.unseen_fail_names.is_empty() {
         0.0
     } else {
@@ -1502,7 +1549,13 @@ fn band_words(ctx: &Ctx<'_>, b: &Band, room: f64) -> BandWords {
                 .iter()
                 .any(|w| w.0 <= g.from + 10.0 && w.1 >= g.to - 10.0)
         })
-        .map(|s| s.tag.as_str())
+        .map(|s| {
+            if ctx.cfg.titles {
+                s.name.as_str()
+            } else {
+                s.tag.as_str()
+            }
+        })
         .collect();
     if !waited.is_empty() {
         let wt = format!("{} waited for you", waited.join(", "));

@@ -5,7 +5,7 @@
 use super::draw::{Attr, Tag, Val};
 use super::js;
 use super::shapes::{TextSpec, colors, icon, tag_w, text as put_text};
-use super::text::{tw, wrap};
+use super::text::{MeasureText, fit, tw, wrap};
 use super::tree::{SessionNode, Tree};
 use super::wall::Wall;
 use super::{Ctx, Out, Put, uniq};
@@ -19,8 +19,24 @@ pub struct SharedPart {
     pub name: String,
     pub group: String,
     pub file: Option<String>,
+    /// The codes of the sessions that touch it: the keys.
     pub tags: Vec<String>,
+    /// The words that name those sessions, one for each code.
+    pub shown: Vec<String>,
     pub run: bool,
+}
+
+/// The most width one session's name has on a part's chip before it is cut, in px.
+const CHIP_W: f64 = 130.0;
+
+impl SharedPart {
+    /// What each chip of the part says, cut to the chip's width.
+    fn chips(&self, m: &dyn MeasureText) -> Vec<String> {
+        self.shown
+            .iter()
+            .map(|s| fit(m, s, 12.5, 700.0, CHIP_W))
+            .collect()
+    }
 }
 
 /// One helper of a session in its row (`q` of draw.js).
@@ -81,6 +97,7 @@ fn collect(ctx: &Ctx<'_>, tree: &Tree) -> (Vec<SharedPart>, Vec<Row>) {
                 if let Some(e) = parts.get_mut(at) {
                     if !e.tags.contains(&n.tag) {
                         e.tags.push(n.tag.clone());
+                        e.shown.push(n.shown().to_string());
                     }
                     if *run {
                         e.run = true;
@@ -114,7 +131,7 @@ fn starter_words(tree: &Tree, k: &Known<Starter>) -> String {
         Starter::You => "you".to_string(),
         Starter::Session { id } => tree.all.iter().find(|n| n.id == *id).map_or_else(
             || format!("{}, not on show", id.chars().take(8).collect::<String>()),
-            |n| n.tag.clone(),
+            |n| n.shown().to_string(),
         ),
     };
     match k {
@@ -135,7 +152,7 @@ fn group_starters(ctx: &Ctx<'_>, tree: &Tree) -> Vec<(String, String, Known<Star
         .map(|n| {
             let k = starter_of(ctx, n);
             let words = starter_words(tree, &k);
-            (n.id.clone(), n.tag.clone(), k, words)
+            (n.id.clone(), n.shown().to_string(), k, words)
         })
         .collect()
 }
@@ -168,7 +185,7 @@ pub fn relation(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, parts: &[SharedPart]) -
     let tags: Vec<&str> = grp
         .iter()
         .filter_map(|&i| tree.all.get(i))
-        .map(|n| n.tag.as_str())
+        .map(SessionNode::shown)
         .collect();
     let n_sh = parts.iter().filter(|e| e.tags.len() > 1).count();
     let both = grp.len() == 2;
@@ -200,9 +217,9 @@ pub fn relation(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, parts: &[SharedPart]) -
             let Some(qn) = tree.all.get(qi) else { break };
             if qn.pick {
                 stt.push(if dir {
-                    format!("{} started {}", qn.tag, n.tag)
+                    format!("{} started {}", qn.shown(), n.shown())
                 } else {
-                    format!("{} comes from {}", n.tag, qn.tag)
+                    format!("{} comes from {}", n.shown(), qn.shown())
                 });
                 break;
             }
@@ -361,6 +378,9 @@ fn draw_chip(out: &mut Out, q: &Chip, x: f64) {
     );
 }
 
+/// The most width a session's name has on the head of its row of helpers before it is cut, in px.
+const ROW_CHIP_W: f64 = 130.0;
+
 /// One session's row of helpers as a `hg:` node; `g` is the block's left edge, this row's top and the block's width.
 fn draw_row(ctx: &Ctx<'_>, tree: &Tree, row: &mut Row, g: (f64, f64, f64), out: &mut Out) {
     let (g_x, gy, g_w) = g;
@@ -368,7 +388,8 @@ fn draw_row(ctx: &Ctx<'_>, tree: &Tree, row: &mut Row, g: (f64, f64, f64), out: 
     let Some(n) = tree.all.get(row.node) else {
         return;
     };
-    let cw = tw(m, &n.tag, 13.0, 700.0) + 16.0;
+    let chip = fit(m, n.shown(), 13.0, 700.0, ROW_CHIP_W);
+    let cw = tw(m, &chip, 13.0, 700.0) + 16.0;
     let mut x = cw + 12.0;
     let mut tot = 0.0_f64;
     for q in &mut row.chips {
@@ -406,7 +427,7 @@ fn draw_row(ctx: &Ctx<'_>, tree: &Tree, row: &mut Row, g: (f64, f64, f64), out: 
         h: 28.0,
         act: "",
         back: false,
-        tip: &format!("Helpers {} has started{folded}", n.tag),
+        tip: &format!("Helpers {} has started{folded}", n.shown()),
     });
     let fill = match n.state.as_str() {
         "waiting" => colors::WAIT,
@@ -428,7 +449,7 @@ fn draw_row(ctx: &Ctx<'_>, tree: &Tree, row: &mut Row, g: (f64, f64, f64), out: 
     put_t(
         out,
         (cw / 2.0, 18.6),
-        &n.tag,
+        &chip,
         (13.0, 700.0, "#fff"),
         Some("middle"),
         false,
@@ -481,7 +502,8 @@ fn draw_part(ctx: &Ctx<'_>, e: &SharedPart, at: (f64, f64, f64), out: &mut Out) 
     let m = ctx.measure;
     let sh = e.tags.len() > 1;
     let nw = tw(m, &e.name, 14.0, if sh { 600.0 } else { 400.0 });
-    let w = 32.0 + nw + 8.0 + e.tags.iter().map(|t| tag_w(m, t) + 4.0).sum::<f64>() + 6.0;
+    let chips = e.chips(m);
+    let w = 32.0 + nw + 8.0 + chips.iter().map(|t| tag_w(m, t) + 4.0).sum::<f64>() + 6.0;
     let (g_x, gy, gpx) = at;
     let label = match e.file.as_deref() {
         Some(f) if !f.is_empty() => f,
@@ -498,7 +520,7 @@ fn draw_part(ctx: &Ctx<'_>, e: &SharedPart, at: (f64, f64, f64), out: &mut Out) 
         back: false,
         tip: &format!(
             "{label} \u{b7} touched by helpers of {} \u{b7} click opens it at the side",
-            e.tags.join(", ")
+            e.shown.join(", ")
         ),
     });
     out.list.open(
@@ -540,7 +562,7 @@ fn draw_part(ctx: &Ctx<'_>, e: &SharedPart, at: (f64, f64, f64), out: &mut Out) 
         false,
     );
     let mut tx = 32.0 + nw + 8.0;
-    for t in &e.tags {
+    for t in &chips {
         let w1 = tag_w(m, t);
         out.list.open(
             Tag::Rect,
@@ -671,7 +693,7 @@ pub fn draw_group(ctx: &Ctx<'_>, tree: &Tree, wall: &Wall, out: &mut Out) -> Str
     for e in &insertion_sort(parts, &gtags) {
         let sh = e.tags.len() > 1;
         let nw = tw(m, &e.name, 14.0, if sh { 600.0 } else { 400.0 });
-        let w = 32.0 + nw + 8.0 + e.tags.iter().map(|t| tag_w(m, t) + 4.0).sum::<f64>() + 6.0;
+        let w = 32.0 + nw + 8.0 + e.chips(m).iter().map(|t| tag_w(m, t) + 4.0).sum::<f64>() + 6.0;
         if gpx > 0.0 && gpx + w > g_w {
             gpx = 0.0;
             gy += 42.0;

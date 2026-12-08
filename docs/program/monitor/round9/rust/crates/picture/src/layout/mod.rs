@@ -582,6 +582,15 @@ pub fn layout_picture_with(
     })
 }
 
+/// The words that name the session with this code in a step of the way back: its title where the layout draws titles.
+fn said(ctx: &Ctx<'_>, tag: &str) -> String {
+    ctx.day
+        .sessions
+        .iter()
+        .find(|s| s.tag == tag)
+        .map_or_else(|| tag.to_string(), |s| tree::label_of(ctx, s))
+}
+
 /// The way back from the view he is in to the first page (N11), the last step being where he is.
 fn path_back(ctx: &Ctx<'_>, sel: &Selection) -> Vec<PathStep> {
     let step = |label: &str, act: &str| PathStep {
@@ -595,13 +604,13 @@ fn path_back(ctx: &Ctx<'_>, sel: &Selection) -> Vec<PathStep> {
         input::Level::Session => {
             let there = match &sel.group {
                 Some(tags) => format!("{} sessions", tags.len()),
-                None => ctx.cfg.open.clone(),
+                None => said(ctx, &ctx.cfg.open),
             };
             vec![top(false), step(&there, "")]
         }
         input::Level::Files => vec![
             top(false),
-            step(&ctx.cfg.open, &format!("s:{}", ctx.cfg.open)),
+            step(&said(ctx, &ctx.cfg.open), &format!("s:{}", ctx.cfg.open)),
             step("Its files", ""),
         ],
     }

@@ -1074,6 +1074,26 @@ impl Data {
 // ---------------------------------------------------------------------------------------------------------------------
 // What the module keeps between calls
 
+/// The ids of the sessions whose word is "stopped with no report", as the data says it (never worked out here).
+fn stopped_no_report(sessions: &[picture::layout::input::Session]) -> Vec<String> {
+    sessions
+        .iter()
+        .filter(|s| {
+            matches!(
+                &s.said.word,
+                Known::Recorded {
+                    value: truth::said::Word::StoppedNoReport,
+                    ..
+                } | Known::WorkedOut {
+                    value: truth::said::Word::StoppedNoReport,
+                    ..
+                }
+            )
+        })
+        .map(|s| s.id.clone())
+        .collect()
+}
+
 /// The module's state: the page logic, the data, the last picture and the buffers `frame` hands out.
 struct Glue {
     page: Page,
@@ -1514,7 +1534,8 @@ impl Glue {
         }
         let mut state = self.data()?.state_in_force(m, self.page.clock.follow)?;
         apply_page_records(&mut state, &self.page.answered, &self.page.stopped, m);
-        self.page.set_waiting(&state.sessions);
+        let stopped = stopped_no_report(&self.data()?.day.sessions);
+        self.page.set_waiting_and_stopped(&state.sessions, &stopped);
         let mut retry = false;
         loop {
             let mut cfg = self.page.config(stage_w);
