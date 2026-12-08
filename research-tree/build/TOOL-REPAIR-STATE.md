@@ -88,6 +88,7 @@ memory read 4.9 to 8.6 GB available; about 2 GB a compiling builder at 4 jobs, h
 | tr-U3 every project, no misses | landed 01:09 UTC (10 new tests; workspace 1,068 pass, 4 owed skipped; record tb2-0101); not done: `CLAUDE_CONFIG_DIR`, other repositories' hook logs | 23.66 M (limit 17) | b446f74a (u/tr-U3 1a57c219) |
 | tr-U4 helper labels, files written | landed 01:27 UTC (8 new tests; workspace 1,075 pass, 4 owed skipped; record tb2-0102) | 6.51 M (limit 6) | cc885de3 (u/tr-U4 9c9b1e56) |
 | tr-U11 standing checks of rest and read (r58-1010) | landed 01:28 UTC (C-053; rest-read.test.mjs 10/10; ready file by B2: the builder held it because the joined head fails C-053's steady read, a fault in reader `asks.rs`, not in its files; record tb2-0103) | 11.14 M (limit 5.5) | 672da980 (u/tr-U11 95cc8428) |
+| tr-U9 actions that say only what happened | landed 01:36 UTC (fp_history, 4 relay.rs tests, receipts.test.mjs; workspace 1,079 pass, 4 owed and the stamp test skipped; record tb2-0104); not done: the port file (C-047 a lets the relay mod read no files); under load U2's `a_hook_line_arrives_within_20_ms` took 40 ms once, passed alone | 27.82 M (limit 20) | d3c7b0ae (u/tr-U9 6a7986f8) |
 | coordinator B1 | handed back at 00:3x UTC | 8.59 M at 00:35 UTC (its last calls under 1 M more) | |
 
 Phase B sum at 00:35 UTC: 1.12 + 8.59 + 17.18 + 9.29 + 2.04 + 2.64 + 0.53 + 7.62 = **49.01 M** of 150 M (no helper
@@ -111,7 +112,16 @@ repositories' hook logs; candidate for U10's or a later unit's row.
 U11 started early (01:1x UTC, beside wave 3: it needs only U3 and writes only the protected migration files, disjoint):
 "build-invariant: tool repair tr-U11 rest and read checks" (Opus: the migration gate lets only build-invariant change
 checks/; limit 5.5 M), copy from b446f74a, owner record r58-1010 in its brief; memory 5.7 GB free; meter as at 01:09.
-Committed limits now 110.4 M; U12 6 M in reserve; left to start after: U5 (12), U10 (5.5). If B2 stops before they land, the next coordinator waits for `_landed/tr-U3`, `_landed/tr-U8` (or `_failed/`) and their
+Committed limits now 110.4 M; U12 6 M in reserve; left to start after: U5 (12), U10 (5.5).
+
+**Wave 4 (01:37 UTC).** Phase B sum at 01:36 UTC: 49.01 + B2 10.60 + U8 0.90 + U3 23.66 + U4 6.51 + U11 11.14 + U9
+27.82 = **129.64 M**. Meter 01:37: 5-hour 58 %, weekly 80 %; memory 5.7 GB free. U5 started ("build-invariant: tool
+repair tr-U5 one failure count", Opus, limit 12 M held hard, copy from d3c7b0ae), its row widened by B2 with the repair
+C-053 found first: reader `asks.rs` re-reads the last 2 MB of every session active in 48 h on every read (tr-U11's
+hand-back). Rule at its start: 129.64 + 12 + U12 6 + coordinator share for U12 about 1 = 148.64 M, under 150.
+**U10 does not fit under the cap** (it would need 5.5 M more): it waits for a later round on his word (the ruling of
+the top session, 2026-12-07: if 150 M stands, U10 waits). Each builder so far ran over its limit (U3 +39 %, U9 +39 %,
+U11 +102 %); if U5 runs over, U12 is still started only if the rule holds, else stop with the figures. If B2 stops before they land, the next coordinator waits for `_landed/tr-U3`, `_landed/tr-U8` (or `_failed/`) and their
 hand-backs, counts each with tokens-self, then cuts wave 3 (U9 after U3 and U8; U4 after U3) the same way. B2's own
 count: about 0.4 M at hand-back (not yet counted by script). Phase B sum before wave 2: 49.01 M; with the two limits
 running: at most 71.4 M committed.
