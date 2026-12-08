@@ -101,6 +101,8 @@ pub struct SnapSession {
     pub wrote: Vec<SnapWrote>,
     /// Every file or folder the session or its helpers read by a call (`Read`, `Grep`, `Glob`), joined as `wrote`.
     pub read: Vec<SnapWrote>,
+    /// What the screens say of it, read from its transcript.
+    pub said: SaidFacts,
 }
 
 /// A file written by calls: the calls to one path, joined.
@@ -212,6 +214,46 @@ pub struct Wrap {
     pub t: f64,
     pub text: String,
     pub ask: bool,
+    /// The question it asks in its own words (empty when it asks none).
+    pub ask_text: String,
+    /// The answers it offers (`actions`), in order.
+    pub actions: Vec<String>,
+    /// The line of the session's file it was read in.
+    pub place: Option<Place>,
+}
+
+/// A question card (`AskUserQuestion`): one question with the options it offers, in order.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Card {
+    pub t: f64,
+    pub question: String,
+    pub options: Vec<String>,
+    pub place: Option<Place>,
+}
+
+/// One of his messages, as the screens quote it: time, words (system reminders removed), the line it was read in.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Said {
+    pub t: f64,
+    pub text: String,
+    pub place: Option<Place>,
+}
+
+/// What the transcript holds that the screens say (ts-S2): the words of his messages, the question cards, a terminal
+/// user's task list and where the app's plan was last written.
+#[derive(Debug, Clone, Default)]
+pub struct SaidFacts {
+    /// The first message of the file, its words (system reminders removed, at most 14,000 UTF-16 units).
+    pub first: Option<Said>,
+    /// His last message (`turnOrigin` `human`), its words.
+    pub last_human: Option<Said>,
+    /// Every question card, oldest first.
+    pub cards: Vec<Card>,
+    /// The last `TodoWrite` list, and where it was read.
+    pub todos: Vec<PlanEntry>,
+    pub todos_place: Option<Place>,
+    /// Where the last `update_plan` that changed the plan was read.
+    pub plan_place: Option<Place>,
 }
 
 /// A visit (`pv` in snapshot): [seconds from base, duration in seconds, place index,

@@ -6,7 +6,7 @@ use crate::embedded::PartsIndex;
 use crate::error::Diag;
 use crate::js::{self, display, display_or_empty, get, truthy};
 use crate::lines::{Nesting, parse_line_nesting, parse_line_slim};
-use crate::model::{Launch, LaunchVia, Place, PlanEntry, Wrap};
+use crate::model::{Card, Launch, LaunchVia, Place, PlanEntry, Said, SaidFacts, Wrap};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -82,6 +82,8 @@ pub struct Transcript {
     pub steps: Vec<(f64, Option<Value>)>,
     pub wraps: Vec<Wrap>,
     pub humans: Vec<f64>,
+    /// What the screens say: his words, question cards, the task list (ts-S2).
+    pub said: SaidFacts,
     pub tokens: f64,
     /// (time, hook) of the calls a hook refused.
     pub deny_t: Vec<(f64, String)>,
@@ -818,11 +820,15 @@ impl Fold {
                 )
             });
         }
-        if self.first_text || nesting != Nesting::Within || truthy(get(o, "isMeta")) {
+        if truthy(get(o, "isMeta")) {
             return false;
         }
-        self.first_text = true;
-        true
+        if !self.first_text && nesting == Nesting::Within {
+            self.first_text = true;
+            return true;
+        }
+        // his own messages are read whole: the screens quote his last words
+        js::text(get(o, "turnOrigin")) == Some("human")
     }
 
     /// The transcript the lines folded so far give.
@@ -943,8 +949,32 @@ impl Fold {
         }
         if typ == "user" && js::text(get(o, "turnOrigin")) == Some("human") {
             self.r.humans.push(t);
+            if is_message(o, message) {
+                let text = message_words(message, HUMAN_UNITS);
+                if !text.is_empty() {
+                    self.r.said.last_human = Some(Said {
+                        t,
+                        text,
+                        place: Some(Place::SessionLine {
+                            file: at.file.to_string(),
+                            line,
+                        }),
+                    });
+                }
+            }
         }
         if typ == "user" && self.r.first_message.is_none() && is_message(o, message) {
+            let text = message_words(message, FIRST_UNITS);
+            if !text.is_empty() {
+                self.r.said.first = Some(Said {
+                    t,
+                    text,
+                    place: Some(Place::SessionLine {
+                        file: at.file.to_string(),
+                        line,
+                    }),
+                });
+            }
             self.r.first_message = Some(FirstMessage {
                 typed_by_you: js::text(origin_of(o)) == Some("human"),
                 place: Place::SessionLine {
@@ -1048,15 +1078,38 @@ impl Fold {
                 if name.ends_with("get_usage") {
                     self.pend.insert(cid, Pending::Usage);
                 }
+                let place = Place::SessionLine {
+                    file: at.file.to_string(),
+                    line,
+                };
                 if name.ends_with("update_plan") {
                     update_plan(&mut self.r, i, t);
+                    self.r.said.plan_place = Some(place.clone());
+                }
+                if name == "TodoWrite"
+                    && let Some(todos) = get(i, "todos").and_then(Value::as_array)
+                {
+                    self.r.said.todos = todos
+                        .iter()
+                        .map(|x| PlanEntry {
+                            c: get(x, "content").cloned(),
+                            s: get(x, "status").cloned(),
+                        })
+                        .collect();
+                    self.r.said.todos_place = Some(place.clone());
                 }
                 if name.ends_with("wrap_up") && truthy(get(i, "recap")) {
                     self.r.wraps.push(Wrap {
                         t,
                         text: display(get(i, "recap")),
                         ask: truthy(get(i, "ask")),
+                        ask_text: js::text(get(i, "ask")).unwrap_or("").to_string(),
+                        actions: labels_of(get(i, "actions")),
+                        place: Some(place.clone()),
                     });
+                }
+                if crate::asks::is_question_tool(name) {
+                    self.r.said.cards.extend(cards_of(i, t, &place));
                 }
             }
         }
@@ -1081,6 +1134,164 @@ impl Fold {
             }
         }
     }
+}
+
+// ---- What the screens quote (ts-S2) -----------------------------------------------------------------------------
+
+/// The most of his messages kept, in UTF-16 units (the first page's first message is kept to 14,000).
+const HUMAN_UNITS: usize = 14_000;
+const FIRST_UNITS: usize = 14_000;
+
+/// `message` with its system reminders taken out.
+fn strip_reminders(s: &str) -> String {
+    const OPEN: &str = "<system-reminder>";
+    const CLOSE: &str = "</system-reminder>";
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some((before, after)) = rest.split_once(OPEN) {
+        out.push_str(before);
+        rest = after.split_once(CLOSE).map_or("", |(_, tail)| tail);
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A message's words: its text parts joined by a space, system reminders out, trimmed, at most `units` UTF-16 units.
+fn message_words(message: Option<&Value>, units: usize) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    match message.and_then(|m| get(m, "content")) {
+        Some(Value::String(s)) => parts.push(s),
+        Some(Value::Array(items)) => {
+            for p in items {
+                match p {
+                    Value::String(s) => parts.push(s),
+                    _ if js::text(get(p, "type")) == Some("text") => {
+                        parts.extend(js::text(get(p, "text")));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+    js::slice16(js::trim(&strip_reminders(&parts.join(" "))), units)
+}
+
+/// The labels of a list of answers or options: a string is its own label, an object's `label`, else its `action`.
+fn labels_of(list: Option<&Value>) -> Vec<String> {
+    list.and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|x| match x {
+                    Value::String(s) => Some(s.clone()),
+                    _ => js::text(get(x, "label"))
+                        .or_else(|| js::text(get(x, "action")))
+                        .map(str::to_string),
+                })
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The question cards of one question-tool call: one per question, each with its options.
+fn cards_of(i: &Value, t: f64, place: &Place) -> Vec<Card> {
+    let card = |q: &Value| Card {
+        t,
+        question: js::text(get(q, "question")).unwrap_or("").to_string(),
+        options: labels_of(get(q, "options")),
+        place: Some(place.clone()),
+    };
+    match get(i, "questions").and_then(Value::as_array) {
+        Some(qs) if !qs.is_empty() => qs
+            .iter()
+            .map(card)
+            .filter(|c| !c.question.is_empty())
+            .collect(),
+        _ => Some(card(i))
+            .filter(|c| !c.question.is_empty())
+            .into_iter()
+            .collect(),
+    }
+}
+
+fn put_opt_place(e: &mut Enc, p: Option<&Place>) {
+    e.bool(p.is_some());
+    if let Some(p) = p {
+        put_place(e, p);
+    }
+}
+
+fn take_opt_place(d: &mut Dec<'_>) -> Option<Option<Place>> {
+    if d.bool()? {
+        take_place(d).map(Some)
+    } else {
+        Some(None)
+    }
+}
+
+fn put_said(e: &mut Enc, s: Option<&Said>) {
+    e.bool(s.is_some());
+    if let Some(s) = s {
+        e.f64(s.t);
+        e.str(&s.text);
+        put_opt_place(e, s.place.as_ref());
+    }
+}
+
+fn take_said(d: &mut Dec<'_>) -> Option<Option<Said>> {
+    if d.bool()? {
+        Some(Some(Said {
+            t: d.f64()?,
+            text: d.str()?,
+            place: take_opt_place(d)?,
+        }))
+    } else {
+        Some(None)
+    }
+}
+
+fn put_facts(e: &mut Enc, f: &SaidFacts) {
+    put_said(e, f.first.as_ref());
+    put_said(e, f.last_human.as_ref());
+    e.len(f.cards.len());
+    for c in &f.cards {
+        e.f64(c.t);
+        e.str(&c.question);
+        e.strs(&c.options);
+        put_opt_place(e, c.place.as_ref());
+    }
+    e.len(f.todos.len());
+    for p in &f.todos {
+        e.value(p.c.as_ref());
+        e.value(p.s.as_ref());
+    }
+    put_opt_place(e, f.todos_place.as_ref());
+    put_opt_place(e, f.plan_place.as_ref());
+}
+
+fn take_facts(d: &mut Dec<'_>) -> Option<SaidFacts> {
+    Some(SaidFacts {
+        first: take_said(d)?,
+        last_human: take_said(d)?,
+        cards: d.list(|d| {
+            Some(Card {
+                t: d.f64()?,
+                question: d.str()?,
+                options: d.strs()?,
+                place: take_opt_place(d)?,
+            })
+        })?,
+        todos: d.list(|d| {
+            Some(PlanEntry {
+                c: d.value()?,
+                s: d.value()?,
+            })
+        })?,
+        todos_place: take_opt_place(d)?,
+        plan_place: take_opt_place(d)?,
+    })
 }
 
 // ---- The fold in the cache file (`cache.rs`): written and read back field by field, in this order --------------------
@@ -1188,8 +1399,12 @@ fn put_transcript(e: &mut Enc, r: &Transcript) {
         e.f64(w.t);
         e.str(&w.text);
         e.bool(w.ask);
+        e.str(&w.ask_text);
+        e.strs(&w.actions);
+        put_opt_place(e, w.place.as_ref());
     }
     e.f64s(&r.humans);
+    put_facts(e, &r.said);
     put_marks(e, &r.deny_t);
     put_marks(e, &r.hook_fail_t);
     e.opt_str(r.last_stop.as_deref());
@@ -1258,9 +1473,13 @@ fn take_transcript(d: &mut Dec<'_>) -> Option<Transcript> {
                 t: d.f64()?,
                 text: d.str()?,
                 ask: d.bool()?,
+                ask_text: d.str()?,
+                actions: d.strs()?,
+                place: take_opt_place(d)?,
             })
         })?,
         humans: d.f64s()?,
+        said: take_facts(d)?,
         tokens: 0.0,
         deny_t: take_marks(d)?,
         hook_fail_t: take_marks(d)?,
@@ -1646,5 +1865,109 @@ mod tests {
                     .as_ref()
                     .is_some_and(|m| m.typed_place().is_none())
         }));
+    }
+
+    fn user_line(origin: &str, text: &str) -> String {
+        json!({"type": "user", "timestamp": "2026-12-01T10:00:00.000Z", "turnOrigin": origin,
+               "message": {"role": "user", "content": text}})
+        .to_string()
+    }
+
+    #[test]
+    fn a_report_keeps_its_question_its_offered_answers_and_its_line() {
+        let wrap = tool_line(
+            "w1",
+            "mcp__ccd_turn__wrap_up",
+            &json!({"recap": "Built it.", "ask": "Start P0?",
+                    "actions": [{"label": "Yes, start P0"}, {"action": "Not yet"}, "Later"]}),
+        );
+        let got = read_lines("wrapask", &[&user_line("human", "go"), &wrap]);
+        assert!(got.is_some());
+        let Some((t, file, _)) = got else {
+            return;
+        };
+        assert_eq!(t.wraps.len(), 1);
+        let w = t.wraps.first();
+        assert_eq!(w.map(|w| w.text.as_str()), Some("Built it."));
+        assert_eq!(w.map(|w| w.ask_text.as_str()), Some("Start P0?"));
+        assert_eq!(
+            w.map(|w| w.actions.clone()),
+            Some(vec![
+                "Yes, start P0".to_string(),
+                "Not yet".to_string(),
+                "Later".to_string()
+            ])
+        );
+        assert_eq!(w.and_then(|w| w.place.clone()), Some(at(&file, 2)));
+    }
+
+    #[test]
+    fn a_question_card_keeps_its_options_in_order() {
+        let card = tool_line(
+            "q1",
+            "AskUserQuestion",
+            &json!({"questions": [{"question": "Which store?",
+                    "options": [{"label": "Local"}, {"label": "Shared"}]}]}),
+        );
+        let got = read_lines("card", &[&card]);
+        assert!(got.is_some());
+        let Some((t, file, _)) = got else {
+            return;
+        };
+        let c = t.said.cards.first();
+        assert_eq!(t.said.cards.len(), 1);
+        assert_eq!(c.map(|c| c.question.as_str()), Some("Which store?"));
+        assert_eq!(
+            c.map(|c| c.options.clone()),
+            Some(vec!["Local".to_string(), "Shared".to_string()])
+        );
+        assert_eq!(c.and_then(|c| c.place.clone()), Some(at(&file, 1)));
+    }
+
+    #[test]
+    fn his_first_and_last_words_are_kept_without_system_reminders() {
+        let first = r#"{"type":"user","timestamp":"2026-12-01T09:00:00.000Z","turnOrigin":"human","message":{"content":[{"type":"text","text":"Start the build. <system-reminder>hidden</system-reminder>"}]}}"#;
+        let result = r#"{"type":"user","timestamp":"2026-12-01T09:30:00.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"x","content":"ok"}]}}"#;
+        let last = r#"{"type":"user","timestamp":"2026-12-01T10:00:00.000Z","turnOrigin":"human","message":{"content":"Now stop."}}"#;
+        let got = read_lines("words", &[first, result, last]);
+        assert!(got.is_some());
+        let Some((t, file, _)) = got else {
+            return;
+        };
+        let f = t.said.first.as_ref();
+        assert_eq!(f.map(|f| f.text.as_str()), Some("Start the build."));
+        assert_eq!(f.and_then(|f| f.place.clone()), Some(at(&file, 1)));
+        let l = t.said.last_human.as_ref();
+        assert_eq!(l.map(|l| l.text.as_str()), Some("Now stop."));
+        assert_eq!(l.and_then(|l| l.place.clone()), Some(at(&file, 3)));
+        assert_eq!(
+            l.map(|l| l.t),
+            Some(js::ms_of(Some(&json!("2026-12-01T10:00:00.000Z"))))
+        );
+    }
+
+    #[test]
+    fn a_task_list_is_kept_as_it_was_last_written() {
+        let one = tool_line(
+            "t1",
+            "TodoWrite",
+            &json!({"todos": [{"content": "a", "status": "in_progress"}, {"content": "b", "status": "pending"}]}),
+        );
+        let two = tool_line(
+            "t2",
+            "TodoWrite",
+            &json!({"todos": [{"content": "a", "status": "completed"}, {"content": "b", "status": "in_progress"}]}),
+        );
+        let got = read_lines("todos", &[&one, &two]);
+        assert!(got.is_some());
+        let Some((t, file, _)) = got else {
+            return;
+        };
+        assert_eq!(t.said.todos.len(), 2);
+        assert_eq!(
+            t.said.todos.iter().map(|p| p.s.clone()).collect::<Vec<_>>(),
+            vec![Some(json!("completed")), Some(json!("in_progress"))]
+        );
+        assert_eq!(t.said.todos_place, Some(at(&file, 2)));
     }
 }

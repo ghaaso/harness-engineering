@@ -12,6 +12,7 @@ pub mod measure;
 pub mod model;
 pub mod paths;
 pub mod plan;
+pub mod said;
 pub mod snapshot;
 pub mod starter;
 pub mod status;

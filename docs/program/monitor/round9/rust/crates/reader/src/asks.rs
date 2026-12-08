@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 pub const TAIL: u64 = 2_000_000;
 
 /// Whether a tool name is the question tool: `(^|_)AskUserQuestion$` or `ask_user_question$`, any case.
-fn is_question_tool(name: &str) -> bool {
+pub(crate) fn is_question_tool(name: &str) -> bool {
     let l = name.to_lowercase();
     if l.ends_with("ask_user_question") {
         return true;
