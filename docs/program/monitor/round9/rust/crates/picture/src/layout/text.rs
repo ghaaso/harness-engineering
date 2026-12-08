@@ -249,6 +249,7 @@ pub fn why_words(why: &Why) -> String {
         ),
         Why::NoRecordByThen { .. } => "no record dated by that time tells it".to_string(),
         Why::NotSent => "not given to the page".to_string(),
+        Why::SourceAbsent { source } => format!("not on this machine: {}", source.words()),
     }
 }
 

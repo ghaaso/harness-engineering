@@ -13,6 +13,7 @@ use crate::status::{self, Ask, StatusFacts, status_at};
 use crate::takeover::{TakeOverInput, take_overs};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use truth::said::{DaySaid, SessionSaid};
 use truth::{AppField, Known, Place, Starter, Why, not_sent};
 
 const DAY: f64 = 1440.0;
@@ -477,6 +478,8 @@ pub fn to_tool_data(
                         tool: w.tool.clone(),
                     })
                     .collect(),
+                // the screens' facts: not read yet, so not sent (never a default posing as a fact)
+                said: SessionSaid::default(),
             }
         })
         .collect();
@@ -738,6 +741,7 @@ pub fn to_tool_data(
         first_page: page.facts,
         next_deadline_ms: page.next_deadline,
         scope: snap.scope.clone(),
+        said: DaySaid::default(),
     }
 }
 
