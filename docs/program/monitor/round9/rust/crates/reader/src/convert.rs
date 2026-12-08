@@ -872,11 +872,16 @@ fn starter_of_member(
         file: a.file.clone(),
         field: AppField::SpawnedFrom,
     });
+    // the starter's current file, or where its record names none, the last earlier file it lists
     let spawned = app
         .and_then(|a| index.by_local.get(&a.spawned_from))
         .and_then(|k| input.apps.get(*k))
-        .map(|a| a.cli.as_str())
-        .filter(|cli| !cli.is_empty());
+        .and_then(|a| {
+            std::iter::once(&a.cli)
+                .chain(a.prior_cli.iter().rev())
+                .map(String::as_str)
+                .find(|cli| !cli.is_empty())
+        });
     let input = StarterInput {
         files: &ids,
         launches: &launches,
@@ -1047,13 +1052,30 @@ pub fn first_page(input: &FirstPageInput, now: f64) -> FirstPage {
     let mut starters: Vec<Known<Starter>> = Vec::new();
     let mut k = 0usize;
     while let Some(member) = members.get(k) {
-        let session_of = |id: &str| {
-            by_file.get(id).map(|f| {
-                member_of
-                    .get(f)
-                    .and_then(|m| members.get(*m))
-                    .map_or_else(|| short(id), |m| m.id.clone())
-            })
+        let member_id = |f: &usize| {
+            member_of
+                .get(f)
+                .and_then(|m| members.get(*m))
+                .map(|m| m.id.clone())
+        };
+        // a file of no session of the page that its app record lists as an earlier file is of the session the record
+        // names now (`priorCliSessionIds`)
+        let current = |id: &str| {
+            index
+                .by_prior
+                .get(id)
+                .and_then(|k| input.apps.get(*k))
+                .and_then(|a| {
+                    by_file
+                        .get(a.cli.as_str())
+                        .map(|f| member_id(f).unwrap_or_else(|| short(&a.cli)))
+                })
+        };
+        let session_of = |id: &str| match by_file.get(id) {
+            Some(f) => member_id(f)
+                .or_else(|| current(id))
+                .or_else(|| Some(short(id))),
+            None => current(id),
         };
         let starter = starter_of_member(input, &index, member, &session_of);
         if let Known::Recorded {

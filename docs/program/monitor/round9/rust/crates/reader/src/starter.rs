@@ -16,6 +16,8 @@
 //! - anything else: not known (`Why::NoStarterRecord`).
 //!
 //! Records are compared by the session they name ([`starter_of_sessions`]): two files of one session are one starter.
+//! The entries of one launch line are one record: a line that lists several files of its starter (the current file
+//! first, as the app writes it when the starter moved onto a new file) names one starter, never two that disagree.
 //!
 //! A launch record that names the session itself (one of its own files) names no starter and is passed over, as
 //! `starterOf` passes it over (`x !== s`).
@@ -93,24 +95,45 @@ pub fn starter_of_sessions(
     input: &StarterInput<'_>,
     session_of: &dyn Fn(&str) -> Option<String>,
 ) -> Known<Starter> {
-    let mut launches = input.launch_records().map(|l| (l, session_of(&l.id)));
-    if let Some((first, session)) = launches.next() {
-        if let Some((other, _)) =
-            launches.find(|(l, s)| *s != session || (s.is_none() && l.id != first.id))
+    let launches: Vec<(&Launch, Option<String>)> = input
+        .launch_records()
+        .map(|l| (l, session_of(&l.id)))
+        .collect();
+    if let Some((first, _)) = launches.first() {
+        // the first launch line: its entries are one record of one starter
+        let line: Vec<&(&Launch, Option<String>)> = launches
+            .iter()
+            .filter(|(l, _)| l.place == first.place)
+            .collect();
+        let names = |id: &str, s: Option<&String>| {
+            line.iter()
+                .any(|(l, ls)| l.id == id || (s.is_some() && ls.as_ref() == s))
+        };
+        if let Some((other, _)) = launches
+            .iter()
+            .find(|(l, s)| l.place != first.place && !names(&l.id, s.as_ref()))
         {
             return disagree(&first.place, &other.place);
         }
+        let (id, session) = line
+            .iter()
+            .find(|(_, s)| s.is_some())
+            .map_or((first.id.as_str(), None), |(l, s)| {
+                (l.id.as_str(), s.clone())
+            });
         return match input.app_starter {
             Some((app_id, app_place)) => {
-                let agrees =
-                    app_id == first.id || (session.is_some() && session_of(app_id) == session);
-                if agrees {
-                    named(&first.id, session, both(&first.place, app_place))
+                let app_session = session_of(app_id);
+                if names(app_id, app_session.as_ref()) {
+                    match app_session {
+                        Some(s) => named(app_id, Some(s), both(&first.place, app_place)),
+                        None => named(id, session, both(&first.place, app_place)),
+                    }
                 } else {
                     disagree(&first.place, app_place)
                 }
             }
-            None => named(&first.id, session, first.place.clone()),
+            None => named(id, session, first.place.clone()),
         };
     }
     match (

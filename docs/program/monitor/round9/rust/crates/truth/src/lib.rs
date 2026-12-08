@@ -221,6 +221,8 @@ pub enum AppField {
     LastTurnEdgeAt,
     LastActivityAt,
     CreatedAt,
+    /// `priorCliSessionIds`: the earlier session files of the same session, before the app moved it onto a new file.
+    PriorCliSessionIds,
 }
 
 /// Every rule the page names: one list (`first-page-poc/README.md`, "The rules"; `build.mjs` names them so).

@@ -634,17 +634,43 @@ fn ties<'a>(files: &[FileLink<'a>]) -> HashMap<&'a str, (&'a str, &'a Launch)> {
     back
 }
 
-/// The sessions of `files`, in their order (R-091): a file the app's record names is one session with every file
-/// before it in its chain of ties ([`ties`]), the first file first; the joined session stands at the place of its
-/// last file. No time is compared: a chain is as long as its records make it, and a pair the records do not tie stays
-/// two (R-090). Every other file is a session of its own.
+/// The sessions of `files`, in their order (R-091): a file the app's record names is one session with the earlier
+/// files the same record lists (`priorCliSessionIds`: the app moved the session onto a new file) and every file before
+/// it in its chain of ties ([`ties`]), the first file first; the joined session stands at the place of its last file.
+/// No time is compared: a chain is as long as its records make it, and a pair the records do not tie stays two
+/// (R-090). An earlier file two records list is joined to neither. Every other file is a session of its own.
 pub fn join_files(files: &[FileLink<'_>], records: &[AppRecord]) -> Vec<Joined> {
     let back = ties(files);
+    let present: HashSet<&str> = files.iter().map(|f| f.id).collect();
+    // a file its record lists as an earlier one, while the record's current file was read too, stands for no session
+    let earlier = |f: &FileLink<'_>, rec: &AppRecord| {
+        rec.cli != f.id
+            && present.contains(rec.cli.as_str())
+            && rec.prior_cli.iter().any(|p| p == f.id)
+    };
+    let heads: Vec<(&FileLink<'_>, &AppRecord)> = files
+        .iter()
+        .filter_map(|f| f.app.and_then(|k| records.get(k)).map(|rec| (f, rec)))
+        .filter(|&(f, rec)| !earlier(f, rec))
+        .collect();
+    let mut claims: HashMap<&str, usize> = HashMap::new();
+    for (f, rec) in &heads {
+        let listed: HashSet<&str> = rec.prior_cli.iter().map(String::as_str).collect();
+        for p in listed {
+            if p != f.id && present.contains(p) {
+                let n = claims.entry(p).or_insert(0);
+                *n = n.saturating_add(1);
+            }
+        }
+    }
     let mut chain_of: HashMap<&str, (Vec<String>, Place)> = HashMap::new();
-    for f in files {
-        let Some(rec) = f.app.and_then(|k| records.get(k)) else {
-            continue;
-        };
+    for (f, rec) in heads {
+        let priors: Vec<&str> = rec
+            .prior_cli
+            .iter()
+            .map(String::as_str)
+            .filter(|p| claims.get(p).copied() == Some(1))
+            .collect();
         let mut ids: Vec<String> = vec![f.id.to_string()];
         let mut places: Vec<Place> = Vec::new();
         let mut seen: HashSet<&str> = HashSet::from([f.id]);
@@ -658,7 +684,25 @@ pub fn join_files(files: &[FileLink<'_>], records: &[AppRecord]) -> Vec<Joined> 
             at = before;
         }
         ids.reverse();
-        let mut tied = places.into_iter().rev();
+        places.reverse();
+        let mut earlier_ids: Vec<String> = Vec::new();
+        for p in priors {
+            if seen.insert(p) {
+                earlier_ids.push(p.to_string());
+            }
+        }
+        if !earlier_ids.is_empty() {
+            places.insert(
+                0,
+                Place::AppRecord {
+                    file: rec.file.clone(),
+                    field: AppField::PriorCliSessionIds,
+                },
+            );
+            earlier_ids.append(&mut ids);
+            ids = earlier_ids;
+        }
+        let mut tied = places.into_iter();
         let Some(first) = tied.next() else {
             continue;
         };
