@@ -334,6 +334,27 @@ known until ts-S5 sends a cap fact; record td3-0105): 4.99 M (limit 10.4). Sum: 
 204.34 M, 0.66 M under 205, less than D3's own spend until ts-S17 starts and against builders' overruns of up to +136 %:
 refused. ts-S17 follows ts-S8.
 
+At 11:58 UTC: ts-S8 landed as a43f50f8 (u/ts-S8 e96f53c1; pictures 01 and 10; 11 Rust and 15 node fail-first tests;
+record td3-0106): 8.23 M (limit 10.4). Not done: C-101.b's body (the migration gate: "checks/ is the floor check: only a
+build-invariant helper changes it (FM-02), not a build."); index.html lacks one line answering `screens:open` (See its
+sessions, the away link, Older); no Mark as seen on Now, no last-record or report times, no count of projects not read.
+
+**ts-S17 refused at its start (11:59 UTC; meter: 5-hour 19 %, weekly 94 %).** Row `rust-plan/ts-S17.json` written and
+copy `C:/rust-work/units/ts-S17` made from a43f50f8; the start as kind build naming step 4.8 (F8 gate, the nearest step)
+was refused by the migration gate, its words: "migration gate (start, r57-0082): step 4.8 runs as run (PLAN.md), not as
+build." The standing brief says a gate refuses kind `run` for it. Not sent again under another step: for the top
+session (which step a closing run of kind build names, or a ruling on the gate).
+
+**D3's return (12:0x UTC), at its window line, nothing of D3's running.** Sum: 112.72 + F3 2.48 + S3 9.87 + S14 5.31 + S7
+21.18 + 0.54 + S10 4.99 + S8 8.23 + D3 12.49 = **177.81 M** of 205 M counted. Landing branch `build` at a43f50f8: ts-F1, F2, F3,
+H1, S0, S1, S2, S3, S6, S7, S8, S10, S14 landed. Not built: S4, S5, S9, S11, S12, S13, S15, S16 (the cap rule refused
+S5 at 11:53). Left in reserve: ts-S17 11 M and 2 M for its coordinator: 190 M with them.
+
+**Next, for whoever runs ts-S17.** Settle the start refused above, then start it with the row and the prompt form of
+D3's (in D3's transcript; the row names files, tests, oracle, target-ts-S0, the 7463 port and lane, the not-judged
+rows, the shots folder). Owed beside D2's list: C-101.b (build-invariant); the `screens:open` line in index.html; ts-F3's
+server and page hook lines; the cap fact from the reader (S5); R-092 against picture 04 (for S11).
+
 Open for the Away screen's unit (ts-S11), by the top session's word at 10:3x UTC: ts-S3 followed R-092 (a later message
 from him ends "new"), against picture 04 (reports new after his 02:52 message); nothing changed now.
 
