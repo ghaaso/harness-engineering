@@ -25,6 +25,9 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { HERE, ROOT, RW, sha, cannot, targets } from './lib.mjs';
 import { makeMain, copyAppRecords, writeManifest } from './make-fixture.mjs';
 import { STATUS_WORDS } from './first-page-oracle.mjs';
+import { run, sleep } from './lib.mjs';                                 // C-101.b and C-116 (ts-S22)
+import { live, stopTarget, untilLive, fill } from './drive.mjs';
+import { readerCmd } from './data.mjs';
 
 export const PICTURE = path.join(ROOT, 'docs', 'program', 'session-tool-picture-2026-12-08');
 export const ORACLE_NAME = 'screens-20261208';
@@ -149,6 +152,168 @@ export async function wordsCheck(ctx = {}) {
     for (const w of STATUS_WORDS) if ((want[w] || 0) !== (got[w] || 0)) bad.push(n + ' ' + w + ' ' + (got[w] || 0) + ' (oracle ' + (want[w] || 0) + ')');
   }
   return { value: bad.length + ' word counts differ' + (bad.length ? ' (' + bad.slice(0, 4).join('; ') + ')' : ''), pass: bad.length === 0 };
+}
+
+// ---- C-101.b What needs him is in view (ts-S22; CHECKS.md 3.J as ts-S1 wrote it; SRS R-001; owner: r58-1012)
+// The build on the screens fixture, 1870 x 1050, Now. Pass: the block of what needs him (the headline and its buttons, or
+// "No session is asking you a question") lies within the first 1,050 px of the page. The floor is the picture's and the use's
+// (picture 01 draws the block first; Now is for seeing what needs him without scrolling), never the old tool's page height.
+// What the check reads on the page: the block is the element named "What needs you" (aria-label, ts-S8's screen-now.js);
+// its headline is the block's h2, its buttons those of the first element after the headline that holds any; with no
+// headline, the smallest element whose text holds the words below. Measured with the window and #stage scrolled to the top.
+export const FOLD_PX = 1050;
+export const NONE_ASKING = 'No session is asking you a question';
+// in the page (sent whole; it uses nothing from outside itself)
+export function needsBlock(none) {
+  try { window.scrollTo(0, 0); } catch (e) { /* a page that cannot scroll is at its top */ }
+  const sg = document.getElementById('stage'); if (sg) sg.scrollTop = 0;
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; for (let x = e; x && x.nodeType === 1; x = x.parentNode) { const s = getComputedStyle(x); if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) return false; } return true; };
+  const span = (els) => { let t = Infinity, b = -Infinity; for (const e of els) { const r = e.getBoundingClientRect(); t = Math.min(t, r.top + window.scrollY); b = Math.max(b, r.bottom + window.scrollY); } return { top: Math.round(t), bottom: Math.round(b), shown: els.every(shown), viewH: window.innerHeight }; };
+  const sec = document.querySelector('[aria-label="What needs you"]'), h2 = sec && sec.querySelector('h2');
+  if (h2) {
+    let btns = [];
+    for (let x = h2.nextElementSibling; x && !btns.length; x = x.nextElementSibling) btns = x.tagName === 'BUTTON' ? [x] : Array.from(x.querySelectorAll('button'));
+    if (!btns.length) return { kind: 'headline', text: norm(h2.textContent).slice(0, 80), why: 'the headline has no buttons' };
+    return { kind: 'headline', text: norm(h2.textContent).slice(0, 80), ...span([h2, ...btns]) };
+  }
+  let at = null;
+  for (const e of document.querySelectorAll('body *')) if (norm(e.textContent).includes(none) && !Array.from(e.children).some((c) => norm(c.textContent).includes(none))) { at = e; break; }
+  if (!at) return { why: 'neither a headline in the block named "What needs you" nor "' + none + '" on the page' };
+  return { kind: 'none asking', text: norm(at.textContent).slice(0, 80), ...span([at]) };
+}
+/** m: what needsBlock measured. Pass: shown, and from the page's top (0) to at most FOLD_PX. */
+export function judgeNeedsInView(m) {
+  if (!m || m.why) return { value: 'no block of what needs him on Now (' + ((m && m.why) || 'nothing measured') + ')', pass: false };
+  const where = (m.kind === 'headline' ? 'the headline "' + m.text + '" and its buttons' : '"' + m.text + '"') + ' at ' + m.top + ' to ' + m.bottom + ' px';
+  if (!m.shown) return { value: where + ', not shown', pass: false };
+  return { value: where + ' (the first ' + FOLD_PX + ' px)', pass: m.top >= 0 && m.bottom <= FOLD_PX };
+}
+export async function c101b(ctx = {}) {
+  const { d } = await live(ctx, ctx.screensFixture || FIXTURE_DIR);
+  try {
+    if ((await untilLive(d, (s) => s && s.live && s.sessions > 0, 90e3, { step: 300 })) === null) return { value: 'the live page showed no data in 90 s', pass: false };
+    if (d.w !== 1870 || d.h !== FOLD_PX) await d.size(1870, FOLD_PX);
+    await d.set({ page: 'now', level: 0 }, 1500); await d.paint();
+    const probe = '(' + needsBlock.toString() + ')(' + JSON.stringify(NONE_ASKING) + ')', t0 = Date.now();
+    let m = null;
+    for (;;) { m = await d.js(probe); if (!m || !m.why || Date.now() - t0 > 30e3) break; await sleep(500); }   // the block draws once the Wasm screen is read
+    return judgeNeedsInView(m);
+  } finally { await stopTarget(); }
+}
+
+// ---- C-116 Anyone's Claude Code (ts-S22; CHECKS.md 3.J as ts-S1 wrote it; SRS R-103, R-097, R-098; owner: r58-1012)
+// Each screen on a copy of the screens fixture with, in turn, the hook logs, the app's records, the state files and the
+// briefs' token limits removed. Pass: 0 errors and 0 panics (the reader's run, the Wasm pair's update and screen); every
+// statement the oracle rests on the removed source is not known or absent, never a value; the others as C-101 to C-114.
+// The fixture's parts (rel: its path under the fixture, with /):
+//   sessions     home/.claude/projects/...                 Claude Code's own files: never removed (the briefs only edited)
+//   hook logs    repo/.claude/logs/...                      the harness's hooks' logs
+//   app records  home/AppData/Local/Claude-Data/...         the desktop app's records
+//   cache        home/AppData/Local/<anything else>         the program's own cache (written by earlier runs): no source, never
+//                                                           copied, so no removed source comes back from it
+//   state files  every other file (repo/.claude/settings.json, repo/library/INDEX.md, a home settings file)
+export function partOf(rel) {
+  const r = String(rel).split(path.sep).join('/');
+  if (r === 'fixture.json') return 'fixture';
+  if (r.startsWith('home/.claude/projects/')) return 'sessions';
+  if (r.startsWith('repo/.claude/logs/')) return 'hook logs';
+  if (r.startsWith('home/AppData/Local/Claude-Data/')) return 'app records';
+  if (r.startsWith('home/AppData/')) return 'cache';
+  return 'state files';
+}
+// the part a whole folder lies in, or null when its files may be of several parts
+function dirPart(r) {
+  if (r === 'repo/.claude/logs' || r.startsWith('repo/.claude/logs/')) return 'hook logs';
+  if (r === 'home/AppData/Local/Claude-Data' || r.startsWith('home/AppData/Local/Claude-Data/')) return 'app records';
+  if (r.startsWith('home/AppData/Local/')) return 'cache';
+  return null;
+}
+// A brief's cap, as the harness writes it ("token limit 4 M (expected ...)"): the rest of that line goes with it.
+export const LIMIT_LINE = /token limit\W{0,3}\d[^\n]*/gi;
+const LIMIT_ANY = /token limit\W{0,3}\d/i;
+const stripStrings = (v) => (typeof v === 'string' ? v.replace(LIMIT_LINE, '') : Array.isArray(v) ? v.map(stripStrings) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, stripStrings(x)])) : v);
+/** A session file's text with every brief's cap line taken out of every string of every record (a line that is not JSON stays). */
+export function stripLimits(text) {
+  return text.split('\n').map((l) => { if (!LIMIT_ANY.test(l)) return l; try { return JSON.stringify(stripStrings(JSON.parse(l))); } catch { return l; } }).join('\n');
+}
+// What rests on a source is read from the oracle's own record of each statement ("how it is known"). A statement whose record
+// names a second source does not rest on the removed one alone and is judged as C-101 to C-114.
+//   hook logs    only a field of a log record rests on the logs: the refusals, their words and what each did next are read
+//                from the transcript as well (R-097: "read from the transcript for anyone's hooks"); a count bound at-least
+//                (the logs' count) is bound by its words alone, as the transcript's count may be smaller (R-097's floor)
+//   app records  "the app's record", unless the record names another way to know it ("or its last report", "which agree")
+//   state files  a record that names the settings, the record book's index or a state file (none of the oracle's does)
+//   briefs       the brief's "token limit N M" line, or the caps in the briefs (R-098: else "No cap ... in its records")
+export const REMOVALS = [
+  { name: 'the hook logs', part: 'hook logs', rests: (r) => /\blog record\b/.test(r), loosen: (s) => (s.bind === 'at-least' ? { ...s, bind: 'pattern' } : s) },
+  { name: "the app's records", part: 'app records', rests: (r) => /\bapp's record/.test(r) && !/\bor\b|which agree/.test(r) },
+  { name: 'the state files', part: 'state files', rests: (r) => /settings|index\.md|state file/.test(r) },
+  { name: "the briefs' token limits", part: null, strip: true, rests: (r) => /token limit\W{0,3}\d|caps? in (?:their|its) briefs?/.test(r) },
+];
+const restsOn = (rm, s) => rm.rests(norm(s.record || ''));
+/** A copy of the fixture at out without the removal's part (and never the cache): files hard-linked (copied across drives), a
+ *  stripped session file written new with its times kept. Nothing is ever written into the fixture. */
+export function copyWithout(fx, rm, out) {
+  let files = 0, stripped = 0;
+  const walkCopy = (rel) => {
+    for (const e of fs.readdirSync(path.join(fx, rel), { withFileTypes: true })) {
+      const r = rel ? rel + '/' + e.name : e.name, src = path.join(fx, r), dst = path.join(out, r);
+      if (e.isDirectory()) { const p = dirPart(r); if (p === 'cache' || (p && p === rm.part)) continue; walkCopy(r); continue; }
+      if (!e.isFile()) continue;
+      const part = partOf(r); if (part === 'cache' || part === rm.part) continue;
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      if (rm.strip && part === 'sessions' && r.endsWith('.jsonl')) {
+        const text = fs.readFileSync(src, 'utf8');
+        if (LIMIT_ANY.test(text)) { const st = fs.statSync(src); fs.writeFileSync(dst, stripLimits(text)); fs.utimesSync(dst, st.atime, st.mtime); files++; stripped++; continue; }
+      }
+      try { fs.linkSync(src, dst); } catch { fs.copyFileSync(src, dst); }
+      files++;
+    }
+  };
+  walkCopy('');
+  return { files, stripped };
+}
+/** E: the oracle; rm: a removal; got: { '01': [statements] } of the screens that answered. The ids missing and the ids said. */
+export function judgeRemoval(E, rm, got) {
+  const missing = [], said = [];
+  for (const [n, sc] of Object.entries(E.screens)) {
+    const g = got[n]; if (!g) continue;                                   // a screen that did not answer is an error, counted apart
+    const gone = sc.statements.filter((s) => restsOn(rm, s)), need = sc.statements.filter((s) => !restsOn(rm, s)).map((s) => (rm.loosen ? rm.loosen(s) : s));
+    for (const m of compare(need, g)) missing.push(m.id);
+    for (const e of gone) if (g.some((x) => matches(e, x) && x.how !== 'not known')) said.push(e.id);
+  }
+  return { missing: missing.sort(), said: said.sort() };
+}
+// ctx.screensFixture and ctx.expected are for planted cases in screens.test.mjs; run.mjs sets neither.
+export async function c116(ctx = {}) {
+  const js = wasmJs(ctx); await buildApi(js);                             // no screen export: the check cannot run, with that reason
+  const E = ctx.expected || readOracle(), fx = ctx.screensFixture || FIXTURE_DIR, cmd = readerCmd({ opts: ctx.opts || {} });
+  if (!fs.existsSync(path.join(fx, 'fixture.json'))) cannot('no screens fixture at ' + fx + ' (screens-oracle.mjs --make-fixture)');
+  const rows = []; let bad = 0;
+  for (const [i, rm] of REMOVALS.entries()) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'checks-c116-')), errors = [], got = {};
+    try {
+      copyWithout(fx, rm, dir);
+      const v = { home: path.join(dir, 'home'), repo: path.join(dir, 'repo'), logs: path.join(dir, 'repo', '.claude', 'logs') }, data = {};
+      for (const [key, now] of [['screens-data', READING_MS], ['screens-data-03', QUESTION_MS]]) {
+        const r = run(fill(cmd, { ...v, now }), [], { shell: true, timeout: 600e3, env: { USERPROFILE: v.home, HOME: v.home, CLAUDE_CONFIG_DIR: path.join(v.home, '.claude') } });
+        if (r.missing || r.code !== 0) { errors.push('the reader (now ' + new Date(now).toISOString() + ') exit ' + r.code + ': ' + String(r.err || '').trim().split('\n').slice(-1)[0].slice(0, 160)); continue; }
+        try { JSON.parse(r.out); } catch { errors.push('the reader (now ' + new Date(now).toISOString() + ') printed no JSON'); continue; }
+        data[key] = path.join(dir, key + '.json'); fs.writeFileSync(data[key], r.out);
+      }
+      const mod = await import(pathToFileURL(js).href + '?c116=' + i + '-' + Date.now());   // a fresh instance: a panic in one removal never carries over
+      mod.initSync({ module: fs.readFileSync(js.replace(/\.js$/, '_bg.wasm')) });
+      for (const s of SCREENS) {
+        if (!data[s.n === '03' ? 'screens-data-03' : 'screens-data']) continue;
+        try { got[s.n] = buildStatements(mod, s.n, { opts: data }); } catch (e) { errors.push('screen ' + s.n + ': ' + String((e && e.message) || e).split('\n')[0].slice(0, 160)); }
+      }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    const j = judgeRemoval(E, rm, got), fail = errors.length + j.missing.length + j.said.length;
+    if (fail) bad++;
+    rows.push(rm.name + ' removed: ' + errors.length + ' errors' + (errors.length ? ' (' + errors.slice(0, 2).join('; ') + ')' : '') + ', ' + j.said.length + ' said with a value' + (j.said.length ? ' (' + j.said.slice(0, 4).join(', ') + ')' : '') + ', ' + j.missing.length + ' missing' + (j.missing.length ? ' (' + j.missing.slice(0, 4).join(', ') + ')' : ''));
+  }
+  return { value: bad + ' of ' + REMOVALS.length + ' removals fail: ' + rows.join('; '), pass: bad === 0 };
 }
 
 // ---- the fixture and the freeze
