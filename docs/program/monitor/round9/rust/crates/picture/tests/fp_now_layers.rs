@@ -745,3 +745,533 @@ fn on_now_the_wheel_and_the_keys_change_the_layer_and_the_view_stays_now() {
     page.view.page = PageName::History;
     assert_eq!(page.config(1870.0).layer, None);
 }
+
+// ---- ts-F4: lines by session, and the pictures' spacing, on data shaped like his ----------------------------------------
+//
+// His data (the top session's reading of 8 December, findings/F5-built-screens.md B1 and "the rest" (b)): a top session
+// the desktop app rolled onto a second transcript file (`sessionFiles` joins them), with seven sessions started from it,
+// most recorded against its current file; a session with a row of twelve sessions under it; a session whose recorded
+// starter is not in the data. Every expected value is the planted record (FM-01): who started whom, and the gaps the
+// approved pictures show (picture 13: 9 px between two children, 37 px from a box down to its child; picture 12: 26 px
+// between rows), never the new code's output.
+
+/// One planted file: id, tag, title, start, end, starter (by file id), whether its state is sent.
+type HisFile = (
+    &'static str,
+    &'static str,
+    &'static str,
+    f64,
+    Option<f64>,
+    By,
+    bool,
+);
+
+/// The files of his shape. `p1` and `p2` are one session (the app went on in `p2`); `p1` ended when `p2` began and its
+/// state is sent as the glue sends it (with the session's facts).
+const HIS: [HisFile; 24] = [
+    (
+        "p1",
+        "QZP1",
+        "Session tool Rust migration orchestration",
+        100.0,
+        Some(300.0),
+        By::You,
+        true,
+    ),
+    (
+        "p2",
+        "QZP2",
+        "Session tool Rust migration orchestration",
+        300.0,
+        None,
+        By::You,
+        true,
+    ),
+    (
+        "q",
+        "QZQ0",
+        "Harness architecture v2 design gaps",
+        120.0,
+        None,
+        By::You,
+        true,
+    ),
+    (
+        "r",
+        "QZR0",
+        "Model build, preparation stage",
+        130.0,
+        None,
+        By::Session("gone"),
+        true,
+    ),
+    (
+        "c1",
+        "QZC1",
+        "Session tool screens from real sessions",
+        400.0,
+        None,
+        By::Session("p2"),
+        true,
+    ),
+    (
+        "c2",
+        "QZC2",
+        "Session tool repair under the screen",
+        410.0,
+        None,
+        By::Session("p2"),
+        true,
+    ),
+    (
+        "c3",
+        "QZC3",
+        "Rust or C++ for each part of the session tool",
+        420.0,
+        None,
+        By::Session("p2"),
+        true,
+    ),
+    (
+        "c4",
+        "QZC4",
+        "An assistant inside the session tool, yes or no",
+        430.0,
+        None,
+        By::Session("p2"),
+        true,
+    ),
+    (
+        "c5",
+        "QZC5",
+        "Trial of the session tool as a new operator",
+        440.0,
+        None,
+        By::Session("p2"),
+        true,
+    ),
+    (
+        "c6",
+        "QZC6",
+        "Early reading of the old tool's records",
+        150.0,
+        None,
+        By::Session("p1"),
+        true,
+    ),
+    (
+        "c7",
+        "QZC7",
+        "Early count of the old tool's screens",
+        160.0,
+        None,
+        By::Session("p1"),
+        true,
+    ),
+    (
+        "g1",
+        "QZG1",
+        "Side chat",
+        500.0,
+        None,
+        By::Session("c1"),
+        true,
+    ),
+    (
+        "q1",
+        "QZQ1",
+        "Read the lost genetics and chemistry texts",
+        600.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "q2",
+        "QZQ2",
+        "Read the session tree's lost texts, group 1",
+        601.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "q3",
+        "QZQ3",
+        "Read the session tree's lost texts, group 2",
+        602.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "q4",
+        "QZQ4",
+        "Read the kit's other fields' lost texts",
+        603.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "q5",
+        "QZQ5",
+        "Get and store the lost genetics and chemistry",
+        604.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "q6",
+        "QZQ6",
+        "Get and store what the session tree lost",
+        605.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "q7",
+        "QZQ7",
+        "Get and store what the kit's other fields lost",
+        606.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "q8",
+        "QZQ8",
+        "Count the tokens of the reading sessions",
+        607.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "q9",
+        "QZQ9",
+        "Check what the reading sessions left",
+        608.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "qa",
+        "QZQA",
+        "Write the design gaps down",
+        609.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "qb",
+        "QZQB",
+        "Compare the gaps with the record book",
+        610.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+    (
+        "qc",
+        "QZQC",
+        "Hand the gaps over to the top session",
+        611.0,
+        None,
+        By::Session("q"),
+        true,
+    ),
+];
+
+/// What a test takes away: nothing, the reader's joins (`sessionFiles`), the starters' records, or the first file's
+/// own state (as a session the app rolled over long ago carries it, `fp_join_boxes.rs`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Gone {
+    Nothing,
+    Joins,
+    Starters,
+    FirstFileState,
+}
+
+fn his_day(files: &[HisFile], gone: Gone) -> Result<Day, String> {
+    let said = serde_json::to_value(SessionSaid {
+        word: Known::worked_out(Word::Working, Rule::InATurn),
+        ..SessionSaid::default()
+    })
+    .map_err(|e| e.to_string())?;
+    let mut sessions = Vec::new();
+    for &(id, tag, name, start, end, ..) in files {
+        let mut s = json!({ "id": id, "tag": tag, "name": name, "start": start, "end": end,
+                            "segs": [[start, start + 30.0]], "helpers": [], "waits": [] });
+        if let (Some(o), Value::Object(e)) = (s.as_object_mut(), said.clone()) {
+            o.extend(e);
+        }
+        sessions.push(s);
+    }
+    let mut joins: Vec<Value> = vec![json!({ "id": "p2", "files": ["p1", "p2"] })];
+    joins.extend(
+        files
+            .iter()
+            .filter(|f| !matches!(f.0, "p1" | "p2"))
+            .map(|f| json!({ "id": f.0, "files": [f.0] })),
+    );
+    let names: Vec<String> = (0..7).map(|d| format!("Day {d}")).collect();
+    let mut d = json!({ "wkDay": 1440.0, "dayNames": names, "sessions": sessions, "parts": {}, "away": [] });
+    if gone != Gone::Joins
+        && let Some(o) = d.as_object_mut()
+    {
+        o.insert("sessionFiles".into(), Value::Array(joins));
+    }
+    serde_json::from_value(d).map_err(|e| format!("the day does not load: {e}"))
+}
+
+fn his_state(files: &[HisFile], gone: Gone) -> State {
+    let sessions = files
+        .iter()
+        .filter(|f| f.6 && !(gone == Gone::FirstFileState && f.0 == "p1"))
+        .map(|&(id, tag, _, _, _, by, _)| SessionState {
+            id: id.to_owned(),
+            tag: tag.to_owned(),
+            status: Known::worked_out(Status::Working, Rule::InATurn),
+            starter: match (gone, by) {
+                (Gone::Starters, _) => truth::not_sent(),
+                (_, By::You) => Known::recorded(Starter::You, line(id)),
+                (_, By::NotKnown) => Known::not_known(truth::Why::NoStarterRecord),
+                (_, By::Session(p)) => {
+                    Known::recorded(Starter::Session { id: p.to_owned() }, line(id))
+                }
+            },
+            ..SessionState::default()
+        })
+        .collect();
+    State {
+        clock: "16:40".into(),
+        day: "Day 0".into(),
+        sessions,
+        ..State::default()
+    }
+}
+
+fn cfg_at(layer: u32, width: f64) -> Config {
+    Config {
+        max_w: Some(width),
+        ..cfg(layer)
+    }
+}
+
+/// The box a file stands in: its session's first file where the reader joined it, else itself.
+fn head(id: &str, gone: Gone) -> &str {
+    if id == "p2" && gone != Gone::Joins {
+        "p1"
+    } else {
+        id
+    }
+}
+
+fn tag_of(id: &str) -> Option<&'static str> {
+    HIS.iter().find(|f| f.0 == id).map(|f| f.1)
+}
+
+/// The starter lines drawn into session boxes: (from, to) page keys, read from the lines buffer.
+fn starter_lines(p: &Picture) -> Result<BTreeSet<(String, String)>, String> {
+    let s = |e: &Element, name: &str| match get(e, name) {
+        Some(Decoded::Str(v)) => v.clone(),
+        _ => String::new(),
+    };
+    Ok(p.list
+        .decode(Layer::Lines)
+        .map_err(|e| format!("{e:?}"))?
+        .iter()
+        .filter(|e| e.tag == "path" && s(e, "data-to").starts_with("s:"))
+        .map(|e| (s(e, "data-from"), s(e, "data-to")))
+        .collect())
+}
+
+/// The lines the records give the boxes on show: from him where he is recorded as the starter, from the box of the
+/// session a record names where that box is on show, none for anything else (R-090).
+fn lines_owed(p: &Picture, gone: Gone) -> Result<BTreeSet<(String, String)>, String> {
+    let on: BTreeSet<String> = ids(p);
+    let mut owed = BTreeSet::new();
+    for id in &on {
+        let f = HIS
+            .iter()
+            .find(|f| f.0 == id)
+            .ok_or_else(|| format!("{id} planted"))?;
+        let to = format!("s:{}", f.1);
+        match (gone, f.5) {
+            (Gone::Starters, _) | (_, By::NotKnown) => {}
+            (_, By::You) => {
+                owed.insert(("you".to_owned(), to));
+            }
+            (_, By::Session(s)) => {
+                let h = head(s, gone);
+                if on.contains(h) {
+                    let from = tag_of(h).ok_or_else(|| format!("{h} planted"))?;
+                    owed.insert((format!("s:{from}"), to));
+                }
+            }
+        }
+    }
+    Ok(owed)
+}
+
+#[test]
+fn a_child_of_a_starter_on_two_files_has_its_line_at_every_layer() -> Res {
+    for gone in [Gone::Nothing, Gone::Joins, Gone::Starters] {
+        let day = his_day(&HIS, gone)?;
+        let st = his_state(&HIS, gone);
+        let of = if gone == Gone::Starters { 1 } else { 3 };
+        for layer in 1..=of {
+            let p = lay(&day, &st, &cfg_at(layer, 1870.0))?;
+            assert_eq!(
+                p.header.layers,
+                Some(LayerCount { at: layer, of }),
+                "{gone:?}"
+            );
+            let drawn = starter_lines(&p)?;
+            let owed = lines_owed(&p, gone)?;
+            assert_eq!(drawn, owed, "{gone:?}, layer {layer}: the lines drawn");
+            if gone == Gone::Nothing && layer >= 2 {
+                for c in ["c1", "c2", "c3", "c4", "c5", "c6", "c7"] {
+                    let to = format!("s:{}", tag_of(c).ok_or("c")?);
+                    assert!(
+                        drawn.contains(&("s:QZP1".to_owned(), to)),
+                        "layer {layer}: {c} has no line from its starter's box: {drawn:?}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn one_app_session_on_two_transcript_files_is_one_box_with_his_line_at_every_layer() -> Res {
+    for gone in [Gone::Nothing, Gone::FirstFileState] {
+        let day = his_day(&HIS, gone)?;
+        let st = his_state(&HIS, gone);
+        for layer in 1..=3 {
+            let p = lay(&day, &st, &cfg_at(layer, 1870.0))?;
+            let on = ids(&p);
+            assert!(
+                on.contains("p1") && !on.contains("p2"),
+                "{gone:?}, layer {layer}: {on:?}"
+            );
+            let drawn = starter_lines(&p)?;
+            assert!(
+                drawn.contains(&("you".to_owned(), "s:QZP1".to_owned())),
+                "{gone:?}, layer {layer}: no line from him to the session on two files: {drawn:?}"
+            );
+            assert_eq!(drawn, lines_owed(&p, gone)?, "{gone:?}, layer {layer}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_starter_not_in_the_data_stays_not_known_with_no_line() -> Res {
+    for gone in [Gone::Nothing, Gone::Joins] {
+        let day = his_day(&HIS, gone)?;
+        let st = his_state(&HIS, gone);
+        for layer in 1..=3 {
+            let p = lay(&day, &st, &cfg_at(layer, 1870.0))?;
+            assert!(ids(&p).contains("r"), "{gone:?}, layer {layer}");
+            let drawn = starter_lines(&p)?;
+            assert!(
+                !drawn.iter().any(|(_, to)| to == "s:QZR0"),
+                "{gone:?}, layer {layer}: a line into a box whose starter is not in the data: {drawn:?}"
+            );
+            let tab = nodes(&p)?
+                .into_iter()
+                .find(|n| n.k == "s:r")
+                .ok_or("r's node")?;
+            assert!(
+                tab.texts
+                    .iter()
+                    .any(|(t, ..)| t.contains("not on show") || t.contains("not known")),
+                "{gone:?}, layer {layer}: {:?}",
+                tab.texts
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The least gap between two boxes side by side in the approved pictures (picture 13).
+const PICTURE_GAP_X: f64 = 9.0;
+/// The least gap between two rows of boxes in the approved pictures (picture 12: a box and the fold row under it).
+const PICTURE_GAP_Y: f64 = 26.0;
+/// The least gap from a box down to the box it started in the approved pictures (picture 13: the model build's pair).
+const PICTURE_GAP_KID: f64 = 37.0;
+
+#[test]
+fn on_his_shape_no_two_boxes_are_closer_than_the_pictures_and_rows_stay_whole_on_a_wide_page() -> Res
+{
+    let day = his_day(&HIS, Gone::Nothing)?;
+    let st = his_state(&HIS, Gone::Nothing);
+    for width in [1870.0, 1000.0] {
+        for layer in 1..=3 {
+            let p = lay(&day, &st, &cfg_at(layer, width))?;
+            let bs = session_boxes(&p);
+            for (i, a) in bs.iter().enumerate() {
+                for (j, b) in bs.iter().enumerate() {
+                    if j <= i {
+                        continue;
+                    }
+                    let gx = (b.at.x0 - a.at.x1).max(a.at.x0 - b.at.x1);
+                    let gy = (b.at.y0 - a.at.y1).max(a.at.y0 - b.at.y1);
+                    let near = if gy < 0.0 {
+                        gx < PICTURE_GAP_X - 0.5
+                    } else if gx < 0.0 {
+                        gy < PICTURE_GAP_Y - 0.5
+                    } else {
+                        false
+                    };
+                    assert!(
+                        !near,
+                        "{width} px, layer {layer}: {} and {} are {gx:.1} px / {gy:.1} px apart",
+                        a.id, b.id
+                    );
+                }
+            }
+            let at = |id: &str| bs.iter().find(|b| b.id == id);
+            for f in &HIS {
+                let By::Session(s) = f.5 else { continue };
+                let (Some(kid), Some(parent)) = (at(f.0), at(head(s, Gone::Nothing))) else {
+                    continue;
+                };
+                let gap = kid.at.y0 - parent.at.y1;
+                assert!(
+                    gap >= PICTURE_GAP_KID - 0.5,
+                    "{width} px, layer {layer}: {} stands {gap:.1} px under {}",
+                    f.0,
+                    parent.id
+                );
+            }
+            // on a page as wide as the pictures', every row of children is one row
+            if width >= 1870.0 {
+                for starter in ["p1", "q"] {
+                    let tops: Vec<f64> = HIS
+                        .iter()
+                        .filter(
+                            |f| matches!(f.5, By::Session(s) if head(s, Gone::Nothing) == starter),
+                        )
+                        .filter_map(|f| at(f.0))
+                        .map(|b| b.at.y0)
+                        .collect();
+                    let spread = tops.iter().copied().fold(f64::MIN, f64::max)
+                        - tops.iter().copied().fold(f64::MAX, f64::min);
+                    assert!(
+                        tops.is_empty() || spread < 0.5,
+                        "{width} px, layer {layer}: the children of {starter} wrap into rows at {tops:?}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}

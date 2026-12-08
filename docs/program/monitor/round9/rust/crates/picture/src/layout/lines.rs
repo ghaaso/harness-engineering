@@ -92,10 +92,39 @@ pub enum LineKind {
     TookOver,
 }
 
-/// The starter of a drawn session, with how it is known; `None` when the day's state has no entry for it.
-fn starter_of<'a>(ctx: &Ctx<'a>, n: &SessionNode) -> Option<&'a Known<Starter>> {
-    n.x.and_then(|i| ctx.state.sessions.get(i))
-        .map(|s| &s.starter)
+/// The starter of a drawn session, with how it is known; `None` when the data has none for it. A session, not a file
+/// (R-091, as the tree places it, `boxes.rs`): where the node stands for a box, its starter is the box's, read from the
+/// session's latest file with a state (`WorkBox::starter`), so a session the reader joined over two files has one
+/// starter whichever file the node stands at; else the node's own file's state.
+fn starter_of<'s>(ctx: &Ctx<'s>, n: &'s SessionNode) -> Option<&'s Known<Starter>> {
+    match &n.work {
+        Some(w) => Some(&w.starter),
+        None => {
+            n.x.and_then(|i| ctx.state.sessions.get(i))
+                .map(|s| &s.starter)
+        }
+    }
+}
+
+/// Whether a starter's record (a file's id) names `p`'s session: `p`'s own file, or any file the reader joined into
+/// the same session (`Session::joined`, R-091). A file joined to nothing names only itself; a join is never guessed.
+fn names_session(ctx: &Ctx<'_>, id: &str, p: &SessionNode) -> bool {
+    if id == p.id {
+        return true;
+    }
+    let Some(key) = ctx
+        .day
+        .sessions
+        .get(p.session)
+        .filter(|s| s.id == p.id)
+        .and_then(|s| s.joined.as_deref())
+    else {
+        return false;
+    };
+    ctx.day
+        .sessions
+        .iter()
+        .any(|s| s.id == id && s.joined.as_deref() == Some(key))
 }
 
 /// Whether he started `n`, recorded: the only way a line comes from him. A starter that is not known gets none.
@@ -110,17 +139,19 @@ pub fn started_by_you(ctx: &Ctx<'_>, n: &SessionNode) -> bool {
 }
 
 /// The line from `parent` to `child`: solid for a recorded starter, dashed for a took-over, none for anything not
-/// known or for a starter that is another session (the child's tree parent is never taken as the starter).
+/// known or for a starter that is another session (the child's tree parent is never taken as the starter). The record
+/// is compared by session, not by file: a child whose record names the current file of a session that rolled onto a
+/// new file gets its line from that session's box (ts-F5's B1).
 pub fn line_kind(ctx: &Ctx<'_>, parent: &SessionNode, child: &SessionNode) -> Option<LineKind> {
     match starter_of(ctx, child)? {
         Known::Recorded {
             value: Starter::Session { id },
             ..
-        } if *id == parent.id => Some(LineKind::Started),
+        } if names_session(ctx, id, parent) => Some(LineKind::Started),
         Known::WorkedOut {
             value: Starter::Session { id },
             ..
-        } if *id == parent.id => Some(LineKind::TookOver),
+        } if names_session(ctx, id, parent) => Some(LineKind::TookOver),
         _ => None,
     }
 }
