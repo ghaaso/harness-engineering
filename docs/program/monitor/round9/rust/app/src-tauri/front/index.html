@@ -35,6 +35,36 @@ button { font: inherit; color: inherit; }
 .chip.fail:hover span { text-decoration: underline; }
 .chip.nowait { color: #4b5565; font-weight: 400; }
 #jumpb { font-weight: 400; color: #4b5565; }
+/* the head of the screens (ts-S6, pictures 01 to 14): the scope wraps inside its own width and never widens the head (C-015,
+   C-016, C-023: the scope in the chips made the page scroll sideways at 800 px); the screens' buttons; the count of the stretch */
+#chips { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+#scope { font-size: 14px; color: #5b6574; white-space: normal; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+#scope:empty { display: none; }
+#screens, #screensEnd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+#screens:empty, #screensEnd:empty { display: none; }
+.scr { border: 0; background: none; height: 34px; padding: 0 12px; border-radius: 8px; cursor: pointer; font-size: 15px; color: #18212d; white-space: nowrap; }
+.scr:hover { background: #eef0f3; }
+.scr.on { background: #18212d; color: #fff; font-weight: 600; }
+#screensEnd .scr { border: 1.5px solid #c3c9d2; font-weight: 600; }
+.cnt { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #2456c7; color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; box-sizing: border-box; }
+.cnt.mk-nk { background: #fff; color: #566272; border: 1px dashed #8691a0; font-weight: 400; }
+/* a screen other than Now: drawn over the picture, which stays as he left it behind it */
+#screen { position: absolute; inset: 0; z-index: 3; overflow: auto; background: #fff; padding: 22px 48px 40px; box-sizing: border-box; font-size: 16px; line-height: 1.45; }
+#screen h2 { font-size: 21px; margin: 0 0 14px; }
+#screen .sts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#screen .serr { color: #b3261e; }
+.st.mk-wo { text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.st.mk-nk { font-style: italic; color: #566272; }
+.st .q, .mk .mk-nk { display: inline-block; width: 16px; height: 16px; border: 1px dashed #8691a0; border-radius: 50%; font-size: 11px; line-height: 15px; text-align: center; font-style: normal; color: #566272; }
+/* the footer of marks and the sheet of keys */
+#key .mk b { font-weight: 400; margin-right: 4px; }
+#key .mk .mk-wo { text-decoration: underline dashed; text-underline-offset: 3px; }
+#key .keysb { border: 0; background: none; color: inherit; cursor: pointer; font-size: inherit; padding: 0; height: auto; }
+#keys { position: fixed; right: 20px; bottom: 58px; width: 420px; max-width: calc(100% - 24px); box-sizing: border-box; background: #fff; border: 1.5px solid #18212d; border-radius: 12px; padding: 12px 16px 14px; box-shadow: 0 8px 28px rgba(24, 33, 45, .16); z-index: 6; font-size: 14px; }
+#keys .kh { display: flex; align-items: center; font-size: 16px; margin-bottom: 8px; }
+#keys .x { margin-left: auto; border: 0; background: none; font-size: 21px; cursor: pointer; color: #566272; }
+#keys dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; }
+#keys dd { margin: 0; }
 
 kbd { font: 12px Consolas, monospace; border: 1px solid #c3c9d2; border-radius: 4px; padding: 0 5px; margin-left: 4px; background: #f5f6f8; }
 
@@ -168,6 +198,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
   #chips { order: 6; margin-left: auto; }
   #jumpb kbd { display: none; }
   #views button, .end { height: 30px; padding: 0 10px; font-size: 14px; }
+  .scr { height: 30px; padding: 0 8px; font-size: 14px; }
+  #screen { padding: 14px 16px 30px; }
   #where { display: none; }
   #right { gap: 10px; }
   .chip { font-size: 14px; }
@@ -201,7 +233,9 @@ text.nk { font-style: italic; fill: #566272; }
 </style></head>
 <body>
 <div id="head">
-  <h1>Session tool</h1>
+  <h1>Sessions</h1>
+  <span id="scope" title="How much of the store is read so far"></span>
+  <nav id="screens" aria-label="Screens"></nav>
   <span id="clock"></span>
   <span id="pages" role="group" aria-label="Page"><button data-p="now" aria-pressed="false">Now</button><button data-p="history" aria-pressed="false">History</button></span>
   <div id="levels">
@@ -209,7 +243,7 @@ text.nk { font-style: italic; fill: #566272; }
     <button class="end" id="narrower" title="One step narrower (click a session)">Narrower <small class="to">to Hooks</small><svg class="chev" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <span id="where"></span>
   </div>
-  <div id="right"><button class="end" id="jumpb" title="Go to a session, a hook or a file">Jump<kbd>/</kbd></button><span id="chips"></span></div>
+  <div id="right"><button class="end" id="jumpb" title="Go to a session, a hook or a file">Jump<kbd>/</kbd></button><span id="screensEnd"></span><span id="chips"></span></div>
 </div>
 <div id="mid">
 <div id="stage">
@@ -224,6 +258,7 @@ text.nk { font-style: italic; fill: #566272; }
 </svg>
 </div>
 <div id="side" hidden></div>
+<section id="screen" hidden tabindex="-1" aria-label="Screen"></section>
 </div>
 <div id="replay">
   <button id="play">Pause</button>
@@ -234,6 +269,7 @@ text.nk { font-style: italic; fill: #566272; }
   <span id="key" aria-label="Key to the marks"><span><svg width="34" height="10" aria-hidden="true"><path d="M1 5 H33" class="ln"/></svg>recorded</span><span><svg width="34" height="10" aria-hidden="true"><path d="M1 5 H33" class="ln wo"/></svg>worked out</span><span><b aria-hidden="true">?</b>&nbsp; not known</span></span>
 </div>
 <div id="sheet" hidden></div>
+<div id="keys" role="dialog" aria-label="Keys" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="box" hidden><span></span></div>
 <div id="jump" hidden><div class="jbox"><input id="jumpin" placeholder="A session, a hook or a file" aria-label="Go to"><div id="jumplist"></div></div></div>
@@ -326,6 +362,18 @@ window.TOOL_EXTRA = {"repo":"","links":{"hook:library-start":[["doc:board",1,".c
 <script src="/wasm/glue.js"></script>
 <script src="/wasm/connection.js"></script>
 <script src="/wasm/receipts.js"></script>
+<script src="/wasm/screens.js"></script>
+<script src="/wasm/screen-now.js"></script>
+<script src="/wasm/screen-tree.js"></script>
+<script src="/wasm/screen-session.js"></script>
+<script src="/wasm/screen-away.js"></script>
+<script src="/wasm/screen-handover.js"></script>
+<script src="/wasm/screen-refused.js"></script>
+<script src="/wasm/screen-tokens.js"></script>
+<script src="/wasm/screen-find.js"></script>
+<script src="/wasm/screen-question.js"></script>
+<script src="/wasm/screen-stop.js"></script>
+<script src="/wasm/screen-older.js"></script>
 <script>
 window.addEventListener('error', function (e) { document.getElementById('err').textContent = String(e.message) + ' @' + e.lineno; });
 function partIsFile(p) { return !!p && (p.group === 'Documents' || p.group === 'Scripts' || p.group === 'Stores and settings' || p.group === 'Tests and git') && p.file !== '(git)'; }
@@ -459,11 +507,12 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     // the count is the glue's (counts(), one set of facts with the boxes); a page that has none says nothing about waits
     var chips = W.known ? (W.n ? '<button class="chip wait" data-ans="' + esc(W.tags[0] || '') + '" title="Answer here"><i class="dot" aria-hidden="true"></i><span>' + esc(W.text) + '</span></button>' : '<span class="chip nowait">' + esc(W.text) + '</span>') : '';
     var F = failFacts(); failPairs = F.pairs;
-    if (F.scope) chips += '<span class="chip scope" title="How much of the store is read so far">' + esc(F.scope) + '</span>';
+    // the scope is its own part of the head, beside its title, and wraps there (C-015: in the chips it widened the head)
     if (F.pairs.length) chips += '<button class="chip fail" data-evs title="Open what failed"><i aria-hidden="true">&#9650;</i><span>' + esc(F.text) + '</span></button>';
-    var nar = window.innerWidth <= 1150, key = chips + level + open + group.join() + page + nar;
+    var nar = window.innerWidth <= 1150, key = chips + F.scope + level + open + group.join() + page + nar;
+    if (scrDirty) { scrDirty = false; scrHead(); }
     if (key !== headKey) {
-      headKey = key; $('chips').innerHTML = chips;
+      headKey = key; $('chips').innerHTML = chips; $('scope').textContent = F.scope;
       each('#views [data-l]', function (b) { var on = +b.getAttribute('data-l') === level; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       each('#pages [data-p]', function (b) { var on = b.getAttribute('data-p') === page; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       // the one step button says where it goes; the place now is said beside it when the switch has neither side
@@ -471,7 +520,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       nb.querySelector('.to').textContent = level === 3 ? 'is the narrowest' : 'to ' + go;
       dis(nb, level === 3 || grp, level === 3 ? 'Its files is the narrowest view' : 'Several sessions are open together; pick one to go narrower');
       $('where').textContent = level >= 2 ? (grp ? group.join(' + ') : (level === 3 ? 'Files of ' : 'One session: ') + open) : 'One session and Its files open from a box';
-      document.title = hist ? 'Sessions: history' : 'Sessions: now';
+      document.title = scrTitle() || (hist ? 'Sessions: history' : 'Sessions: now');
     }
     lastHm = ''; tickUi();
   }
@@ -813,6 +862,78 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     });
   }
 
+  // ---------- the screens (ts-S6): the head's buttons, the mount, the footer of marks, the sheet of keys ----------
+  // What a screen says comes from the module's screen(name, args); window.Screens (screens.js) draws it and routes between
+  // screens; Now is the picture. A page without screens.js (opened from the disk) keeps today's head.
+  var SCR = null, SCRMOD = null, scrDirty = true, scrEl = $('screen'), keysEl = $('keys'), scrMoveT = 0;
+  function scrOut(name, args) {
+    if (!SCRMOD || typeof SCRMOD.screen !== 'function') return null;
+    try { return JSON.parse(SCRMOD.screen(name, JSON.stringify(args || {}))); }
+    catch (e) { return { statements: [], error: 'The screen could not be read: ' + String((e && e.message) || e) }; }
+  }
+  function scrArgs(e) {
+    var a = { tzMinutes: -new Date().getTimezoneOffset() }, g = e.args || {};
+    if (LIVE) a.now = Date.now();
+    if (g.session) a.session = g.session;
+    if (g.query !== undefined) a.query = g.query;
+    if (g.layer) a.layer = g.layer;
+    return a;
+  }
+  function scrTitle() { var e = SCR && SCR.at(); return e && e.screen !== 'now' ? 'Sessions: ' + String(window.Screens.TITLES[e.screen] || e.screen).toLowerCase() : ''; }
+  function scrHead() {
+    if (!SCR) return;
+    var o = scrOut('now', scrArgs({})), h = window.Screens.headHtml(SCR.at().screen, o && o.head);
+    $('screens').innerHTML = h.nav; $('screensEnd').innerHTML = h.end;
+  }
+  function scrDraw(e) {
+    var fn = window.Screens.renderer(e.screen), out = scrOut(e.screen, scrArgs(e));
+    if (fn) { try { fn(scrEl, out, e); return; } catch (x) { $('err').textContent = 'screen ' + e.screen + ': ' + String((x && x.message) || x); } }
+    scrEl.innerHTML = window.Screens.plainHtml(e.screen, out);
+  }
+  var scrIo = {
+    place: function (s) { return s === 'now' ? { y: stg.scrollTop, x: stg.scrollLeft } : { sy: scrEl.scrollTop }; },
+    restore: function (s, p) {
+      if (!p) return;
+      if (s === 'now') { stg.scrollTop = p.y || 0; stg.scrollLeft = p.x || 0; } else scrEl.scrollTop = p.sy || 0;
+    },
+    show: function (e) {
+      var now = e.screen === 'now';
+      scrEl.hidden = now;
+      if (!now) { scrDraw(e); scrEl.focus({ preventScroll: true }); }
+      scrHead(); document.title = scrTitle() || (page === 'history' ? 'Sessions: history' : 'Sessions: now');
+    },
+    // the screen part after the picture's own (the glue keeps it, so glue.js writes it too); then his place on Now
+    address: function (part) {
+      var a = G.input('screen', 0, 0, 0, part).address;
+      if (typeof history !== 'undefined') history.replaceState(null, '', '#' + a + '&y=' + Math.round(stg.scrollTop) + '&x=' + Math.round(stg.scrollLeft));
+    }
+  };
+  function keysOpen() { keysEl.innerHTML = window.Screens.keysHtml(); keysEl.hidden = false; var x = keysEl.querySelector('.x'); if (x) x.focus(); }
+  function keysClose() { keysEl.hidden = true; }
+  async function screensBoot() {
+    if (!window.Screens) return;
+    try { SCRMOD = await import(new URL(WASM + '/picture.js', document.baseURI).href); } catch (e) { SCRMOD = null; }
+    var up = G.update; G.update = function () { var r = up.apply(this, arguments); scrDirty = true; return r; };
+    $('key').innerHTML = window.Screens.marksHtml();
+    SCR = window.Screens.router(scrIo);
+    SCR.start(location.hash);
+    function go(ev) { var b = ev.target.closest && ev.target.closest('[data-screen]'); if (b) { closeSheet(); jumpClose(); SCR.open(b.getAttribute('data-screen')); } }
+    $('screens').addEventListener('click', go); $('screensEnd').addEventListener('click', go);
+    document.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('[data-keys]')) { if (keysEl.hidden) keysOpen(); else keysClose(); } });
+    scrEl.addEventListener('scroll', function () { if (!scrMoveT) scrMoveT = setTimeout(function () { scrMoveT = 0; SCR.moved(); }, 250); });
+    // before the picture's keys (glue.js listens on the document): ?, and Esc on a screen other than Now; on such a
+    // screen the picture behind it takes no key
+    window.addEventListener('keydown', function (ev) {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey || !sheet.hidden || !jumpEl.hidden) return;
+      var t = ev.target, typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      var act = window.Screens.keyAction(ev.key, { typing: typing, keysOpen: !keysEl.hidden, depth: SCR.depth() });
+      if (act) {
+        ev.preventDefault(); ev.stopImmediatePropagation();
+        if (act === 'keys') keysOpen(); else if (act === 'closeKeys') keysClose(); else SCR.back();
+      } else if (SCR.depth() > 1 && !typing && ev.key !== 'Tab' && ev.key !== 'Enter') ev.stopImmediatePropagation();
+    }, true);
+  }
+
   // ---------- for checks from outside the page (screenshots, the frame measure) ----------
   var BASECALLS = 0, CAP = 1;
   (function () {
@@ -867,7 +988,12 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     push: function (c) { pushed++; HOOKC.push(c); return G.tool.push(c); },   // as today's addCall: the failure pane reads the pushed calls too
     drawList: function () { return G.tool.drawList(); },
     freshDrawList: function () { return G.tool.freshDrawList(); },
-    growTest: function (mb) { return G.tool.growTest(mb); }
+    growTest: function (mb) { return G.tool.growTest(mb); },
+    // the screens (ts-S6): what a screen says, the screen on show, and the moves between them
+    screen: function (name, args) { return scrOut(name, args); },
+    screenAt: function () { return SCR ? SCR.at() : null; },
+    go: function (name, args) { if (SCR) SCR.open(name, args); return SCR ? SCR.at() : null; },
+    back: function () { return SCR ? SCR.back() : false; }
   };
 
   // the plan view is one more script, loaded here and nowhere else
@@ -892,6 +1018,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       var sc = $('scrub'); sc.min = T0; sc.max = T1;
       early.forEach(applySet); early = [];
       sync(); header(); bar();
+      screensBoot().then(function () { scrDirty = true; header(); }, function (e) { $('err').textContent = 'screens: ' + String((e && e.message) || e); });
       loadPlanview();
       if (LIVE) { toast('Reading your sessions&hellip;', 6000); loadLive(); startLive(); }
       requestAnimationFrame(frame);

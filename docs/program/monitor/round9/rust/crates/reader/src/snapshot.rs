@@ -1331,6 +1331,7 @@ fn read_all_files(
                 segs: segs_of(&s.t),
                 steps: s.t.steps.clone(),
                 wraps: s.t.wraps.clone(),
+                said: s.t.said.clone(),
                 humans: s.t.humans.clone(),
                 turn_open: s
                     .t

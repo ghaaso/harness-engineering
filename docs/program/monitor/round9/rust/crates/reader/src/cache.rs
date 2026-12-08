@@ -20,8 +20,15 @@ use std::path::{Path, PathBuf};
 
 /// The program's identifier (`tauri.conf.json`): the name of its own folder in the user's cache folder.
 pub const APP_ID: &str = "dev.harness.session-tool";
-/// The cache file's name in that folder.
+/// The cache file's name in that folder when the program's build cannot be told (a cache is then neither loaded nor
+/// kept); a build's own file is `read-cache-<build>.bin` ([`cache_file_of`]).
 pub const CACHE_FILE: &str = "read-cache.bin";
+/// The start of the name of a build's own cache file.
+const BUILD_FILE_PREFIX: &str = "read-cache-";
+/// The cache files kept in the folder, this build's with the newest of other builds'. At most four copies of the
+/// program run at once on one home (lanes 1 to 4, `app/src-tauri/src/main.rs`), so the four newest are those of the
+/// copies that may be running; an older build's next start reads whole once.
+const KEEP_BUILDS: usize = 4;
 /// How many of a file's first bytes are checked.
 const HEAD_BYTES: u64 = 4_096;
 /// How many bytes before the end of the last whole line are checked.
@@ -53,10 +60,41 @@ pub fn cache_dir_of(home: &Path) -> PathBuf {
     base.join(APP_ID)
 }
 
-/// The cache file for the user whose home folder is `home` ([`cache_dir_of`]).
+/// This build's cache file for the user whose home folder is `home` ([`cache_dir_of`]): one file per build of the
+/// program, so builds that run on the same home (an installed program and a check's copy) do not throw away each
+/// other's cache, as they did when all kept one file (tr-U16).
 #[must_use]
 pub fn cache_file_of(home: &Path) -> PathBuf {
-    cache_dir_of(home).join(CACHE_FILE)
+    let name = build_key().map_or_else(
+        || CACHE_FILE.to_string(),
+        |key| format!("{BUILD_FILE_PREFIX}{key:016x}.bin"),
+    );
+    cache_dir_of(home).join(name)
+}
+
+/// Lets go of the cache files of other builds in `dir` past the [`KEEP_BUILDS`] newest (`own` counted among them);
+/// a file that cannot be let go is left.
+fn let_go_of_old_builds(dir: &Path, own: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut others: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p != own
+                && p.extension().is_some_and(|x| x == "bin")
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with(BUILD_FILE_PREFIX))
+        })
+        .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .collect();
+    others.sort_by_key(|a| std::cmp::Reverse(a.0));
+    let kept = KEEP_BUILDS.saturating_sub(1).min(others.len());
+    for (_, p) in others.split_off(kept) {
+        std::fs::remove_file(p).ok();
+    }
 }
 
 /// What the last read parsed.
@@ -180,7 +218,8 @@ impl Cache {
     }
 
     /// Keeps the cache in `file` (its folder made when missing), written whole to a file beside it and then put in
-    /// its place, so a run stopped while writing leaves the last whole cache.
+    /// its place, so a run stopped while writing leaves the last whole cache. Other builds' files beside it past the
+    /// newest few are let go.
     ///
     /// # Errors
     /// `ReadError::Io` when the folder or the file cannot be written, or this build cannot be told apart from another.
@@ -234,7 +273,11 @@ impl Cache {
         }
         let part = file.with_extension("part");
         std::fs::write(&part, e.0).map_err(io)?;
-        std::fs::rename(&part, file).map_err(io)
+        std::fs::rename(&part, file).map_err(io)?;
+        if let Some(dir) = file.parent() {
+            let_go_of_old_builds(dir, file);
+        }
+        Ok(())
     }
 
     fn take(d: &mut Dec<'_>, key: u64) -> Option<Self> {
@@ -976,6 +1019,43 @@ mod tests {
         assert_eq!(d.u64(), None);
     }
 
+    /// Each build keeps its own file; of other builds' files the newest are kept beside it, older ones let go, and a
+    /// file that is not a build's cache file is left alone.
+    #[test]
+    fn a_save_keeps_its_builds_file_and_the_newest_of_other_builds() {
+        let dir = temp("builds");
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let base =
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_790_000_000);
+        for k in 0..6_u64 {
+            let p = dir.join(format!("{BUILD_FILE_PREFIX}{k:016x}.bin"));
+            assert!(std::fs::write(&p, b"x").is_ok());
+            let f = std::fs::File::options().write(true).open(&p);
+            assert!(f.is_ok_and(|f| {
+                f.set_modified(base + std::time::Duration::from_secs(k * 60))
+                    .is_ok()
+            }));
+        }
+        assert!(std::fs::write(dir.join(CACHE_FILE), b"old").is_ok());
+        let own = dir.join(format!("{BUILD_FILE_PREFIX}{:016x}.bin", 99));
+        assert!(Cache::default().save(&own).is_ok());
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .map(|es| {
+                es.flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        left.sort();
+        let name = |k: u64| format!("{BUILD_FILE_PREFIX}{k:016x}.bin");
+        let mut want = vec![name(3), name(4), name(5), name(99), CACHE_FILE.to_string()];
+        want.sort();
+        assert_eq!(left, want);
+        assert!(cache_file_of(Path::new("C:/h")).ends_with(name(build_key().unwrap_or_default())));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn the_cache_folder_is_the_users_own_under_the_home_given() {
         let home = Path::new("C:/fixture/home");
@@ -984,6 +1064,6 @@ mod tests {
         if cfg!(windows) {
             assert_eq!(dir, home.join("AppData").join("Local").join(APP_ID));
         }
-        assert!(cache_file_of(home).ends_with(CACHE_FILE));
+        assert_eq!(cache_file_of(home).parent(), Some(dir.as_path()));
     }
 }
