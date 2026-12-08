@@ -1,0 +1,50 @@
+{
+ "unit": "tr-U3",
+ "phase": "B",
+ "level": "repair",
+ "basis": "r57-0173; TOOL-REPAIR-STATE.md units table (phase A sizing)",
+ "skills": [
+  "R"
+ ],
+ "oracle": "fail-first tests named in the units table: fail on the base, pass after",
+ "lane": "Rust cargo",
+ "parent": "r58-1010 (cap 150 M), r58-1007 (code tests only), r58-1011 (anyone's Claude Code)",
+ "note": "tests: whole crates with the four tests owed (tr-FX hand-back) skipped by name; the test data was made again by tr-FX (coordinator B2, 2026-12-08)",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "tr-U1",
+  "tr-U2",
+  "tr-U6b"
+ ],
+ "expected_M": 13,
+ "limit_M": 17,
+ "srs_rows": [
+  "R-027",
+  "R-031",
+  "R-043",
+  "R-044",
+  "R-052",
+  "R-090",
+  "R-092"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-10",
+  "FM-11",
+  "FM-14",
+  "FM-21",
+  "FM-22"
+ ],
+ "files": [
+  "see the units table row U3 in research-tree/build/TOOL-REPAIR-STATE.md (with the first-read paragraph: newest files first in batches, scope until whole) and wire U1 cache (read_all_cached, Cache::save/load) into live.rs; map phaseA-data.md D3 + D4"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show",
+  "cd docs/program/monitor/round9/rust && cargo test -p server --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p server --locked --all-targets -- -D warnings"
+ ],
+ "target": "C:/rust-work/target-tr-U3",
+ "copy": "C:/rust-work/units/tr-U3"
+}

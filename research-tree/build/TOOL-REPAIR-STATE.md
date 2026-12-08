@@ -92,7 +92,18 @@ research-tree/build/tools/lander.mjs run --copies C:/rust-work/units --log C:/ru
 15`), started by B1 at 00:11 UTC; a successor checks `tasklist` and starts its own only if none runs. The first ready
 files of U1, U6, U7 are kept in `C:/rust-work/units/_held/` (not deleted).
 
-**Next, for the next coordinator.** Wave 2: U3 (needs U1, U2, U6: landed) and U8 (needs U6, U7: landed). U3 also wires
+**Coordinator B2 (a helper of the top session)**, started 2026-12-08 00:37 UTC (clock read); description "orchestrate:
+tool repair phase B". Wave 2 started 00:4x UTC: rows `tr-U3.json` and `tr-U8.json` (whole crates with the four owed
+tests skipped by name), copies made by `kit-unit start` on `build` at e8daf739. Meter before it: 5-hour 41 %, weekly
+78 %. Memory 7.7 GB free, disk 216 GB. The lander of B1 (`tasklist`: one process) left running.
+Builders started 00:4x UTC: "build-invariant: tool repair tr-U3 every project" (Opus, limit 17 M) and "build: tool
+repair tr-U8 connection state" (Sonnet, limit 5 M). B2 was made to hand back while both still ran (the app's
+hand-back enforcement): the next coordinator waits for `_landed/tr-U3`, `_landed/tr-U8` (or `_failed/`) and their
+hand-backs, counts each with tokens-self, then cuts wave 3 (U9 after U3 and U8; U4 after U3) the same way. B2's own
+count: about 0.4 M at hand-back (not yet counted by script). Phase B sum before wave 2: 49.01 M; with the two limits
+running: at most 71.4 M committed.
+
+**Next, as B1 left it.** Wave 2: U3 (needs U1, U2, U6: landed) and U8 (needs U6, U7: landed). U3 also wires
 U1's cache into live.rs (U1 left it) and carries the owner's words of 8 December (top of BUILDER-BRIEF.md): a fail-first
 test on a store laid out as another person's machine (another user directory, projects he does not have, no hook logs,
 no app records), the tool saying what it cannot read. Since tr-U6, a unit that edits picture, truth or glue/src makes

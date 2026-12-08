@@ -1,0 +1,40 @@
+{
+ "unit": "tr-U8",
+ "phase": "B",
+ "level": "repair",
+ "basis": "r57-0173; TOOL-REPAIR-STATE.md units table (phase A sizing)",
+ "skills": [
+  "R"
+ ],
+ "oracle": "fail-first tests named in the units table: fail on the base, pass after",
+ "lane": "Rust cargo",
+ "parent": "r58-1010 (cap 150 M), r58-1007 (code tests only), r58-1011 (anyone's Claude Code)",
+ "note": "tests: whole crates with the four tests owed (tr-FX hand-back) skipped by name; the test data was made again by tr-FX (coordinator B2, 2026-12-08)",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "tr-U6b",
+  "tr-U7"
+ ],
+ "expected_M": 3.5,
+ "limit_M": 5,
+ "srs_rows": [
+  "R-026",
+  "R-055",
+  "R-090"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-31"
+ ],
+ "files": [
+  "see the units table row U8 in research-tree/build/TOOL-REPAIR-STATE.md; map phaseA-actions.md A2; glue/js/connection.js (slot made by U6), app/src-tauri/front/index.html (bar and start of the stream only)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && node --test glue/js/connection.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p server --locked --test serve",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p server --locked --all-targets -- -D warnings"
+ ],
+ "target": "C:/rust-work/target-tr-U8",
+ "copy": "C:/rust-work/units/tr-U8"
+}
