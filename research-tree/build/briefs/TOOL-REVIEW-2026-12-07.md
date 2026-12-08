@@ -374,5 +374,22 @@ questions" (record r58-1013). Nothing is put to him until he writes again. What 
   PASSED BY ABOUT 4.5 M (no hook holds a helper of the top session to its limit). Nothing further is started.
   Open for him: the cap for what is left of step 1 (U10; the steady read; the cache between starts; the six newly
   failing level-2 checks, not looked into); the screens' cap; a fresh top session, since this one is at its line.
+
+## Hand-over to the successor top session (2026-12-08, 06:51 UTC by the clock of the program's start)
+
+His words this morning, unedited: "run it for me", then "start the fresh session, also isnt 788 kb ok, we created
+this problem last time as well ju8st to get through some checks, make sure you dont mess it up. Also build the rest
+of it start a successor" (record r58-1014).
+
+- The built program was started for him at 06:51:13 UTC (process 41340, port 7461, from the closing run's place).
+- The successor: session tool-top2, local_1206027c-49b0-40b1-946c-1abefd75bf3b (kind orchestrate-deep, Fable, effort
+  high). Its brief is its first message. It builds the rest: under the screen (U10, the cache between starts, the
+  six newly failing level-2 checks looked into first; no mechanism added to reach a floor, since he rules 788 KB
+  acceptable; floors set tighter than the design gives are set again with reasons), then the seventeen screen units,
+  with a closing run and a built program after each part. Caps set by the old top session on his words "build the
+  rest of it": 45 M for what is left under the screen, 205 M for the screens as sized and put to him twice; no new
+  work past 95 % of the week's meter until its reset on 10 December 06:00 UTC.
+- The old top session (e3838c4f) stops here at about 490 K of its 500 K line. It starts nothing more.
+
 - To tell him when he is back: what landed and the counted tokens; the test data (restored or not, and what is owed);
   that the folders' removal is unexplained; the screens' first stage if started; the 205 M question still his.
