@@ -6,7 +6,7 @@
 //! its last whole line, the fold going on from where it stopped. Only a new file, a rewritten one, or one grown by more
 //! than [`TAIL`] is read from the end again.
 
-use crate::cache::Cache;
+use crate::cache::{Cache, Dec, Enc};
 use crate::js::{self, display, get, truthy};
 use crate::model::{LastAsk, Question, SnapSession};
 use serde_json::Value;
@@ -61,6 +61,24 @@ impl AskFold {
         for l in bytes.split(|b| *b == b'\n') {
             self.line(&String::from_utf8_lossy(l));
         }
+    }
+
+    /// Writes it into the cache file (`cache.rs`).
+    pub(crate) fn put(&self, e: &mut Enc) {
+        put_ask(e, &self.res);
+        e.len(self.open.len());
+        for (key, q) in &self.open {
+            e.str(key);
+            put_question(e, q);
+        }
+    }
+
+    /// Reads it back from the cache file; `None` when the bytes are not what [`Self::put`] wrote.
+    pub(crate) fn take(d: &mut Dec<'_>) -> Option<Self> {
+        Some(Self {
+            res: take_ask(d)?,
+            open: d.list(|d| Some((d.str()?, take_question(d)?)))?,
+        })
     }
 
     /// The last ask the lines read so far give.
@@ -161,18 +179,20 @@ pub fn read_asks(
     store: &Path,
     since_ms: f64,
 ) -> BTreeMap<String, LastAsk> {
-    read_asks_with(sessions, store, since_ms, None)
+    read_asks_with(sessions, store, since_ms, None, false)
 }
 
 /// [`read_asks`]; with the cache, a transcript unchanged since the cache's last read of it is not read again and one
 /// that grew is read from where that read ended (the module's head), and the result is the same. The cache keeps the
-/// transcripts of this read only; `cache.ask_bytes()` then tells the bytes this read took.
+/// transcripts of this read, and, when the read is of part of the store (`partial`: the first read after a start goes
+/// newest files first), what it held of the others too; `cache.ask_bytes()` then tells the bytes this read took.
 #[must_use]
 pub fn read_asks_with(
     sessions: &[SnapSession],
     store: &Path,
     since_ms: f64,
     mut cache: Option<&mut Cache>,
+    partial: bool,
 ) -> BTreeMap<String, LastAsk> {
     // each folder is listed once, then the files' ends are read in parallel; the asks are kept in the sessions' order
     let recent: Vec<&SnapSession> = sessions
@@ -216,7 +236,47 @@ pub fn read_asks_with(
             out.insert(id.to_string(), r);
         }
     }
+    if partial && let Some(c) = cache {
+        c.put_back_asks(lasts);
+    }
     out
+}
+
+fn put_ask(e: &mut Enc, a: &LastAsk) {
+    e.f64(a.wrap_t);
+    e.bool(a.ask);
+    e.bool(a.blocked);
+    e.str(&a.ask_text);
+    e.bool(a.question.is_some());
+    if let Some(q) = &a.question {
+        put_question(e, q);
+    }
+}
+
+fn take_ask(d: &mut Dec<'_>) -> Option<LastAsk> {
+    Some(LastAsk {
+        wrap_t: d.f64()?,
+        ask: d.bool()?,
+        blocked: d.bool()?,
+        ask_text: d.str()?,
+        question: if d.bool()? {
+            Some(take_question(d)?)
+        } else {
+            None
+        },
+    })
+}
+
+fn put_question(e: &mut Enc, q: &Question) {
+    e.f64(q.t);
+    e.str(&q.text);
+}
+
+fn take_question(d: &mut Dec<'_>) -> Option<Question> {
+    Some(Question {
+        t: d.f64()?,
+        text: d.str()?,
+    })
 }
 
 #[cfg(test)]

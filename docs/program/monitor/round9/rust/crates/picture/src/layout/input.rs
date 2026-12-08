@@ -517,3 +517,81 @@ pub struct Memory {
     /// `mem.rows`.
     pub rows: Option<f64>,
 }
+
+// ---- the screens of 8 December (R-092, R-095 to R-103; ts-S0's contract) -------------------------------------------
+
+/// What the screens read of the page's data (`/data.json`): its sessions with the screens' facts of each, and the
+/// screens' facts of the day. Read from the same JSON as [`Day`]; every field the data does not carry reads as not known
+/// (`Why::NotSent`), so data made before these fields existed still reads.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreensInput {
+    /// When the reader made the data (epoch ms), or not known.
+    #[serde(
+        default = "truth::not_sent",
+        rename = "madeMs",
+        deserialize_with = "made_of"
+    )]
+    pub made: Known<f64>,
+    /// Every session of the data, in its order.
+    #[serde(default)]
+    pub sessions: Vec<ScreenSession>,
+    /// The screens' facts of the day.
+    #[serde(flatten)]
+    pub day: truth::said::DaySaid,
+}
+
+/// Nothing sent: no sessions, and every fact not known (`Why::NotSent`).
+impl Default for ScreensInput {
+    fn default() -> Self {
+        Self {
+            made: truth::not_sent(),
+            sessions: Vec::new(),
+            day: truth::said::DaySaid::default(),
+        }
+    }
+}
+
+/// The data's `madeMs`, read where the reader writes it (the reader's own read, `Place::Read`).
+fn made_of<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Known<f64>, D::Error> {
+    let ms = Option::<f64>::deserialize(de)?;
+    Ok(match ms {
+        Some(at_ms) if at_ms.is_finite() => Known::recorded(
+            at_ms,
+            truth::Place::Read {
+                source: "the session store".to_owned(),
+                at_ms,
+            },
+        ),
+        _ => truth::not_sent(),
+    })
+}
+
+/// One session as the screens read it: who it is, its title, who started it, and the screens' facts of it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenSession {
+    pub id: String,
+    /// Its title as the data gives it (the reader writes the id when it has none).
+    #[serde(default)]
+    pub name: String,
+    /// Who started it, or not known.
+    #[serde(default = "truth::not_sent")]
+    pub starter: Known<Starter>,
+    /// The screens' facts of it.
+    #[serde(flatten)]
+    pub said: truth::said::SessionSaid,
+}
+
+impl ScreenSession {
+    /// A session with only its id: every fact not sent.
+    #[must_use]
+    pub fn new(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: String::new(),
+            starter: truth::not_sent(),
+            said: truth::said::SessionSaid::default(),
+        }
+    }
+}

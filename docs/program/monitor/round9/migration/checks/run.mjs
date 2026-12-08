@@ -39,6 +39,7 @@ import { MISC } from './misc.mjs';
 import { checks as PV_CHECKS } from './pv-plan.mjs';
 import { FP_PAGE, FP_CHECKS } from './fp-page.mjs';                         // the first page: C-091 to C-095 and the remade C-002 (fp-B4)
 import { check as REST_READ } from './rest-read.mjs';                        // C-053, processor use at rest and a steady read (owner: r58-1010)
+import { SCREENS, screenCheck, wordsCheck } from './screens-oracle.mjs';   // C-101 to C-116, the approved screens (ts-S1; owner: r58-1012)
 import { check as TRUTH } from './truth.mjs';                               // C-090, never a guess shown as fact (fp-F1a)                        // the plan view, C-081 to C-086 (CHECKS.md 3.I; r58-0039)
 
 const args = process.argv.slice(2), opts = {};
@@ -183,6 +184,12 @@ add('C-062', B, '0 table elements in the page (a); none seen (b, a person)', 'Wh
   const html = fs.readFileSync(path.join(TOOL, 'index.html'), 'utf8'), n = (html.match(/<table\b/g) || []).length; return { value: n + ' table elements in the page', pass: n === 0 };
 });
 add('C-062.b', B, 'none of SRS section 8 seen', 'What must never come back (b)', null, 'person');
+// ts-S1 (owner: r58-1012, "Yes, these" to the fourteen pictures): the approved screens against the screens oracle (CHECKS.md
+// 3.J). Level 2: the screens are the picture's. A build with no screen export fails each with that reason (today's build: all).
+for (const s of SCREENS) add(s.check, [2], s.floor, 'Screen ' + s.n + ': ' + s.title, (c) => screenCheck(s.n, c));
+add('C-101.b', [2], 'what needs him lies within the first 1,050 px of Now at 1870 x 1050', 'What needs him is in view', pageTodo('ts-S8: the block of what needs him on the new Now'));
+add('C-115', [2], 'on 01, 12, 13 and 14 each status word counted as the screens oracle', 'The status words', (c) => wordsCheck(c));
+add('C-116', [2], 'each screen with the hook logs, the app records, the state files or the briefs removed: 0 errors, what rests on them not known', "Anyone's Claude Code", pageTodo('ts-S17: the screens on the fixture with each source removed'));
 add('C-063', A, 'the answer is in the transcript, the stop ends the turn', 'Answer and stop reach the session', null, 'person');
 add('C-064', B, 'the VS Code button opens the file at its line', 'VS Code', null, 'person');
 // fp-B4: the first page (FIRST-PAGE-ORCH.md (c) F1b; SRS R-090, R-093, R-013, R-041, R-094, R-009)

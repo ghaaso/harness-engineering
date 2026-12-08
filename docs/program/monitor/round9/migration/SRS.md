@@ -100,32 +100,49 @@ Two rules hold for every floor:
 
 ### 6.1 The picture
 
-**R-001 The approved picture.** The first page is a tree read top to bottom: him at the root, then one box per session he started, holding all that came
-of it. Opening a box shows what that session started, each again as one box, one level at a time. A line from a parent
-is drawn only where a record shows who started the session. A take-over that was worked out is a dashed arrow, with its
-rule given on demand. A starter that is not known is drawn as not known, never as a line from him. A box that waits for
-him carries the one accent colour. The hooks are one block on the first page and have their own view (Hooks).
-- Source: FEEDBACK.md: "Yes, okay, it looks fine." (the approval of this picture); MAPPING.md "The base picture chosen".;
-  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
-  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
-  owner: fp1-0011
-- Floor: every layer is drawn in its view, and the stranger test passes. Today: the layers are drawn (main group of
-  `shoot.mjs`, shots `level0-all-sessions` to `level3-files`, looked at; tool/NOTES.md "Checked"). The stranger test:
-  not measured; no person was put through it (tool/NOTES.md "Not done").
-- Check: C-021 (nothing drawn today is missing), C-060 (stranger test), C-061 (his look). Levels 1, 2.
+**R-001 The approved screens.** The tool's screens are the fourteen pictures he approved on 8 December
+(`docs/program/session-tool-picture-2026-12-08/shots/01-now.png` to `14-older.png`): Now (01; at 1000 px and less the
+indented list of 10, which carries 01's controls and bars), one coordinator and its sessions (02), a waiting question (03),
+while you were away (04), one session (05), refused calls (06), tokens (07), find (08), hand over (09), stopping a session
+(11), Now by layers (12, 13) and older sessions (14). A session is named by its own title with the kind of job taken off the
+front, never by a code. Every statement a screen makes carries how it is known (R-090), drawn as the pictures draw it. The
+four views of the earlier picture stay reachable (R-002). Each screen reads Claude Code's own session files the way Claude
+Code places them for any user; what only the desktop app or his harness gives is drawn as not known where it is absent (R-103).
+- Source: his "Yes, these" to "Are these the screens you want built?" (OWNER-WORDS-2026-12-08.md); his words on the eleven
+  pictures in the same file; "it should be able to correctly see and fetch correct and complete information and tools from
+  anyones claude code, as a feature of the tool". The earlier picture (FEEDBACK.md; fp1-0011) is the record of what came before.
+  owner: r58-1012
+- Floor: on the screens fixture (`C:/rust-work/fixtures/20261208-screens`: the session files and hook logs as they stood at
+  the reading of 8 December 02:58:38 local), each screen makes every statement the screens oracle expects of it, with its
+  mark (C-101 to C-114; the oracle is the picture session's `facts.json`, 237 statements made by its own scripts on the real
+  files, FM-01); what needs him is in view on Now (C-101.b); the stranger test passes. Reasoning: the pictures are what he
+  approved and their statements are what he judged; a floor from the old tool would judge a screen he replaced (r58-1014).
+  Today: no screen exists; the oracle run on today's build fails C-101 to C-115 (no `screen` export).
+- Where the picture's reading differs from what the reader reads on the same files (TOOL-SCREENS-STATE.md, "What cannot be
+  built as drawn", point 9), the floor is the statement's words and mark, never the picture's number: (1) counts from the
+  picture's read of the head and tail of each file ("2 of 28 you started", "78 more sessions ... not known", "26, newest record
+  first", "8 sessions under it, 3 layers", "the 5 closest of 229 sessions") are judged with any number; (2) "5 other projects
+  not read": the reader reads every project (step 1, U3), so the screen states its scope instead; (3) refusal counts from the
+  hook logs alone: the reader also reads refusals from the transcripts, so its count is at least the picture's; (4) token sums
+  are the installed tool's per-file counts: the reader counts once per message id (ts-S5), so the sums are judged with any
+  number and their values by ts-S5's tests; (5) the app's records were copied after the reading (they keep only their latest
+  state), so an "archived" or "finished" read from them may be later than the reading; (6) screen 03 is the question as it
+  stood at 19:22:40 local: judged on the same fixture with "now" at 2026-12-07T14:22:40Z, the reader leaving out later lines.
+- Check: C-101 to C-114, C-101.b, C-060 (rewritten), C-061 (beside the fourteen pictures). Levels 1, 2 (C-101 to C-114 at 2).
 
-**R-002 Four views, one at a time.** Four views: All sessions, Hooks, One session (or several), Its files. On the page they are one switch (All sessions,
-Hooks), one step button that says where it goes, and boxes that open One session and Its files. No control looks like
-another that behaves differently.
-- Source: FEEDBACK.md: "we don't want it to occupy all of this occupying the same page. That would make it very a shit
-  ton of stuff, a shitstorm to handle for the user. So we need to keep it clean." Round 8 FEEDBACK: "keeping a simple
-  overview, and then the user having the option to expand that by his choice".;
-  his approve of 2026-12-01 on FIRST-PAGE-ORCH.md (b) ("Yes, all 16"); his review TOOL-REVIEW-2026-12-01.md (point 10,
-  truth, outranks the rest) and OWNER-WORDS-2026-12-01-EVENING.md.
-  owner: fp1-0011
-- Floor: each of the four views is reached by the step buttons, the wheel, `+`, Narrower and Esc as C-002 and C-005
-  say. Today: measured, all four reached by script (main, checks and fix groups of `shoot.mjs`; tool/NOTES.md "Checked").
-- Check: C-002, C-005, C-017. Levels 1, 2.
+**R-002 Now by layers; the four views still reached.** On Now the wheel and the step control change the layer of the tree
+(layer 1 of N to N of N; `-` and `+` the same), never the view. The four views of the earlier picture (All sessions, Hooks,
+One session or several, Its files) stay reachable from a session's page and by keys. No control looks like another that
+behaves differently.
+- Source: his words of 8 December ("if there are multiple layers, even more layers, we could the rest would be hidden and we
+  could go into them by zooming out basically ... from with the mouse itself"); his "Yes, these" to pictures 12 and 13;
+  TOOL-SCREENS-STATE.md "What cannot be built as drawn", point 6. Before: FEEDBACK.md ("we need to keep it clean").
+  owner: r58-1012
+- Floor: (a) on Now a wheel turn out and in, and the step control, go from layer 1 to N and back one layer a step, and the
+  view stays Now (C-113, C-001 steps 9 to 11 and C-012 (b) to (d) as rewritten); (b) each of the four views is reached from a
+  session's page and by keys (C-002 as rewritten). Reasoning: his words put the wheel on the layers; the four views are kept
+  so nothing that could be reached is lost (R-070). Today: (b) measured on the old page; (a) not measured (no screen exists).
+- Check: C-002 (rewritten), C-005, C-017, C-113. Levels 1, 2.
 
 **R-003 Wider and narrower, smoothly.** Going between views moves smoothly, with no jump and no stall.
 - Source: FEEDBACK.md: "the user should have the option to expand their view more broader or narrow it down as well.
@@ -216,15 +233,17 @@ none is wider than its window.
 
 ### 6.2 Moving between views
 
-**R-011 The wheel goes where the cursor is.** A wheel turn in opens the session under the cursor or within the gap the
-layout leaves between two cards. A remembered session is never used. Far from every session: All sessions goes to Hooks;
-Hooks stays and says how to point. With one session open the same rule holds: on or near it, its files; on or near
-another, that one; far from all, it stays and says how to point. The `+` key follows the cursor the same way.
+**R-011 The wheel goes where the cursor is, off Now.** With a session's page open (views 2 and 3), a wheel turn in opens the
+session under the cursor or within the gap the layout leaves between two cards. A remembered session is never used. On or
+near the open session, its files; on or near another, that one; far from all, it stays and says how to point. On Now the
+wheel changes the layer (R-002); it never opens a session or Hooks. The `+` key follows the cursor the same way off Now.
 - Source: FEEDBACK-2.md: "it should only open RFBP when I'm in a considerably like close range of my cursor on it, not
-  just randomly. That's not as efficient. That would increase the chance of me being misrouted to a session".
-- Floor: the 11 wheel and key steps of C-001 and the wheel steps of C-012 all give the wanted view. Today: measured,
-  11 of 11 (fix group, part 1) and every wheel step as wanted (side group; tool/NOTES.md "Five changes", 3).
-- Check: C-001, C-012. Levels 1, 2.
+  just randomly". His words of 8 December and "Yes, these" (the wheel on Now changes layers).
+  owner: r58-1012
+- Floor: steps 1 to 8 of C-001 (a session open) and C-012 (a) give the wanted view; on Now, C-001's steps 9 to 11 and C-012
+  (b) to (d) as rewritten give a change of layer and no change of view. Today: 11 of 11 on the old page (fix group, part 1);
+  the rewritten steps not measured (no screen exists). Reasoning: off Now his earlier rule stands; on Now his new words.
+- Check: C-001, C-012 (both rewritten). Levels 1, 2.
 
 **R-012 Between two sessions: both.** A wheel turn between two sessions that lie on opposite sides of the cursor, both
 close, opens both, each expanded, with one line that says how they relate.
@@ -556,13 +575,22 @@ statement takes the mark of the weakest fact under it.
   names.
 - Check: C-030 and C-031 against the first-page oracle (FM-01.data). Levels 1, 2.
 
-**R-092 One true status word.** Each session has one status word (working, waits for you, quiet, finished, abandoned, not known), set by the named rules
-of `first-page-poc/README.md` ('The rules'). The two times are computed from the data each read.
-- Source: TOOL-REVIEW-2026-12-01.md point 3 ("it would be written finished instead of quiet ... abandoned, etc.").
-  owner: fp1-0011
-- Floor: on the fixture, every session's word and how it is known equal the first-page oracle's; the planted "status
-  not known" is drawn as not known. Today: the page's D.stateAt writes "quiet" whenever no end is recorded.
-- Check: FM-01.data against the first-page oracle, and C-090. Levels 1, 2.
+**R-092 One true status word.** Each session has one status word: working, asks you, stopped with no report, reported, new
+report, finished, not known; set by the rules of the pictures' README ("The rules the pictures use"): working, in a turn; asks
+you, a report or a question card carries a question and no answer follows; stopped with no report, its last turn ended with no
+report after it, a plan step was in progress and nothing it started works; reported, its last turn ended with a report, whose
+words are quoted and not judged; new report, a report written while no message came from him in the project, until he marks
+it seen or later writes in the project; finished, the app's record or its last report says so; not known, when no rule holds.
+"Continued by" is a relation between sessions, not a word. The times are computed from the data each read. On a Claude Code
+without the desktop app there is no report tool: "reported" cannot appear there, and "asks you" comes only from a question card.
+- Source: his "Yes, these" to the fourteen pictures; the pictures' README ("The rules the pictures use"); TOOL-REVIEW-2026-12-01.md
+  point 3 ("it would be written finished instead of quiet ... abandoned, etc.").
+  owner: r58-1012
+- Floor: on the screens fixture the count of each word on Now (01, 12, 13, 14) equals the screens oracle's (C-115), each with
+  the oracle's mark (C-101, C-112 to C-114); the planted "status not known" is drawn as not known (C-090). The first-page oracle
+  of 1 December keeps its six old words as a record (`checks/first-page-oracle.mjs`, OLD_STATUS_WORDS); they judge nothing
+  new. Reasoning: the words are what he approved on the pictures; a word is never mapped from an old one.
+- Check: C-115, C-090, C-101, C-112 to C-114. Levels 1, 2.
 
 **R-093 His place is kept.** Changing the view, opening a box or a refresh never moves his place: the thing he acted on keeps its place on screen.
 The view, the opened box and his place are in the address.
@@ -579,6 +607,92 @@ The view, the opened box and his place are in the address.
 - Floor: every press of Narrower changes the page or shows a reason. Today: with no session open it outlines the
   sessions for 1,800 ms, which he saw as nothing.
 - Check: C-093. Levels 1, 2.
+
+### 6.11 The screens of 8 December (added 2026-12-08)
+
+His "Yes, these" to the fourteen pictures (`docs/program/session-tool-picture-2026-12-08/`; OWNER-WORDS-2026-12-08.md) and
+his words before it. Each floor is judged on the screens fixture against the screens oracle (CHECKS.md 3.J) and carries its
+reasoning from the picture and the use; none is taken from the old tool (r58-1014). Where the picture's reading differs from
+the reader's on the same files, R-001's list holds.
+owner: r58-1012
+
+**R-095 Now by layers (12, 13).** Now shows the tree one layer at a time: layer 1 holds his own top sessions and what needs
+him (12), the last layer every session under them (13). A fold holds only sessions that reported and were seen, or were
+continued; a fold never holds a session that works, asks or stopped.
+- Source: his words of 8 December ("if the user wants to have a bigger overall view, he can get a bigger one with ease, and a
+  shorter view he can get a shorter, more like abstract view"); the README's fold rule.
+- Floor: layer 1 and the last layer make the statements of 12 and 13 (C-112, C-113); 0 sessions that work, ask or stopped in a
+  fold; the overlap and refresh floors (R-006, R-041) hold at each layer. Reasoning: the layers are his words; the fold rule
+  keeps anything that needs him out of a fold, which is the point of Now.
+- Check: C-112, C-113, C-003, C-029. Levels 1, 2.
+
+**R-096 While you were away (04).** The stretch between his last two messages in the project (or from his last message to
+now); per tree, newest first, what stopped, what reported (each report quoted) and what went on, and the refusals in the
+stretch; Mark all as seen.
+- Source: his words ("The waiting question is a good thing while you were away was a good thing. And also, how would it know
+  while you were away? If the logic is good and it's accurate, well done").
+- Floor: on the fixture the stretch is Mon 19:28 to 02:52 with the statements of 04 (C-104); each report in the stretch is
+  quoted, none missing. Reasoning: the stretch comes from his own messages, which are recorded, so it is exact: his question
+  was whether it is accurate.
+- Check: C-104. Levels 1, 2.
+
+**R-097 Refused calls (06).** Refusals grouped by reason with the hook's own words, the sessions, and what each did next (the
+next allowed call of the same session); read from the transcript for anyone's hooks and from the hook logs where present.
+- Source: picture 06; "correct and complete information and tools from anyones claude code".
+- Floor: every refusal of the picture's reading is listed (at least 25 in the 24 hours before the reading, in groups of at
+  least 10, 12, 2 and 1), each with what followed (C-106); with the hook logs removed, the transcript's refusals are still
+  listed with their words (C-116). Reasoning: on anyone's Claude Code there are no hook logs of ours, so the transcript is the
+  source; the count is "at least" because the transcripts may hold refusals the logs lack.
+- Check: C-106, C-116. Levels 1, 2.
+
+**R-098 Tokens (07).** Tokens per tree and per session against a cap where a record states one (quoted), else "No cap in its
+records"; the 24-hour total; the plan's meter as the last reading a session made, with its time, else not known.
+- Source: his words ("the progress bar for the token cap ... And the token count being there is a good thing as well ... the
+  tokens summary headline is also a good one"); "What cannot be built as drawn", points 3 and 4.
+- Floor: the statements of 07 with their marks (C-107); a session whose records state no cap shows not known, exactly.
+  Reasoning: a cap no record states would be a guess shown as fact (R-090); the meter has no live source, so its time is shown.
+- Check: C-107, C-116. Levels 1, 2.
+
+**R-099 Find (08).** Find over title, first message and last report: exact, starts with, one or two letters wrong; why each
+hit matched; the scope written; `/`, arrows, Enter and Esc.
+- Source: his words ("if the user types some random shit and doesn't quite remember which session they were in ... they would
+  be able to get a solid multiple recommendations").
+- Floor: "lost genetcs texts" gives the five hits of 08 in that order, each with why it matched (C-108); a query that matches
+  nothing says so. Reasoning: the order is worked out by the picture's own weights (draw.mjs, find) on the same texts, so it is
+  a fact about the fixture; the count "of 229" is the picture's read and is judged with any number.
+- Check: C-108. Levels 1, 2.
+
+**R-100 Hand over (09).** A checked list made from the records, with no model: what needs a person, reports not picked up,
+what runs, his last word, tokens, the meter; Copy as text and Save as a file; a row he unticks is not in the copied text.
+- Source: picture 09; "start the repair no rigorous adversarial reviews, only code tests i will see the tool myself".
+- Floor: the statements of 09 (C-109); 0 model calls in making it. Reasoning: made from records it cannot invent; the
+  statements are the ones he approved.
+- Check: C-109. Levels 1, 2.
+
+**R-101 Older sessions (14).** By the key O and a button: every older top session, newest record first, the sessions under
+each, and the count whose starter is not known; O again hides it.
+- Source: his words ("there has to be some way in the app itself such that the user would be able to see those that have not
+  been accessed in a while as well, with some keyboard shortcut preferably, and we could have a UI button as well").
+- Floor: the statements of 14 (C-114); every session of the projects read is on Now, under a top session, or in the not-known
+  count: none missing. Reasoning: his words ask that nothing old be unreachable; the count of not known keeps R-090.
+- Check: C-114. Levels 1, 2.
+
+**R-102 Stopping a session (11).** The dialog names what stops (the turn), the helpers still running and what stays; it shows
+only states that happened (step 1, U9).
+- Source: picture 11; R-094; "What cannot be built as drawn", point 2 (delivery unproven).
+- Floor: the statements of 11 (C-111); no state shown before it happened. Reasoning: a stop he cannot see the effect of would
+  break R-094; a state shown early would be a guess shown as fact (R-090).
+- Check: C-111, C-007. Levels 1, 2.
+
+**R-103 Anyone's Claude Code.** Every screen works on a Claude Code that is not his: the session store is found the way Claude
+Code places it for any user; with the hook logs, the app's records, the state files or the briefs absent, the screens still
+draw, and what rests on them is not known, never a value. No path, user name or project name of this PC is in the code.
+- Source: "its not only about memorizing and showcasing my sessions correctly, it should be able to correctly see and fetch
+  correct and complete information and tools from anyones claude code, as a feature of the tool".
+- Floor: each screen on the fixture with each of those sources removed in turn: 0 page errors, 0 panics, and every statement
+  resting on the removed source not known or absent (C-116); C-047 (no identifiers). Reasoning: his words; the sources
+  absent elsewhere are listed in TOOL-SCREENS-STATE.md ("Absent on another machine").
+- Check: C-116, C-047. Levels 1, 2.
 
 ## 7. Non-functional requirements
 
@@ -744,7 +858,10 @@ ends with 0 page errors and 0 program panics.
 
 **R-056 Plain words.** Labels, notices and documents are plain and short; no pitch-style titles or taglines.
 - Source: his note "Plain wording": "keep it simple, keep it straightforward, keep it to the point, keep it professional".
-- Floor: a person finds no slogan or explaining paragraph on the screen (yes). Today: not checked by a person.
+- Floor: a person finds no slogan or explaining paragraph on the screen (yes). Today: not checked by a person. The wording of
+  the fourteen approved pictures is the reference (his "Yes, these"); their "How this is known" lines (02) and the stop
+  dialog's naming of what stops and what stays (11) are approved and are not explaining paragraphs.
+  owner: r58-1012
 - Check: by a person, C-062. Levels 1, 2.
 
 **R-057 Readable at his size.** Readable by looking at about 1870 px wide, light, on his second screen.
@@ -762,8 +879,8 @@ new one) and, where a script can see it, C-062 part a.
 | R-060 | Lanes on a clock, ticks, hook rows, week strips | round 8 FEEDBACK: "absolutely unintelligible"; MAPPING.md (waterfall "becomes the lanes and ticks he rejected") |
 | R-061 | A mesh of lines | NEXT-ROUND-8 goal 12; MAPPING.md ("full wiring is the mesh of lines") |
 | R-062 | Cards on empty grey | NEXT-ROUND-8 (i): "you have 4 cards, and the rest is just empty gray space" |
-| R-063 | Tables of counts, a grid of sessions against hooks | note "Glance, not tables" ("absolutely horrible"); goal 13 |
-| R-064 | Text that explains instead of showing; "hook failed" as words under a box | goal 13; NEXT-ROUND-8 (i) |
+| R-063 | Tables of counts, a grid of sessions against hooks; approved (r58-1012): the helpers table of 05 (label, model, time, tokens) and the table of each refusal group of 06 (when, session, labels refused, what it did next) | note "Glance, not tables" ("absolutely horrible"); goal 13; his "Yes, these" |
+| R-064 | Text that explains instead of showing; "hook failed" as words under a box; approved (r58-1012): the "How this is known" lines of 02 and the stop dialog's text of 11 | goal 13; NEXT-ROUND-8 (i); his "Yes, these" |
 | R-065 | The harness's abstract steps (Plan, Admit, Work, Check, Land, Learn) as the picture | NEXT-ROUND-8 (i), (j): "That is too abstract" |
 | R-066 | Every layer of detail on one page | FEEDBACK.md: "we don't want it to occupy all of this occupying the same page" |
 | R-067 | Crowding: arrows or labels piled up | FEEDBACK.md: "we don't want it to get too congested" |
@@ -811,6 +928,12 @@ breakdown of the 788,267 bytes beside it (the read the design does not call for 
 moved: C-043 (1,399 ms against 1,375) and the rest stay as they are.
 owner: r58-1010
 
+Changes made: 2026-12-08, ts-S1, on his "Yes, these" to the fourteen pictures and his words of that morning: R-001,
+R-002, R-011 and R-092 rewritten; R-056, R-063 and R-064 take in what he approved on 02, 05, 06 and 11; R-095 to R-103 added
+(section 6.11); the screens oracle and its fixture frozen (CHECKS.md 3.J). No floor was copied from the old tool; each new
+floor carries its reasoning. C-027, a floor of the old tool on the replaced Now, retired (r58-1014).
+owner: r58-1012
+
 ## 11. Open facts
 
 Each is measured, never guessed, and never put to him as a choice (CLAUDE.md rule 7).
@@ -845,3 +968,5 @@ Added 2026-12-01: R-090 to R-094 (section 6.10), 81 in all.
 owner: fp1-0011
 Added 2026-12-08: R-058 (section 7), 82 in all.
 owner: r58-1010
+Added 2026-12-08: R-095 to R-103 (section 6.11), 91 in all.
+owner: r58-1012
