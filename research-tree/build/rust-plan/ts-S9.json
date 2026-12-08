@@ -1,0 +1,52 @@
+{
+ "unit": "ts-S9",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "note": "coordinator D4 (a helper of the top session), 2026-12-08; limit = expected x 1.65; started under the owner words tt2-0008 (the units not started are built too; line 305 M)",
+ "parent": "r58-1012, r58-1011, r58-1007 (code tests only), r58-1014 and r58-1008 (no mechanism to pass a check), tt2-0008",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06",
+  "FM-15"
+ ],
+ "basis": "r57-0173; TOOL-SCREENS-STATE.md units table row S9",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "ts-S6",
+  "ts-S7",
+  "ts-S18"
+ ],
+ "expected_M": 7,
+ "limit_M": 11.5,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_step": "5.9",
+ "srs_rows": [
+  "R-090",
+  "R-091",
+  "R-094",
+  "R-095",
+  "R-096"
+ ],
+ "map": "TOOL-SCREENS-STATE.md units table row S9, 'Every screen' (one coordinator) and 'What cannot be built as drawn'; tool-screens/code-map.md, data-map.md; picture 02 in docs/program/session-tool-picture-2026-12-08/shots with README.md, HANDBACK.md, OWNER-WORDS-2026-12-08.md",
+ "files": [
+  "picture layout/boxes.rs, layout/cards.rs, layout/lines.rs (add, do not reorder), src/screens/tree.rs, tests/screen_tree.rs (new); glue/js/screen-tree.js with screen-tree.test.mjs; glue/js/screens.js: remove one coordinator from the not-built list only"
+ ],
+ "neighbours": "ts-S5 writes reader transcript.rs, hooks.rs, model.rs, convert.rs, refusals.rs; ts-S11 writes picture screens/away.rs, handover.rs and their js; ts-S15 writes picture screens/older.rs, logic/page.rs (keys), glue.js. All four touch glue/js/screens.js (one line each in the not-built list): add rather than reorder.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "node --test docs/program/monitor/round9/rust/glue/js/screen-tree.test.mjs",
+  "node --test docs/program/monitor/round9/rust/glue/js/screens.test.mjs",
+  "node --test docs/program/monitor/round9/rust/glue/js/page-parses.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "the fixture gives picture 02's boxes and panel statements; continued-by lines cross 0 boxes; a session with no cap shows not known; See its sessions on Now opens this screen",
+ "target": "C:/rust-work/target-ts-S0",
+ "copy": "C:/rust-work/units/ts-S9"
+}

@@ -413,6 +413,28 @@ hand-back and counts it (`"tool screens ts-S20"`). Owed: C-101.b and C-116 bodie
 (build-invariant); ts-F3's server and page hook lines; the cap fact (S5); R-092 against picture 04 (S11); real-store rest
 20.0 % in window 1 (floor 3 %). Not built: S4, S5, S9, S11, S12, S13, S15, S16.
 
+**ts-S20 handed back to the top session: 4.31 M; the page parses; program `C:/rust-work/ts-S20-program`; results
+`tool-screens/ts-S20/` (committed by the top session; hand-back file not on disk).** A copy of it runs for the owner on
+port 7463 (process 20804) beside 7461: neither is stopped or touched. Counted sum by the top session: **195.03 M**.
+
+**D4 goes on (top session, 13:5x UTC), limit 11 M in all.** By tt2-0008 ("dont stop keep going"), as the top session read
+it: the units not started are built too, the line is 305 M; start only while the week reads under 99 %. Order: S9, S5,
+S11, S15, then S12, S4, S13, S16; limit = expected x 1.65; each landed unit takes its screen off ts-S18's not-built list.
+
+Wave D4-1 prepared at 13:57 UTC: rows `rust-plan/ts-S9.json` (build-invariant, Opus, 11.5 M, step 5.9, target-ts-S0),
+`ts-S5.json` (build-invariant, Opus, 13.2 M, step 5.9, target-ts-F3), `ts-S11.json` (build, Sonnet, 11.9 M, step 6.1,
+target-ts-F1), `ts-S15.json` (build, Sonnet, 7.4 M, step 6.1, target-tr-U13); copies `C:/rust-work/units/ts-S9`, `ts-S5`,
+`ts-S11`, `ts-S15` made from build 2b2b2d87 by `kit-unit start`. Disk 83 GB, memory 10.4 GB free.
+
+**Nothing started: the meter at 13:58 UTC read weekly 99 % (five-hour 61 %, reset 16:40).** At 99 % nothing starts.
+D4 6.72 M. Sum: 195.03 + D4's spend since the top session's count (about 1.4 M) = about **196.4 M** counted; nothing
+running. Rule for the wave when it can start: 196.4 + 11.5 + 13.2 + 11.9 + 7.4 = 240.4 M, under 305.
+
+**Next, for whoever starts after the week's reset (10 December 06:00 UTC) or by a new word from him:** the four rows and
+copies above are ready; start them (prompt form of ts-S18's: kind and "tool screens ts-S<n>" in the description,
+Design case: build, SRS.md and FAILURE-MODES.md, the step and wasm-note.md, the token line, his words). Then S12 (after
+S5), S4 (after S5: reader files), S13 (after S4), S16 (after S9: lines.rs).
+
 **(Superseded) Next, for the coordinator after the weekly reset (10 December 06:00 UTC).** ts-S18 first (row
 `rust-plan/ts-S18.json` in the form of `ts-S8.json`, copy from `build` a43f50f8, target-ts-F1 warm), then ts-S17 as kind
 run (row `rust-plan/ts-S17.json`, copy `C:/rust-work/units/ts-S17` made from a43f50f8, to be refreshed to ts-S18's

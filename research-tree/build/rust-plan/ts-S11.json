@@ -1,0 +1,51 @@
+{
+ "unit": "ts-S11",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "note": "coordinator D4 (a helper of the top session), 2026-12-08; limit = expected x 1.65; started under the owner words tt2-0008 (the units not started are built too; line 305 M)",
+ "parent": "r58-1012, r58-1011, r58-1007 (code tests only), r58-1014 and r58-1008 (no mechanism to pass a check), tt2-0008",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06",
+  "FM-15"
+ ],
+ "basis": "r57-0173; TOOL-SCREENS-STATE.md units table row S11",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "ts-S6",
+  "ts-S7",
+  "ts-S18"
+ ],
+ "expected_M": 7.2,
+ "limit_M": 11.9,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_step": "6.1",
+ "srs_rows": [
+  "R-090",
+  "R-092",
+  "R-094",
+  "R-095",
+  "R-096"
+ ],
+ "map": "TOOL-SCREENS-STATE.md units table row S11, 'Every screen' (away, hand over) and 'What cannot be built as drawn'; tool-screens/code-map.md, data-map.md; pictures 04 and 09 with README.md, HANDBACK.md, OWNER-WORDS-2026-12-08.md; ts-S3's hand-back (R-092)",
+ "files": [
+  "picture src/screens/away.rs, src/screens/handover.rs, tests (new); glue/js/screen-away.js, glue/js/screen-handover.js with tests; glue/js/screens.js: remove Away and Hand over from the not-built list only"
+ ],
+ "neighbours": "ts-S9 picture layout/boxes.rs, cards.rs, lines.rs, screens/tree.rs; ts-S5 the reader; ts-S15 screens/older.rs, logic/page.rs, glue.js. All touch glue/js/screens.js (one line each): add rather than reorder.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "node --test docs/program/monitor/round9/rust/glue/js/screens.test.mjs",
+  "node --test docs/program/monitor/round9/rust/glue/js/page-parses.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "the fixture's stretch is Mon 19:28 to 02:52 with 5 entries; an unticked row is not in the copied text; a report stays new until marked seen (picture 04, where R-092 differs: said in the hand-back); no model writes the hand-over",
+ "target": "C:/rust-work/target-ts-F1",
+ "copy": "C:/rust-work/units/ts-S11"
+}
