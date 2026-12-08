@@ -157,6 +157,8 @@ pub struct Tree {
     pub margin_x: f64,
     pub max_col: Option<usize>,
     pub bands: Vec<Band>,
+    /// The gap between two children in a row where [`fit_rows`] narrowed it; `None` is [`CG`].
+    pub kid_gap: Option<f64>,
 }
 
 /// Card width of a session that is not waiting, of a waiting one, and the pill's height (draw.js `CW`, `WW`, `PILL_H`).
@@ -355,6 +357,9 @@ fn select_opened(ctx: &Ctx<'_>, opened: &[BoxId]) -> Tree {
 
 /// Width of a box on the first page and in History (the approved picture's boxes); it narrows only to fit the page.
 pub const BOX_W: f64 = 240.0;
+/// The narrowest a box of the first page or History is made: picture 13's children, about 145 px with their names on
+/// up to three lines, the narrowest box any approved picture draws.
+pub const BOX_MIN_W: f64 = 145.0;
 /// A box's height besides its name: the room above the name, its status line and the room below (the approved
 /// picture: 76 px for a name on two lines).
 pub const BOX_PAD: f64 = 38.0;
@@ -366,7 +371,7 @@ pub const BOX_LINE: f64 = 19.0;
 pub fn size_box(ctx: &Ctx<'_>, n: &mut SessionNode, cap: f64) {
     let m = ctx.measure;
     n.card = true;
-    n.w = js::max(CARD_MIN_W, js::min(BOX_W, cap));
+    n.w = js::max(BOX_MIN_W, js::min(BOX_W, cap));
     n.title_lines = wrap(m, &n.name, 15.5, 600.0, n.w - 24.0, 40.0);
     n.report_lines.clear();
     n.step_line.clear();
@@ -456,12 +461,28 @@ pub fn size_pill(ctx: &Ctx<'_>, n: &mut SessionNode) {
     n.w = n.pill_w + n.badge_w;
 }
 
-/// Gap between two sibling blocks in a row (draw.js `CG`).
+/// Gap between two sibling blocks in a row (draw.js `CG`), and the widest gap between two children in a row. The
+/// approved pictures (r58-1012) show less: picture 01 about 15 px between its 210 px boxes, picture 13 about 9 px
+/// between its 145 px boxes. Those were squeezed to keep a row whole; he finds the boxes crowded (tt2-0011), so a row
+/// keeps this wider gap as long as narrower boxes keep it whole ([`fit_rows`]): picture 13's eleven children fit
+/// 1870 px at 145 px with 26 px gaps.
 const CG: f64 = 26.0;
+/// The narrowest gap between two children in a row: picture 13's, the least any approved picture shows. Reached only
+/// where boxes at [`BOX_MIN_W`] with the full gap would wrap ([`fit_rows`]).
+const KID_MIN_GAP: f64 = 9.0;
 /// How far a wrapped row starts to the right of its parent's line, so no box stands on the line.
 const INDENT: f64 = 14.0;
-/// Gap from a parent to the row of its children: a card's room for its line and failure label, or a pill's.
+/// Gap from a card to the row of its children. The pictures leave 43 px under a box with one child (picture 13, the
+/// side chat under its starter) and 69 to 90 px over a row hung from a bar (pictures 13 and 01). 44 holds what a line
+/// needs there: the band under the parent no other line runs in (`UNDER`, 16), the arrow's reach above the child
+/// (`ARROW_REACH`, 14), and the bar between them, its own 14 px clear of both; 26 (draw.js) left the bar 10 px from the
+/// arrow and read as crowded (tt2-0011).
+const KIDS_GAP: f64 = 44.0;
+/// Gap between two rows of cards that wrap or stand one under another (roots, the rest below his boxes): a card's room
+/// for a line turning in between (`lines::GAP_ROW` is its middle); the pictures' rows of boxes and fold rows stand 26
+/// to 28 px apart (pictures 12 and 01).
 const CARD_GAP: f64 = 26.0;
+/// Gap from a pill to the row of its children.
 const PILL_GAP: f64 = 12.0;
 /// Gap between two wrapped rows of children.
 const ROW_GAP: f64 = 12.0;
@@ -510,10 +531,15 @@ impl Tree {
     /// The room a parent leaves above its children.
     fn gap_below(&self, i: usize) -> f64 {
         if self.all.get(i).is_some_and(|n| n.card) {
-            CARD_GAP
+            KIDS_GAP
         } else {
             PILL_GAP
         }
+    }
+
+    /// The gap between two children in a row: [`CG`] unless [`fit_rows`] narrowed it to keep the rows whole.
+    fn kid_gap(&self) -> f64 {
+        self.kid_gap.unwrap_or(CG)
     }
 
     /// The width of the children of `i` side by side in one row, with the gaps between.
@@ -522,7 +548,7 @@ impl Tree {
         kids.iter()
             .map(|&k| self.ideal_w(k, depth.saturating_add(1)))
             .sum::<f64>()
-            + CG * js::num(kids.len().saturating_sub(1))
+            + self.kid_gap() * js::num(kids.len().saturating_sub(1))
     }
 
     /// The width of a block with all of its children in one row (no wrapping anywhere below).
@@ -550,6 +576,7 @@ impl Tree {
             };
         }
         let top = self.val(i, |n| n.h) + self.gap_below(i);
+        let gap = self.kid_gap();
         let mut placed: Placed = Vec::new();
         if self.kids_row_w(i, depth) <= avail {
             let mut x = 0.0_f64;
@@ -566,9 +593,9 @@ impl Tree {
                 for (ni, cx, y) in b.placed {
                     placed.push((ni, x + cx, y + top));
                 }
-                x += b.w + CG;
+                x += b.w + gap;
             }
-            let rows_w = js::max(0.0, x - CG);
+            let rows_w = js::max(0.0, x - gap);
             let pcx = (first_cx + last_cx) / 2.0;
             let shift = js::max(0.0, a - pcx);
             for p in &mut placed {
@@ -599,7 +626,7 @@ impl Tree {
             for (ni, cx, by) in b.placed {
                 placed.push((ni, x0 + x + cx, y + by));
             }
-            x += b.w + CG;
+            x += b.w + gap;
         }
         placed.insert(0, (i, a, 0.0));
         Block {
@@ -665,8 +692,9 @@ impl Tree {
     /// His boxes when they do not fit one row: hung in rows on both sides of his trunk, the first on the left, the next
     /// on the right, each block's near edge `stub` from the trunk, so his line reaches each box from the side and runs
     /// past no box it does not end at (the trunk's channel holds no box). One column, right of the trunk, when two do
-    /// not fit. The stub is half the width left over, kept between `CG / 2` and `CG`. Returns the part and the trunk's
-    /// x in it.
+    /// not fit, or when a block would wrap its children in half the width and not in the whole (pictures 01 and 13
+    /// keep each row of children whole). The stub is half the width left over, kept between `CG / 2` and `CG`.
+    /// Returns the part and the trunk's x in it.
     fn hang(&self, his: &[usize], avail: f64) -> (Part, f64) {
         let half = js::max(0.0, (avail - CG) / 2.0);
         let blocks: Vec<Block> = his
@@ -681,11 +709,15 @@ impl Tree {
                 .fold(0.0, js::max)
         };
         let (wl, wr) = (widest(&blocks, 0, 2), widest(&blocks, 1, 2));
-        let two = wl <= half + 0.5 && wr <= half + 0.5;
+        let room = js::max(0.0, avail - CG / 2.0);
+        let wraps_in_half = his.iter().any(|&r| {
+            let w = self.ideal_w(r, 0);
+            w > half + 0.5 && w <= room + 0.5
+        });
+        let two = wl <= half + 0.5 && wr <= half + 0.5 && !wraps_in_half;
         let blocks = if two {
             blocks
         } else {
-            let room = js::max(0.0, avail - CG / 2.0);
             his.iter()
                 .map(|&r| self.block(r, js::min(self.ideal_w(r, 0), room), 0))
                 .collect()
@@ -927,6 +959,90 @@ fn narrow_cards_to_fit(ctx: &Ctx<'_>, tree: &mut Tree, avail: f64, arrange: Arra
     lay_normal(tree, avail, arrange);
 }
 
+/// Whether every row of children stands whole: the children on show of each shown session all at one height.
+fn rows_whole(tree: &Tree) -> bool {
+    tree.shown.iter().filter_map(|&i| tree.all.get(i)).all(|n| {
+        let mut ys = n.kids.iter().filter_map(|&k| tree.all.get(k)).map(|k| k.y);
+        match ys.next() {
+            None => true,
+            Some(y0) => ys.all(|y| js::feq(y, y0)),
+        }
+    })
+}
+
+/// Sizes every child box on show (a box with a parent on show) at most `cap` wide. The roots keep their width, and so
+/// does a fold's row, whose words the cards size (pictures 01 and 12 draw it as wide as its words).
+fn size_kids(ctx: &Ctx<'_>, tree: &mut Tree, cap: f64) {
+    let folds: Vec<&BoxId> = tree
+        .levels
+        .iter()
+        .flat_map(|l| &l.folds)
+        .map(|f| &f.at)
+        .collect();
+    let kids: Vec<usize> = tree
+        .shown
+        .iter()
+        .copied()
+        .filter(|&i| {
+            tree.all.get(i).is_some_and(|n| {
+                n.parent.is_some() && n.work.is_some() && !folds.iter().any(|f| f.0 == n.id)
+            })
+        })
+        .collect();
+    for i in kids {
+        if let Some(n) = tree.all.get_mut(i) {
+            size_box(ctx, n, cap);
+        }
+    }
+}
+
+/// The largest value in `lo..=hi` for which `fits` holds, where it holds at `lo` and, once it fails, fails for every
+/// larger value: halved to within one pixel.
+fn widest(lo: f64, hi: f64, mut fits: impl FnMut(f64) -> bool) -> f64 {
+    if fits(hi) {
+        return hi;
+    }
+    let (mut ok, mut bad) = (lo, hi);
+    while bad - ok > 1.0 {
+        let mid = (ok + bad) / 2.0;
+        if fits(mid) {
+            ok = mid;
+        } else {
+            bad = mid;
+        }
+    }
+    ok
+}
+
+/// Now's rows of children as pictures 01 and 13 stand them (r58-1012): a row of children stays one row while the page
+/// is wide enough. What gives first is the children's width, from [`BOX_W`] down to [`BOX_MIN_W`] (picture 13: eleven
+/// children of about 145 px in one row, their names on three lines), then the gap between them, from [`CG`] down to
+/// [`KID_MIN_GAP`]; only past both does a row wrap, at the narrowest boxes and the full gap. Each keeps the widest
+/// value that leaves every row whole (a narrower box or gap never widens a row). Widths come from the names, the tree
+/// and the page only, so a refresh that changes words moves no box (R-041).
+fn fit_rows(ctx: &Ctx<'_>, tree: &mut Tree, avail: f64) {
+    tree.kid_gap = None;
+    narrow_cards_to_fit(ctx, tree, avail, Arrange::Rows);
+    if rows_whole(tree) {
+        return;
+    }
+    let lay = |tree: &mut Tree, cap: f64, gap: f64| -> bool {
+        size_kids(ctx, tree, js::min(cap, avail));
+        tree.kid_gap = Some(gap);
+        narrow_cards_to_fit(ctx, tree, avail, Arrange::Rows);
+        rows_whole(tree)
+    };
+    if lay(tree, BOX_MIN_W, CG) {
+        let cap = widest(BOX_MIN_W, BOX_W, |c| lay(tree, c, CG));
+        lay(tree, cap, CG);
+    } else if lay(tree, BOX_MIN_W, KID_MIN_GAP) {
+        let gap = widest(KID_MIN_GAP, CG, |g| lay(tree, BOX_MIN_W, g));
+        lay(tree, BOX_MIN_W, gap);
+    } else {
+        lay(tree, BOX_MIN_W, CG);
+    }
+}
+
 /// The box roots of the opened levels as nodes, level by level, each with its box (the module's contract).
 fn box_roots(ctx: &Ctx<'_>, tree: &mut Tree) -> Vec<usize> {
     let mut shown: Vec<usize> = Vec::new();
@@ -1037,7 +1153,11 @@ fn lay_all(ctx: &Ctx<'_>, tree: &mut Tree, out: &mut Out) {
     } else {
         Arrange::Rows
     };
-    narrow_cards_to_fit(ctx, tree, page_w, arrange);
+    if arrange == Arrange::Rows && group.is_none() {
+        fit_rows(ctx, tree, page_w);
+    } else {
+        narrow_cards_to_fit(ctx, tree, page_w, arrange);
+    }
     place_bands(ctx, tree, &gaps);
     // he stands over his trunk, else over the middle of the boxes his line comes to (the bus spans only them), else
     // over the middle of the roots
