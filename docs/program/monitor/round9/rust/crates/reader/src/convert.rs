@@ -14,8 +14,8 @@ use crate::status::{self, Ask, StatusFacts, status_at};
 use crate::takeover::{TakeOverInput, take_overs};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use truth::said::DaySaid;
-use truth::{AppField, Known, Place, Starter, Why, not_sent};
+use truth::said::{DaySaid, FindText, OlderSession, Under};
+use truth::{AppField, Known, Place, Rule, Source, Starter, Why, not_sent};
 
 const DAY: f64 = 1440.0;
 const BUCKET: f64 = 5.0;
@@ -400,6 +400,8 @@ pub fn to_tool_data(
             break;
         }
     }
+    // every session not drawn in full is in the light list: listed under a top session he started, or counted
+    let older = older_list(&snap.sessions, &on);
     let shown: Vec<(&SnapSession, &Info)> = snap
         .sessions
         .iter()
@@ -864,9 +866,235 @@ pub fn to_tool_data(
             refusals: refusals::refusals_of(&snap.sessions, &shown_ids, hooks, made),
             meter: refusals::meter_of(&snap.sessions, app_tools),
             tokens_24h: refusals::tokens_24h(&snap.sessions, made),
-            ..DaySaid::default()
+            older: older.list,
+            older_not_known: older.not_known,
+            find: find_texts(&snap.sessions, app_tools, made),
         },
     }
+}
+
+// ---- Every session listed, and the find text (ts-S4, R-101, R-099) ---------------------------------------------------
+
+/// Whether the read step read any session from its file (a session made otherwise has no file id): without one, the
+/// list and the find text have nothing to rest on and are not known.
+fn any_file_read(sessions: &[SnapSession]) -> bool {
+    sessions.iter().any(|s| !s.file.is_empty())
+}
+
+/// The older top sessions and the count of the sessions under no session he started.
+struct OlderList {
+    list: Known<Vec<OlderSession>>,
+    not_known: Known<u64>,
+}
+
+/// The session that started `s`, as an index into `sessions`: the one its starter record names, when it was read.
+fn starter_at(s: &SnapSession, at: &HashMap<&str, usize>) -> Option<usize> {
+    match s.starter.as_ref()? {
+        Known::Recorded {
+            value: Starter::Session { id },
+            ..
+        }
+        | Known::WorkedOut {
+            value: Starter::Session { id },
+            ..
+        } => at.get(id.as_str()).copied(),
+        _ => None,
+    }
+}
+
+/// He started `s`, by its record.
+fn started_by_you(s: &SnapSession) -> bool {
+    matches!(
+        s.starter,
+        Some(
+            Known::Recorded {
+                value: Starter::You,
+                ..
+            } | Known::WorkedOut {
+                value: Starter::You,
+                ..
+            }
+        )
+    )
+}
+
+/// The top of `k`'s tree, following starters up; `None` when the starters run in a loop (no record names a top).
+fn top_of(k: usize, parent: &[Option<usize>]) -> Option<usize> {
+    let mut seen: HashSet<usize> = HashSet::new();
+    let mut at = k;
+    while seen.insert(at) {
+        match parent.get(at).copied().flatten() {
+            Some(p) => at = p,
+            None => return Some(at),
+        }
+    }
+    None
+}
+
+/// The sessions under `k` (each once) and how many layers deep they go.
+fn tree_under(k: usize, kids: &[Vec<usize>]) -> (Vec<usize>, u32) {
+    let mut seen: HashSet<usize> = HashSet::from([k]);
+    let mut under: Vec<usize> = Vec::new();
+    let mut layer: Vec<usize> = vec![k];
+    let mut layers = 0u32;
+    loop {
+        let next: Vec<usize> = layer
+            .iter()
+            .filter_map(|p| kids.get(*p))
+            .flatten()
+            .copied()
+            .filter(|c| seen.insert(*c))
+            .collect();
+        if next.is_empty() {
+            return (under, layers);
+        }
+        layers = layers.saturating_add(1);
+        under.extend_from_slice(&next);
+        layer = next;
+    }
+}
+
+/// The light list of every session read (R-101): each top session he started that is not on Now (`on`), newest record
+/// over its tree first, with the sessions under it; and how many sessions not on Now are under no session he started
+/// (the top of their tree has a starter that is not known, or its tree has no dated record to place it by). Every
+/// session read is so on Now, under a top session he started, or in the count. Not known when no session was read.
+fn older_list(sessions: &[SnapSession], on: &[bool]) -> OlderList {
+    if !any_file_read(sessions) {
+        return OlderList {
+            list: Known::not_known(Why::NoRecord),
+            not_known: Known::not_known(Why::NoRecord),
+        };
+    }
+    let at: HashMap<&str, usize> = sessions
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| !s.file.is_empty())
+        .map(|(k, s)| (s.file.as_str(), k))
+        .collect();
+    let parent: Vec<Option<usize>> = sessions.iter().map(|s| starter_at(s, &at)).collect();
+    let mut kids: Vec<Vec<usize>> = vec![Vec::new(); sessions.len()];
+    for (k, p) in parent.iter().enumerate() {
+        if let Some(list) = p.and_then(|p| kids.get_mut(p)) {
+            list.push(k);
+        }
+    }
+    let is_on = |k: usize| on.get(k).copied().unwrap_or(false);
+    let mut list: Vec<OlderSession> = Vec::new();
+    let mut undated: HashSet<usize> = HashSet::new();
+    for (k, s) in sessions.iter().enumerate() {
+        if is_on(k) || !started_by_you(s) || parent.get(k).copied().flatten().is_some() {
+            continue;
+        }
+        let (under, layers) = tree_under(k, &kids);
+        let tree = || {
+            std::iter::once(k)
+                .chain(under.iter().copied())
+                .filter_map(|m| sessions.get(m))
+        };
+        let first = tree()
+            .map(|m| m.t0)
+            .filter(|t| t.is_finite())
+            .reduce(f64::min);
+        let last = tree()
+            .map(|m| m.t1)
+            .filter(|t| t.is_finite())
+            .reduce(f64::max);
+        let (Some(first_ms), Some(last_ms)) = (first, last) else {
+            undated.insert(k);
+            continue;
+        };
+        list.push(OlderSession {
+            id: s.id.clone(),
+            title: s.title.clone(),
+            first_ms,
+            last_ms,
+            starter: s
+                .starter
+                .clone()
+                .unwrap_or_else(|| Known::not_known(Why::NoStarterRecord)),
+            under: Known::worked_out(
+                Under {
+                    sessions: u32::try_from(under.len()).unwrap_or(u32::MAX),
+                    layers,
+                },
+                Rule::CountedFromFacts,
+            ),
+        });
+    }
+    list.sort_by(|a, b| {
+        b.last_ms
+            .total_cmp(&a.last_ms)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    let count = (0..sessions.len())
+        .filter(|k| !is_on(*k))
+        .filter(|k| {
+            top_of(*k, &parent).is_none_or(|t| {
+                undated.contains(&t) || !sessions.get(t).is_some_and(started_by_you)
+            })
+        })
+        .count();
+    OlderList {
+        list: Known::worked_out(list, Rule::CountedFromFacts),
+        not_known: Known::worked_out(
+            u64::try_from(count).unwrap_or(u64::MAX),
+            Rule::CountedFromFacts,
+        ),
+    }
+}
+
+/// How many characters of a first message find reads (the picture's `scan.mjs`).
+const FIND_FIRST_UNITS: usize = 400;
+
+/// The texts find searches, one entry per session read (R-099): its title, its first message cut to 400 characters
+/// and its last report, each with the line it was read on. A report is not known for want of the desktop app's tools
+/// when no session of the read used them. Not known when no session was read.
+fn find_texts(sessions: &[SnapSession], app_tools: bool, made: f64) -> Known<Vec<FindText>> {
+    if !any_file_read(sessions) {
+        return Known::not_known(Why::NoRecord);
+    }
+    let no_report = || {
+        if app_tools {
+            Why::NoRecord
+        } else {
+            Why::SourceAbsent {
+                source: Source::AppTools,
+            }
+        }
+    };
+    let read_at = || Place::Read {
+        source: "the session files".to_string(),
+        at_ms: made,
+    };
+    let texts = sessions
+        .iter()
+        .map(|s| FindText {
+            session: s.id.clone(),
+            title: if s.title.is_empty() {
+                Known::not_known(Why::NoRecord)
+            } else {
+                Known::recorded(
+                    s.title.clone(),
+                    s.title_place.clone().unwrap_or_else(read_at),
+                )
+            },
+            first_message: match s.said.first.as_ref() {
+                Some(m) if !m.text.is_empty() => match &m.place {
+                    Some(p) => Known::recorded(js::slice16(&m.text, FIND_FIRST_UNITS), p.clone()),
+                    None => Known::not_known(Why::NoRecord),
+                },
+                _ => Known::not_known(Why::NoRecord),
+            },
+            last_report: s
+                .wraps
+                .iter()
+                .filter(|w| w.place.is_some())
+                .max_by(|a, b| a.t.total_cmp(&b.t))
+                .and_then(|w| Some(Known::recorded(w.text.clone(), w.place.clone()?)))
+                .unwrap_or_else(|| Known::not_known(no_report())),
+        })
+        .collect();
+    Known::recorded(texts, read_at())
 }
 
 /// The stretch while he was away (R-096), in the project of his latest message: his messages and the reports of its

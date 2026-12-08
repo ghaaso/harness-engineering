@@ -199,8 +199,10 @@
       d.svg.style.width = cam.w ? Math.ceil(cam.w) + 'px' : '100%'; d.svg.style.height = cam.h ? Math.ceil(cam.h) + 'px' : '100%';
       camApplied = cam;
     }
-    // no jump to the top (his point 6): a first picture starts at the top, any later one keeps his place
-    if (camApplied && firstDone && (anc || moved || jump)) placeKept(anc, r);
+    // no jump to the top (his point 6): a first picture starts at the top, any later one keeps his place. Not while a box
+    // is in his hand: that box moves, the camera holds (Page::camera), and a scroll that kept it in place would carry the
+    // pointer's point with it and the box would run from the hand; let go, the grown camera comes and the place is kept
+    if (camApplied && firstDone && !(down && held) && (anc || moved || jump)) placeKept(anc, r);
     if (!firstDone) { firstDone = true; if (!(Number(addr.y) > 0)) firstView(r, cam); restorePlace(); }
     if (r.lines !== linesHtml) {
       linesHtml = r.lines;

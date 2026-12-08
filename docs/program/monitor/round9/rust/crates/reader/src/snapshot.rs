@@ -13,6 +13,7 @@ use crate::model::{
     SnapHooks, SnapSession, SnapWrote, Snapshot, Visit,
 };
 use crate::settings_hooks::{ProjectHooks, hook_name, part_of, project_hooks, within};
+use crate::starter::{StarterInput, starter_of};
 use crate::status::HelperSpan;
 use crate::transcript::{
     AgentCall, Fold, FoldAt, RawVisit, Transcript, TranscriptCtx, word_before_colon,
@@ -22,7 +23,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use truth::{AppField, Place, Why};
+use truth::{AppField, Place, Starter, Why};
 
 /// Where the read starts.
 #[derive(Debug, Clone)]
@@ -1310,9 +1311,11 @@ fn read_all_files(
         .filter(|c| !c.id.is_empty())
         .map(|c| (c.id.as_str(), c))
         .collect();
+    let starters = starters_of(&sessions, records.unwrap_or(&[]));
     let slim = sessions
         .iter()
-        .map(|s| {
+        .zip(starters)
+        .map(|(s, starter)| {
             let marks = marks_of(s, &logs, now_ms, &sources.repo);
             let sec = |t: f64| {
                 let v = js::round((t - base) / 1000.0);
@@ -1374,6 +1377,9 @@ fn read_all_files(
                         ev: visits_slim(&h.t.visits, base, px),
                     })
                     .collect(),
+                file: s.id.clone(),
+                title_place: title_place(s, &paths),
+                starter: Some(starter),
             }
         })
         .collect();
@@ -1394,6 +1400,62 @@ fn count(n: usize) -> u64 {
 /// A time as read, or `NaN` (not known) for a file with no dated record, whose time is read as 0.
 fn dated(t: f64) -> f64 {
     if js::num_truthy(t) { t } else { f64::NAN }
+}
+
+// ---- Every session listed (ts-S4, R-101): who started each, and where its title is ----------------------------------
+
+/// Who started each session read, in their order, by the starter rule (`starter::starter_of`) over its own file: its
+/// launch records, its first message marked as typed by him, and the app's record of that file (`spawnedFrom`). Each
+/// file is its own session here: the light list of every session joins no files (the first page joins today's, R-091).
+fn starters_of(sessions: &[Full], records: &[AppRecord]) -> Vec<Known<Starter>> {
+    let index = AppIndex::new(records);
+    let read: HashSet<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
+    sessions
+        .iter()
+        .map(|s| {
+            let files = [s.id.clone()];
+            let app = index.by_cli.get(&s.id).and_then(|k| records.get(*k));
+            let place = app.map(|a| Place::AppRecord {
+                file: a.file.clone(),
+                field: AppField::SpawnedFrom,
+            });
+            // the starter's current file, or where its record names none, the last earlier file it lists
+            let spawned = app
+                .and_then(|a| index.by_local.get(&a.spawned_from))
+                .and_then(|k| records.get(*k))
+                .and_then(|a| {
+                    std::iter::once(&a.cli)
+                        .chain(a.prior_cli.iter().rev())
+                        .map(String::as_str)
+                        .find(|cli| !cli.is_empty())
+                });
+            let input = StarterInput {
+                files: &files,
+                launches: &s.t.launches,
+                typed_by_you: s.t.first_message.as_ref().and_then(|m| m.typed_place()),
+                app_starter: spawned.zip(place.as_ref()),
+            };
+            starter_of(&input, &|id| read.contains(id))
+        })
+        .collect()
+}
+
+/// Where a session's title was read: the line of the last record that gave it (a title, else an agent name); `None`
+/// when the read did not keep that line.
+fn title_place(s: &Full, paths: &HashMap<(String, String), FilePaths>) -> Option<Place> {
+    let p = &s.pulse;
+    let line = if !p.title.is_empty() && p.title == s.t.title {
+        p.title_line
+    } else if !p.agent_name.is_empty() && p.agent_name == s.t.title {
+        p.agent_line
+    } else {
+        0
+    };
+    let file = paths.get(&(s.folder.clone(), s.id.clone()))?;
+    (line > 0).then(|| Place::SessionLine {
+        file: shown_path(&file.file),
+        line,
+    })
 }
 
 // ---- What the first page reads of each file (R-090 to R-092; `first-page-poc/measure.mjs` `readSession`) ----------------
@@ -1450,6 +1512,9 @@ struct Pulse {
     turn_open: bool,
     title: String,
     agent_name: String,
+    /// The lines of the last title and agent-name records (0 when none).
+    title_line: u64,
+    agent_line: u64,
     first_text: Option<String>,
     humans: Vec<f64>,
     /// (time, the question asked, line) of the last closing report.
@@ -1499,9 +1564,11 @@ impl Pulse {
         }
         if typ == "custom-title" && truthy(get(o, "customTitle")) {
             self.title = js::display(get(o, "customTitle"));
+            self.title_line = line;
         }
         if typ == "agent-name" && truthy(get(o, "agentName")) {
             self.agent_name = js::display(get(o, "agentName"));
+            self.agent_line = line;
         }
         let message = get(o, "message").filter(|m| truthy(Some(m)));
         if typ == "user"
@@ -1573,6 +1640,8 @@ impl Pulse {
         e.bool(self.turn_open);
         e.str(&self.title);
         e.str(&self.agent_name);
+        e.u64(self.title_line);
+        e.u64(self.agent_line);
         e.opt_str(self.first_text.as_deref());
         e.f64s(&self.humans);
         e.bool(self.wrap.is_some());
@@ -1599,6 +1668,8 @@ impl Pulse {
             turn_open: d.bool()?,
             title: d.str()?,
             agent_name: d.str()?,
+            title_line: d.u64()?,
+            agent_line: d.u64()?,
             first_text: d.opt_str()?,
             humans: d.f64s()?,
             wrap: if d.bool()? {
