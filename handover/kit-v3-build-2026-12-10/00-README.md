@@ -1,5 +1,10 @@
 # Kit v3: the build plan (hand-over, 10 December 2026)
 
+> **Not yet (10 December 2026).** Do not start from this page. The design is being completed first: what v3 left out
+> is being made up (the reading on the structure of code, and material that was gathered and never used), and a
+> final design follows. This page will be written again from that final design. Until then it describes the build of
+> v3 as it was planned on 10 December, and part B below is being done on this side.
+
 You are asked to build kit v3: a pipeline that takes one coding request and a codebase and hands back a checked
 change, written by many small model requests at once instead of one long session. This page is the plan for that
 build and the one place to start. The design it builds is

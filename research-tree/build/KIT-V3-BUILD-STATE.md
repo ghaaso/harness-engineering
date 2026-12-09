@@ -144,3 +144,5 @@ field with addresses, each answered that day, and one fetch command) and the fiv
 branch, where the code goes, the languages, the codebases and jobs, the budget, and whether either of the two parts
 that could do damage is reviewed. If no shared prefix is read from the cache, the plan names what remains (D112's
 first alternative) and says to build on.
+
+10 December 2026, later: he has not told her to start and wants the design completed first (what v3 left out made up, then a comparison of v1, v2, v3 and the final design). His words, what is left, and the plan to the final design: `research-tree/build/KIT-FINAL-DESIGN-STATE.md`. The hand-over on GitHub is unchanged until his go.
