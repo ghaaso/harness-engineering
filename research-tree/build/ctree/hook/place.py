@@ -112,10 +112,8 @@ def boundary(ev, cfg, rec, now, environ) -> str:
     rec["boundary"] = {"place": place, "commit": sha}
     if cfg.arm == "tested":
         args = (cfg, place, sha, sid, delivered, environ)
-        if BACKGROUND:
-            threading.Thread(target=_landing, args=args, daemon=True).start()
-        else:
-            _landing(*args)
+        from .filing import submit
+        submit(_landing, *args)          # the background line (2.8): the landing, then the keyed work after it
     return PROMPT.format(place=place, short=sha[:10], cli=cfg.cli)
 
 
@@ -212,8 +210,15 @@ def command(cfg, store, name, argv, stdin, environ) -> tuple:
             if v.outcome == "ignored":
                 return 1, "no marks against in this arm"
             return (0, f"{argv[0]} is now {v.state}") if v.outcome == "recorded" else _say(v, scrub)
+        if name == "file" and not argv and cfg.arm == "tested":     # 2.8: answers at once; hook/filing.py
+            from .filing import accept
+            return accept(cfg, stdin, scrub)
         if name == "file" and not argv:
             return _file(cfg, store, gate, stdin, scrub)
+        if name == "wait" and not argv:
+            from .filing import wait
+            wait()
+            return 0, "no filing is pending"
         return 2, "usage: file (a JSON entry on stdin) | show <id> | against <id> <because>"
     except Exception as x:
         return 1, scrub(f"{type(x).__name__}: {str(x)[:300]}")
