@@ -154,6 +154,41 @@ test('the slot is given to the frame and a screen that was not read is drawn pla
   assert.match(el.innerHTML, /class="tx"/);
 });
 
+// ts-W4: picture 02's last-record time and side-chat line. The Rust screen adds them after the panel: the panel's last
+// record and side note, then each row's last record and side chats, so every earlier place stays.
+const SIDE_NOTE = 'The side chat’s 9.5 M is left out: part of it is copied from the session it was split from.';
+const LAST = ['Mon 23:24', 'Mon 19:22', 'Mon 23:23', 'Mon 19:13', 'Mon 23:19', 'Mon 19:08', 'Mon 23:16'];
+const TAIL = [st('Mon 23:24, 3 h 34 min ago', 'worked out'), st(SIDE_NOTE, 'not known'),
+  ...LAST.flatMap((t, k) => [st(t), k === 3 ? st('1 side chat, archived', 'worked out') : st('No side chat', 'worked out')])];
+const WITH = { statements: [...FULL.statements, ...TAIL] };
+
+test('the coordinator box and panel give its last record time, and a session with a side chat says so (ts-W4)', () => {
+  const p = X.parts(WITH);
+  assert.ok(p, 'the added statements are read');
+  assert.equal(p.rows[0].last.says, 'Mon 23:24');
+  assert.equal(p.rows[3].side.says, '1 side chat, archived');
+  assert.equal(p.lastAt.says, 'Mon 23:24, 3 h 34 min ago');
+  const h = X.html(WITH);
+  assert.match(h, /stopped, no report<\/span> &middot; <span class="st mk-rec"[^>]*>Mon 23:24<\/span><\/span>/, 'the box of a session that stopped shows its last record');
+  assert.match(h, /reported<\/span> &middot; <span class="st mk-rec"[^>]*>Mon 19:12<\/span>/, 'a reported box keeps its report time');
+  assert.match(h, /<p>[^]*stopped, no report<\/span> &middot; <span class="st mk-wo"[^>]*>Mon 23:24, 3 h 34 min ago<\/span><\/p>/);
+  assert.equal([...h.matchAll(/class="sm side"><span class="st mk-wo"[^>]*>1 side chat, archived/g)].length, 1, 'one box has a side chat');
+  assert.doesNotMatch(h, /No side chat/, 'no line where there is none');
+  assert.match(h, /<p class="sm side"><span class="st mk-nk"[^>]*><i class="q"[^>]*>\?<\/i> The side chat’s 9.5 M is left out/);
+  const lay = X.layout(p.rows), b = (i) => lay.boxes.find((x) => x.i === i);
+  assert.ok(b(3).h > b(5).h, 'the box with the side-chat line is taller by it');
+  assert.equal(X.crossings(lay).length, 0);
+});
+
+test('with the last record and the side chats not known, the box keeps its report time and says not known (ts-W4)', () => {
+  const tail = [nk('Its last record'), nk('Its side chats'), ...LAST.flatMap(() => [nk('Its last record'), nk('Its side chats')])];
+  const h = X.html({ statements: [...FULL.statements, ...tail] });
+  assert.ok(h);
+  assert.match(h, /stopped, no report<\/span> &middot; <span class="st mk-rec"[^>]*>last report Mon 19:31<\/span>/);
+  assert.equal([...h.matchAll(/class="sm side"><span class="st mk-nk"[^>]*><i class="q"[^>]*>\?<\/i> Its side chats: not known/g)].length, 8, 'each of the seven boxes and the panel');
+  assert.equal(X.parts({ statements: [...FULL.statements, ...TAIL.slice(0, -1)] }), null, 'a tail that does not add up is drawn plainly');
+});
+
 // the cause of the sideways scroll: the columns were laid out at a fixed 330 px box and 105 px gap whatever the room, so six
 // children made a tree 2,500 px wide in a 1,262 px place beside the panel
 const manyRows = (n) => {

@@ -61,9 +61,21 @@
     p.how = one(); p.why = one(); p.planHead = one(); p.steps = [];
     for (var s = count(p.planHead); s > 0; s--) p.steps.push(one());
     p.reportAt = one(); p.report = one(); p.wordAt = one(); p.lastWord = one(); p.tokens = one(); p.cap = one();
+    // added after the panel (ts-W4): its last record and side note, then each row's last record and side chats
+    if (i < l.length) {
+      p.lastAt = one(); p.sideNote = one();
+      p.rows.forEach(function (r) { r.last = one(); r.side = one(); });
+    }
     return i === l.length && l.length >= 2 + 7 * n + 3 + PANEL_FIXED ? p : null;
   }
   // the session a row is of: its word is about it
+  // the time beside a box's word: its report's for "reported" and "new report", else its last record's, when known
+  function timeOf(row) {
+    var w = row.word && row.word.says;
+    return (w !== 'reported' && w !== 'new report' && known(row.last)) ? row.last : row.reported;
+  }
+  // a side-chat line is drawn where there is one, or where whether there is one is not known
+  function sideLine(st) { return !!st && !(known(st) && /^No side chat/.test(st.says || '')); }
   function sessionOf(row) { var a = row && row.word && row.word.about; return (a && a.session) || ''; }
   // whether row b continued row a: a's "continued by" names b's title
   function continues(a, b) { return !!a && !!b && known(a.continued) && a.continued.says === 'Continued by ' + b.title.says; }
@@ -71,7 +83,7 @@
   // how tall a box is: its title wrapped at about 38 characters a line, and its fixed lines
   function height(row, w) {
     var lines = Math.max(1, Math.ceil(String(row.title.says || '').length / Math.max(14, Math.floor(((w || W0) - 34) / 7.8))));
-    return 32 + lines * 21 + 30 + 13 + 26 + 15 + 26 + 22;
+    return 32 + lines * 21 + 30 + 13 + 26 + 15 + 26 + 22 + (sideLine(row.side) ? 26 : 0);
   }
   // the tree laid out: { w, h, boxes: [{ i, x, y, w, h, root }], lines: [{ kind: 'start'|'continued', d: [[x, y], ...] }],
   // labels: [{ x, y, text }] }. Columns from the rows' order; the coordinator centred over them.
@@ -148,7 +160,8 @@
     var w = row.word.says, g = known(row.word) ? GLYPH[w] : null;
     var cls = 'tb' + (b.root ? ' root' : '') + (w === 'stopped, no report' ? ' stop' : '');
     return '<button type="button" class="' + cls + '" data-tsession="' + esc(sessionOf(row)) + '" style="left:' + b.x + 'px;top:' + b.y + 'px;width:' + b.w + 'px;height:' + b.h + 'px">' +
-      '<b>' + said(row.title) + '</b><span class="ln">' + (g ? '<span class="g ' + g[1] + '" aria-hidden="true">' + g[0] + '</span>' : '') + said(row.word, g ? g[1] : '') + ' &middot; ' + said(row.reported) + '</span>' +
+      '<b>' + said(row.title) + '</b><span class="ln">' + (g ? '<span class="g ' + g[1] + '" aria-hidden="true">' + g[0] + '</span>' : '') + said(row.word, g ? g[1] : '') + ' &middot; ' + said(timeOf(row)) + '</span>' +
+      (sideLine(row.side) ? '<span class="sm side">' + said(row.side) + '</span>' : '') +
       planBar(row.plan) + '<span class="sm">' + said(row.plan) + '</span>' + tokenBar(row.tokens) + '<span class="sm">' + said(row.tokens) + '</span>' +
       '<span class="br" title="' + esc(row.reason.says || '') + '">' + (b.root ? 'Your first message: ' : 'Its brief: ') + said(row.reason) + '</span>' +
       '<span class="br">' + said(row.continued) + '</span></button>';
@@ -174,12 +187,12 @@
     var root = p.rows[0];
     var h = STYLE + '<div class="tx"><p class="crumb"><button type="button" data-tnow>&lsaquo; Now</button> / ' + said(p.title) + ' &middot; ' + said(p.shown) + '</p>';
     h += p.rows.length ? treeHtml(p) : '<div class="tw"><p>' + said(p.shown) + '</p></div>';
-    h += '<aside><h1>' + said(p.title) + '</h1>' + (root ? '<p>' + said(root.word, root.word.says === 'stopped, no report' ? 'w-stop' : '') + ' &middot; ' + said(root.reported) + '</p>' : '') +
+    h += '<aside><h1>' + said(p.title) + '</h1>' + (root ? '<p>' + said(root.word, root.word.says === 'stopped, no report' ? 'w-stop' : '') + ' &middot; ' + said(timeOf({ word: root.word, last: p.lastAt, reported: root.reported })) + '</p>' : '') +
       '<div class="how"><b>How this is known.</b> ' + said(p.how) + ' ' + said(p.why) + '</div>' +
       '<h3>Plan &middot; ' + said(p.planHead) + '</h3>' + (p.steps.length ? '<ul>' + p.steps.map(function (s) { return '<li>' + said(s) + '</li>'; }).join('') + '</ul>' : '') +
       '<h3>Its last report &middot; ' + said(p.reportAt) + '</h3><blockquote>' + said(p.report) + '</blockquote>' +
       '<h3>Your last word to it &middot; ' + said(p.wordAt) + '</h3><p>' + said(p.lastWord) + '</p>' +
-      '<h3>Tokens, this session and every session under it</h3>' + tokenBar(p.tokens) + '<p>' + said(p.tokens) + '</p><p>Cap in its records: ' + said(p.cap) + '</p>' +
+      '<h3>Tokens, this session and every session under it</h3>' + tokenBar(p.tokens) + '<p>' + said(p.tokens) + '</p><p>Cap in its records: ' + said(p.cap) + '</p>' + (sideLine(p.sideNote) ? '<p class="sm side">' + said(p.sideNote) + '</p>' : '') +
       '<button type="button" class="app" data-tapp>Open in the app</button><p class="why" data-twhy role="status" aria-live="polite"></p></aside></div>';
     return h;
   }
@@ -210,7 +223,7 @@
     void entry;
   }
 
-  var api = { html: html, parts: parts, count: count, layout: layout, crossings: crossings, continues: continues, sessionOf: sessionOf, onClick: onClick, render: render };
+  var api = { html: html, parts: parts, timeOf: timeOf, sideLine: sideLine, count: count, layout: layout, crossings: crossings, continues: continues, sessionOf: sessionOf, onClick: onClick, render: render };
   if (win) win.ScreenTree = api;
   if (S) S.slot('tree', function (el, out, entry) { render(el, out, entry); });
 })(typeof window !== 'undefined' ? window.Screens : globalThis.Screens, typeof window !== 'undefined' ? window : globalThis);

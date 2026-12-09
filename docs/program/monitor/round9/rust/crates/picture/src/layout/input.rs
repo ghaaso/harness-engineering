@@ -746,6 +746,50 @@ pub struct ScreenSession {
     /// Its plan's steps as the transcript holds them (the reader's field); `None` when the data sends none.
     #[serde(default)]
     pub plan: Option<Vec<PlanStep>>,
+    /// Its last dated record (epoch ms), or not known (the reader's field; ts-W4).
+    #[serde(default = "truth::not_sent")]
+    pub last_record: Known<f64>,
+    /// The side chats split from it (the reader's field; ts-W4).
+    #[serde(default = "truth::not_sent")]
+    pub side_chats: Known<Vec<ScreenSideChat>>,
+    /// The hooks its project's settings set up (the reader's `hooks`); `None` when the data sends none.
+    #[serde(default)]
+    pub hooks: Option<ScreenHooks>,
+}
+
+/// A side chat as the reader writes it: its id, the fork record that ties it, whether the app's record says archived.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ScreenSideChat {
+    pub id: String,
+    pub place: truth::Place,
+    #[serde(default = "truth::not_sent")]
+    pub archived: Known<bool>,
+}
+
+/// The hooks of a session as the reader writes them: its project (`None` when no transcript records it: then which hooks
+/// are set up is not known) and each hook set up, in the file it was read from.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct ScreenHooks {
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub set: Vec<ScreenHookSet>,
+}
+
+/// One hook set up: its name, Claude Code's event it runs on, the tools it runs for, where it is set and the file.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct ScreenHookSet {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub event: String,
+    #[serde(default)]
+    pub matcher: String,
+    /// `user`, `project`, `local` or `plugin`.
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub file: String,
 }
 
 /// One helper of a session as the screens read it: the reader's entry. Its times are minutes, as every
@@ -805,6 +849,9 @@ impl ScreenSession {
             wrote: None,
             tokens_total: None,
             plan: None,
+            last_record: truth::not_sent(),
+            side_chats: truth::not_sent(),
+            hooks: None,
         }
     }
 }

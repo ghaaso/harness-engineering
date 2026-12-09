@@ -19,13 +19,15 @@ const X = window.ScreenRefused;
 const st = (says, how = 'recorded', extra = {}) => ({ says, how, quote: false, record: how === 'not known' ? 'not known: not sent' : 'recorded in a.jsonl, line 9', ...extra });
 const nk = (w) => st(w + ': not known', 'not known');
 const WORDS = 'tier hook: start the description with the kind of job and a colon';
-// what picture::screens::refused says on two groups, as the glue lists it
+const RUNS = 'runs before each Agent or Task call; set in the project settings';
+// what picture::screens::refused says on two groups, as the glue lists it (each group's head with the line on when its
+// hook runs after its words, ts-W4)
 const FULL = { statements: [
   st('3 refused calls', 'worked out'), st('None is still stuck: each one passed on a later try', 'worked out'),
-  st('tier'), st('2 times', 'worked out'), st('2 sessions', 'worked out'), st('Mon 18:51 to 19:01'), st('all passed on a later try', 'worked out'), st(WORDS),
+  st('tier'), st('2 times', 'worked out'), st('2 sessions', 'worked out'), st('Mon 18:51 to 19:01'), st('all passed on a later try', 'worked out'), st(WORDS), st(RUNS),
   st('Mon 18:51'), st('Get and store what the kit lost'), st(WORDS), st('started all 2 again; passed within 30 s', 'worked out'),
   st('Mon 19:01'), st('Trial of the session tool'), st('tier hook: another sentence'), st('started it again; passed within 7 s', 'worked out'),
-  st('owner-report'), st('1 time', 'worked out'), st('1 session', 'worked out'), st('Mon 18:48'), st('no later allowed call is in the record', 'not known'), nk('The hook\'s words'),
+  st('owner-report'), st('1 time', 'worked out'), st('1 session', 'worked out'), st('Mon 18:48'), st('no later allowed call is in the record', 'not known'), nk('The hook\'s words'), nk('When it runs'),
   st('Mon 18:48'), st('Trial of the session tool'), nk('Its words'), nk('What it did next')
 ] };
 
@@ -112,4 +114,16 @@ test('the slot is given to the frame under its own name', () => {
   const calls = [];
   vm.runInNewContext(fs.readFileSync(path.join(HERE, 'screen-refused.js'), 'utf8'), { window: { Screens: { slot: (n, fn) => calls.push([n, typeof fn]) } } });
   assert.deepEqual(calls, [['refused', 'function']]);
+});
+
+test('under the title of each group: when its hook runs and where it is set up, or that this is not known (ts-W4)', () => {
+  const p = X.parts(FULL);
+  assert.ok(p);
+  assert.equal(p.groups.length, 2);
+  assert.equal(p.groups[0].runs.says, RUNS);
+  assert.equal(p.groups[1].runs.says, 'When it runs: not known');
+  const h = X.html(FULL);
+  assert.match(h, /<b><span class="st mk-rec"[^>]*>tier<\/span><\/b><small class="runs"><span class="st mk-rec"[^>]*>runs before each Agent or Task call; set in the project settings<\/span><\/small>/);
+  assert.match(h, /<small class="runs"><span class="st mk-nk"[^>]*><i class="q"[^>]*>\?<\/i> When it runs: not known<\/span><\/small>/);
+  assert.equal([...h.matchAll(/class="runs"/g)].length, 2, 'one line a group');
 });

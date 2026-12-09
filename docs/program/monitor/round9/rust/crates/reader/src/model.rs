@@ -441,10 +441,38 @@ pub struct Session {
     pub hooks: SessionHooks,
     /// The files and folders it or its helpers read by a call (`Read`, `Grep`, `Glob`), by path, as `wrote`.
     pub read: Vec<Written>,
+    /// Its last dated record (epoch ms), with the line it was read on; not known when its files hold no dated record;
+    /// not sent for a session the first page does not hold (picture 02's "Mon 23:24").
+    #[serde(skip_serializing_if = "Known::is_not_sent")]
+    pub last_record: Known<f64>,
+    /// The side chats split from it: sessions of their own whose first file a fork record ties to one of its files
+    /// (picture 02's "1 side chat, archived"); not sent for a session the first page does not hold.
+    #[serde(skip_serializing_if = "Known::is_not_sent")]
+    pub side_chats: Known<Vec<SideChat>>,
     /// What the screens of 8 December read of it (R-092, R-095 to R-103), each field with how it is known; a field the
     /// read does not fill is not sent and is left out of the JSON (times here are epoch ms).
     #[serde(flatten)]
     pub said: SessionSaid,
+}
+
+/// A side chat: a session of its own (a file with its own app record) whose first file a fork record (`derived-from`,
+/// fork) ties to a file of the session it was split from. Its file repeats that session's records up to the fork.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SideChat {
+    /// The side chat's id, as the data names sessions.
+    pub id: String,
+    /// The fork record that ties it.
+    pub place: Place,
+    /// Whether the app's record of it says archived (`isArchived`); not known without an app record of it.
+    pub archived: Known<bool>,
+}
+
+/// What the first page adds of one session beside its facts (ts-W4): its last record and its side chats.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageAdded {
+    pub last_record: Known<f64>,
+    pub side_chats: Known<Vec<SideChat>>,
 }
 
 /// A file written by calls, as the page's data holds it.

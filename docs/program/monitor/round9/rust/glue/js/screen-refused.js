@@ -2,7 +2,8 @@
 // Screens.slot("refused", fn(el, out, entry)).
 // What it says is the Rust screen's statements, in the order picture::screens::refused gives them: the headline, the line
 // on what is stuck, then each group of refusals by one hook: the hook (its name as the record gives it), how many times,
-// how many sessions, when, how they ended, the hook's own words, then each refusal with its time, session, own words and
+// how many sessions, when, how they ended, the hook's own words, when it runs and where it is set up (the line under its
+// title, ts-W4), then each refusal with its time, session, own words and
 // what the session did next (the count of "times" says how many rows follow). Each statement is drawn with its mark;
 // what is not known is drawn as not known. The first group is open; a click on a group's head opens or shuts it.
 (function (S, win) {
@@ -11,11 +12,13 @@
     '.rx .lead{margin:0 0 22px;color:#3a3f47}.rx .lead span{margin-right:8px}' +
     '.rx .grp{background:#fff;border:1px solid #e3e1da;border-radius:12px;margin:0 0 12px}' +
     '.rx .gh{display:grid;grid-template-columns:minmax(0,1fr) 120px 200px 260px 24px;gap:16px;align-items:center;width:100%;padding:16px 24px;background:none;border:0;font:inherit;text-align:left;cursor:pointer}' +
-    '.rx .gh b{font-size:17px}.rx .gh .chev{justify-self:end;color:#555}' +
+    '.rx .gh b{font-size:17px}.rx .gh .runs{display:block;font-size:13px;color:#555;margin-top:2px}.rx .gh .chev{justify-self:end;color:#555}' +
     '.rx .body{padding:0 24px 18px}.rx pre{margin:0 0 16px;padding:14px 16px;background:#f3f1ea;border-radius:8px;white-space:pre-wrap;font:13px/1.5 ui-monospace,Consolas,monospace}' +
     '.rx table{border-collapse:collapse;width:100%}.rx th{font-weight:400;color:#555;text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid #d8d6ce}' +
     '.rx td{padding:10px 8px 10px 0;border-bottom:1px solid #ece9e1;vertical-align:top}.rx td .own{display:block;margin-top:4px;font:12px/1.4 ui-monospace,Consolas,monospace;color:#555}.rx,.rx *{overflow-wrap:anywhere}</style>';
 
+  // a group's head: the hook, times, sessions, when, how they ended, its words, when it runs and where it is set up
+  var HEAD = 7;
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function said(st) {
     var m = S.markOf(st);
@@ -32,9 +35,9 @@
     if (!l || l.length < 2) return null;
     var i = 2, groups = [];
     while (i < l.length) {
-      if (i + 6 > l.length) return null;
-      var g = { reason: l[i], count: l[i + 1], sessions: l[i + 2], span: l[i + 3], outcome: l[i + 4], words: l[i + 5], rows: [] };
-      i += 6;
+      if (i + HEAD > l.length) return null;
+      var g = { reason: l[i], count: l[i + 1], sessions: l[i + 2], span: l[i + 3], outcome: l[i + 4], words: l[i + 5], runs: l[i + 6], rows: [] };
+      i += HEAD;
       var n = count(g.count);
       if (!n || i + 4 * n > l.length) return null;
       for (var k = 0; k < n; k++) { g.rows.push({ when: l[i], session: l[i + 1], words: l[i + 2], next: l[i + 3] }); i += 4; }
@@ -46,7 +49,7 @@
   function groupHtml(g, open, n) {
     var passed = known(g.outcome) && /^all passed/.test(g.outcome.says || '');
     return '<section class="grp" data-group="' + n + '"><button type="button" class="gh" data-toggle aria-expanded="' + open + '">' +
-      '<span><b>' + said(g.reason) + '</b></span><span>' + said(g.count) + '</span><span>' + said(g.sessions) + '<br>' + said(g.span) + '</span>' +
+      '<span><b>' + said(g.reason) + '</b><small class="runs">' + said(g.runs) + '</small></span><span>' + said(g.count) + '</span><span>' + said(g.sessions) + '<br>' + said(g.span) + '</span>' +
       '<span>' + (passed ? '<span aria-hidden="true">✓</span> ' : '') + said(g.outcome) + '</span>' +
       '<span class="chev" aria-hidden="true">' + (open ? '⌄' : '›') + '</span></button>' +
       '<div class="body"' + (open ? '' : ' hidden') + '><pre>' + said(g.words) + '</pre>' +
