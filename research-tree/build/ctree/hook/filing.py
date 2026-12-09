@@ -34,6 +34,7 @@ _Q = queue.Queue()
 _T = None
 _START = threading.Lock()
 _ADD = threading.Lock()          # pending ids are counted from the file: one adder at a time
+IDLE = None                      # 3a.2: upkeep, run on this line when it is idle (the resident server sets it)
 
 
 # ---- the background line: one thread, in order; the landing and the keyed work share it (one writer at a time)
@@ -43,6 +44,8 @@ def _run():
         fn, args = _Q.get()
         try:
             fn(*args)
+            if IDLE is not None and _Q.empty():
+                IDLE()           # 3a.2: upkeep at idle, on this same thread: never beside the landing or a filing
         except Exception:        # each job records its own outcome; nothing stops the line
             pass
         finally:

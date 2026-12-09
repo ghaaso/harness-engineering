@@ -251,10 +251,58 @@ def out_dir_of(store_path) -> str:
     return os.path.join(os.path.dirname(os.path.abspath(store_path)), "upkeep")
 
 
+def idle(cfg) -> dict:
+    """Upkeep at idle in the resident server (hook/filing.py's line), on a journal of its own as the landing's; the
+    report is one line of <log_dir>/upkeep.jsonl beside it. Never raises."""
+    from hook.place import _resolve
+    try:
+        from .setpoints import values
+        out = out_dir_of(cfg.store)
+        v = values(out)
+        return run(_resolve(cfg.store_loader)(cfg.store), out, cfg.log_dir, freeze=cfg.freeze, budget=v["view_budget"],
+                   after=v["cold_after"])
+    except Exception as x:
+        rep = {"error": f"{type(x).__name__}: {str(x)[:300]}"}
+        with open(os.path.join(cfg.log_dir, LOG), "a", encoding="utf-8") as f:
+            f.write(json.dumps(rep) + "\n")
+        return rep
+
+
+def between(cfg_path, apply=False) -> dict:
+    """Between jobs (the runner, before the next job's sessions): upkeep, one set-point step, one promotion step,
+    each honouring the config's freeze. apply: the moved budget written into the config."""
+    from .journal import JournalStore
+    from . import promote, setpoints
+    with open(cfg_path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    out, logd, frz = out_dir_of(cfg["store"]), cfg.get("log_dir"), bool(cfg.get("freeze"))
+    con = None
+    m = cfg.get("tree") or cfg.get("map")
+    if m and os.path.exists(m):
+        import sqlite3
+        con = sqlite3.connect(f"file:{m}?mode=ro", uri=True)
+    j = JournalStore.load(cfg["store"])
+    rep = {"upkeep": run(j, out, logd, freeze=frz, con=con, budget=setpoints.values(out)["view_budget"],
+                         after=setpoints.values(out)["cold_after"]),
+           "setpoints": setpoints.step(j, out, logd, freeze=frz),
+           "promotion": promote.step(j, out, logd, freeze=frz)}
+    if apply and not frz:
+        cfg.update(setpoints.config_keys(out))
+        with open(cfg_path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=1)
+        os.replace(cfg_path + ".tmp", cfg_path)
+    return rep
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m store.upkeep")
     ap.add_argument("--config", required=True, help="the hook's config (store, log_dir, map, freeze)")
+    ap.add_argument("--between", action="store_true", help="also one set-point step and one promotion step")
+    ap.add_argument("--apply", action="store_true", help="with --between: write the moved budget into the config")
     a = ap.parse_args(argv)
+    if a.between:
+        print(json.dumps(between(a.config, a.apply), default=str))
+        return
     from .journal import JournalStore
     cfg = json.load(open(a.config, encoding="utf-8"))
     j = JournalStore.load(cfg["store"])

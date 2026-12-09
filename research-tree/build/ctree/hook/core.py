@@ -56,6 +56,7 @@ class Config:
     witness: dict = None            # the witness feed's test run (store.feed.WITNESS is the default)
     handover_chars: int = 9_000     # VERDICT-1.8: the budget of the hand-over at a successor's start
     line: dict = None               # 3a.1: {"main", "helper", "note"}: the window's line (window/line.py); None: off
+    freeze: bool = False            # 3a.2 (S9): a comparison's switch: set points, promotion and cold marks do not move
 
     @classmethod
     def load(cls, path):
