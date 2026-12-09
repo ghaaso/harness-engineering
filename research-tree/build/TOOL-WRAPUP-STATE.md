@@ -187,6 +187,31 @@ which counts the top session too, reads 40.0 M of 42).
    finisher's remaining steps (fmt, clippy, suite, commit, ready file), about 1 M. Its three reader repairs wait uncommitted.
 3. ts-W4: a finisher (fmt, one clippy finding, the cause of the fp_convert failure, commit, ready file), about 2.5 M.
 If W3 or W4 land, P4 is built after them (its copy brought forward by merging build).
+**After his "Yes, add 17 M" (sums against 47 M):** meter 23:2x UTC five-hour 43 % (resets 02:30), week 15 %.
+**Started 23:2x UTC side by side:** the second ts-W3 finisher (build-invariant, Opus, limit 2, step 5.9, target-ts-F1,
+the second ruling quoted in full; count "tool screens ts-W3 second finisher") and the ts-W4 finisher (build-invariant,
+Opus, limit 4, step 5.9, target-ts-S0; the fp_convert cause written before any change; count "tool screens ts-W4
+finisher"). Each told the other's functions; the second to land merges build. Rule: 32.17 + 2 + 4 = 38.2 M of 47.
+**Next (a successor, if D9 returns before the end):** count each finisher at its hand-back; when both have landed (or
+one has failed for good), bring `C:/rust-work/units/ts-P4` forward (in it: `git merge build`, a fast-forward), then
+ts-P4 (row ready; build, Sonnet, limit 3, step 6.1, target-ts-S0 once the W4 finisher has ended), then ts-L2
+(build-invariant, Opus, limit 3, a row in the form of ts-P4's, lane 1 free), the line to "main", ts-S24 (build,
+Sonnet, limit 8, step 4.8). Meter before each wave; no start if the five-hour window would pass about 90 %.
+**Second ts-W3 finisher stopped 23:3x UTC at a code finding, nothing committed** (0.86 M, limit 2). Hand count written
+into the test before the run: 2 boxes "asks you" (TOPA, KIDB), 1 "Under it: 2 asking you" (MIDA), 1 not on show (LATE,
+now ending at minute 1100, before the window opens at 1140); header 5 = 2 + 2 + 1. The program agrees at 1870 and 600 px;
+at 240 px MIDA's line is split into two statements, "Under it: 2" and "asking you", so the number is parted from its
+word: a fault of the code (the wrap of a closed box's line), per the ruling. Test change and log in the copy
+(`glue/tests/fp_waits_counts.rs`, `C:/rust-work/units/ts-W3-glue2.log`).
+**D9 returns 23:3x UTC at 8.73 M of its 10 M** (window about 290 K), with the ts-W4 finisher still running (limit 4; its
+hand-back goes to `tool-screens/handback/ts-W4.md` under "Finisher"; the lander runs and lands its ready file).
+Counted: D9 8.73 + W1 0.69 + W2 1.48 + W3 6.80 + W3 finishers 0.86 + 0.86 + W4 15.38 = **34.80 M of 47**; W4
+finisher running (4): 38.8 M.
+**Next for coordinator D10:** (1) count the ts-W4 finisher ("tool screens ts-W4 finisher") at its hand-back; (2) a
+third ts-W3 finisher (build-invariant, Opus, limit about 2 M): repair the code so a closed box's "Under it: N asking
+you" stays one statement when it wraps (picture/glue, the line of the box at narrow widths), the test as the second
+finisher left it, then fmt, clippy, the four tests unskipped, commit, land (merge build if W4 landed first);
+(3) then the Next above: ts-P4 with all four units, ts-L2, the line to "main", ts-S24 (limit 8).
 
 ### The top session, 22:50 UTC (clock read): the disk is free, the work starts
 
@@ -211,3 +236,28 @@ W4 finisher 2.5 (limit 4; one fp_convert test fails there, cause not looked at) 
 ts-L2 1.5 + coordinator 1.5 + top session 2 = 47.6, + ts-S24's limit 8 = 55.6 M. Asked of him: 15 M more (57 M).
 Order if he agrees: W4 finisher, ts-P4 once with all four units, ts-L2, the program on 7463, ts-S24.
 The cap line is not changed without his word.
+
+### The top session, 23:2x UTC: his word on the cap, and the second ruling on the stale test
+
+**His word, unedited (2026-12-09, typed to the top session, answering "cap: add 17 M tokens to land the tests and the
+fields, build the program and make the closing run?"): "Yes, add 17 M".** The whole line is 59 M (42 + 17); it counts
+the top session too (about 9.5 M now, about 12 M by the end), so the coordinator and its helpers write their sums
+against 47 M.
+
+Cap 59 M tokens
+
+**Second ruling on glue `fp_waits_counts` (the top session):** the test's planted scene follows the two approved
+changes that the ts-W3 finisher named, and its invariant and its three cases are kept.
+- The page shows the 24 hours before now (his change of 3 December): the asker meant to be "not on show" is planted to
+  end before that window opens, so the header's "not on show" is still exercised and asserted as 1.
+- Level 0 gives the middle sessions boxes of their own (the approved pictures 01, 12, 13): the scene keeps the three
+  cases of the test's own heading: a box that asks itself and has askers under it, a box that does not ask and has
+  askers inside, an asker not on show.
+- The expected numbers are worked out by hand from the scene and those two rules, written as a comment that names the
+  picture and the record of the 3 December change, BEFORE the program is run; the test then asserts those exact
+  numbers, the header's n and not-on-show, and header = own + notes + not on show, at the three widths. If the program
+  disagrees with the hand count, that is a finding about the code: stop and hand back. No picture or glue code changes
+  for it; no assertion is removed, widened or made conditional.
+
+Order from here: the second ts-W3 finisher and a ts-W4 finisher side by side; ts-P4 once with all four units; ts-L2;
+the line to the top session, which starts the program on 7463; ts-S24 (limit 8 M) last.

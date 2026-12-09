@@ -32,3 +32,8 @@ Left: fmt, clippy, the glue run, commit, ready file. fp_waits_counts still fails
 ## Finisher
 
 Words changed in fp_waits_counts.rs (uncommitted, copy C:/rust-work/units/ts-W3): each planted session also carries the reader's word ("asks you", "finished", TOPB "working" by "work under it"); a box's word looked for is "asks you"; the note reader reads "Under it: N asking you". **The counts are not the same, so I stopped as the ruling says. Nothing committed, no ready file.** At 1870 px: header 5 and its sum still hold, but own 3, notes 2, not on show 0 (expected 1, 3, 1). Causes, both in the code: (1) LATE (ended minute 1300) is on show because the page now shows the 24 h before now (`boxes.rs` `page_start`, owner 2026-12-03), not the day; (2) at level 0, MIDA and KIDB have boxes of their own, so only MIDA's box says "Under it: 2 asking you" and TOPB has no Under-it line. Log: C:/rust-work/units/ts-W3-glue1.log. Not run: fmt, clippy, suites. Tokens 0.74 M.
+
+## Second finisher
+
+Hand count (written in the test before the run): own "asks you" 2 (TOPA, KIDB), notes 2 (MIDA's one line "Under it: 2 asking you"), not on show 1 (LATE, now ending at minute 1100, before the window opens at 1140), header 5 = 2 + 2 + 1.
+Program: at 1870 and 600 px all asserted numbers equal the hand count. At 240 px the header holds (5, 1 not on show) but MIDA's line is drawn as two statements, "Under it: 2" and "asking you", so notes read 0 against 2. A finding about the code (the line's number is parted from its word when it wraps): stopped as the ruling says. Not committed, no ready file; fmt, clippy and the suites not run. Test change in the copy C:/rust-work/units/ts-W3; log C:/rust-work/units/ts-W3-glue2.log. Tokens 0.77 M.
