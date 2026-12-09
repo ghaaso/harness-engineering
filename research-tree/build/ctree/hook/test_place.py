@@ -293,8 +293,9 @@ def test_the_resident_server_answers_the_commands_and_the_script_is_posix_sh(tmp
     try:
         assert srv.stdout.readline().startswith("ready")
         f = subprocess.run(cl + ["file"], input=claim(), capture_output=True, text=True, env=env)
-        assert f.returncode == 0 and f.stdout.startswith("filed ks-")
-        s = subprocess.run(cl + ["show", f.stdout.split()[1]], capture_output=True, text=True, env=env)
+        assert f.returncode == 0 and f.stdout.startswith("pending p1:")     # 2.8: the tested arm answers at once
+        assert subprocess.run(cl + ["wait"], capture_output=True, text=True, env=env).returncode == 0
+        s = subprocess.run(cl + ["show", j.filed_by("T1/P1")[0]], capture_output=True, text=True, env=env)
         assert s.returncode == 0 and "small returns one" in s.stdout
         bad = subprocess.run(cl + ["show", "ks-x-000000"], capture_output=True, text=True, env=env)
         assert bad.returncode == 1 and "no entry" in bad.stdout

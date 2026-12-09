@@ -238,6 +238,9 @@ def handle(ev, cfg, *, deliver=None, now=None, store=None, environ=None, started
             rec["late"] = rec["entries"] + rec["spans"]
             rec.update(delivered=[], entries=[], spans=[], chars=0)
             out = None
+        elif cfg.arm and (time.time() - started) * 1000 <= cfg.deadline_ms:     # 2.8: the outcomes of the session's filings it has not heard (hook/filing.py)
+            from .filing import tell
+            out = tell(cfg, ev, out, rec)
         if save is not None:
             _save_pending(cfg, ev, save[1] if late else save[0])
     except Exception as e:   # fail open; the record says why
