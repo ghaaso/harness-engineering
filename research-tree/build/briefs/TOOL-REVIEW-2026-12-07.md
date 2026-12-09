@@ -688,3 +688,11 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
   started (Opus helper, limit 7 M): the three repairs from the look side by side; ts-P3 (the top session puts it on
   port 7463); ts-S23, the one closing run, last. Screens counted about 391 M; the line 420 M. The week will likely
   run out during this stretch; the order is the order of worth, and the state file is kept current for the reset.
+- 03:59 (9 December, clock read): D8 landed ts-R4 (Find a button in the head at every width, Ctrl+K and `/`;
+  70d101cc) and ts-R3 (a6fe28ed: the session with no starter; a later launch line naming the starter's second file was
+  compared with line 1 alone and read as a second starter; an old copy of the starter's app record and a join of
+  today's files only kept it split; all three repaired); ts-R5 found boxes move 0 px without new data, nothing changed.
+  ts-P3 built (`C:/rust-work/ts-P3-program/`, `build` at 075c35a4). The top session closed the P2 copy (24780) and
+  started P3 on port 7463 (process 13016, lane 1, background mode, his real store): 22 sessions, every starter
+  recorded (6 by him, 16 by a session), none not known; the page answers. Screens counted about 408.1 M; the line
+  425 M. D8 told to start ts-S23, the one closing run. Week 97 % at D8's last reading.
