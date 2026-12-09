@@ -2,7 +2,7 @@
 //! own words, the session and what it did next; "still stuck" only where the record shows a later allowed call; every
 //! source removed is drawn as not known.
 
-use picture::layout::input::{ScreenSession, ScreensInput};
+use picture::layout::input::{ScreenHookSet, ScreenHooks, ScreenSession, ScreensInput};
 use picture::screens::{Says, ScreenArgs, refused, say};
 use truth::said::{NextTry, Refusal, RefusalFrom};
 use truth::{Basis, Known, Place, Rule, Source, Starter, Why};
@@ -291,5 +291,97 @@ fn the_page_asks_for_it_by_name_and_gets_every_statement_with_its_record() -> Re
     );
     assert!(all.iter().all(truth::Statement::has_record));
     assert_eq!(all.first().map(|s| s.text.as_str()), Some("1 refused call"));
+    Ok(())
+}
+
+// ---- ts-W4: picture 06's line under a group's title: when the hook runs and where it is set up -------------------------
+
+fn hook(name: &str, event: &str, matcher: &str, source: &str) -> ScreenHookSet {
+    ScreenHookSet {
+        name: name.to_owned(),
+        event: event.to_owned(),
+        matcher: matcher.to_owned(),
+        source: source.to_owned(),
+        file: format!("{source}/settings.json"),
+    }
+}
+
+/// Two refusals by the tier hook and one by the owner report, the reading's time known, each session's hooks as `set`.
+fn with_hooks(set: Option<&[ScreenHookSet]>) -> ScreensInput {
+    let mut input = data(vec![
+        refusal("a", "tier", at(18.0, 51.0), Some(TIER_WORDS), None),
+        refusal("b", "tier", at(19.0, 1.0), Some(TIER_WORDS), None),
+        refusal("b", "owner-report", at(18.0, 48.0), None, None),
+    ]);
+    input.made = Known::recorded(at(23.0, 0.0), read());
+    for s in &mut input.sessions {
+        s.hooks = set.map(|set| ScreenHooks {
+            project: Some("p".to_owned()),
+            set: set.to_vec(),
+        });
+    }
+    input
+}
+
+#[test]
+fn each_group_says_when_its_hook_runs_and_where_it_is_set_up_from_the_settings()
+-> Result<(), String> {
+    let input = with_hooks(Some(&[
+        hook("tier", "PreToolUse", "Agent|Task", "project"),
+        hook(
+            "owner-report",
+            "PreToolUse",
+            "mcp__ccd_turn__wrap_up",
+            "project",
+        ),
+        hook("owner-report", "Stop", "", "project"),
+        hook("format", "PostToolUse", "Edit", "user"),
+    ]));
+    let r = refused::refused_at(&input, Some(TZ));
+    let tier = r.groups.first().ok_or("no group")?;
+    assert_eq!(tier.reason.text, "tier");
+    assert_eq!(
+        tier.runs.text,
+        "runs before each Agent or Task call; set in the project's settings"
+    );
+    assert_eq!(tier.runs.mark, Basis::Recorded);
+    let report = r.groups.get(1).ok_or("no second group")?;
+    assert_eq!(
+        report.runs.text,
+        "runs before each mcp__ccd_turn__wrap_up call and runs when a turn ends; set in the project's settings"
+    );
+    // the line follows the hook's words in the page's order
+    let all = r.statements();
+    let at_words = all
+        .iter()
+        .position(|s| s.text == TIER_WORDS)
+        .ok_or("no words")?;
+    assert_eq!(
+        all.get(at_words + 1).map(|s| s.text.as_str()),
+        Some(tier.runs.text.as_str())
+    );
+    Ok(())
+}
+
+#[test]
+fn with_the_settings_removed_when_a_hook_runs_is_not_known_never_made_up() -> Result<(), String> {
+    // the hooks were read and no settings file sets this hook up
+    let r = refused::refused_at(&with_hooks(Some(&[])), Some(TZ));
+    for g in &r.groups {
+        assert_eq!(g.runs.text, "When it runs: not known");
+        assert_eq!(g.runs.mark, Basis::NotKnown);
+        assert_eq!(g.runs.under, vec![Known::<()>::not_known(Why::NoRecord)]);
+    }
+    // the data sent no hooks at all
+    let r = refused::refused_at(&with_hooks(None), Some(TZ));
+    for g in &r.groups {
+        assert_eq!(g.runs.mark, Basis::NotKnown);
+        assert_eq!(g.runs.under, vec![Known::<()>::not_known(Why::NotSent)]);
+    }
+    // the reading's time not known: the settings' read cannot be dated
+    let mut input = with_hooks(Some(&[hook("tier", "PreToolUse", "Agent|Task", "project")]));
+    input.made = truth::not_sent();
+    let r = refused::refused_at(&input, Some(TZ));
+    assert_eq!(r.groups.first().map(|g| g.runs.mark), Some(Basis::NotKnown));
     Ok(())
 }

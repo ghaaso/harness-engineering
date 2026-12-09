@@ -9,10 +9,10 @@
 
 use super::question::{clock, title, value};
 use super::{Says, not_known, not_sent};
-use crate::layout::input::ScreensInput;
+use crate::layout::input::{ScreenHookSet, ScreensInput};
 use std::collections::{BTreeMap, BTreeSet};
 use truth::said::Refusal;
-use truth::{Known, Rule, Statement, Why};
+use truth::{Known, Place, Rule, Statement, Why};
 
 const SEC_MS: f64 = 1_000.0;
 const DAY_MS: f64 = 86_400_000.0;
@@ -52,6 +52,10 @@ pub struct RefusalGroup {
     pub outcome: Statement,
     /// The hook's own words, the first the record gives.
     pub words: Statement,
+    /// When the hook runs and where it is set up, from the settings that set it up for the refusing sessions' projects
+    /// ("runs before each Agent or Task call; set in the project's settings"); not known where no settings file read sets
+    /// it up (ts-W4, picture 06's line under a group's title).
+    pub runs: Statement,
     /// Each refusal, oldest first.
     pub rows: Vec<RefusalRow>,
 }
@@ -201,6 +205,7 @@ fn group(
         span: span(rs, under, tz),
         outcome,
         words,
+        runs: runs(input, hook, rs),
         rows: rs.iter().map(|r| row(input, r, under, tz)).collect(),
     }
 }
@@ -264,6 +269,113 @@ fn span(rs: &[&Refusal], under: &Known<()>, tz: Option<f64>) -> Statement {
     Statement::new(text, vec![under.clone()])
 }
 
+/// When a hook runs, in words, from Claude Code's event it is set on and the tools it is set for.
+fn when_it_runs(h: &ScreenHookSet) -> String {
+    let tools = h.matcher.trim();
+    let each = if tools.is_empty() || tools == "*" {
+        "every tool call".to_owned()
+    } else {
+        format!(
+            "each {} call",
+            tools
+                .split('|')
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(" or ")
+        )
+    };
+    match h.event.as_str() {
+        "PreToolUse" => format!("runs before {each}"),
+        "PostToolUse" => format!("runs after {each}"),
+        "UserPromptSubmit" => "runs on each message you send".to_owned(),
+        "Stop" => "runs when a turn ends".to_owned(),
+        "SubagentStop" => "runs when a helper ends".to_owned(),
+        "SessionStart" => "runs when a session starts".to_owned(),
+        "SessionEnd" => "runs when a session ends".to_owned(),
+        "PreCompact" => "runs before the conversation is compacted".to_owned(),
+        "Notification" => "runs on each notification".to_owned(),
+        other => format!("runs on Claude Code's {other} event"),
+    }
+}
+
+/// Where a hook is set up, in words.
+fn set_in(source: &str) -> &'static str {
+    match source {
+        "user" => "your user settings",
+        "project" => "the project's settings",
+        "local" => "the project's local settings",
+        "plugin" => "a plugin",
+        _ => "a settings file",
+    }
+}
+
+/// When the hook of a group runs and where it is set up: read from the settings of the refusing sessions' projects
+/// (the reader's `hooks` of each session). Not sent when no session of the group sends its hooks; not known when the
+/// hooks sent set up no hook of this name (the record that names the hook is then a transcript or a log alone).
+fn runs(input: &ScreensInput, hook: &str, rs: &[&Refusal]) -> Statement {
+    let mut sent = false;
+    let mut found: Vec<&ScreenHookSet> = Vec::new();
+    for r in rs {
+        let Some(h) = input
+            .sessions
+            .iter()
+            .find(|s| s.id == r.session)
+            .and_then(|s| s.hooks.as_ref())
+        else {
+            continue;
+        };
+        sent = true;
+        for set in h.set.iter().filter(|x| x.name == hook) {
+            if !found
+                .iter()
+                .any(|f| f.event == set.event && f.matcher == set.matcher && f.file == set.file)
+            {
+                found.push(set);
+            }
+        }
+    }
+    if found.is_empty() {
+        return if sent {
+            not_known("When it runs", Why::NoRecord)
+        } else {
+            not_sent("When it runs")
+        };
+    }
+    // the settings were read with the store, at the reading's time
+    let at_ms = match &input.made {
+        Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => *value,
+        Known::NotKnown { why } => return not_known("When it runs", why.clone()),
+    };
+    let mut whens: Vec<String> = Vec::new();
+    let mut wheres: Vec<&str> = Vec::new();
+    for f in &found {
+        let w = when_it_runs(f);
+        if !whens.contains(&w) {
+            whens.push(w);
+        }
+        let place = set_in(&f.source);
+        if !wheres.contains(&place) {
+            wheres.push(place);
+        }
+    }
+    let under = found
+        .iter()
+        .map(|f| {
+            Known::recorded(
+                (),
+                Place::Read {
+                    source: f.file.clone(),
+                    at_ms,
+                },
+            )
+        })
+        .collect();
+    Statement::new(
+        format!("{}; set in {}", whens.join(" and "), wheres.join(" and ")),
+        under,
+    )
+}
+
 fn count_of(n: usize, one: &str, many: &str) -> String {
     if n == 1 {
         format!("1 {one}")
@@ -283,6 +395,7 @@ impl Says for Refused {
                 &g.span,
                 &g.outcome,
                 &g.words,
+                &g.runs,
             ]);
             for r in &g.rows {
                 out.extend([&r.when, &r.session, &r.words, &r.next]);

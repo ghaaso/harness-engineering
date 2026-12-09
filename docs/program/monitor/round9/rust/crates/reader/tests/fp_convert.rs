@@ -368,6 +368,10 @@ fn every_fact_of_today_but_the_parent_is_unchanged_by_the_first_page() -> Res<()
                 m.remove("status");
                 // the screens' word rests on the status, a fact of the first page (ts-S3)
                 m.remove("word");
+                // the last record's time and the side chats are first-page facts too: picture 02 (r58-1012) draws them,
+                // and the first page's reading puts them on the session (ts-W4, the top session's ruling)
+                m.remove("lastRecord");
+                m.remove("sideChats");
             }
         }
         Ok(v)

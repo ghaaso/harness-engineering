@@ -3,7 +3,7 @@
 //! report time, plan and tokens against its cap, and the side panel. Planted on picture 02's own sessions (the
 //! approved picture's titles, words, times, plans and caps); every source removed in turn is drawn as not known.
 
-use picture::layout::input::{PlanStep, ScreenSession, ScreensInput, TakeOverFact};
+use picture::layout::input::{PlanStep, ScreenSession, ScreenSideChat, ScreensInput, TakeOverFact};
 use picture::screens::{Says, ScreenArgs, is_quote, say, tree};
 use truth::said::{Cap, PlanBar, Quote, Report, Word};
 use truth::{Basis, Known, Place, Rule, Source, Starter, Why};
@@ -517,4 +517,203 @@ fn the_data_s_first_page_take_overs_are_read_and_its_absence_is_not_sent() -> Re
         serde_json::from_str(r#"{"sessions": []}"#).map_err(|e| e.to_string())?;
     assert_eq!(without.take_overs, None);
     Ok(())
+}
+
+// ---- ts-W4: picture 02's last-record time and side-chat line ------------------------------------------------------------
+
+/// The side chat of picture 02: split from "Get and store what the session tree lost" (c2), archived, 9.5 M of tokens;
+/// no record says who started it, so it is no box of the tree.
+const SIDE: &str = "s1";
+
+fn archived_flag(id: &str, value: bool) -> Known<bool> {
+    Known::recorded(
+        value,
+        Place::AppRecord {
+            file: format!("local_{id}.json"),
+            field: truth::AppField::IsArchived,
+        },
+    )
+}
+
+/// Picture 02 with each session's last record (the coordinator's at Mon 23:24, a box's at its report) and c2's side chat.
+fn picture_02_with_records() -> ScreensInput {
+    let mut input = picture_02();
+    for s in &mut input.sessions {
+        let last = if s.id == ROOT {
+            Some(at(23.0, 24.0))
+        } else {
+            match &s.said.reports {
+                Known::Recorded { value, .. } => value.last().map(|r| r.ms + 60_000.0),
+                _ => None,
+            }
+        };
+        if let Some(ms) = last {
+            s.last_record = Known::recorded(ms, line(&s.id, 999));
+        }
+        s.side_chats = Known::worked_out(Vec::new(), Rule::CountedFromFacts);
+        if s.id == "c2" {
+            s.side_chats = Known::worked_out(
+                vec![ScreenSideChat {
+                    id: SIDE.to_owned(),
+                    place: line(SIDE, 1),
+                    archived: archived_flag(SIDE, true),
+                }],
+                Rule::CountedFromFacts,
+            );
+        }
+    }
+    let mut side = ScreenSession::new(SIDE);
+    side.name = "Side chat".to_owned();
+    side.starter = Known::not_known(Why::NoStarterRecord);
+    side.said.tree_tokens = Known::worked_out(9.5e6, Rule::CountedFromFacts);
+    side.side_chats = Known::worked_out(Vec::new(), Rule::CountedFromFacts);
+    input.sessions.push(side);
+    input
+}
+
+#[test]
+fn the_coordinator_shows_its_last_record_time_and_how_long_before_the_reading() {
+    let t = screen(&picture_02_with_records());
+    assert_eq!(t.panel.last_record.text, "Mon 23:24, 3 h 34 min ago");
+    assert_eq!(
+        t.panel.last_record.mark,
+        Basis::WorkedOut,
+        "how long ago is counted"
+    );
+    assert_eq!(
+        t.rows.first().map(|r| r.last_record.text.as_str()),
+        Some("Mon 23:24")
+    );
+    assert_eq!(
+        t.rows.first().map(|r| r.last_record.mark),
+        Some(Basis::Recorded)
+    );
+    assert_eq!(
+        texts(&t, |r| &r.last_record).get(1..),
+        Some(
+            &[
+                "Mon 19:22",
+                "Mon 23:23",
+                "Mon 19:13",
+                "Mon 23:19",
+                "Mon 19:08",
+                "Mon 23:16"
+            ][..]
+        )
+    );
+}
+
+#[test]
+fn a_side_chat_is_the_line_of_the_session_it_was_split_from_and_its_tokens_are_named_as_left_out() {
+    let t = screen(&picture_02_with_records());
+    assert_eq!(
+        t.rows.len(),
+        7,
+        "the side chat has no starter record: no box"
+    );
+    assert_eq!(
+        texts(&t, |r| &r.side_chats),
+        [
+            "No side chat",
+            "No side chat",
+            "No side chat",
+            "1 side chat, archived",
+            "No side chat",
+            "No side chat",
+            "No side chat"
+        ]
+    );
+    let c2 = t.rows.get(3).ok_or("no c2 row");
+    assert_eq!(c2.map(|r| r.side_chats.mark), Ok(Basis::WorkedOut));
+    assert_eq!(
+        t.panel.side_note.text,
+        "The side chat\u{2019}s 9.5 M is left out: part of it is copied from the session it was split from."
+    );
+    assert_eq!(
+        t.panel.side_note.mark,
+        Basis::NotKnown,
+        "the copied part is not separated by any record"
+    );
+}
+
+#[test]
+fn each_source_of_the_last_record_and_the_side_chats_removed_is_drawn_as_not_known() {
+    // no dated record in its files
+    let mut input = picture_02_with_records();
+    for s in &mut input.sessions {
+        s.last_record = Known::not_known(Why::NoRecord);
+    }
+    let t = screen(&input);
+    assert!(t.rows.iter().all(|r| r.last_record.mark == Basis::NotKnown));
+    assert_eq!(t.panel.last_record.text, "Its last record: not known");
+    // the reader sent neither field (a session the first page does not hold, or an older reader)
+    let mut input = picture_02();
+    let t = screen(&input);
+    assert!(t.rows.iter().all(|r| r.last_record.mark == Basis::NotKnown));
+    assert!(t.rows.iter().all(|r| r.side_chats.mark == Basis::NotKnown));
+    assert_eq!(t.panel.side_note.mark, Basis::NotKnown);
+    // no app records: the side chat stays, whether it is archived is not known
+    input = picture_02_with_records();
+    for s in &mut input.sessions {
+        if let Known::WorkedOut { value, .. } = &mut s.side_chats {
+            for c in value.iter_mut() {
+                c.archived = Known::not_known(Why::SourceAbsent {
+                    source: Source::AppRecords,
+                });
+            }
+        }
+    }
+    let t = screen(&input);
+    let c2 = t
+        .rows
+        .get(3)
+        .map(|r| (r.side_chats.text.as_str(), r.side_chats.mark));
+    assert_eq!(
+        c2,
+        Some((
+            "1 side chat; whether it is archived is not known",
+            Basis::NotKnown
+        ))
+    );
+    // the side chat's own session not in the data: its tokens are not known, the note says tokens without a figure
+    input = picture_02_with_records();
+    input.sessions.retain(|s| s.id != SIDE);
+    let t = screen(&input);
+    assert_eq!(
+        t.panel.side_note.text,
+        "The side chat\u{2019}s tokens are left out: part of it is copied from the session it was split from."
+    );
+    assert_eq!(t.panel.side_note.mark, Basis::NotKnown);
+}
+
+#[test]
+fn the_new_statements_follow_every_earlier_one_so_no_place_moves() {
+    let plain = screen(&picture_02());
+    let full = screen(&picture_02_with_records());
+    let a = plain.statements();
+    let b = full.statements();
+    assert_eq!(b.len(), a.len());
+    let rows = full.rows.len();
+    let earlier = a.len() - 2 - 2 * rows;
+    let tail: Vec<&str> = b
+        .get(earlier..)
+        .unwrap_or_default()
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect();
+    assert_eq!(tail.first().copied(), Some("Mon 23:24, 3 h 34 min ago"));
+    assert_eq!(tail.get(2).copied(), Some("Mon 23:24"));
+    assert_eq!(tail.get(3).copied(), Some("No side chat"));
+    assert_eq!(
+        b.get(..earlier)
+            .unwrap_or_default()
+            .iter()
+            .map(|s| s.text.as_str())
+            .collect::<Vec<_>>(),
+        a.get(..earlier)
+            .unwrap_or_default()
+            .iter()
+            .map(|s| s.text.as_str())
+            .collect::<Vec<_>>()
+    );
 }

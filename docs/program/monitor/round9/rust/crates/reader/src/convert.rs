@@ -8,6 +8,7 @@ use crate::model::{
     HookLine, LastAsk, Launch, Owner, PlanItem, Session, SessionHooks, SnapHooks, SnapSession,
     Snapshot, StatusTimes, Times, ToolData, Waiting, Week, Written,
 };
+use crate::model::{LaunchVia, PageAdded, SideChat};
 use crate::refusals;
 use crate::starter::{StarterInput, starter_of_sessions};
 use crate::status::{self, Ask, StatusFacts, status_at};
@@ -360,6 +361,7 @@ pub fn to_tool_data(
         .collect();
     let page = first_page(&snap.first_page, now);
     let fact_of = |id: &str| page.of_file.get(id).and_then(|k| page.facts.get(*k));
+    let added_of = |id: &str| page.of_file.get(id).and_then(|k| page.added.get(*k));
     // on the page: active in the 24 hours before `now` (`js::page_start`); a session whose last activity is not known
     // is kept, nothing says it was not active then (R-090)
     let page_from = js::page_start(now);
@@ -588,6 +590,8 @@ pub fn to_tool_data(
                         tool: w.tool.clone(),
                     })
                     .collect(),
+                last_record: added_of(&s.id).map_or_else(not_sent, |a| a.last_record.clone()),
+                side_chats: added_of(&s.id).map_or_else(not_sent, |a| a.side_chats.clone()),
                 // the screens' facts the read fills; the rest are not sent (never a default posing as a fact)
                 said: truth::said::SessionSaid {
                     word: word_of(s),
@@ -1204,6 +1208,8 @@ pub fn failures_by(list: &[Failure], minute: f64) -> usize {
 #[derive(Debug, Clone, Default)]
 pub struct FirstPage {
     pub facts: Vec<FirstPageFacts>,
+    /// What the page adds of each session of `facts`, in the same order (ts-W4).
+    pub added: Vec<PageAdded>,
     pub times: StatusTimes,
     /// The short id of every file of a session of the first page, to the session's index in `facts`.
     pub of_file: HashMap<String, usize>,
@@ -1575,16 +1581,84 @@ pub fn first_page(input: &FirstPageInput, now: f64) -> FirstPage {
             changes: changes.next().unwrap_or_default(),
         })
         .collect();
+    let added = page_added(input, &members, &member_of, &by_file, &facts);
     let of_file = member_of
         .iter()
         .filter_map(|(f, m)| files.get(*f).map(|f| (short(&f.id), *m)))
         .collect();
     FirstPage {
         facts: out,
+        added,
         times,
         of_file,
         next_deadline,
     }
+}
+
+/// What the first page adds of each member, in its order (ts-W4): its last dated record with the line it was read on,
+/// and its side chats. A member is a side chat of another when the last fork record of its first file (`derived-from`,
+/// fork, naming its own file or none) names a file of that other member: the join left it a session of its own because
+/// the file it forked from has an app record (`snapshot::join_files`). Whether a side chat is archived is its app
+/// record's `isArchived`; with no app record of it that is not known, for want of the app's records when none was read.
+fn page_added(
+    input: &FirstPageInput,
+    members: &[Member],
+    member_of: &HashMap<usize, usize>,
+    by_file: &HashMap<&str, usize>,
+    facts: &[StatusFacts],
+) -> Vec<PageAdded> {
+    let mut sides: Vec<Vec<SideChat>> = vec![Vec::new(); members.len()];
+    for (k, m) in members.iter().enumerate() {
+        let Some(first) = m.files.first().and_then(|f| input.files.get(*f)) else {
+            continue;
+        };
+        let Some(fork) = first
+            .launches
+            .iter()
+            .rfind(|l| l.via == LaunchVia::Fork && (l.started.is_empty() || l.started == first.id))
+        else {
+            continue;
+        };
+        let Some(from) = by_file
+            .get(fork.id.as_str())
+            .and_then(|f| member_of.get(f))
+            .copied()
+            .filter(|p| *p != k)
+        else {
+            continue;
+        };
+        let archived = match m.app.and_then(|a| input.apps.get(a)) {
+            Some(a) => Known::recorded(
+                a.archived,
+                Place::AppRecord {
+                    file: a.file.clone(),
+                    field: AppField::IsArchived,
+                },
+            ),
+            None if input.apps.is_empty() => Known::not_known(Why::SourceAbsent {
+                source: Source::AppRecords,
+            }),
+            None => Known::not_known(Why::NoRecord),
+        };
+        if let Some(list) = sides.get_mut(from) {
+            list.push(SideChat {
+                id: m.id.clone(),
+                place: fork.place.clone(),
+                archived,
+            });
+        }
+    }
+    sides
+        .into_iter()
+        .zip(facts)
+        .map(|(list, f)| PageAdded {
+            last_record: f.last.clone().map_or_else(
+                || Known::not_known(Why::NoRecord),
+                |(ms, place)| Known::recorded(ms, place),
+            ),
+            side_chats: Known::worked_out(list, Rule::CountedFromFacts),
+        })
+        .collect()
 }
 
 #[cfg(test)]

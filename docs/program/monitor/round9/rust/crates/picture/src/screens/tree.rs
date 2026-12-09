@@ -43,6 +43,10 @@ pub struct TreeRow {
     pub continued_by: Statement,
     /// Its tokens against its cap.
     pub tokens: Statement,
+    /// When its last record was written: "Mon 23:24" (the time a box shows beside a word that is not a report's).
+    pub last_record: Statement,
+    /// "1 side chat, archived": the side chats split from it, or "No side chat".
+    pub side_chats: Statement,
 }
 
 /// The side panel of the coordinator.
@@ -68,6 +72,11 @@ pub struct TreePanel {
     pub tokens: Statement,
     /// The cap in the record's own words, or "No cap in its records".
     pub cap: Statement,
+    /// When its last record was written and how long before the reading: "Mon 23:24, 3 h 34 min ago".
+    pub last_record: Statement,
+    /// What the tree's tokens leave out: the side chats split from its sessions, whose files repeat the records of the
+    /// session each was split from; or "No side chat".
+    pub side_note: Statement,
 }
 
 /// What the screen of one coordinator says.
@@ -129,7 +138,7 @@ pub fn tree_at(input: &ScreensInput, session: &str, tz_minutes: Option<f64>) -> 
         title: Statement::new(title(root), vec![input.made.ground()]),
         shown,
         rows,
-        panel: panel(input, root, tz_minutes),
+        panel: panel(input, root, &order, tz_minutes),
     }
 }
 
@@ -152,6 +161,8 @@ fn none(session: &str, why: &Why) -> Tree {
             last_word: gap("Your last word"),
             tokens: gap("Tokens of its tree"),
             cap: gap("Its cap"),
+            last_record: gap("Its last record"),
+            side_note: gap("Its side chats"),
         },
     }
 }
@@ -459,7 +470,161 @@ fn row(
         reason: reason(s),
         continued_by: continued_by(input, s, next, kids),
         tokens: row_tokens(input, s),
+        last_record: last_record(input, s, tz),
+        side_chats: side_chats(s),
     }
+}
+
+/// "Mon 23:24": when its last record was written.
+fn last_record(input: &ScreensInput, s: &ScreenSession, tz: Option<f64>) -> Statement {
+    match value("Its last record", &s.last_record) {
+        Ok((ms, under)) => when(input, *ms, &under, tz, "Its last record"),
+        Err(gap) => gap,
+    }
+}
+
+/// "Mon 23:24, 3 h 34 min ago": its last record, and how long before the reading it was written. Without the page's
+/// time zone the time is already said as minutes before the reading.
+fn last_record_ago(input: &ScreensInput, s: &ScreenSession, tz: Option<f64>) -> Statement {
+    let at = last_record(input, s, tz);
+    let (true, Ok((ms, _)), Ok((made, read))) = (
+        tz.is_some(),
+        value("Its last record", &s.last_record),
+        value("The reading", &input.made),
+    ) else {
+        return at;
+    };
+    let min = ((*made - *ms) / MIN_MS).floor().max(0.0);
+    let (d, h, m) = (
+        (min / DAY_MIN).floor(),
+        ((min % DAY_MIN) / 60.0).floor(),
+        min % 60.0,
+    );
+    let ago = if d >= 1.0 {
+        format!("{d:.0} d {h:.0} h ago")
+    } else if h >= 1.0 {
+        format!("{h:.0} h {m:.0} min ago")
+    } else {
+        format!("{m:.0} min ago")
+    };
+    let mut under = at.under.clone();
+    under.extend([read, Known::worked_out((), Rule::CountedFromFacts)]);
+    Statement::new(format!("{}, {ago}", at.text), under)
+}
+
+/// "side chat" or "side chats".
+const fn chats(n: usize) -> &'static str {
+    if n == 1 { "side chat" } else { "side chats" }
+}
+
+/// "1 side chat, archived": how many side chats were split from it and whether the app's record says each is archived;
+/// where that cannot be read it is said, and the statement carries the not known.
+fn side_chats(s: &ScreenSession) -> Statement {
+    let (list, under) = match value("Its side chats", &s.side_chats) {
+        Ok(x) => x,
+        Err(gap) => return gap,
+    };
+    if list.is_empty() {
+        return Statement::new("No side chat", vec![under]);
+    }
+    let n = list.len();
+    let mut grounds = vec![under, Known::worked_out((), Rule::CountedFromFacts)];
+    grounds.extend(list.iter().map(|c| c.archived.ground()));
+    let archived = list
+        .iter()
+        .filter(|c| matches!(c.archived, Known::Recorded { value: true, .. }))
+        .count();
+    let unknown = list.iter().filter(|c| !c.archived.is_known()).count();
+    let text = if unknown > 0 {
+        format!(
+            "{n} {}; whether {} archived is not known",
+            chats(n),
+            if n == 1 { "it is" } else { "they are" }
+        )
+    } else if archived == n {
+        format!("{n} {}, archived", chats(n))
+    } else if archived == 0 {
+        format!("{n} {}, not archived", chats(n))
+    } else {
+        format!("{n} {}, {archived} archived", chats(n))
+    };
+    Statement::new(text, grounds)
+}
+
+/// What the tree's tokens leave out: the tokens of the side chats split from its sessions. A side chat's file repeats
+/// the records of the session it was split from up to the fork, and no record separates that copied part, so the note
+/// carries a not known.
+fn side_note(input: &ScreensInput, rows: &[&ScreenSession]) -> Statement {
+    let mut grounds: Vec<Known<()>> = Vec::new();
+    let mut ids: Vec<&str> = Vec::new();
+    for s in rows {
+        match &s.side_chats {
+            Known::Recorded { value, .. } | Known::WorkedOut { value, .. } => {
+                grounds.push(s.side_chats.ground());
+                ids.extend(value.iter().map(|c| c.id.as_str()));
+            }
+            Known::NotKnown { why } => return not_known("Its side chats", why.clone()),
+        }
+    }
+    if ids.is_empty() {
+        return Statement::new(
+            "No side chat was split from a session of this tree",
+            grounds,
+        );
+    }
+    let n = ids.len();
+    let mut sum = 0.0;
+    let mut missing = false;
+    for id in &ids {
+        match input
+            .sessions
+            .iter()
+            .find(|o| o.id == *id)
+            .map(|o| tokens_of(input, o))
+        {
+            Some(Ok((t, under))) => {
+                sum += t;
+                grounds.push(under);
+            }
+            Some(Err(why)) => {
+                missing = true;
+                grounds.push(Known::not_known(why));
+            }
+            None => {
+                missing = true;
+                grounds.push(Known::not_known(Why::NoRecord));
+            }
+        }
+    }
+    grounds.push(Known::worked_out((), Rule::CountedFromFacts));
+    // the part copied from the session it was split from is not separated in any record
+    grounds.push(Known::not_known(Why::NoRecord));
+    let (whose, are, them, they) = if n == 1 {
+        (
+            "The side chat\u{2019}s".to_owned(),
+            "is",
+            "it",
+            "the session it was",
+        )
+    } else {
+        (
+            format!("The {n} side chats\u{2019}"),
+            "are",
+            "them",
+            "the sessions they were",
+        )
+    };
+    let (amount, are) = if missing {
+        ("tokens".to_owned(), "are")
+    } else {
+        (format!("{} M", m1(sum)), are)
+    };
+    Statement::new(
+        format!(
+            "{whose} {amount} {are} left out: part of {them} is copied from {they} split from."
+        ),
+        grounds,
+    )
 }
 
 /// How its word is known: the rule behind the word, in words.
@@ -577,7 +742,12 @@ fn tree_tokens(input: &ScreensInput, s: &ScreenSession) -> (Statement, Statement
     (tokens, cap)
 }
 
-fn panel(input: &ScreensInput, s: &ScreenSession, tz: Option<f64>) -> TreePanel {
+fn panel(
+    input: &ScreensInput,
+    s: &ScreenSession,
+    kids: &[&ScreenSession],
+    tz: Option<f64>,
+) -> TreePanel {
     let (plan, plan_steps) = plan_steps(input, s);
     let (report_at, last_report) = match value("Its last report", &s.said.reports) {
         Ok((list, under)) => match list.last() {
@@ -617,6 +787,13 @@ fn panel(input: &ScreensInput, s: &ScreenSession, tz: Option<f64>) -> TreePanel 
         last_word,
         tokens,
         cap,
+        last_record: last_record_ago(input, s, tz),
+        side_note: side_note(
+            input,
+            &std::iter::once(s)
+                .chain(kids.iter().copied())
+                .collect::<Vec<_>>(),
+        ),
     }
 }
 
@@ -645,6 +822,12 @@ impl Says for Tree {
             &p.tokens,
             &p.cap,
         ]);
+        // added after the panel (ts-W4), so every place before them stays: the panel's last record and side note,
+        // then each row's last record and side chats
+        out.extend([&p.last_record, &p.side_note]);
+        for r in &self.rows {
+            out.extend([&r.last_record, &r.side_chats]);
+        }
         out
     }
 }
