@@ -10,7 +10,7 @@ use crate::model::{
 };
 use crate::model::{LaunchVia, PageAdded, SideChat};
 use crate::refusals;
-use crate::starter::{StarterInput, starter_of_sessions};
+use crate::starter::{StarterInput, app_starter_file, starter_of_sessions};
 use crate::status::{self, Ask, StatusFacts, status_at};
 use crate::takeover::{TakeOverInput, take_overs};
 use serde_json::Value;
@@ -1252,16 +1252,11 @@ fn starter_of_member(
         file: a.file.clone(),
         field: AppField::SpawnedFrom,
     });
-    // the starter's current file, or where its record names none, the last earlier file it lists
+    // the starter's file its record names, read where one was (`starter::app_starter_file`)
     let spawned = app
         .and_then(|a| index.by_local.get(&a.spawned_from))
         .and_then(|k| input.apps.get(*k))
-        .and_then(|a| {
-            std::iter::once(&a.cli)
-                .chain(a.prior_cli.iter().rev())
-                .map(String::as_str)
-                .find(|cli| !cli.is_empty())
-        });
+        .and_then(|a| app_starter_file(&a.cli, &a.prior_cli, &|id| session_of(id).is_some()));
     let input = StarterInput {
         files: &ids,
         launches: &launches,
