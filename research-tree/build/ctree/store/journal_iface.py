@@ -45,6 +45,7 @@ RECORDS = {   # record kind -> its fields, beside rec, entry and t, which every 
     "check_proposed": ("check",),
     "check_passed": ("check", "tests"),
     "check_failed": ("because",),
+    "cold": ("ref",),          # 3a.2 (D9 point 5): upkeep's mark on an unconfirmed entry whose marks of worth ran out
 }
 
 
@@ -62,7 +63,8 @@ class Marks:
     witnesses: (by, ref) distinct, in journal order. repeats: repeats filed of it (never witnesses). against:
     (by, ref, because) distinct by (by, ref). due: (cause, ref) of an invalidation no witness has followed, or ().
     check: the refusal class, None, 'proposed', 'armed' or 'disarmed'; act_check: the latest proposed check.
-    job, session, place: the episode it was filed in; seq: its order of filing."""
+    job, session, place: the episode it was filed in; seq: its order of filing. cold: upkeep's cold mark holds (3a.2):
+    the entry is out of the lists searched by default and reachable by its id."""
     state: str
     witnesses: tuple = ()
     repeats: int = 0
@@ -77,6 +79,7 @@ class Marks:
     session: str = ""
     place: Optional[str] = None
     seq: int = 0
+    cold: bool = False
 
 
 def canonical(obj) -> str:
@@ -111,7 +114,9 @@ def _state(kind, m) -> str:
     if m["due"]:
         return "stale"
     need = WITNESSES.get(kind)
-    return "settled" if need is not None and sum(by != "owner" for by, _ in m["witnesses"]) >= need else "unconfirmed"
+    if need is not None and sum(by != "owner" for by, _ in m["witnesses"]) >= need:
+        return "settled"
+    return "cold" if m.get("cold") else "unconfirmed"     # D9 point 5: only an unconfirmed entry goes cold
 
 
 class Fold:
@@ -150,10 +155,15 @@ class Fold:
                 raise StoreError(f"a witness is by one of {WITNESS_BY}, not {r['by']!r}")
             _text(r["ref"], "ref")
             w = (r["by"], r["ref"])
-            return lambda: (m["witnesses"].append(w) if w not in m["witnesses"] else None, m.update(due=()))
+            return lambda: (m["witnesses"].append(w) if w not in m["witnesses"] else None, m.update(due=(), cold=False))
         if rec == "repeated":
             _text(r["job"], "job"), _text(r["session"], "session")
-            return lambda: m.update(repeats=m["repeats"] + 1)
+            return lambda: m.update(repeats=m["repeats"] + 1, cold=False)     # a mark of worth warms it (D9 point 5)
+        if rec == "cold":
+            _text(r["ref"], "ref")
+            if _state(self.recs[eid]["kind"], m) != "unconfirmed":
+                raise StoreError(f"only an unconfirmed entry goes cold (D9 point 5); {eid} is {_state(self.recs[eid]['kind'], m)}")
+            return lambda: m.update(cold=True)
         if rec == "against":
             if r["by"] not in AGAINST_BY:
                 raise StoreError(f"a mark against is by one of {AGAINST_BY}, not {r['by']!r}")
@@ -218,11 +228,12 @@ class Fold:
             self.recs[eid], self.by_digest[d] = r, eid
             self.m[eid] = dict(witnesses=[], repeats=0, against=[], due=(), superseded_by=None, supersedes=tuple(sup),
                                differs=list(dif), check=None, act_check=None, job=r["job"], session=r["session"],
-                               place=r["place"], seq=len(self.recs) - 1)
+                               place=r["place"], seq=len(self.recs) - 1, cold=False)
             for x in sup:
                 self.m[x]["superseded_by"] = eid
             for x in dif:
                 self.m[x]["differs"].append(eid)
+                self.m[x]["cold"] = False          # a new entry that bears on it is a mark of worth (D9 point 5)
         return change
 
     def _entry(self, r, eid, state="unconfirmed", superseded_by=None) -> Entry:
@@ -234,7 +245,7 @@ class Fold:
         m = self.m[eid]
         return Marks(_state(self.recs[eid]["kind"], m), tuple(m["witnesses"]), m["repeats"], tuple(m["against"]),
                      m["due"], m["superseded_by"], m["supersedes"], tuple(m["differs"]), m["check"], m["act_check"],
-                     m["job"], m["session"], m["place"], m["seq"])
+                     m["job"], m["session"], m["place"], m["seq"], m["cold"])
 
     def entry(self, eid) -> Entry:
         return self._entry(self.recs[eid], eid, self.marks(eid).state, self.m[eid]["superseded_by"])
@@ -303,13 +314,14 @@ class Journal:
     # ---- the Store (1.1a's interface), over the fold's entries (1.4's JsonlStore: the same answers)
 
     def _view(self) -> JsonlStore:
+        """The lists searched by default: every entry but the cold ones (D9 point 5; 3a.2). get() reaches them all."""
         f = self._fold()
         if getattr(self, "_seen", None) != (f, f.n):
-            self._v, self._seen = JsonlStore([f.entry(i) for i in f.recs]), (f, f.n)
+            self._v, self._seen = JsonlStore([f.entry(i) for i in f.recs if not f.m[i]["cold"]]), (f, f.n)
         return self._v
 
     def count(self) -> int:
-        return self._view().count()
+        return len(self._fold().recs)       # every entry, cold ones included (the n of the rarity rule)
 
     def at_place(self, place: str) -> frozenset:
         return self._view().at_place(place)
@@ -321,6 +333,9 @@ class Journal:
         return self._view().by_words(text, limit)
 
     def get(self, entry_id: str) -> Entry:
+        f = self._fold()
+        if entry_id in f.recs and f.m[entry_id]["cold"]:
+            return f.entry(entry_id)        # a cold entry stays reachable by its exact key
         return self._view().get(entry_id)
 
 
