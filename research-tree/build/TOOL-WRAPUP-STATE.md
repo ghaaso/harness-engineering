@@ -207,6 +207,13 @@ word: a fault of the code (the wrap of a closed box's line), per the ruling. Tes
 hand-back goes to `tool-screens/handback/ts-W4.md` under "Finisher"; the lander runs and lands its ready file).
 Counted: D9 8.73 + W1 0.69 + W2 1.48 + W3 6.80 + W3 finishers 0.86 + 0.86 + W4 15.38 = **34.80 M of 47**; W4
 finisher running (4): 38.8 M.
+**ts-W4 finisher stopped 23:3x UTC, nothing committed** (1.03 M by its own count, limit 4). fmt done; clippy clean on
+reader and picture (screen_refused.rs:310 helper takes a slice; four slicings in screen_tree.rs use `get`). fp_convert
+`every_fact_of_today_but_the_parent_is_unchanged_by_the_first_page` passes at 075c35a4 and fails here: the unit adds
+`lastRecord` and `sideChats` to each session, filled only when the first page is read (they need the app records);
+the test strips the first-page facts by name (`starter`, `status`, `word`) but not these two. The code is not wrong;
+the test's list is out of date against picture 02: a ruling for the top session (add the two keys to the list, or move
+the fields under `firstPage`). Log `C:/rust-work/units/ts-W4-fin-suite.log`.
 **Next for coordinator D10:** (1) count the ts-W4 finisher ("tool screens ts-W4 finisher") at its hand-back; (2) a
 third ts-W3 finisher (build-invariant, Opus, limit about 2 M): repair the code so a closed box's "Under it: N asking
 you" stays one statement when it wraps (picture/glue, the line of the box at narrow widths), the test as the second
