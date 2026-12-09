@@ -818,3 +818,15 @@ open it beside `/`. Not seen in a browser (P3 then S23). Counted: about 391 + D8
 0 px, refreshes after clock steps up to 15 s for 1 to 2 minutes 0 px; reads 30 s and 3 min apart moved no tree box, only the Hooks block 4.2 px
 (its read-time text is wider; wall.rs place_block centres it), which is new data. The shift in the look was most likely its own "More layers" click
 between the two screenshots (2 of 3 became 3 of 3). Copy ts-R5 clean at 9fdb4e1c, no ready file. Counted: about 391 + D8 2.54 + R4 1.22 + R5 4.32 = **399.1 M**.
+**ts-R3 handed back at its limit 03:4x UTC, not landed** (5.78 M, limit 4). **Cause** (session ac010da2, reader run read-only on his store): line 1
+of its transcript is a launch line naming the starter's first file; line 993 a later launch line naming both of the starter's files; the app's record
+names the starter on its newer file. `starter.rs` 102-117 compared every later line with line 1 alone, so the starter's second file counted as another
+starter: records_disagree. Two more faults kept the starter as two boxes: an older copy of the starter's app record (in an older folder of the app's
+records) still names the first file as current, so `app_records.rs` 102 dropped the earlier-files list; `snapshot.rs` 1861 joined only files written
+today. Repair written in the copy (starter.rs: a later launch line sharing a file with line 1 agrees and adds files; app_records.rs `one_per_session`,
+newest copy, older copies' files become earlier files; snapshot.rs joins an earlier file whatever its day); two fail-first tests in
+`tests/fp_starters.rs` (with and without app records), seen failing on the old code. Not yet run on the repair.
+Meter 03:45 UTC: five-hour 31 %, week **97 %**. **ts-R3 finisher started 03:4x UTC** (build-invariant, Opus, limit 2 M: fmt, row tests, clippy,
+commit, land). Row `ts-P3.json` written (needs ts-R3, ts-R4). Counted: 391 + D8 3.03 + R4 1.22 + R5 4.32 + R3 5.78 = **405.4 M**; finisher 2 and P3 3:
+410.4 M; **ts-S23's 11 M would make 421.4 M, over the 420 M line: it waits for the top session's word.**
+**The top session's word 03:5x UTC:** the line moves to **425 M**; ts-S23 may start after ts-P3 stands and the top session has put it on port 7463.
