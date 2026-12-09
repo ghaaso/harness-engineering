@@ -811,3 +811,10 @@ Meter 03:33 UTC: five-hour 8 % (reset 08:30 UTC), week 94 % (reset 10 December 0
 The first starts were refused by the migration gate: "a build start pointed at the Rust workspace must name its step of
 docs/program/monitor/round9/migration/PLAN.md ("step 1.2")"; started again with "PLAN.md step 5.9 / 6.1" written in that form.
 Rule: about 391 + D8 1.05 + 3 x 4 = 404 M; with P3 3 and S23 11: 418 M of 420.
+**ts-R4 landed 03:39 UTC as 70d101cc** (u/ts-R4 9dea7106; record td8; 1.22 M, limit 4): the old Jump control is hidden by `body.scr-head` at every
+width once the screens head is drawn, so Find was in no head; now a button of the screens head's end group (glue/js/screens.js), Ctrl+K and Cmd+K
+open it beside `/`. Not seen in a browser (P3 then S23). Counted: about 391 + D8 + R4 1.22.
+**ts-R5 handed back 03:4x UTC, nothing to repair** (record td8; 4.32 M, limit 4): no box moves when no data changed: the same data laid out twice
+0 px, refreshes after clock steps up to 15 s for 1 to 2 minutes 0 px; reads 30 s and 3 min apart moved no tree box, only the Hooks block 4.2 px
+(its read-time text is wider; wall.rs place_block centres it), which is new data. The shift in the look was most likely its own "More layers" click
+between the two screenshots (2 of 3 became 3 of 3). Copy ts-R5 clean at 9fdb4e1c, no ready file. Counted: about 391 + D8 2.54 + R4 1.22 + R5 4.32 = **399.1 M**.
