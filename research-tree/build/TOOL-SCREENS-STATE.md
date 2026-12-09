@@ -837,3 +837,6 @@ limit 3 M, copy from a6fe28ed, folder target-ts-S0; disk 65 GB, memory 8.3 GB). 
 = **407.7 M**; with P3 3: 410.7; with S23 11: 421.7 M of 425.
 **Next if D8 stops:** see `_landed/ts-P3`, one line to "main" (the top session puts `C:/rust-work/ts-P3-program/session-tool.exe` on 7463 in place
 of 24780); after its word, ts-S23 as D7's last Next gives it, its copy `C:/rust-work/units/ts-S23` first brought forward to the landed head (merge build).
+**ts-P3 landed 03:58 UTC as 075c35a4** (u/ts-P3 ce208496, an empty commit: the rebuilt Wasm pair was byte-identical, stamp test 6 of 6; 0.41 M, limit 3).
+Program stands in `C:/rust-work/ts-P3-program/` (four exes); one line to "main" sent. Copy `C:/rust-work/units/ts-S23` brought forward to 075c35a4
+(fast-forward). Counted: **408.1 M** + D8's difference; ts-S23 waits for the top session's word that P3 runs on 7463.
