@@ -1211,6 +1211,9 @@ fn read_all_files(
     mut cache: Option<&mut Cache>,
     newest: Option<usize>,
 ) -> Result<Snapshot, ReadError> {
+    // copies of one app session's record are one record (R-091)
+    let merged = records.map(crate::app_records::one_per_session);
+    let records = merged.as_deref();
     let logs = read_hook_logs_of(&sources.repo, cache.as_deref_mut());
     let mut scope = Scope {
         whole: true,
@@ -1825,6 +1828,24 @@ fn first_page_input(
 ) -> FirstPageInput {
     let day0 = js::page_start(now_ms);
     let index = AppIndex::new(records);
+    let today: HashSet<&str> = sessions
+        .iter()
+        .filter(|s| {
+            paths
+                .get(&(s.folder.clone(), s.id.clone()))
+                .is_some_and(|p| s.t.t1 >= day0 && modified_ms(&p.file) >= day0)
+        })
+        .map(|s| s.id.as_str())
+        .collect();
+    // an earlier file of a session of today, as its app record lists it (`priorCliSessionIds`), is joined to it
+    // whatever day it was last written: the session is one, its first file holds how it was started
+    let earlier_of_today = |id: &str| {
+        index
+            .by_prior
+            .get(id)
+            .and_then(|k| records.get(*k))
+            .is_some_and(|r| today.contains(r.cli.as_str()))
+    };
     let mut named: HashSet<&str> = sessions
         .iter()
         .flat_map(|s| s.t.launches.iter())
@@ -1838,12 +1859,18 @@ fn first_page_input(
             .filter_map(|k| records.get(*k))
             .map(|r| r.cli.as_str()),
     );
+    named.extend(
+        sessions
+            .iter()
+            .map(|s| s.id.as_str())
+            .filter(|id| earlier_of_today(id)),
+    );
     let chosen: Vec<(&Full, &FilePaths, bool)> = sessions
         .iter()
         .filter_map(|s| {
             let p = paths.get(&(s.folder.clone(), s.id.clone()))?;
-            let today = s.t.t1 >= day0 && modified_ms(&p.file) >= day0;
-            (today || named.contains(s.id.as_str())).then_some((s, p, today))
+            let of_today = today.contains(s.id.as_str());
+            (of_today || named.contains(s.id.as_str())).then_some((s, p, of_today))
         })
         .collect();
     let files: Vec<FileFacts> = chosen
@@ -1858,7 +1885,7 @@ fn first_page_input(
             .collect();
         let links: Vec<FileLink<'_>> = files
             .iter()
-            .filter(|f| f.today)
+            .filter(|f| f.today || earlier_of_today(&f.id))
             .map(|f| FileLink {
                 id: &f.id,
                 t0: f.t0,

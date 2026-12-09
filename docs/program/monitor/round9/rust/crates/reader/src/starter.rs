@@ -17,7 +17,10 @@
 //!
 //! Records are compared by the session they name ([`starter_of_sessions`]): two files of one session are one starter.
 //! The entries of one launch line are one record: a line that lists several files of its starter (the current file
-//! first, as the app writes it when the starter moved onto a new file) names one starter, never two that disagree.
+//! first, as the app writes it when the starter moved onto a new file) names one starter, never two that disagree. A
+//! later launch line that names a file or session of the starter the first line names is a record of that starter,
+//! its other entries more files of it (on 8 Dec a session's line 1 named its starter's first file, and a line written
+//! after the starter moved onto a second file named both); only a line that shares nothing with them disagrees.
 //!
 //! A launch record that names the session itself (one of its own files) names no starter and is passed over, as
 //! `starterOf` passes it over (`x !== s`).
@@ -100,21 +103,29 @@ pub fn starter_of_sessions(
         .map(|l| (l, session_of(&l.id)))
         .collect();
     if let Some((first, _)) = launches.first() {
-        // the first launch line: its entries are one record of one starter
-        let line: Vec<&(&Launch, Option<String>)> = launches
-            .iter()
-            .filter(|(l, _)| l.place == first.place)
-            .collect();
-        let names = |id: &str, s: Option<&String>| {
+        // the first launch line: its entries are one record of one starter; a later line that names a file or session
+        // of that starter names the starter too, and its other entries are more files of it (the app writes a second
+        // launch line listing both files of a starter it moved onto a new file)
+        let (mut line, mut rest): (Vec<_>, Vec<_>) =
+            launches.iter().partition(|(l, _)| l.place == first.place);
+        let shared = |line: &[&(&Launch, Option<String>)], id: &str, s: Option<&String>| {
             line.iter()
                 .any(|(l, ls)| l.id == id || (s.is_some() && ls.as_ref() == s))
         };
-        if let Some((other, _)) = launches
+        while let Some(place) = rest
             .iter()
-            .find(|(l, s)| l.place != first.place && !names(&l.id, s.as_ref()))
+            .find(|(l, s)| shared(&line, &l.id, s.as_ref()))
+            .map(|(l, _)| l.place.clone())
         {
+            let (same, other): (Vec<_>, Vec<_>) =
+                rest.into_iter().partition(|(l, _)| l.place == place);
+            line.extend(same);
+            rest = other;
+        }
+        if let Some((other, _)) = rest.first() {
             return disagree(&first.place, &other.place);
         }
+        let names = |id: &str, s: Option<&String>| shared(&line, id, s);
         let (id, session) = line
             .iter()
             .find(|(_, s)| s.is_some())
@@ -301,6 +312,55 @@ mod tests {
         assert_eq!(
             starter_of(&input, &|id| id.starts_with('A')),
             disagree(&at("b.jsonl", 2), &at("b.jsonl", 3))
+        );
+    }
+
+    #[test]
+    fn a_later_launch_line_listing_the_starters_two_files_agrees_with_the_first() {
+        // line 1 names the starter's first file A1; line 9, written after the app moved the starter onto A2, names
+        // A1 and A2; the app's record names A2; each file its own session (no app record joins them)
+        let f = files();
+        let launches = [
+            launch("A1", "B", 1),
+            launch("A1", "B", 9),
+            launch("A2", "B", 9),
+        ];
+        let ap = app_place();
+        let input = StarterInput {
+            files: &f,
+            launches: &launches,
+            typed_by_you: None,
+            app_starter: Some(("A2", &ap)),
+        };
+        let own = |id: &str| matches!(id, "A1" | "A2").then(|| id.to_string());
+        assert_eq!(
+            starter_of_sessions(&input, &own),
+            Known::recorded(session("A2"), both(&at("b.jsonl", 1), &ap))
+        );
+        // no app record: the first line's starter
+        let alone = StarterInput {
+            app_starter: None,
+            ..input
+        };
+        assert_eq!(
+            starter_of_sessions(&alone, &own),
+            Known::recorded(session("A1"), at("b.jsonl", 1))
+        );
+        // a later line that shares nothing with the first still disagrees
+        let apart = [
+            launch("A1", "B", 1),
+            launch("C", "B", 9),
+            launch("A2", "B", 9),
+        ];
+        assert_eq!(
+            starter_of_sessions(
+                &StarterInput {
+                    launches: &apart,
+                    ..alone
+                },
+                &|id: &str| matches!(id, "A1" | "A2" | "C").then(|| id.to_string())
+            ),
+            disagree(&at("b.jsonl", 1), &at("b.jsonl", 9))
         );
     }
 
