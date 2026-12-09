@@ -55,6 +55,7 @@ class Config:
     cli: str = "ctree"              # how the session is told to run the commands (the host script; same text in both arms)
     witness: dict = None            # the witness feed's test run (store.feed.WITNESS is the default)
     handover_chars: int = 9_000     # VERDICT-1.8: the budget of the hand-over at a successor's start
+    line: dict = None               # 3a.1: {"main", "helper", "note"}: the window's line (window/line.py); None: off
 
     @classmethod
     def load(cls, path):
@@ -260,6 +261,12 @@ def _handle(ev, cfg, rec, deliver, now, store, environ):
     p = rel(ti.get("file_path") or ti.get("notebook_path") or ti.get("path"), cfg.root, ev.get("cwd"))
     rec["path"] = p
     checkable = name == "PreToolUse" and (tool in WRITE_TOOLS or tool == "Bash")
+    if cfg.line and name == "PreToolUse":                        # the line (3a.1): past it only the hand-over runs
+        from window.line import gate
+        past, out = gate(ev, cfg.line, cfg.log_dir, cli=cfg.cli if cfg.arm else None, now=now)
+        if past:
+            rec["refused"] = "line" if out else None
+            return out, None
     if cfg.arm and name == "PostToolUse" and tool == "Bash":     # the place boundary (2.3b)
         text = place.boundary(ev, cfg, rec, now, environ)
         return ({"hookSpecificOutput": {"hookEventName": name, "additionalContext": text}}, None) if text else (None, None)
