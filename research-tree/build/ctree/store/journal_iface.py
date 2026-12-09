@@ -101,7 +101,9 @@ def _text(v, what):
         raise StoreError(f"{what} must be non-empty text")
 
 
-def _state(kind, m) -> str:
+def _state(kind, m, witnesses=None, contest_at=None) -> str:
+    witnesses = WITNESSES if witnesses is None else witnesses
+    contest_at = CONTEST_AT if contest_at is None else contest_at
     owner = any(by == "owner" for by, _ in m["witnesses"])
     if m["superseded_by"]:
         return "superseded"
@@ -109,11 +111,11 @@ def _state(kind, m) -> str:
         return "open"                       # answered by a superseding entry, not settled
     if owner:
         return "settled"                    # the owner's word: only a superseding entry undoes it
-    if len(m["against"]) >= CONTEST_AT:
+    if len(m["against"]) >= contest_at:
         return "contested"
     if m["due"]:
         return "stale"
-    need = WITNESSES.get(kind)
+    need = witnesses.get(kind)
     if need is not None and sum(by != "owner" for by, _ in m["witnesses"]) >= need:
         return "settled"
     return "cold" if m.get("cold") else "unconfirmed"     # D9 point 5: only an unconfirmed entry goes cold
@@ -122,8 +124,12 @@ def _state(kind, m) -> str:
 class Fold:
     """The index's state: a pure function of the records applied, in order."""
 
-    def __init__(self):
+    def __init__(self, witnesses=None, contest_at=None):
         self.recs, self.m, self.by_digest, self.n = {}, {}, {}, 0   # id -> filed record; id -> marks; digest -> id
+        self.witnesses, self.contest_at = witnesses, contest_at    # set points (3a.2): None is the module's start value
+
+    def state(self, eid) -> str:
+        return _state(self.recs[eid]["kind"], self.m[eid], self.witnesses, self.contest_at)
 
     def apply(self, r):
         """Check the record whole against the fold, then apply it. StoreError (Repeat for held content) otherwise."""
@@ -161,8 +167,8 @@ class Fold:
             return lambda: m.update(repeats=m["repeats"] + 1, cold=False)     # a mark of worth warms it (D9 point 5)
         if rec == "cold":
             _text(r["ref"], "ref")
-            if _state(self.recs[eid]["kind"], m) != "unconfirmed":
-                raise StoreError(f"only an unconfirmed entry goes cold (D9 point 5); {eid} is {_state(self.recs[eid]['kind'], m)}")
+            if self.state(eid) != "unconfirmed":
+                raise StoreError(f"only an unconfirmed entry goes cold (D9 point 5); {eid} is {self.state(eid)}")
             return lambda: m.update(cold=True)
         if rec == "against":
             if r["by"] not in AGAINST_BY:
@@ -243,7 +249,7 @@ class Fold:
 
     def marks(self, eid) -> Marks:
         m = self.m[eid]
-        return Marks(_state(self.recs[eid]["kind"], m), tuple(m["witnesses"]), m["repeats"], tuple(m["against"]),
+        return Marks(self.state(eid), tuple(m["witnesses"]), m["repeats"], tuple(m["against"]),
                      m["due"], m["superseded_by"], m["supersedes"], tuple(m["differs"]), m["check"], m["act_check"],
                      m["job"], m["session"], m["place"], m["seq"], m["cold"])
 
