@@ -696,3 +696,18 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
   started P3 on port 7463 (process 13016, lane 1, background mode, his real store): 22 sessions, every starter
   recorded (6 by him, 16 by a session), none not known; the page answers. Screens counted about 408.1 M; the line
   425 M. D8 told to start ts-S23, the one closing run. Week 97 % at D8's last reading.
+- 04:00 to about 04:45 (9 December): ts-S23, the one closing run, started by D8 (which stopped at 6.45 M) and handed
+  back to the top session (`tool-screens/handback/ts-S23.md`, `tool-screens/ts-S23/RESULTS.md`; record tt2-0104). On
+  the owner's copy at 7463: the Now tree draws; console clean but a favicon 404; no session reads "starter not known"
+  (22 of 22); every screen opens from the head; Find opens from its button, `/` and Ctrl+K at 1870 and 1000 px. fmt,
+  clippy, the stamp test and 162 node page tests pass; **4 cargo tests fail, not diagnosed** (fp_starter, fp_oracle,
+  fp_convert on fixture session 1e12e9ae, fp_waits_counts: the four names owed since tr-FX). Level 2 from the main
+  check set (the copy's refused to a run helper): 53 of 102 hold, 22 not judged for the one-copy port. **Found: a
+  screen opened by its address reads "not known" (it draws its data only when opened by the page's controls); the
+  tree is cut sideways at 1870 px.** Screens counted about 414 M of the 425 M line.
+  **What is left, for whoever goes on (after the week's reset on 10 December 06:00 UTC or on his word):** the two
+  faults just found; the 4 failing cargo tests diagnosed; level 2 run once with his copy closed and from the landed
+  copy's own set by a build-invariant helper; picture 02's last-record time and side-chat line and picture 06's group
+  titles (the data holds neither); 20 % of a core in the first window after a first read; the picture for the Hooks
+  place (tt2-0006) after his yes; the swap of the installed program, his to order. The newest program:
+  `C:/rust-work/ts-P3-program/session-tool.exe --port 7463` (running, process 13016, background mode).
