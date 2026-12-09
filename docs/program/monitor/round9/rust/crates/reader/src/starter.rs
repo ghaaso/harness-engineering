@@ -6,7 +6,8 @@
 //! - a launch record in its own files names a session that has a file: recorded, at the launch record; when the app's
 //!   record names the same session, recorded at both places (`Place::Both`);
 //! - the launch record and the app's record name different sessions, or two launch records of its files name
-//!   different sessions: not known, both places named (`Why::RecordsDisagree`);
+//!   different sessions: not known, both places named (`Why::RecordsDisagree`); an app record that names a file no
+//!   read found (its session not known) cannot be compared, and the launch record stands alone, as `starterOf` keeps it;
 //! - a launch record names a session found in no file: not known (`Why::StarterHasNoFile`), even when its first
 //!   message is marked as typed by him (a launch record says another session started it);
 //! - no launch record, and the app's record names a session that has a file: recorded, at the app's record; when its
@@ -56,6 +57,26 @@ impl StarterInput<'_> {
             .iter()
             .filter(|l| l.via == LaunchVia::Launch && self.owns(&l.started) && !self.owns(&l.id))
     }
+}
+
+/// The file of its starter that a session's app record names, as [`StarterInput::app_starter`] takes it: of the
+/// starter's record, its current file (`cliSessionId`) and its earlier files (`priorCliSessionIds`, newest first), the
+/// first that `read` says was read; where none was, the current file, else the last earlier file it lists. A starter the
+/// app moved onto a file that was not read (written later, or in a folder not read) is still the session of its earlier
+/// file, and the app's record of it still names that session (on 7 Dec the app moved `efa8f11d` from e3838c4f onto a
+/// new file; a reading of 1 Dec holds only e3838c4f).
+#[must_use]
+pub fn app_starter_file<'a>(
+    current: &'a str,
+    earlier: &'a [String],
+    read: &dyn Fn(&str) -> bool,
+) -> Option<&'a str> {
+    let files = || {
+        std::iter::once(current)
+            .chain(earlier.iter().rev().map(String::as_str))
+            .filter(|f| !f.is_empty())
+    };
+    files().find(|f| read(f)).or_else(|| files().next())
 }
 
 /// Both places, when two records agree.
@@ -140,6 +161,10 @@ pub fn starter_of_sessions(
                         Some(s) => named(app_id, Some(s), both(&first.place, app_place)),
                         None => named(id, session, both(&first.place, app_place)),
                     }
+                } else if app_session.is_none() {
+                    // the app's record names a file that was not read: whose file it is is not known, so it cannot be
+                    // compared, and the launch record stands alone, as `starterOf` keeps it
+                    named(id, session, first.place.clone())
                 } else {
                     disagree(&first.place, app_place)
                 }
@@ -246,6 +271,39 @@ mod tests {
         assert_eq!(
             of(&[], Some(&typed), Some(("A", &ap))),
             disagree(&ap, &typed)
+        );
+    }
+
+    #[test]
+    fn the_app_starters_file_is_one_that_was_read() {
+        let earlier = vec!["E1".to_string(), "E2".to_string()];
+        let read = |ids: &'static [&'static str]| move |id: &str| ids.contains(&id);
+        assert_eq!(
+            app_starter_file("N", &earlier, &read(&["N", "E1"])),
+            Some("N")
+        );
+        assert_eq!(app_starter_file("N", &earlier, &read(&["E1"])), Some("E1"));
+        assert_eq!(
+            app_starter_file("N", &earlier, &read(&["E1", "E2"])),
+            Some("E2")
+        );
+        assert_eq!(app_starter_file("N", &earlier, &read(&[])), Some("N"));
+        assert_eq!(app_starter_file("", &earlier, &read(&[])), Some("E2"));
+        assert_eq!(app_starter_file("", &[], &read(&[])), None);
+    }
+
+    #[test]
+    fn an_app_record_naming_a_file_not_read_leaves_the_launch_record_alone() {
+        // the app's record names the starter's newer file Z, which no read found: it cannot be compared
+        let ap = app_place();
+        assert_eq!(
+            of(&[launch("A", "B", 2)], None, Some(("Z", &ap))),
+            Known::recorded(session("A"), at("b.jsonl", 2))
+        );
+        // one that names a file read and another session still disagrees
+        assert_eq!(
+            of(&[launch("A", "B", 2)], None, Some(("C", &ap))),
+            disagree(&at("b.jsonl", 2), &ap)
         );
     }
 
