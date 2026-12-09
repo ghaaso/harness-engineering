@@ -40,7 +40,9 @@ class JournalStore(Journal):
             os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644))
         if not self.path.is_file():
             raise FileNotFoundError(f"no journal at {self.path} (JournalStore(home, create=True) makes one)")
-        self._f, self._off, self._last, self._n = Fold(), 0, "", 0   # fold; bytes, rid and lines read
+        from .setpoints import fold_args
+        self._sp = fold_args(self.home / "upkeep")                  # 3a.2: the store's set points, moved between jobs
+        self._f, self._off, self._last, self._n = Fold(**self._sp), 0, "", 0   # fold; bytes, rid and lines read
 
     @classmethod
     def load(cls, path):
@@ -90,7 +92,7 @@ class JournalStore(Journal):
                 os.fsync(fd)
             except BaseException:
                 os.ftruncate(fd, self._off)               # none of this record stays; the fold is read again
-                self._f, self._off, self._last, self._n = Fold(), 0, "", 0
+                self._f, self._off, self._last, self._n = Fold(**self._sp), 0, "", 0
                 raise
             self._off, self._last, self._n = self._off + len(data), rid, self._n + 1
         finally:

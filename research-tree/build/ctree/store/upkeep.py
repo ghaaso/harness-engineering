@@ -94,8 +94,8 @@ def _under(key, place) -> bool:
 
 # ---------------------------------------------------------------- the pure part
 
-def _fold(recs) -> Fold:
-    f = Fold()
+def _fold(recs, sp=None) -> Fold:
+    f = Fold(**(sp or {}))
     for r in recs:
         f.apply(r)
     return f
@@ -208,13 +208,13 @@ def run(journal, out_dir, log_dir, *, freeze=False, con=None, budget=VIEW_BUDGET
     os.makedirs(out_dir, exist_ok=True)
     lg = logs(log_dir)
     recs = records(journal)
-    fold = _fold(recs)
+    fold = _fold(recs, getattr(journal, "_sp", None))
     cold = [] if freeze else cold_set(fold, recs, lg, after)
     for i in cold:
         journal.record("cold", i, ref=f"no mark of worth in the last {after} places")
     if cold:
         recs = records(journal)
-        fold = _fold(recs)
+        fold = _fold(recs, getattr(journal, "_sp", None))
     path = os.path.join(out_dir, VIEWS)
     old = (json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}).get("views", {})
     dem = demand(fold, lg)
