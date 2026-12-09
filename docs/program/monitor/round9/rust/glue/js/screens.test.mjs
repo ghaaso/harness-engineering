@@ -175,3 +175,26 @@ test('every control that sends screens:open opens its screen or says it is not b
   assert.equal(Screens.answer(page().r, { screen: 'nowhere' }).opened, false);
   assert.match(Screens.answer(page().r, null).message, /cannot open anything/);
 });
+
+// ts-W1: a screen opened by its link (typed, or reloaded) is read before the data arrives; when the data arrives it is drawn
+// again, once, with the data, as it is when opened by the page's own controls. Nothing is redrawn when the data was there.
+test('a link read before the data arrives draws the screen again when the data arrives', () => {
+  const p = page();
+  const data = { in: false }; const drawn = [];
+  p.io.show = (e) => { p.on = e.screen; drawn.push([e.screen, data.in]); };
+  p.r = Screens.router(p.io);
+  p.r.start('#screen=tree&s=abcd1234&sy=40', false);
+  assert.deepEqual(drawn, [['tree', false]], 'read once before the data');
+  data.in = true;
+  assert.equal(p.r.arrived(), true);
+  assert.deepEqual(drawn[1], ['tree', true], 'drawn again with the data');
+  assert.equal(p.r.at().args.session, 'abcd1234', 'the arguments of the link are kept');
+  assert.equal(p.r.arrived(), false, 'once only: later data does not reset the screen');
+});
+
+test('a link read after the data, Now, or a screen opened since needs no second draw', () => {
+  const a = page(); a.r.start('#screen=tokens', true); assert.equal(a.r.arrived(), false);
+  const b = page(); b.r.start('', false); assert.equal(b.r.arrived(), false);
+  const c = page(); c.r.start('#screen=tokens', false); c.r.open('find'); assert.equal(c.r.arrived(), false);
+  const d = page(); d.r.start('#screen=tokens', false); d.r.back(); assert.equal(d.r.arrived(), false);
+});

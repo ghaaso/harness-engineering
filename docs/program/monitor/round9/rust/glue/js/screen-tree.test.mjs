@@ -188,3 +188,41 @@ test('with the last record and the side chats not known, the box keeps its repor
   assert.equal([...h.matchAll(/class="sm side"><span class="st mk-nk"[^>]*><i class="q"[^>]*>\?<\/i> Its side chats: not known/g)].length, 8, 'each of the seven boxes and the panel');
   assert.equal(X.parts({ statements: [...FULL.statements, ...TAIL.slice(0, -1)] }), null, 'a tail that does not add up is drawn plainly');
 });
+
+// the cause of the sideways scroll: the columns were laid out at a fixed 330 px box and 105 px gap whatever the room, so six
+// children made a tree 2,500 px wide in a 1,262 px place beside the panel
+const manyRows = (n) => {
+  const rows = [ROWS[0]];
+  for (let c = 0; c < n; c++) rows.push(row('k' + c, 'Child ' + c + ' reads the texts of group ' + c, 'reported', 'Mon 19:00', '1 of 2 steps marked done', null, '1.0 of 2.0 M tokens'));
+  return rows;
+};
+const fixtureOf = (rows) => ({ statements: [st('Big'), st((rows.length - 1) + ' sessions it started', 'worked out'), ...rows.flat(), ...PANEL] });
+const reach = (lay) => Math.max(...lay.boxes.map((b) => b.x + b.w));
+
+test('at 1870 px every child of a coordinator with six lies inside the room beside the panel, as at three', () => {
+  const room = 1870 - 48 - 450 - 40;
+  for (const n of [3, 6]) {
+    const lay = X.layout(X.parts(fixtureOf(manyRows(n))).rows, room);
+    assert.equal(lay.boxes.length, n + 1);
+    assert.ok(lay.w <= room, n + ' children: the tree is ' + lay.w + ' px in ' + room);
+    assert.ok(reach(lay) <= room && Math.min(...lay.boxes.map((b) => b.x)) >= 0);
+    assert.equal(X.crossings(lay).length, 0);
+  }
+  assert.equal(X.layout(X.parts(fixtureOf(manyRows(3))).rows, room).boxes[1].w, 330, 'three children keep the picture’s box');
+});
+
+test('at 1000 px the page stacks and the tree has the whole width (four columns; more than that narrower than 150 px a box scrolls)', () => {
+  const lay = X.layout(X.parts(fixtureOf(manyRows(4))).rows, 1000 - 48);
+  assert.ok(lay.w <= 952);
+  assert.equal(X.crossings(lay).length, 0);
+});
+
+test('the drawn tree is no wider than the window gives it, at 1870 and at 1000 px', () => {
+  for (const [width, room] of [[1870, 1262], [1000, 952]]) {
+    const ctx = { window: { Screens, innerWidth: width } };
+    vm.runInNewContext(fs.readFileSync(path.join(HERE, 'screen-tree.js'), 'utf8'), ctx);
+    const h = ctx.window.ScreenTree.html(fixtureOf(manyRows(width > 1000 ? 6 : 4)));
+    const w = Number(/class="tc"[^>]*style="width:(\d+)px/.exec(h)[1]);
+    assert.ok(w <= room, width + ' px window: tree ' + w + ' px, room ' + room);
+  }
+});

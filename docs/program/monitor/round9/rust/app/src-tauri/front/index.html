@@ -840,6 +840,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
       var j = JSON.parse(raw); if (CONN && !CONN.accept(j.madeMs)) return; Object.keys(j).forEach(function (k) { D[k] = j[k]; }); window.TOOL_INDEX(D); wrapState(); liveMade = j.madeMs || Date.now();
       G.update(dataText(raw));
       pending = pending.filter(function (c) { return c.ms > liveMade; }); pending.forEach(function (c) { G.tool.push(c); });
+      if (SCR) SCR.arrived();
       sync(); header(); bar();
     }).catch(function () { /* the server is away: the last picture stays */ });
   }
@@ -926,7 +927,7 @@ function partHasFile(p) { return !!p && !!p.file && p.file !== '(git)' && !p.dum
     $('key').innerHTML = window.Screens.marksHtml();
     SCR = window.Screens.router(scrIo);
     document.body.classList.add('scr-head');
-    SCR.start(location.hash);
+    SCR.start(location.hash, !LIVE || liveMade > 0);
     function go(ev) { var b = ev.target.closest && ev.target.closest('[data-screen]'); if (b) { closeSheet(); jumpClose(); SCR.open(b.getAttribute('data-screen')); } }
     $('screens').addEventListener('click', go); $('screensEnd').addEventListener('click', go);
     // the controls inside a screen (See its sessions, the away link, Older) send screens:open: a built screen opens, any other

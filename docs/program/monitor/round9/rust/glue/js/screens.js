@@ -86,7 +86,7 @@
   // ---------- the routing ----------
   // io: { place(screen) -> the place on show now, restore(screen, place), show(entry), address(part) }
   function router(io) {
-    var stack = [{ screen: 'now', args: {}, place: null }];
+    var stack = [{ screen: 'now', args: {}, place: null }], early = false;
     function at() { return stack[stack.length - 1]; }
     function same(a, b) { return JSON.stringify(a || {}) === JSON.stringify(b || {}); }
     function settle() { var t = at(); io.show(t); io.restore(t.screen, t.place); io.address(format(t)); return t; }
@@ -95,7 +95,7 @@
       if (!isName(name)) throw new Error('no screen is named ' + JSON.stringify(name));
       var cur = at();
       if (cur.screen === name && same(cur.args, args)) return cur;
-      cur.place = io.place(cur.screen);
+      early = false; cur.place = io.place(cur.screen);
       if (name === cur.screen && REFINES.indexOf(name) >= 0) { cur.args = args || {}; cur.place = null; return settle(); }
       if (name === 'now') stack = [stack[0]];
       else stack.push({ screen: name, args: args || {}, place: null });
@@ -104,17 +104,26 @@
     // Esc: the screen before, at the place he left it; false on Now (the picture's own Esc then acts)
     function back() {
       if (stack.length < 2) return false;
-      stack.pop(); settle(); return true;
+      early = false; stack.pop(); settle(); return true;
     }
     // the place on show changed (a scroll): the address follows
     function moved() { var t = at(); if (t.screen === 'now') return; t.place = io.place(t.screen); io.address(format(t)); }
     // the screen the address names at boot, over Now
-    function start(text) {
+    // `ready` is false when the data the screen says its words from has not arrived: the screen is then drawn again, once, by arrived()
+    function start(text, ready) {
       var a = parse(text);
       if (a.screen !== 'now') stack = [stack[0], { screen: a.screen, args: a.args, place: a.place }];
+      early = a.screen !== 'now' && ready === false;
       return settle();
     }
-    return { at: at, open: open, back: back, moved: moved, start: start, depth: function () { return stack.length; } };
+    // the data arrived: a screen read from the address before it is drawn again with it, at its place; true if it was
+    function arrived() {
+      if (!early) return false;
+      early = false;
+      var t = at(); io.show(t); io.restore(t.screen, t.place);
+      return true;
+    }
+    return { at: at, open: open, back: back, moved: moved, start: start, arrived: arrived, depth: function () { return stack.length; } };
   }
 
   // the page's answer to the event "screens:open" ({ screen, args }): a built screen is opened through the router; any other
