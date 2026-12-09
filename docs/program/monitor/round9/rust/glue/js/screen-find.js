@@ -49,9 +49,10 @@
   function openFind(query) {
     if (win.document && win.CustomEvent) win.document.dispatchEvent(new win.CustomEvent('screens:open', { detail: { screen: 'find', args: query ? { query: query } : {} } }));
   }
-  // `/` opens Find from anywhere but a text box (the sheet of keys and the old jump box keep their own keys)
+  // `/` opens Find from anywhere but a text box; Ctrl+K (Cmd+K) opens it from anywhere (the sheet of keys and the old jump box keep their own keys)
   function onKey(ev) {
-    if (ev.key !== '/' || ev.ctrlKey || ev.altKey || ev.metaKey || typing(ev.target)) return false;
+    var chord = (ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === 'k' || ev.key === 'K');
+    if (!chord && (ev.key !== '/' || ev.ctrlKey || ev.altKey || ev.metaKey || typing(ev.target))) return false;
     ev.preventDefault(); ev.stopImmediatePropagation();
     if (onShow(mounted)) { var i = mounted.querySelector('[data-q]'); if (i && i.focus) i.focus(); } else openFind('');
     return true;

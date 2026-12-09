@@ -153,6 +153,19 @@ test('/ opens Find from any screen but a text box; on the screen it moves to the
   assert.equal(events.length, 1, 'on the screen the slash opens nothing new');
 });
 
+test('Ctrl+K opens Find too, also from a text box; on the screen it moves to the box', () => {
+  const { win, el, input, events, listeners } = page();
+  const key = (o) => { let stopped = false; listeners.win.keydown({ key: 'k', ctrlKey: true, stopImmediatePropagation() { stopped = true; }, preventDefault() {}, ...o }); return stopped; };
+  assert.equal(key({}), true);
+  assert.equal(JSON.stringify(sent(events)), JSON.stringify([['screens:open', { screen: 'find', args: {} }]]));
+  assert.equal(key({ altKey: true }), false);
+  assert.equal(key({ ctrlKey: false }), false, 'a bare k is a letter');
+  win.Screens.renderer('find')(el, found(1), {});
+  input.focused = false;
+  assert.equal(key({ target: { tagName: 'INPUT' } }), true);
+  assert.equal(input.focused, true);
+});
+
 test('the frame knows the screen: it is built, its renderer is the slot and a new query is not a new place', () => {
   assert.ok(Screens.BUILT.includes('find'));
   assert.equal(typeof load().Screens.renderer('find'), 'function');

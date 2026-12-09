@@ -78,3 +78,17 @@ test('the failure chip names sessions by title, never by tag', () => {
   assert.ok(!/\b[A-Z]{2,5}\b/.test(ctx.out.text), 'no word of 2 to 5 capitals');
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.out.pairs[0])), ['STRM', 'tier'], 'the chip still opens the failure by its tag');
 });
+
+// ts-R4: Find is a button of the screens head, and no head rule at 1150 or 1000 px takes the head's end away
+test('Find is reachable from the head at every width: a button of the screens head, no rule hides its holder', () => {
+  assert.ok([...Screens.HEAD, ...Screens.END].some((b) => b.screen === 'find' && b.label === 'Find'), 'the head carries Find');
+  assert.ok(html.includes('id="screensEnd"'), 'the holder is in the head');
+  const css = html.slice(0, html.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of css.matchAll(/@media \(max-width: (\d+)px\) \{([\s\S]*?)\n\}/g)) {
+    for (const r of m[2].matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/#right\b|#screensEnd\b|#screens\b/.test(r[1]) && /display:\s*none/.test(r[2])) assert.fail('hidden at ' + m[1] + ' px: ' + r[1].trim());
+    }
+  }
+  assert.match(css, /#screens, #screensEnd \{[^}]*flex-wrap: wrap/, 'it wraps inside the head and keeps a size');
+  assert.match(css, /#screensEnd \.scr \{/, 'its buttons have a rule');
+});

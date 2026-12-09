@@ -27,7 +27,7 @@
     { screen: 'refused', label: 'Refused calls' },
     { screen: 'tokens', label: 'Tokens' }
   ];
-  var END = [{ screen: 'handover', label: 'Hand over' }];
+  var END = [{ screen: 'find', label: 'Find' }, { screen: 'handover', label: 'Hand over' }];
   // the footer of marks (the pictures' own words)
   var MARKS = [
     ['plain', 'mk-rec', 'read in a record'],
@@ -40,6 +40,7 @@
     ['?', 'this sheet of keys'],
     ['Esc', 'back to the screen before, at the place you left it; on Now one view wider'],
     ['/', 'find a session, a hook or a file'],
+    ['Ctrl+K', 'the same, also from a text box'],
     ['+ or the wheel', 'one step narrower where the pointer is'],
     ['- or Backspace', 'one view wider'],
     ['n, p', 'the next or the previous session that waits for you'],
