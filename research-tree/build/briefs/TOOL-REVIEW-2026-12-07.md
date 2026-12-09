@@ -711,3 +711,70 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
   titles (the data holds neither); 20 % of a core in the first window after a first read; the picture for the Hooks
   place (tt2-0006) after his yes; the swap of the installed program, his to order. The newest program:
   `C:/rust-work/ts-P3-program/session-tool.exe --port 7463` (running, process 13016, background mode).
+
+## STATE AT THE CLEARING OF THE OLD TOP SESSION (2026-12-09 22:13 UTC, clock read; written by e3838c4f). START HERE.
+
+His words, unedited, which outrank everything below: "It has reset. I think it's about time we started and wrapped
+this up. Right, and first of all, update the orchestration state end of file so that I can clear this session and we
+can then start our work. Okay, give me the go ahead."
+
+**What he wants next:** the session tool's repair wrapped up. He clears the old top session (e3838c4f, window at
+770 K of 1 M) and starts the work from this section.
+
+**Where it stands (read at 22:13 UTC, not from memory):**
+- Built and joined on the local landing branch `build` (never pushed): all twelve units under the screen with the
+  later ones (page side, cache between starts, the two floors), and every screen of the fourteen approved pictures,
+  with the repairs of his three findings of 8 December (starters, files and the output file, the hooks of a
+  session's own project). The account, entry by entry, is the two sections before this one.
+- The newest program: `C:/rust-work/ts-P3-program/session-tool.exe --port 7463`. It is NOT running now: no
+  session-tool process, port 7463 does not answer. Start it for him when he wants to look (one copy only; close any
+  older copy first; working directory this repository).
+- The one closing run (ts-S23, 9 December about 04:45 UTC): `research-tree/build/tool-screens/handback/ts-S23.md` and
+  `research-tree/build/tool-screens/ts-S23/RESULTS.md`. On his copy the Now tree drew, no session read "starter not
+  known" (22 of 22), every screen opened from the head, Find opened by button and keys at 1870 and 1000 px.
+- The meter now: the plan reads Ultra; five-hour window 8 %, week 8 % (reset 10 December 06:00 UTC), Fable week 4 %.
+
+**What is left to wrap up (from the closing run and the build's last "Next"; nothing of it is started):**
+1. Two faults the closing run found: a screen opened by its address reads "not known" (it draws its data only when
+   opened by the page's controls); the tree is cut sideways at 1870 px.
+2. Four cargo tests fail and are not diagnosed: fp_starter, fp_oracle, fp_convert (fixture session 1e12e9ae) and
+   fp_waits_counts. They are the four owed since the frozen test data was lost and made again (three need the
+   original data of 1 December, one failed on the old code too): diagnose before changing anything.
+3. Level 2 run once, with his copy closed, from the landed copy's own check set (53 of 102 held; 22 not judged
+   because of the one-copy port).
+4. Small things the data does not hold yet: picture 02's last-record time and side-chat line, picture 06's group
+   titles. And 20 % of a core in the first window after a first read.
+5. The picture for the Hooks place (record tt2-0006), which waits for his yes.
+6. The swap of the installed program (`%LOCALAPPDATA%\session-tool\session-tool.exe`): his to order.
+7. Not built, by his rulings or for want of a way: opening a session in the app and a live trial of answer and stop
+   on a throwaway session (his word needed); the two small model parts of the assistant study.
+
+**Spent (counted by the sessions, not checked again here):** under the screen about 154.5 M and then about 25 M of
+a 45 M cap; the screens about 414 M (first sized at 205 M; the build session moved its own line to 425 M on his
+"dont stop keep going" and "continue onwards please").
+
+**How he wants it run (his words are in the records; look each up with `bash library/lookup.sh -f <id>`):**
+- r58-1007 code tests only, no reviewing session; he judges by opening the tool. r58-1014 nothing is bent to pass a
+  check. r58-1011 it must read anyone's Claude Code. r58-1012 the fourteen pictures. r58-1013 no questions put to
+  him. r58-1008 the mistake of the last build. The build session's records carry prefix tt2 (his findings on the
+  hooks row, the answer panel and files, the starters; "it shouldnt be this fucking complicated to do"; "6 hours for
+  a simple tool like this?? wtf"; "dont stop keep going"; "continue onwards please").
+- The cycle he forced, and the only one to use: one copy of the program, on port 7463; after units land, a plain
+  release build put in place of that copy and one line to him; one full closing run only, at the very end; units
+  started together wherever their files do not collide; a look at the live page is one short step on that same
+  copy; he hears only when what he can open has changed or something needs him. Give him no time estimate without
+  the usage windows in it: two were wrong by hours.
+- Coordinators run as Opus helpers of the top session (`research-tree/build/tool-repair/COORDINATOR-BRIEF.md` and its
+  twin for the screens; the gate wants kind `build` for a closing run). No hook holds a helper to its limit:
+  builders ran 1.3 to 2.8 times theirs; count at every hand-back with
+  `node research-tree/build/tools/tokens-self.mjs`.
+
+**Who holds what:** the build's own state is `research-tree/build/TOOL-SCREENS-STATE.md` (its last "Next") and
+`research-tree/build/TOOL-REPAIR-STATE.md`. The build session was local_1206027c-49b0-40b1-946c-1abefd75bf3b
+(tool-top2 and its successor in the same app session); its last report to him was the closing run. Uncommitted in
+the checkout and not this session's: four hand-backs under `research-tree/build/tool-screens/handback/` (ts-R1, ts-S12,
+ts-S22, ts-S4). Nothing under `C:\rust-work` is deleted; nothing is pushed.
+
+**First steps for whoever starts:** read this section, the closing run's hand-back and the screens state file's last
+"Next"; read the meter; start the program for him if he wants to look; then items 1 and 2 above as units side by
+side, a plain build onto 7463, and the closing run once.
