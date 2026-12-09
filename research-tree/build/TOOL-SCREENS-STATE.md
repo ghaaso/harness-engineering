@@ -840,3 +840,8 @@ of 24780); after its word, ts-S23 as D7's last Next gives it, its copy `C:/rust-
 **ts-P3 landed 03:58 UTC as 075c35a4** (u/ts-P3 ce208496, an empty commit: the rebuilt Wasm pair was byte-identical, stamp test 6 of 6; 0.41 M, limit 3).
 Program stands in `C:/rust-work/ts-P3-program/` (four exes); one line to "main" sent. Copy `C:/rust-work/units/ts-S23` brought forward to 075c35a4
 (fast-forward). Counted: **408.1 M** + D8's difference; ts-S23 waits for the top session's word that P3 runs on 7463.
+**P3 runs for the owner (top session, 03:59 UTC):** 24780 closed; `C:/rust-work/ts-P3-program/session-tool.exe --port 7463` as process 13016, lane 1,
+his real store (22 sessions, every starter recorded: 6 by him, 16 by a session, none not known). It is the owner's copy now: never stopped, its folder
+never touched. Meter 04:0x UTC: five-hour 40 %, week 98 %. **ts-S23 started 04:0x UTC** on the top session's word (run, Sonnet, limit 11 M, step 4.8,
+copy `C:/rust-work/units/ts-S23` at 075c35a4, folder target-ts-S0, lane 2 on port 7464, closed after; first one look at http://127.0.0.1:7463/ with
+Find opened from the head and by its key). Its hand-back goes to the top session. Rule: about 408.7 + 11 = 419.7 M of 425.
