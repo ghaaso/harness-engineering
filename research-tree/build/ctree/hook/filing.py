@@ -160,7 +160,7 @@ def _keyed(cfg, rec) -> dict:
         out["code"], out["text"] = 1, scrub(f"not filed: {type(x).__name__}: {str(x)[:300]}")
     out["ms"] = round((time.perf_counter() - t0) * 1000, 1)
     out["t"] = place._now()
-    head = f"[session tree] entry {rec['pid']} filed for place {rec['place']} (\"{scrub(str(rec['entry'].get('claim')))[:80]}\"): "
+    head = f"[session tree] your entry {rec['pid']} for place {rec['place']} (\"{scrub(str(rec['entry'].get('claim')))[:80]}\"): "
     out["say"] = head + out["text"] + ("\nChange it and file it again." if out["code"] else "")
     place._append(place._path(cfg, "filings.jsonl"), {"t": out["t"], "place": rec["place"], "commit": rec["commit"],
                                                       "commit_t": rec["commit_t"], "session": rec["session"],
