@@ -679,3 +679,12 @@ follows picture 04 in ts-S11; ts-S22 ran one check from a scratch script after a
   sessions, the scope whole; the page answers and its body no longer carries the class. The page itself not seen by
   the top session; ts-S23, the one closing run, looks at it first and then runs the suite, level 2 and the measures
   with its own copy in lane 2 on port 7464. Meter at 23:10: five-hour 67 % (reset 03:30 UTC), week 90 %.
+- 23:21 to 23:35 (8 December): D7 held ts-S23 at 88 % of the five-hour window. One short look at the owner's copy
+  (ts-L1, Sonnet, 1.94 M; `tool-screens/findings/L1-running-copy.md`): **the Now tree draws**, no console error; away,
+  refused calls, tokens and hand over open with real facts; one session reads "starter not known" with no line above
+  it ("orchestrate: session tool repair under the screen"); Find does not open at about 1000 px and its key does
+  nothing; the page redraws every few seconds and boxes shifted between two screenshots. Told to him.
+- 03:33 (9 December, clock read): the five-hour window reset (8 %); week 94 %; disk 81 GB free. Coordinator D8
+  started (Opus helper, limit 7 M): the three repairs from the look side by side; ts-P3 (the top session puts it on
+  port 7463); ts-S23, the one closing run, last. Screens counted about 391 M; the line 420 M. The week will likely
+  run out during this stretch; the order is the order of worth, and the state file is kept current for the reset.
