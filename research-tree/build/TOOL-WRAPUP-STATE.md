@@ -268,3 +268,49 @@ changes that the ts-W3 finisher named, and its invariant and its three cases are
 
 Order from here: the second ts-W3 finisher and a ts-W4 finisher side by side; ts-P4 once with all four units; ts-L2;
 the line to the top session, which starts the program on 7463; ts-S24 (limit 8 M) last.
+
+### The top session, 23:37 UTC (clock read): two rulings, and the order to a program he can open
+
+Read by the top session: the hand backs of ts-W3 (both finishers) and ts-W4 (its finisher).
+
+**Ruling on ts-W3, the line at 240 px.** At 240 px the closed box's line "Under it: 2 asking you" wraps and is drawn as
+two statements, "Under it: 2" and "asking you". The number is on the screen at that width; what fails is the test's
+reader, which expects the line in one statement. No mechanism is added to the picture or glue code to keep a wrapped
+line in one statement: that would be a mechanism added only so that a check passes, at a width no approved picture
+covers (the pictures are 1870 and 1000 px), which his word r58-1014 rules out. The test's note reader accepts the
+wrapped form, and only that form: a statement "Under it: N" directly followed by the statement "asking you". The
+asserted numbers stay as the second finisher's hand count at all three widths (own 2, notes 2, not on show 1,
+header 5). Listed for the owner as not repaired: at a window 240 px wide that line wraps onto two lines.
+
+**Ruling on ts-W4, reader `fp_convert` `every_fact_of_today_but_the_parent_is_unchanged_by_the_first_page`.** The
+two keys the unit adds to a session, `lastRecord` and `sideChats`, are facts the first page's reading puts on the
+session, of the same kind as `starter`, `status` and `word`, and picture 02 (r58-1012) asks for them. They are added
+to the test's list of first-page keys, with a comment naming picture 02. Nothing else in the test changes: every other
+fact of today must still be the same with and without the first page. The fields are not moved.
+
+**Order.** The two finishers side by side (each: its ruling above, fmt, clippy, its row's tests with nothing skipped,
+commit, land; the one that lands second merges `build` into its copy and runs its tests again). Then ts-P4 once with
+all four units. Then the line to the top session, which starts the program on 7463 for him. ts-L2 and ts-S24 are NOT
+started in this stage: the cap will not carry the closing run (about 53 M of 59 M by then, its limit 8 M), and the
+level run needs his copy closed. Both are put to him once he has the program.
+Counted at 23:35: coordinator and helpers about 35.8 M of 47 (D9's sum); the top session about 11.2 M.
+
+### Coordinator D9, 23:3x to 23:50 UTC: the two rulings carried out; D9 stops at its 12 M
+
+Meter 23:3x UTC: five-hour 48 %, week 16 %. Started side by side: "ts-W3 finisher three" and "ts-W4 finisher two"
+(build-invariant, Opus, limit 2 M each, each ruling quoted word for word).
+**ts-W3 landed 23:44 UTC** (u/ts-W3 4382d129; finisher three 0.87 M by its own count). The note reader of fp_waits_counts
+takes the line in one statement or in the one wrapped form only; own 2, notes 2, not on show 1, header 5 at 1870, 600
+and 240 px; reader (fp_starter, fp_oracle, fp_convert included), truth, glue test, clippy, fmt pass. Not repaired, for
+the owner: at a window 240 px wide "Under it: 2 asking you" wraps onto two lines.
+**ts-W4 landed 23:4x UTC, build head 9c43d43d** (u/ts-W4 512781d7; finisher two 1.19 M). fp_convert's list of
+first-page keys takes `lastRecord` and `sideChats` with a comment naming picture 02. A first landing met a conflict
+with ts-W2 in screen-tree.js and its test (23:39); merged keeping W2's width-based wrap and W4's side-chat line.
+Reader (none skipped), picture, screen-tree 13/13, screen-refused 10/10, clippy, fmt pass.
+Lander: the process ended 23:4x UTC on an lstat of `_ready/ts-W4` removed under it by a builder; started again 23:48.
+Copy `C:/rust-work/units/ts-P4` brought forward to 9c43d43d (fast-forward). Disk 126 GB free.
+Counted 23:50 UTC: D9 12.02 + W1 0.69 + W2 1.48 + W3 6.80 + 0.86 + 0.86 + 0.87 + W4 15.38 + 1.03 + 1.19 =
+**41.18 M of 47**. ts-P4 not started: D9 reached its 12 M limit first.
+**Next:** ts-P4 once (row `rust-plan/ts-P4.json`, its `needs` now met; copy at 9c43d43d; build, Sonnet, limit 3 M,
+step 6.1, target-ts-S0, the skills line R and N with wasm-note.md in the prompt, or the migration gate refuses it);
+then the line to "main" "ts-P4 stands at <commit>: start it on 7463". ts-L2 and ts-S24 wait for the owner (ruling 23:37).
