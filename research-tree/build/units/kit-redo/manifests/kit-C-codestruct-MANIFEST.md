@@ -1,0 +1,6 @@
+# C-codestruct manifest (fetched 2026-12-07, curl --ssl-no-revoke; text.txt by pdftotext -layout, named like the PDF)
+All PDFs start %PDF- and end %%EOF. Not read for meaning.
+
+- C8 C8-tip-slicing-survey/tip94.pdf, 649570 bytes. https://faculty.cc.gatech.edu/~harrold/6340/cs6340_fall2009/Readings/tip94.pdf . This is the CWI report CS-R9438 (1994) of F. Tip, "A Survey of Program Slicing Techniques"; the journal version is J. Programming Languages 1995. No licence line seen; a university course reading copy.
+- C9 C9-reps-graph-reachability/reps-tr1386-iisc.pdf, 278199 bytes: https://www.csa.iisc.ac.in/~deepakd/atc-common/reps-cfl-reachability-tr1386.pdf (Reps, TR1386, Univ. of Wisconsin, 1998). program-analysis-graph-umich.pdf, 139008 bytes: https://web.eecs.umich.edu/~ryanph/jhu/cs624/spring21/readings/program-analysis-graph.pdf (same title, author's version of the paper; the two files differ in layout). The author's own host https://www.cs.wisc.edu/wpis/papers/tr1386.pdf answered HTTP 202 with an empty body (looks like a bot challenge): not pursued; these are course-hosted copies. No licence line.
+- C10 C10-dependence-analysis-cmu15411/20-dep.pdf, 1331043 bytes: https://www.cs.cmu.edu/~15411/slides/20-dep.pdf . CMU 15-411 Compiler Design lecture "20 dep" (data dependence in arrays; 15-745 slides were not found). No licence line.

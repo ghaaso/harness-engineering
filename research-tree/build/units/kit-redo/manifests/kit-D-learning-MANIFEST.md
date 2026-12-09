@@ -1,0 +1,20 @@
+# D-learning manifest (fetched 2026-12-07, curl --ssl-no-revoke; text.txt by pdftotext -layout, named like the PDF). Not read for meaning.
+All PDFs start %PDF- and end %%EOF. Licence shown on MIT OCW pages: Creative Commons (BY-NC-SA, OCW terms).
+
+## Got
+- D1/D2 D1-2-zukerman-queueing/1307.2968.pdf, 2315233 bytes. https://arxiv.org/pdf/1307.2968 (v27, 15 Mar 2025). Licence line in text: "can be used for educational and research purposes" (Copyright M. Zukerman).
+- D1/D2 D1-2-gallager-6262/6_262_s_11_coursetextbookpdf.pdf, 8937404 bytes (whole draft 2nd ed. of Gallager's Discrete Stochastic Processes, 31 Jan 2011); mit6_262s11_chap06.pdf, 1117530 bytes (chapter 6, Markov processes with countable states; Jackson networks is its section 6.7); gallager-front-only.pdf, 215114 bytes (front matter). MIT OCW 6.262 Spring 2011, links in source.txt. CC (OCW).
+- D3 D3-gershwin-mse/pagesv-x.ps, 72929 bytes: only the front pages v-x (contents) of the book, https://web.mit.edu/manuf-sys/www/pagesv-x.ps. See "Not open".
+- D4 D4-6-mit2852-line_opt/line_opt.pdf, 1297384 bytes. D5 D4-6-mit2852-probability/probability.pdf, 1315241. D6 shi_a.pdf 5086134, shi_b.pdf 5254622, shi_c.pdf 10963174 (each in its own D4-6-mit2852-<name> folder, with the resource page saved as resource-page.html and the PDF link in source.txt). MIT OCW 2.852 Spring 2010.
+- D9 D9-crilly-cardoso-fixation/crilly-cardoso-2017.pdf, 2046911 bytes. Crilly and Cardoso, "Where next for research on fixation, inspiration and creativity in design?", Design Studies 50 (2017). TU Delft repository, record states CC BY; link in source.txt.
+- D10 D10-boyd-convex-optimization/bv_cvxbook.pdf, 7187113 bytes. Internet Archive copy of https://web.stanford.edu/~boyd/cvxbook/bv_cvxbook.pdf (the Stanford host did not connect, HTTP code 000). Authors' free whole-book PDF.
+- D15 D15-astrom-murray-fbs/fbs-limits_24Jul2020.pdf, 1571300 bytes (fundamental limits chapter); fbs-robperf_24Jul2020.pdf, 1619522 bytes (robust performance chapter). From https://www.cds.caltech.edu/~murray/books/AM08/pdf/ (listed on https://fbsbook.org/), authors' free chapter PDFs, 2nd edition, 24 Jul 2020.
+
+## Needs the owner / not open
+- D1a Kumar, "Re-entrant lines", Queueing Systems 13 (1993) 87-110, doi 10.1007/BF01158930, https://link.springer.com/article/10.1007/BF01158930 : Springer paywall; no author-page copy found. A third-party mirror exists (springerlink.bibliotecabuap.elogim.com) that is not a lawful open copy; not used. Needs the owner.
+- D1c (course notes on rework in production lines): no separate source fetched; D4-D6 MIT 2.852 notes and Gallager/Zukerman cover feedback networks.
+- D3 Gershwin, Manufacturing Systems Engineering (Prentice Hall 1994): https://web.mit.edu/manuf-sys/www/gershwin.book.html offers only front pages v-x as PostScript; out of print, "newly printed copies can be obtained from the author" (s.gershwin@comcast.net, http://home.comcast.net/~hierarchy/MSE/mse.html). Whole book not openly offered. Not open.
+- D11 Hopp and Spearman, Factory Physics (Waveland, 3rd ed.); Hopp, Supply Chain Science (McGraw-Hill 2008, Waveland ed.): publisher https://factoryphysics.com/supply-chain-science-1st-edition ; no open-access edition found; only unofficial copies on spam sites, not used. Not open.
+- D12 Pahl and Beitz, Engineering Design (Springer, 3rd ed. 2007): https://link.springer.com/doi/10.1007/978-1-84628-319-2 , subscription/purchase. An unverified PDF on a university site exists; not used. Not open.
+- D13 Menken and Keestra, An Introduction to Interdisciplinary Research (AUP 2016, 2nd ed. 2022): https://www.aup.nl/en/book/9789048531615/an-introduction-to-interdisciplinary-research , sold (EUR 23.99 eBook), not on OAPEN as far as found. A PhilArchive copy (https://philarchive.org/archive/MENAIT-4) has an unclear rights status; not downloaded. Not open (related open-access paper: Issues in Interdisciplinary Studies 40(1), 2022, not fetched).
+- D14 Repko, Interdisciplinary Research (SAGE): no open-access edition found; publisher SAGE, no page confirmed in search. Not open.

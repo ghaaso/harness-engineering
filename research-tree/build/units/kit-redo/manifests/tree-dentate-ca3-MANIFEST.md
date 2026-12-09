@@ -1,0 +1,5 @@
+| folder | title, authors, year | link | bytes of original | characters of text | date | licence line of the source | how got |
+|---|---|---|---|---|---|---|---|
+| oreilly-mcclelland-1994 | Hippocampal conjunctive encoding, storage, and recall: avoiding a trade-off, O'Reilly and McClelland, 1994 (Hippocampus) | https://ccnlab.org/papers/OReillyMcClelland94.pdf | 2593129 | 167438 | 2026-12-07 | author's copy on the CCN lab site; no licence stated; scanned layer, OCR-type text (check for errors) | curl; pdftotext -layout |
+| krotov-hopfield-2016 | Dense associative memory for pattern recognition, Krotov and Hopfield, 2016 (NeurIPS) | https://export.arxiv.org/pdf/1606.01164 | 957157 | 61074 | 2026-12-07 | arXiv preprint, licence not read | curl; pdftotext -layout |
+| scholarpedia-hopfield | Hopfield network (whole page incl. section 8 Dense Associative Memory), Scholarpedia | http://www.scholarpedia.org/article/Hopfield_network | 79248 | 40720 | 2026-12-07 | CC BY-NC-SA 3.0 (page footer) | curl of HTML, tags stripped |

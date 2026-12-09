@@ -215,3 +215,14 @@ department's" work. **Nothing is built. Nothing real has been run** except one s
 - **Tokens**: the caps of this round sum to 235 M, counted from 91.04 M of the top session's own total (cap line in
   the log: 326.0 M). Spent when this page was written: about 181 M, plus the five auditors running. Counter:
   `node <scratchpad>/count.mjs <Claude Code session ids>` in the project's transcript folder (once per message id).
+
+## 7. The owner's review of kit v2 (7 December 2026)
+
+- His words (verbatim in `docs/program/KIT-V2-DIAGNOSIS-2026-12-07.md`, section 0): the shipped architecture is "not
+  up to what I expected"; the genetics and chemistry research was "not properly utilized"; the design came out "so
+  generic and so simplistic" where he expected "none of the cons and very extreme high level of pros".
+- The diagnosis is that file; its picture is the page https://claude.ai/artifact/2zY96bJEo5yPXWuue4oB4W. In short: the
+  fields' principles are in kit v2, flattened to the forms a session can do today, which software already has; what
+  made them extreme (many, cheap, independent workers; a complete template; sizes) was filed as "does not hold for
+  sessions"; the published systems he first named were never read; eight causes in the order they happened. A reading
+  of the record: nothing run, no redesign. **Read it before any further design work on the kit.** Next is his word.
