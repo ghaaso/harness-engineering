@@ -1,0 +1,46 @@
+{
+ "phase": "screens step 2 wrap-up",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "skills": [
+  "R",
+  "N"
+ ],
+ "needs": [],
+ "unit": "ts-W3",
+ "parent": "r58-1007, r58-1011, r58-1012, r58-1014, r58-1008; wrap-up: research-tree/build/TOOL-WRAPUP-STATE.md",
+ "basis": "r57-0173; ts-R3 measured 5.78 M and 0.45 M",
+ "map": "research-tree/build/tool-screens/ts-S23/RESULTS.md (Suite) and the suite log in research-tree/build/tool-screens/ts-S23/; research-tree/build/TOOL-SCREENS-STATE.md Coordinator D8 (ts-R3 the starter repair); the fixture script in docs/program/monitor/round9/migration/checks/ (make-fixture.mjs)",
+ "expected_M": 5,
+ "limit_M": 6.5,
+ "srs_rows": [
+  "R-001",
+  "R-090"
+ ],
+ "kind": "build-invariant",
+ "model": "opus",
+ "plan_step": "5.9",
+ "note": "coordinator D9 (a helper of the top session), 2026-12-09: four tests fail on the joined head: fp_starter, fp_oracle, fp_convert (one difference of 64, the test-data entry whose id begins 1e12e9ae: reader not known, oracle recorded) and glue fp_waits_counts line 101 (left 1, right 3 at 1870). The cause of each written into the hand-back before anything changes; then the code repaired where the code is wrong, the frozen test data made again by its script where the data is stale. No test skipped, loosened or deleted (r58-1014)",
+ "files": [
+  "crates/reader/src/starter.rs, app_records.rs, snapshot.rs (the starter rule only, if the code is wrong)",
+  "crates/truth (the oracle rule, if it is stale)",
+  "the frozen fixture and oracle, made again by their script only",
+  "the code under glue fp_waits_counts (the header count), not the test",
+  "glue/tests/fp_waits_counts.rs: its words renewed from the approved pictures, every count kept (ruling of the top session 23:12 UTC, finisher only)"
+ ],
+ "neighbours": "ts-W4 adds reader fields in model.rs, snapshot.rs, convert.rs (last-record time, side chat, refusal group titles): touch only the starter rule; ts-W1, ts-W2 write glue/js and index.html.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked",
+  "cd docs/program/monitor/round9/rust && cargo test -p truth --locked",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked --test fp_waits_counts",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader -p truth -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "the four named tests pass unchanged; every other reader, truth and glue test passes",
+ "target": "C:/rust-work/target-ts-F1",
+ "copy": "C:/rust-work/units/ts-W3"
+}

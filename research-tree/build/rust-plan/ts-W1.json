@@ -1,0 +1,44 @@
+{
+ "phase": "screens step 2 wrap-up",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "skills": [
+  "R",
+  "N"
+ ],
+ "needs": [],
+ "unit": "ts-W1",
+ "parent": "r58-1007, r58-1011, r58-1012, r58-1014, r58-1008; wrap-up: research-tree/build/TOOL-WRAPUP-STATE.md",
+ "basis": "r57-0173; ts-R4 measured 1.22 M",
+ "map": "research-tree/build/tool-screens/ts-S23/RESULTS.md (Screens, the line on typing the address and reloading)",
+ "expected_M": 1.5,
+ "limit_M": 4,
+ "srs_rows": [
+  "R-001",
+  "R-002"
+ ],
+ "kind": "build",
+ "model": "sonnet",
+ "plan_step": "6.1",
+ "note": "coordinator D9 (a helper of the top session), 2026-12-09: a screen opened by its link (typed in the bar, or reloaded, with or without s=<session>) reads not known throughout; opened by the page controls it draws. It must draw its data the same way either way; not known only for what the data does not hold. Fail-first test on the page side (a link read before the data arrives, then the data arriving, draws the data)",
+ "files": [
+  "glue/js/screens.js (router, parse, the first draw after data)",
+  "glue/js/glue.js (where the data arrives and the screen is drawn, only that part)",
+  "app/src-tauri/front/index.html (only the start-up that reads the address, if the cause lies there)",
+  "glue/js screen tests (a new fail-first test)"
+ ],
+ "neighbours": "ts-W2 writes glue/js/screen-tree.js layout, crossings, treeHtml and the tree CSS in index.html; ts-W4 writes screen-tree.js box and html, screen-refused.js, picture screens tree.rs and refused.rs and reader fields; ts-W3 writes the reader starter rule and the frozen test data. Do not touch their functions.",
+ "tests": [
+  "node --test docs/program/monitor/round9/rust/glue/js/screens.test.mjs",
+  "node --test docs/program/monitor/round9/rust/glue/js/page-parses.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources"
+ ],
+ "oracle": "every screen opened by its link, reloaded, with and without a session, draws the same data as when opened by its control",
+ "target": "C:/rust-work/target-ts-F2",
+ "copy": "C:/rust-work/units/ts-W1"
+}
