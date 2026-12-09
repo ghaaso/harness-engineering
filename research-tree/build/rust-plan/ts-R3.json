@@ -1,0 +1,45 @@
+{
+ "unit": "ts-R3",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "parent": "tt2-0003, tt2-0012, tt2-0013; r58-1012, r58-1011, r58-1007, r58-1014, r58-1008",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "basis": "r57-0173; findings/L1-running-copy.md",
+ "skills": [
+  "R",
+  "N"
+ ],
+ "map": "research-tree/build/tool-screens/findings/L1-running-copy.md",
+ "needs": [
+  "ts-P2"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 4,
+ "srs_rows": [
+  "R-001",
+  "R-090"
+ ],
+ "note": "coordinator D8 (a helper of the top session), 2026-12-09 03:3x UTC: the look L1 found one session still read starter not known with no line above it: orchestrate: session tool repair under the screen (an app session started by another session with the app start tool, later the starter of helpers). The cause first from its own files and the app record, then the repair in the starter rule files",
+ "kind": "build-invariant",
+ "model": "opus",
+ "plan_step": "5.9",
+ "files": [
+  "crates/reader/src/starter.rs, app_records.rs, snapshot.rs, convert.rs (the starter rule only)",
+  "crates/truth/src/lib.rs where the rule is stated",
+  "reader tests with records laid out like this session"
+ ],
+ "neighbours": "ts-R4 (index.html head, glue/js); ts-R5 (picture layout, glue redraw). None touch the reader.",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p truth --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader -p truth --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "on records laid out like this session (app session started by another session with the app start tool) the starter is named; not known only where no source has it",
+ "target": "C:/rust-work/target-ts-F1",
+ "copy": "C:/rust-work/units/ts-R3"
+}

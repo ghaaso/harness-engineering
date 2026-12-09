@@ -1,0 +1,46 @@
+{
+ "unit": "ts-R5",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "parent": "tt2-0003, tt2-0012, tt2-0013; r58-1012, r58-1011, r58-1007, r58-1014, r58-1008",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "basis": "r57-0173; findings/L1-running-copy.md",
+ "skills": [
+  "R",
+  "N"
+ ],
+ "map": "research-tree/build/tool-screens/findings/L1-running-copy.md",
+ "needs": [
+  "ts-P2"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 4,
+ "srs_rows": [
+  "R-001",
+  "R-041"
+ ],
+ "note": "coordinator D8, 2026-12-09: the page redraws every few seconds and boxes shifted between two screenshots. Establish first whether boxes move when no data changed (R-041 floor 0 px); repair only if they do; if only new data moved them, say so and change nothing",
+ "kind": "build-invariant",
+ "model": "opus",
+ "plan_step": "5.9",
+ "files": [
+  "crates/picture/src/layout/*.rs, logic/page.rs (only if boxes move on unchanged data)",
+  "glue/js/glue.js refresh path (only if the redraw itself moves boxes)",
+  "a test: the same data laid out twice, and a refresh with no change, gives 0 px moved"
+ ],
+ "neighbours": "ts-R3 (reader); ts-R4 (index.html head rules and key handler)",
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources",
+  "node --test docs/program/monitor/round9/rust/glue/js/page-parses.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "a refresh with no changed data moves no box by any pixel; when only new data moved boxes, the hand-back says so with the measure and no code changes",
+ "target": "C:/rust-work/target-ts-F3",
+ "copy": "C:/rust-work/units/ts-R5"
+}

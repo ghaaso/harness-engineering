@@ -798,3 +798,16 @@ the Now tree draws and whether each screen opens from the head. One line to "mai
 figure sent to "main" (about 0.6 M per point this stretch, so 11 M is about 18 points and would reach 100 % mid-run). ts-S23 waits for
 03:30 UTC or the top session's word with the meter in view. P2's page: the top session reports its body without the class that
 emptied the stage; 25 sessions.
+
+### Coordinator D8 (a helper of the top session), from 03:33 UTC on 9 December
+
+Description "orchestrate: tool screens build D8"; counting `"tool screens build D8"`; limit 7 M. Line 420 M. Build head 9fdb4e1c; the owner's
+copy is P2 (process 24780, port 7463). The look `findings/L1-running-copy.md` (23:21 UTC... 04:21 local) found three things.
+Meter 03:33 UTC: five-hour 8 % (reset 08:30 UTC), week 94 % (reset 10 December 06:00 UTC; the owner said go on). Disk 81 GB, memory 9.8 GB.
+**Started 03:3x UTC from 9fdb4e1c, side by side** (rows `rust-plan/ts-R3.json`, `ts-R4.json`, `ts-R5.json`; copies by `kit-unit start`):
+- **ts-R3** starter of "orchestrate: session tool repair under the screen" (build-invariant, Opus, limit 4 M, step 5.9, folder target-ts-F1).
+- **ts-R4** Find reachable at 1000 px and its key (build, Sonnet, limit 4 M, step 6.1, folder target-ts-F2).
+- **ts-R5** boxes on a refresh with no new data, R-041 0 px; repair only if they move (build-invariant, Opus, limit 4 M, step 5.9, folder target-ts-F3).
+The first starts were refused by the migration gate: "a build start pointed at the Rust workspace must name its step of
+docs/program/monitor/round9/migration/PLAN.md ("step 1.2")"; started again with "PLAN.md step 5.9 / 6.1" written in that form.
+Rule: about 391 + D8 1.05 + 3 x 4 = 404 M; with P3 3 and S23 11: 418 M of 420.

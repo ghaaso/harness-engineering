@@ -1,0 +1,45 @@
+{
+ "unit": "ts-R4",
+ "phase": "screens step 2",
+ "level": "repair",
+ "lane": "Rust cargo",
+ "parent": "tt2-0003, tt2-0012, tt2-0013; r58-1012, r58-1011, r58-1007, r58-1014, r58-1008",
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-06"
+ ],
+ "basis": "r57-0173; findings/L1-running-copy.md",
+ "skills": [
+  "R",
+  "N"
+ ],
+ "map": "research-tree/build/tool-screens/findings/L1-running-copy.md",
+ "needs": [
+  "ts-P2"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 4,
+ "srs_rows": [
+  "R-001",
+  "R-002",
+  "R-006"
+ ],
+ "note": "coordinator D8, 2026-12-09: Find does not open at about 1000 px: its control (#jumpb in #right) has no size on screen and the key does nothing. The control reachable from the head at every width the pictures cover, the key opens it",
+ "kind": "build",
+ "model": "sonnet",
+ "plan_step": "6.1",
+ "files": [
+  "app/src-tauri/front/index.html (head rules at 1150 and 1000 px, the key handler)",
+  "glue/js screen and page tests"
+ ],
+ "neighbours": "ts-R3 (reader); ts-R5 (picture layout, glue redraw: may touch glue.js refresh code only)",
+ "tests": [
+  "node --test docs/program/monitor/round9/rust/glue/js/page-parses.test.mjs",
+  "node --test docs/program/monitor/round9/rust/glue/js/screen-now.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked -- --skip every_session_of_the_first_page_equals_the_oracle_on_the_fixture --skip the_programs_first_page_equals_the_oracle_for_every_session --skip every_starter_equals_the_oracle_on_the_fixture --skip the_header_count_is_the_sum_of_the_boxes_and_names_what_is_not_on_show --skip the_committed_stamp_matches_the_committed_sources"
+ ],
+ "oracle": "at 1000, 1150 and 1870 px the find control has a size inside the viewport in the head on Now and on each screen; the key opens find",
+ "target": "C:/rust-work/target-ts-F2",
+ "copy": "C:/rust-work/units/ts-R4"
+}
