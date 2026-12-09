@@ -13,7 +13,7 @@
   'use strict';
   var STYLE = '<style>.tx{max-width:1800px;margin:0 auto;padding:14px 24px;display:grid;grid-template-columns:minmax(0,1fr) 450px;gap:40px}' +
     '.tx .crumb{grid-column:1/-1;margin:0;font-size:15px}.tx .crumb button{background:none;border:0;color:#1d4ed8;font:inherit;cursor:pointer;padding:0}' +
-    '.tx .tw{overflow-x:auto;padding-bottom:8px}.tx .tc{position:relative}.tx svg.tl{position:absolute;left:0;top:0;overflow:visible}' +
+    '.tx .tw{overflow-x:auto;padding-bottom:8px}.tx .tc{position:relative;margin:0 auto}.tx svg.tl{position:absolute;left:0;top:0;overflow:visible}' +
     '.tx svg.tl path{fill:none;stroke:#9a9a94;stroke-width:1.5}.tx svg.tl path.dash{stroke-dasharray:4 4}.tx .lab{position:absolute;font-size:13px;color:#3a3f47;text-decoration:underline dotted}' +
     '.tx .tb{position:absolute;box-sizing:border-box;text-align:left;background:#fff;border:1px solid #dcd9d0;border-radius:8px;padding:16px 16px;font:inherit;color:inherit;cursor:pointer;overflow:hidden}' +
     '.tx .tb:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}.tx .tb.root{border:2px solid #3b5bdb;box-shadow:0 0 0 3px #fff,0 0 0 4px #3b5bdb}' +
@@ -30,7 +30,10 @@
     '.tx .why{margin:10px 0 0;min-height:1.3em}@media (max-width:1000px){.tx{grid-template-columns:1fr}}</style>';
   // the layout of the tree, in px: a box's width, the gap between columns, the room for the line beside a column, the
   // gap between two boxes of a column, and between the coordinator and the line to its sessions
-  var W = 330, GAP = 105, GUT = 24, LEFT = 40, VGAP = 56, BUS = 46, DROP = 36;
+  var W0 = 330, GAP0 = 105, GUT = 24, LEFT = 40, VGAP = 56, BUS = 46, DROP = 36;
+  // when the columns at that size do not fit the room the page gives the tree, they narrow to fit: the gap down to TIGHT, the
+  // box down to NARROW (below that the tree is wider than its room and scrolls); the room is the page's width less the panel
+  var TIGHT = 36, NARROW = 150, PANEL_W = 450, PAGE_MAX = 1800, PAD = 48, SIDE_GAP = 40, STACKS = 1000;
   var PANEL_FIXED = 6;   // when it last reported, its last report, when he last wrote, his last word, tokens, cap
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -66,21 +69,25 @@
   function continues(a, b) { return !!a && !!b && known(a.continued) && a.continued.says === 'Continued by ' + b.title.says; }
 
   // how tall a box is: its title wrapped at about 38 characters a line, and its fixed lines
-  function height(row) {
-    var lines = Math.max(1, Math.ceil(String(row.title.says || '').length / 38));
+  function height(row, w) {
+    var lines = Math.max(1, Math.ceil(String(row.title.says || '').length / Math.max(14, Math.floor(((w || W0) - 34) / 7.8))));
     return 32 + lines * 21 + 30 + 13 + 26 + 15 + 26 + 22;
   }
   // the tree laid out: { w, h, boxes: [{ i, x, y, w, h, root }], lines: [{ kind: 'start'|'continued', d: [[x, y], ...] }],
   // labels: [{ x, y, text }] }. Columns from the rows' order; the coordinator centred over them.
-  function layout(rows) {
+  function layout(rows, avail) {
     var out = { w: 0, h: 0, boxes: [], lines: [], labels: [] };
     if (!rows.length) return out;
     var cols = [];
     for (var i = 1; i < rows.length; i++) {
       if (i > 1 && cols.length && continues(rows[i - 1], rows[i])) cols[cols.length - 1].push(i); else cols.push([i]);
     }
+    var n = Math.max(1, cols.length), W = W0, GAP = GAP0;
+    if (avail && n > 1 && n * W + (n - 1) * GAP + LEFT * 2 > avail) {
+      GAP = TIGHT; W = Math.max(NARROW, Math.floor((avail - LEFT * 2 - (n - 1) * GAP) / n));
+    }
     var pitch = W + GAP, span = cols.length ? cols.length * W + (cols.length - 1) * GAP : W;
-    var rh = height(rows[0]), rx = LEFT + Math.max(0, (span - W) / 2), bus = rh + BUS, top = bus + DROP;
+    var rh = height(rows[0], W), rx = LEFT + Math.max(0, (span - W) / 2), bus = rh + BUS, top = bus + DROP;
     out.boxes.push({ i: 0, x: rx, y: 0, w: W, h: rh, root: true });
     var rc = rx + W / 2, bottom = rh;
     if (cols.length) out.lines.push({ kind: 'start', d: [[rc, rh], [rc, bus]] });
@@ -88,7 +95,7 @@
     cols.forEach(function (col, c) {
       var x = LEFT + c * pitch, cx = x + W / 2, y = top, prev = null;
       col.forEach(function (ri, k) {
-        var h = height(rows[ri]);
+        var h = height(rows[ri], W);
         out.boxes.push({ i: ri, x: x, y: y, w: W, h: h, root: false });
         if (k === 0) { out.lines.push({ kind: 'start', d: [[cx, bus], [cx, y]] }); lo = Math.min(lo, cx); hi = Math.max(hi, cx); }
         else {
@@ -146,8 +153,14 @@
       '<span class="br" title="' + esc(row.reason.says || '') + '">' + (b.root ? 'Your first message: ' : 'Its brief: ') + said(row.reason) + '</span>' +
       '<span class="br">' + said(row.continued) + '</span></button>';
   }
+  // the room the page gives the tree at a window width: beside the panel, or the whole width where the page stacks
+  function roomFor(width) {
+    if (!(width > 0)) return 0;
+    var inner = Math.min(width, PAGE_MAX) - PAD;
+    return width <= STACKS ? inner : inner - PANEL_W - SIDE_GAP;
+  }
   function treeHtml(p) {
-    var lay = layout(p.rows);
+    var lay = layout(p.rows, roomFor(win && win.innerWidth));
     var svg = '<svg class="tl" width="' + lay.w + '" height="' + lay.h + '" aria-hidden="true">' + lay.lines.map(function (ln) {
       return '<path class="' + (ln.kind === 'continued' ? 'dash' : 'solid') + '" d="M' + ln.d.map(function (q) { return q[0] + ' ' + q[1]; }).join(' L') + '"/>';
     }).join('') + '</svg>';
