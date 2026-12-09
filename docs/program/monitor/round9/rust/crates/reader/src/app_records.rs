@@ -118,6 +118,60 @@ impl AppIndex {
     }
 }
 
+/// One record per app session (R-091): records that carry the same app id (`sessionId`) are copies of one session, as
+/// when an earlier profile folder still holds the record the app wrote before it moved the session onto a new file.
+/// The copy written last (`lastActivityAt`; on a tie, the later in `records`) stands at its own place in the list; the
+/// files the other copies name (`cliSessionId`, `lastAssistantCliSessionId`, `priorCliSessionIds`), where it does not
+/// list them, are its earlier files, oldest copy first, before the ones it lists. A record with no app id stands as
+/// read. A copy left as a record of its own would claim the session's earlier file as a session of its own and hide
+/// that file from the session's `priorCliSessionIds` ([`AppIndex::new`]).
+#[must_use]
+pub fn one_per_session(records: &[AppRecord]) -> Vec<AppRecord> {
+    let mut copies: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (at, record) in records.iter().enumerate() {
+        if !record.local.is_empty() {
+            copies.entry(record.local.as_str()).or_default().push(at);
+        }
+    }
+    let mut out = Vec::with_capacity(records.len());
+    for (at, record) in records.iter().enumerate() {
+        let Some(group) = copies.get(record.local.as_str()) else {
+            out.push(record.clone());
+            continue;
+        };
+        let mut by_age: Vec<usize> = group.clone();
+        by_age.sort_by(|a, b| {
+            let activity = |k: &usize| records.get(*k).map_or(0.0, |r| r.last_activity_ms);
+            crate::js::cmp_num(activity(a), activity(b)).then(a.cmp(b))
+        });
+        if by_age.last() != Some(&at) {
+            continue;
+        }
+        let mut kept = record.clone();
+        let mut earlier: Vec<String> = Vec::new();
+        for copy in by_age
+            .iter()
+            .filter(|k| **k != at)
+            .filter_map(|k| records.get(*k))
+        {
+            let named = copy
+                .prior_cli
+                .iter()
+                .chain([&copy.cli, &copy.last_cli])
+                .filter(|id| !id.is_empty());
+            for id in named {
+                if *id != kept.cli && !kept.prior_cli.contains(id) && !earlier.contains(id) {
+                    earlier.push(id.clone());
+                }
+            }
+        }
+        earlier.append(&mut kept.prior_cli);
+        kept.prior_cli = earlier;
+        out.push(kept);
+    }
+    out
+}
+
 /// Every profile's `claude-code-sessions` folder under `local_app_data/Claude-Data`, found by walking the profiles of
 /// whoever runs it, never by this PC's profile name (R-052). Sorted by name; a folder that cannot be listed gives none.
 pub fn record_folders(local_app_data: &Path) -> Vec<PathBuf> {
