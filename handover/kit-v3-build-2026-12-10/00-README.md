@@ -15,6 +15,17 @@ Everything named here is on the branch `bilal/build`.
 have been run by Claude Code as shipped; and the numbers the design could not know (section 6) have been read from
 those runs.
 
+**What you need, all of it here or public.** This branch of the repository. A Rust toolchain (kit v1 is a Cargo
+workspace). Your own Claude Code plan: the pipeline spends model tokens against it. The texts for the reading in part
+B: every one public, listed with its address and a one-line fetch command in
+[01-reading-sources.md](01-reading-sources.md). Nothing has to be asked of anyone.
+
+**What is yours to decide**, without checking back: the branch you work on (your own, cut from `bilal/build`; `main`
+takes pieces by pull request, as [OWNERS.json](../../OWNERS.json) says); where the code goes (suggested: new crates in
+the `harness-kit/rust/` workspace, so they can use v1's crates directly); which programming languages the map handles
+first; the codebases and jobs (part G says how to choose them); your budget; and whether either of the two parts in
+section 8 gets an adversarial review. Where this page leaves something open it says so and gives a starting value.
+
 ## 1. How Bilal wants it built
 
 His words of 9 December 2026, unedited. They outrank this page.
@@ -33,8 +44,8 @@ What follows from them for this build:
 
 1. **Build all of it first.** The whole pipeline runs for the first time when every part exists (section 5).
 2. **Each part is checked by its own tests only**, written with the part. No run of the whole after a small step.
-3. **No regular reviews.** An adversarial review is for a specific part that could cause significant damage, and he
-   decides it then. The two parts that qualify are named in section 8.
+3. **No regular reviews.** An adversarial review is only for a specific part that could cause significant damage.
+   The two parts that qualify are named in section 8.
 4. **After the first whole run, work backwards** from the result to the first stage that goes wrong, and repair there
    (section 6).
 
@@ -68,7 +79,7 @@ The picture: [kit-redesign.png](../../harness-kit-v3/diagram/kit-redesign.png).
 
 Kit v1 is in [harness-kit/](../../harness-kit/README.md), Rust, under `harness-kit/rust/`. It holds sessions to routes
 and limits; it does not run a job. The table is taken from the v2 document, which says of it "to be confirmed by
-whoever built v1": confirm each row before leaning on it.
+whoever built v1": check each row against the code in `harness-kit/rust/crates/` before leaning on it.
 
 | v3 needs | v1 has |
 |---|---|
@@ -109,17 +120,36 @@ Done when: every other part compiles against these forms as stubs, and the forms
 The two decisions that carry the hardest step, how the work is cut into independent places (D113) and how the places
 are found (D114), rest on a partial reading of the code-structure material. The design says so itself (its section
 15) and Bilal called that reading essential on 9 December. One reader with a fresh window reads that material whole
-and judges the two decisions again. This is reading by the one who decides, not a review. The texts are listed in
-[SOURCES-INDEX-KIT.md](../../research-tree/build/units/kit-redo/SOURCES-INDEX-KIT.md) and the design's section 15 says
-which lines were read; the source texts themselves are not in the repository (size and licences): ask Bilal for the
-folder.
+and judges the two decisions again. This is reading by the one who decides, not a review.
+
+Every text is public. [01-reading-sources.md](01-reading-sources.md) lists each with its address (all 24 answered on
+10 December 2026), one command that fetches them all, and which lines the design session already read. Two files of
+that field are in the repository and are read first: [LANE-C.md](../../research-tree/build/units/kit-speed/arch/LANE-C.md)
+(section A: the field's principles) and [AUDIT-C.md](../../research-tree/build/units/kit-speed/arch/audit/AUDIT-C.md)
+(section 3: what the field teaches that would change the design).
+
+The reading has five questions to answer. They were set by the stage before the design
+([TRANSFER.md](../../research-tree/build/units/kit-redo/TRANSFER.md), section 9):
+
+1. Can a program, from the code alone, find every change that spans a border: for a place and a kind of change, the
+   other places that must agree? How complete is it, and which links stay invisible (links made at run time, names
+   built from strings, configuration)? An over-report is safe; a miss is not.
+2. How large is the over-report? If what a program must count as "may be affected" is commonly a large share of the
+   code, the template swallows the job and the cut gives little.
+3. How sure is "this change stays inside its body" on typed code, and on code without types?
+4. Along which edges is distance counted when more of the code is opened to a place (who calls, who reads what
+   another writes, what changed together), and what does the reachability over them cost?
+5. Which units cannot be cut at all (parts that depend on each other in a ring)? They are one place by nature.
+
+No reading gives how often changes span borders on real jobs: that comes from the first whole run.
 
 It must also settle one thing the design leaves open: **the rule by which a program cuts code into places.** The
 design says "by a fixed rule" and that the size of a piece is to be measured (D119), and names no rule. Until the
 reading settles it, keep the rule a setting of the map. A starting value, mine and not the design's: one top-level
 definition per place, a file without definitions as one place.
 
-Done when: a short amendment to D113 and D114 exists, or the words "they stand", with the lines read.
+Done when: an answer to each of the five questions exists with the lines it rests on, and with it a short amendment
+to D113 and D114, or the words "they stand". The judgment is the reader's: no one else has to pass it.
 
 ### C. The worker and its prefix (D111, D112)
 
@@ -186,11 +216,18 @@ state.
 
 ### G. The jobs and the paired comparison
 
-A set of real jobs on copies of codebases, Bilal's and others that are not his, each with a request, a fixed base
-and a check that decides pass. The same jobs run by Claude Code as shipped, each at least twice, recorded in the same
-form: tokens in four kinds, elapsed time, faults found after the hand-back. And the read-out that walks a finished
-job back from the hand-back to the scan (section 6). Which codebases: not decided here; they must have tests (the
-design sends a codebase without tests to one long session, D124).
+A set of real jobs on copies of codebases, each with a request, a fixed base and a check that decides pass. The same
+jobs run by Claude Code as shipped, each at least twice, recorded in the same form: tokens in four kinds, elapsed
+time, faults found after the hand-back. And the read-out that walks a finished job back from the hand-back to the
+scan (section 6).
+
+You choose the codebases and the jobs; nothing has to be supplied. What the choice must meet: every codebase has
+tests that run (the design sends a codebase without tests to one long session, D124); at least two codebases, by
+different teams and of different sizes, since the kit has to hold on code it was not shaped on; jobs of different
+widths, from a handful of places to many. Open-source codebases are fine. A way to make a job without writing one (a
+suggestion of this page, not the design's): take a past change from the codebase's own history. The base is the
+commit before it, the request is its issue or its description, and the check is the tests that change added or
+altered, together with the suite that passed before it.
 
 Done when: a job replays from its base on a fresh copy, and one shipped-session run of it is on file.
 
@@ -266,7 +303,7 @@ bad number means (its section 11):
 
 | if the run shows | then |
 |---|---|
-| no shared read from the cache in any worker form, or a request's fixed load that cannot be made small | the prefix part falls, and the saving in tokens with it: stop and tell Bilal |
+| no shared read from the cache in any worker form, or a request's fixed load that cannot be made small | the prefix part (D112) falls, and with it the saving in what the meter charges. What remains is that decision's first alternative: each worker is handed its own text, fresh. Build on with that, and write it at the top of the build's result |
 | a one-request worker costs no less per landed place than a short session, or more than about half the places still answer "I need" after one widening | the worker becomes a short session per place (v2's worker); the rest stands |
 | more than about a third of the places send the template back in the first generation, or generations do not settle within three | independence cannot be made first; what remains is one session with readers |
 | model looks miss nearly all of what programs do not test | only codebases with strong tests qualify |
@@ -290,8 +327,10 @@ things up ([TRANSFER.md](../../research-tree/build/units/kit-redo/TRANSFER.md) l
 ## 8. The only two parts that could do real damage
 
 The step that writes into a person's files (part F), and the control program's stop at the usage meter's line
-(part E): during the design round the meter was seen to move 43 points in ten minutes. These are the only candidates
-for an adversarial review, and Bilal decides when they exist. Nothing else is reviewed.
+(part E): during the design round the meter was seen to move 43 points in ten minutes. No review is planned, of
+these or of anything else. His ruling keeps adversarial review for parts like these two, so whether either gets one
+once it is built is your call; nothing else qualifies. Either way their own tests, the "done when" lines of parts E
+and F, are what protects them.
 
 ## 9. Rough size
 
@@ -310,6 +349,7 @@ budget and way of working are yours to set.
 | v2, for comparison | [harness-kit-v2/ARCHITECTURE.md](../../harness-kit-v2/ARCHITECTURE.md) |
 | how each field's mechanisms carry into the kit | [TRANSFER.md](../../research-tree/build/units/kit-redo/TRANSFER.md) |
 | kit v1 and its rules for sessions that start helpers | [harness-kit/README.md](../../harness-kit/README.md), [ORCHESTRATION.md](../../harness-kit/ORCHESTRATION.md) |
+| the texts for the reading in part B, with addresses and the fetch command | [01-reading-sources.md](01-reading-sources.md), [01-reading-sources.tsv](01-reading-sources.tsv) |
 | the plan's own record, with Bilal's words | [KIT-V3-BUILD-STATE.md](../../research-tree/build/KIT-V3-BUILD-STATE.md) |
 | who has which branches and paths | [OWNERS.json](../../OWNERS.json) |
 
@@ -318,5 +358,6 @@ budget and way of working are yours to set.
 Written on 10 December 2026 by one Claude session on Bilal's PC. It read the v3 design in full. It compared v2 by its
 outline, its diagram and v3's own comparison section, and did not read v2 in full. It did not read the field texts,
 the transfer file or the code of kit v1; the table in section 3 is v2's. The order of parts, the "done when" lines
-and the starting value for the cut rule are this session's, drawn from the design's text. Nothing on this page was
-tried.
+and the starting value for the cut rule are this session's, drawn from the design's text. The 24 addresses of the
+reading's texts were checked on 10 December 2026 and all answered with the sizes listed; the fetch command was
+checked to read its list, and was not run to the end. Nothing else on this page was tried.

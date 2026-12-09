@@ -133,3 +133,14 @@ The plan, written for her as a reader who has seen none of this: `handover/kit-v
 (parts A to L are the units of the table above, without unit codes; it adds the "done when" line of each part, the
 table of what each bad number of the first whole run means, and a starting value for the cut rule, marked as this
 session's). Committed and pushed on `bilal/build` by session 0a4f6d29. The repository is public.
+
+His word after seeing that the plan sent her to him for the reading's texts (10 December 2026, verbatim):
+
+> she shouldnt have to ask me for anything bro
+
+Done on it: the hand-over now carries `01-reading-sources.md` and `.tsv` (the 24 public texts of the code-structure
+field with addresses, each answered that day, and one fetch command) and the five questions the reading answers
+(from `units/kit-redo/TRANSFER.md` section 9). Every point that was left to him is hers to settle and says so: the
+branch, where the code goes, the languages, the codebases and jobs, the budget, and whether either of the two parts
+that could do damage is reviewed. If no shared prefix is read from the cache, the plan names what remains (D112's
+first alternative) and says to build on.
