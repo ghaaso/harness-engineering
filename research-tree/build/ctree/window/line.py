@@ -8,7 +8,8 @@ transcript (a helper's from its own file under `<session>/subagents/`). At or pa
 the hand-over, as kit v1's `kit-window-ceiling` does (RULES.md K7): for a main session, writing the note file
 (`note`), committing (git status, diff, log, show, add, commit, rev-parse; cd) and filing through the store's command
 (`<cli> file <path>`, 2.8's form, or `echo '<json>' | <cli> file`;
-the entry file itself must be written before the line); a helper may only return its result (every tool refused). Each act past the line is
+the entry file a Write outside the clone `root` holding one JSON object
+with the `file` command's fields and an entry kind); a helper may only return its result (every tool refused). Each act past the line is
 one line of `<log_dir>/line.jsonl`; `crossed(log_dir, session)` is what the relay reads.
 """
 from __future__ import annotations
@@ -66,6 +67,29 @@ def _same(p, note, cwd):
     return os.path.realpath(os.path.join(cwd or "/", p)) == os.path.realpath(note)
 
 
+def entry_fields():
+    """The `file` command's fields (hook/place.py's own set; imported late so the host can import this module)."""
+    from hook.place import ALLOWED
+    return ALLOWED
+
+
+def _entry_ok(ti, root):
+    """A Write of one entry for 2.8's filing form: outside the clone, one JSON object, fields the `file` command takes,
+    a kind the gate takes."""
+    p = ti.get("file_path")
+    if not p or not root or not os.path.isabs(p):
+        return False
+    r, f = os.path.realpath(root), os.path.realpath(p)
+    if f == r or f.startswith(r.rstrip(os.sep) + os.sep):
+        return False
+    try:
+        d = json.loads(ti.get("content") or "")
+    except ValueError:
+        return False
+    from lookup import ENTRY_KINDS
+    return isinstance(d, dict) and d.get("kind") in ENTRY_KINDS and set(d) <= entry_fields()
+
+
 def _command_ok(cmd, cli):
     if not isinstance(cmd, str) or not cmd.strip():
         return False
@@ -79,13 +103,14 @@ def _command_ok(cmd, cli):
     return all(_OK.match(s.strip()) for s in _SEG.split(cmd) if s.strip())
 
 
-def allowed(ev, note, cli=None, helper=False):
+def allowed(ev, note, cli=None, helper=False, root=None):
     """Whether the call is part of the hand-over."""
     if helper:
         return False
     tool, ti = ev.get("tool_name"), ev.get("tool_input") or {}
     if tool in WRITE_TOOLS:
-        return _same(ti.get("file_path") or ti.get("notebook_path"), note, ev.get("cwd"))
+        return _same(ti.get("file_path") or ti.get("notebook_path"), note, ev.get("cwd")) or \
+            (tool == "Write" and _entry_ok(ti, root))
     if tool == "Bash":
         return _command_ok(ti.get("command"), cli)
     return False
@@ -103,7 +128,7 @@ def reason(w, ln, note, helper):
             "3. stop: end your turn with a one-line summary. A program starts a fresh window with the hand-over packet.")
 
 
-def gate(ev, cfg, log_dir, cli=None, now=None):
+def gate(ev, cfg, log_dir, cli=None, now=None, root=None):
     """(past the line, the hook's output or None). `cfg`: {"main", "helper", "note"}; missing lines are LINE's."""
     helper = bool(ev.get("agent_id"))
     kind = "helper" if helper else "main"
@@ -112,7 +137,7 @@ def gate(ev, cfg, log_dir, cli=None, now=None):
     if w is None or w < ln:
         return False, None
     note = (cfg or {}).get("note")
-    ok = allowed(ev, note, cli, helper)
+    ok = allowed(ev, note, cli, helper, root)
     rec = {"t": (now or dt.datetime.now(dt.timezone.utc)).isoformat(timespec="milliseconds"),
            "session": ev.get("session_id"), "agent": ev.get("agent_id"), "kind": kind, "window": w, "line": ln,
            "tool": ev.get("tool_name"), "allowed": ok}

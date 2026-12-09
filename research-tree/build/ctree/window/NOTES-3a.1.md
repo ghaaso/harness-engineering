@@ -123,8 +123,7 @@ Counted per call as input + cache read + cache creation + output, one usage per 
 2. *Exactly at the line counts as past it* (K7: "past its window line"; `>=`).
 3. *The hand-over acts* (K7's list, for this build): the note file, git status/diff/log/show/add/commit/rev-parse and `cd`
    (no redirection, substitution or here-document; anything chained must be one of these), and the store's `file`
-   command alone (2.8's `<cli> file <path>` or the stdin form). The entry file of 2.8's form must be written before the
-   line: Write is allowed for the note only. A helper may only return (K7: "writes its result ... and returns"; here
+   command alone (2.8's `<cli> file <path>` or the stdin form), and the entry file of that form (choice 9). A helper may only return (K7: "writes its result ... and returns"; here
    its final message is its result).
 4. *The note's form* is three keys, one line each, 1,500 characters at most (D8 point 6 "the session adds what only it
    knows"); a note out of form is left out, not repaired.
@@ -135,6 +134,7 @@ Counted per call as input + cache read + cache creation + output, one usage per 
 7. *The compact arm's count is the threshold, not the point of compaction*: the platform cannot compact inside a call,
    so the nearest honest setting is the threshold at 133,532, compacting at the first call boundary past it.
 8. *The line arm widens PreToolUse to every tool*; stock and compact keep stage 2's matcher.
+9. *Past the line a Write passes as an entry file for 2.8's filing form* (unit ct-line-entry) when its path is outside the clone (`Config.root`, resolved) and its content is one JSON object whose fields are a subset of `hook/place.py`'s `ALLOWED` (imported) with a `kind` in `lookup.ENTRY_KINDS` (the gate's list); any other Write stays denied, and each act is logged in `line.jsonl` as before.
 
 ## Not yet known
 

@@ -263,7 +263,7 @@ def _handle(ev, cfg, rec, deliver, now, store, environ):
     checkable = name == "PreToolUse" and (tool in WRITE_TOOLS or tool == "Bash")
     if cfg.line and name == "PreToolUse":                        # the line (3a.1): past it only the hand-over runs
         from window.line import gate
-        past, out = gate(ev, cfg.line, cfg.log_dir, cli=cfg.cli if cfg.arm else None, now=now)
+        past, out = gate(ev, cfg.line, cfg.log_dir, cli=cfg.cli if cfg.arm else None, now=now, root=cfg.root)
         if past:
             rec["refused"] = "line" if out else None
             return out, None

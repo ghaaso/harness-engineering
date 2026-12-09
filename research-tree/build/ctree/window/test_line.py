@@ -192,3 +192,48 @@ def test_the_hook_refuses_past_the_line_before_any_lookup(tmp_path, monkeypatch)
     off = Config(root=root, map=mp, store=st, log_dir=str(tmp_path / "log2"))
     out = handle(ev_, off, deliver=Spy())
     assert "permissionDecision" not in (out or {}).get("hookSpecificOutput", {})
+
+
+# ---- 2.8's filing form past the line: the entry file (unit ct-line-entry)
+
+ENTRY = {"kind": "finding", "claim": "slugify cuts at 40", "body": "rule 4", "places": ["textkit.py"]}
+
+
+def entry_ev(tmp_path, path, content):
+    t = write(tmp_path / "t.jsonl", [usage(0, 5000, 0)])
+    (tmp_path / "clone").mkdir(exist_ok=True)
+    return ev(tmp_path, "Write", {"file_path": str(path), "content": content}, t)
+
+
+@pytest.mark.parametrize("where,content,ok", [
+    ("out", json.dumps(ENTRY), True),
+    ("out", json.dumps(dict(ENTRY, supersedes=["e1"], because="newer")), True),
+    ("in", json.dumps(ENTRY), False),                                      # an entry file inside the clone
+    ("out", "step: x\nnext: y\n", False),                                  # not JSON
+    ("out", json.dumps([ENTRY]), False),                                   # not one object
+    ("out", json.dumps(dict(ENTRY, kind="essay")), False),                 # a kind the gate refuses
+    ("out", json.dumps({"claim": "no kind"}), False),                      # no kind
+    ("out", json.dumps(dict(ENTRY, script="rm x")), False),                # a field the file command does not take
+    ("out", json.dumps({"name": "pkg", "version": "1"}), False),           # a JSON file that is not an entry
+])
+def test_past_the_line_an_entry_file_outside_the_clone_may_be_written(tmp_path, where, content, ok):
+    """Wrong versions caught: any Write outside the clone (a non-entry file passes); any JSON with a kind (fields the
+    file command refuses); the entry check without the place check (a JSON file inside the clone passes)."""
+    path = (tmp_path / "scratch" / "e1.json") if where == "out" else (tmp_path / "clone" / "e1.json")
+    past, out = line.gate(entry_ev(tmp_path, path, content), cfg(tmp_path), str(tmp_path / "log"),
+                          root=str(tmp_path / "clone"))
+    assert past and (out is None) == ok
+    assert records(tmp_path)[-1]["allowed"] == ok and records(tmp_path)[-1]["tool"] == "Write"
+
+
+def test_an_entry_file_needs_the_clone_known(tmp_path):
+    """Wrong version caught: with no root every path counts as outside the clone."""
+    past, out = line.gate(entry_ev(tmp_path, tmp_path / "scratch" / "e1.json", json.dumps(ENTRY)), cfg(tmp_path),
+                          str(tmp_path / "log"))
+    assert past and out is not None
+
+
+def test_the_entry_fields_are_the_file_commands_own():
+    """Wrong version caught: a copied field list that drifts from hook/place.py's."""
+    from hook import place
+    assert line.entry_fields() is place.ALLOWED
