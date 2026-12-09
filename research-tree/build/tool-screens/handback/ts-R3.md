@@ -12,3 +12,11 @@ Tests: two new tests in fp_starters.rs fail on the old code; one starter.rs unit
 Left: fmt, the row's tests, clippy, commit, ready file.
 
 Refusals: none. Tokens: 5.49 M, over the 4 M limit.
+
+## Finisher (coordinator D8's finisher, 2026-12-09)
+
+- fmt: four lines rewrapped by `cargo fmt --all`; check clean after. No code changed.
+- Row's tests in the copy: reader all pass (the two fail-first tests in fp_starters.rs and the starter.rs unit test among them); truth 28 pass; clippy `-D warnings` clean.
+- Commit bac1c57c on `u/ts-R3`. Landed on `build` at a6fe28ed (pre 70d101cc), lander check_all passed in 144 s; no conflict.
+- Left: none. Refusals: none. Rests on the owner's set-up: no; the tests use records laid out like his session, not his store.
+- Tokens (finisher): 0.41 M.

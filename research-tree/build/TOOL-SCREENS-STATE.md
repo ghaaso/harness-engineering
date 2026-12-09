@@ -830,3 +830,10 @@ Meter 03:45 UTC: five-hour 31 %, week **97 %**. **ts-R3 finisher started 03:4x U
 commit, land). Row `ts-P3.json` written (needs ts-R3, ts-R4). Counted: 391 + D8 3.03 + R4 1.22 + R5 4.32 + R3 5.78 = **405.4 M**; finisher 2 and P3 3:
 410.4 M; **ts-S23's 11 M would make 421.4 M, over the 420 M line: it waits for the top session's word.**
 **The top session's word 03:5x UTC:** the line moves to **425 M**; ts-S23 may start after ts-P3 stands and the top session has put it on port 7463.
+**ts-R3 landed 03:52 UTC as a6fe28ed** (u/ts-R3 bac1c57c, by the finisher). Meter 03:52 UTC: five-hour 35 %, week 97 %. Build head a6fe28ed carries
+ts-R3 and ts-R4. **ts-P3 next** (row `ts-P3.json`, copy `C:/rust-work/units/ts-P3` by `kit-unit start`, build, Sonnet, limit 3 M, folder target-ts-S0).
+ts-R3 finisher 0.45 M (fmt rewrapped four places; reader, truth 28, clippy clean; lander check 144 s). **ts-P3 started 03:5x UTC** (build, Sonnet,
+limit 3 M, copy from a6fe28ed, folder target-ts-S0; disk 65 GB, memory 8.3 GB). Counted: 391 + D8 4.88 + R4 1.22 + R5 4.32 + R3 5.78 + finisher 0.45
+= **407.7 M**; with P3 3: 410.7; with S23 11: 421.7 M of 425.
+**Next if D8 stops:** see `_landed/ts-P3`, one line to "main" (the top session puts `C:/rust-work/ts-P3-program/session-tool.exe` on 7463 in place
+of 24780); after its word, ts-S23 as D7's last Next gives it, its copy `C:/rust-work/units/ts-S23` first brought forward to the landed head (merge build).
