@@ -30,8 +30,10 @@ def main():
     t = time.perf_counter()
     cfg = Config.load(os.environ["CTREE_HOOK_CONFIG"])
     if cfg.arm == "tested":      # 2.8: filings left pending by an earlier server go back on the background line
-        from hook.filing import resume
-        resume(cfg)
+        from hook import filing
+        from store.upkeep import idle
+        filing.IDLE = lambda: idle(cfg)      # 3a.2: upkeep when the background line has nothing else to do
+        filing.resume(cfg)
     for p in filter(None, (cfg.map, cfg.tree)):   # the first event should not pay for the index
         con = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
         try:
