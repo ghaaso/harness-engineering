@@ -16,9 +16,15 @@ reviewing session of any kind; nothing is bent to pass a check (r58-1014); nothi
 
 ## The cap, computed (nothing new is asked of him for it)
 
-Cap 35 M tokens
+Cap 35 M tokens (until his word below)
 
-- 31 M for the coordinator and its helpers: what the two lines already running leave. Screens: line 425 M, counted
+**His word on the cap, unedited (2026-12-09, typed to the top session, answering "cap: add 7 M tokens so the three
+small missing fields are built in this round too?"): "Yes, add 7 M".** So ts-W4 is in this round, and the sums below
+read 38 M for the coordinator and its helpers where they say 31 M, and 42 M for the whole where they say 35 M.
+
+Cap 42 M tokens
+
+- 31 M (now 38 M) for the coordinator and its helpers: what the two lines already running leave. Screens: line 425 M, counted
   about 414 M (the state file's 408.7 M before the closing run, the closing run's 5.6 M) = 11 M. Under the screen: cap
   45 M, counted about 25 M = 20 M. Both figures are the sessions' own counts, not counted again here.
 - 4 M for this top session, which the fan-out gate counts and the old lines did not (about 25 messages at about
@@ -89,3 +95,29 @@ Counted: D9 0.91 M. Sum against 31 M: 0.91 M (no helper started).
 from step 1 (W1, W2, W3 side by side), rows `rust-plan/ts-W1.json` to `ts-W3.json` still to be written in the form of
 `ts-R4.json`, copies from `build` at 075c35a4 by `kit-unit start`, one lander process (`LAND_ROW_ONLY=1 node
 research-tree/build/tools/lander.mjs run --copies C:/rust-work/units --log C:/rust-work/units/_lander-run.log --poll 15`).
+
+### The top session, 22:25 to 22:31 UTC (clock read): the stall, measured, and what the start rule rests on
+
+Coordinator D9 handed back with nothing started (above). Read again by the top session, nothing stopped or deleted:
+- Memory free 1.0 GB at 22:25, 5.3 GB at 22:29, 2.1 GB at 22:31; committed 62.1 of 64.1 GB at 22:25, 55.4 of 63.1 GB
+  at 22:31. Holders: the WSL machine (vmmemWSL, 10 GB; distro `mydriver-test` running, `docker-desktop` stopped), an
+  Android emulator started from PowerShell at 22:20:26 and started again at 22:27:54 (3 to 5 GB), two Java processes
+  (1.3 and 1.4 GB), OneDrive 2 GB. None is this build's.
+- Disk C free: 23 GB at 22:19 (df), 12.5 GB at 22:25, 10.1 GB at 22:29, 9.9 GB at 22:31. The page file is managed by
+  Windows and stood at 33.8 GB allocated at 22:25 (32.0 GB at 22:29, 4.4 GB of it in use): it grew when memory ran
+  out. What took the other 2.6 GB between 22:25 and 22:31 is not known (not the temp folder: 0.1 GB).
+- Docker's data disk is 138.6 GB, last written 3 December; 50.5 GiB was free inside it on 24 November (not measured
+  today: Docker is stopped). It returns space only by compaction: Docker quit, WSL shut down, an elevated step.
+- The start rule, with its basis: 20 GB free before a cargo start = about 10 GB for the job (estimated from the last
+  wave, where three units in three build folders and a release build took the disk from 81 to 65 GB; with one shared
+  build folder less, not measured) + the 10.5 GB the page file took in two minutes today. Memory: 4 GB free.
+- So every unit of this wrap-up builds in ONE shared build folder (`C:/rust-work/target-ts-S0`, warm at 075c35a4 from
+  the last closing run), one cargo run at a time through the cargo lane; page-side units run their node tests side by
+  side. This replaces "target-ts-F1, F2, F3" in the line on warm folders above.
+
+**Waiting on the owner** (put to him at 22:3x UTC): the other job on the PC and the disk. Nothing of the wrap-up has
+run. Counted: D9 0.91 M; the top session not counted (the creep gate read 2.3 M for the whole session at 22:21).
+
+**Next, when 20 GB of disk and 4 GB of memory are free:** send coordinator D9 one message (it resumes with what it has
+read): the cap is 38 M for it and its helpers, ts-W4 is in the round beside ts-W1 to ts-W3 where its files allow, one
+shared build folder, then the order above.
