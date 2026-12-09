@@ -35,9 +35,17 @@ from store.jsonl import is_binding
 BACKGROUND = False      # the resident server sets it: the landing then runs in a thread, after the reply
 PROMPT = """[session tree] Place {place} is committed ({short}). Before you go on, file what the next session needs to know about it: one claim per entry, one line each, the detail in `body`. File what you checked or decided, not what you hope.
 
-  echo '{{"kind": "finding", "claim": "one line", "body": "the detail", "places": ["path/or/folder/"], "handles": [["ident", "a_name"]], "trace": ["path/file.py#span-id"]}}' | {cli} file
+Write each entry with your Write tool as one JSON object in a file of its own outside the repository (your scratchpad will do), like this:
 
-kind is one of: decision, finding, dead_end, open_question, convention, fact, defect, trap. `places` and `trace` must name files or folders of this repository. An entry that is refused, or that contradicts one already held, is answered here: change it and file it again; to answer a contradiction add "supersedes": [ids] with "because": "...", or "differs": [ids] when both stand. {cli} show <id> prints one entry by its id."""
+  {{"kind": "finding", "claim": "one line", "body": "the detail", "places": ["path/or/folder/"], "handles": [["ident", "a_name"]], "trace": ["path/file.py#span-id"]}}
+
+then file it with this command alone on its line, with the file's full path:
+
+  {cli} file /full/path/to/entry.json
+
+kind is one of: decision, finding, dead_end, open_question, convention, fact, defect, trap. `places` and `trace` must name files or folders of this repository. The answer comes with the command or with one of your next steps. An entry that is refused, or that contradicts one already held, is answered with what to change: change it and file it again; to answer a contradiction add "supersedes": [ids] with "because": "...", or "differs": [ids] when both stand. To see one entry by its id:
+
+  {cli} show <id>"""
 ALLOWED = {"kind", "claim", "body", "places", "body_only", "handles", "trace", "not_when", "supersedes", "differs",
            "because", "slug"}
 
