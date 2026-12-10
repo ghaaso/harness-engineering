@@ -340,3 +340,70 @@ then the line to "main" "ts-P4 stands at <commit>: start it on 7463". ts-L2 and 
 - **Not repaired, for him:** at a window 240 px wide the line "Under it: 2 asking you" wraps onto two lines.
 - Unchanged from the brief's last section: the picture for the Hooks place, the swap of the installed program, a live
   trial of answer and stop, the assistant study's two model parts.
+
+### The top session, 05:40 UTC on 10 December (clock read): his word on the cap; the closing run
+
+**His word, unedited (2026-12-10, typed to the top session, answering "cap: add 10 M tokens for the one closing run and
+this round's records?"): "Yes, add 10 M".** The whole line is 69 M (59 + 10).
+
+Cap 69 M tokens
+
+Read 05:39 UTC: his copy answers 200 on port 7463; the landing head is e82ee016. The five-hour window of the earlier
+figures reset at 02:30 UTC.
+Order: ts-S24 once (build, Sonnet, limit 8 M, expected about 6 M, step 4.8; its own program in lane 2 on port 7464,
+closed after; his copy on 7463 looked at once and never stopped); then this round's records through the journal tool;
+then the commit. ts-L2 is not started (it needs his copy closed and his word).
+
+**ts-S24 started 05:4x UTC** (clock read 05:41 before the start). Row `rust-plan/ts-S24.json`; copy
+`C:/rust-work/units/ts-S24` by `kit-unit start` at e82ee016; counting `"tool screens ts-S24"`. A first start as kind
+build was refused by the migration gate, quoted: "migration gate (start, r57-0082): step 4.8 runs as run (PLAN.md), not
+as build." (the line "a gate refuses run" in the units table above was true of ts-S17, not of this step). Started again
+as kind run, Sonnet, limit 7.5 M (not 8, to keep the sum under the cap after the second meter reading), stop at 7 M.
+Meter 05:42 UTC: five-hour 74 % (resets 07:30 UTC), week 40 % and Fable week 53 % (both reset 06:00 UTC). The creep
+gate read 60.9 M for the whole at the start: 60.9 + 7.5 = 68.4 M of 69.
+It changes nothing in the code, builds no program (it starts `C:/rust-work/ts-P4-program/session-tool.exe` a second
+time on port 7464, lane 2, and closes it), does not start level 2, and writes `tool-screens/ts-S24/RESULTS.md` step by
+step and `tool-screens/handback/ts-S24.md`.
+**Next (whoever resumes):** read that hand back; count it; write the round's records (draft of the first four in the
+top session's scratchpad, `records-wrapup.json`; if it is gone, they are: his three words on the cap; the three rulings
+on out-of-date tests; what landed, with commits and tokens; the mistake of the late count and the top session's own
+cost) plus one for the closing run, through `node tools/journal.mjs` (dry run, then `--append`); commit by explicit
+paths; tell him what the run found.
+
+### The top session, 06:1x UTC on 10 December (clock read 06:11): the closing run is made; the wrap-up stops at the cap
+
+**ts-S24 ran 05:43 to 06:11 UTC and changed nothing** (6.95 M counted, limit 7.5). Results
+`tool-screens/ts-S24/RESULTS.md` (with `shots/` and `texts/`), hand back `tool-screens/handback/ts-S24.md`.
+- Suite on e82ee016: fmt and clippy pass; cargo tests 1,349 passed, 1 failed (server
+  `live::a_hook_line_arrives_within_20_ms`, 43.95 ms against 20 ms while the run's own node and browser work shared
+  the processor; alone it passes); the four tests of ts-W3 pass; node page and screen tests 170 of 170.
+- Migration tests: 15 of 16 files pass, each run to its end (pages.test.mjs 29 of 29 in 818 s; the earlier assertion
+  failure was not reproduced). attach.test.mjs fails 2 of 2: its program
+  `C:/rust-work/target-l2-gate-3/release/session-tool.exe` is not on the machine. Level 2 not started.
+- Screens on the test data (its own copy on port 7464, process 4168, closed; 7463 untouched): opened by its link a
+  screen reads the same as by the page's controls at 1870 and 1000 px (ts-W1 holds); the tree with six children is
+  not cut sideways at either width (ts-W2 holds). The line under each refused-calls group title is there.
+- **Differences from the pictures it lists:** on the tree screen no last-record time and no side-chat line were seen
+  (ts-W4's two lines), no "continued by" boxes, box text clipped at the box edge, the head without the project chip,
+  the search box and the Now pill; no control on the first page leads to the question screen, the stop screen or the
+  picture's tree; layer + and - changed nothing and a Find hit did not open the tree in its drive (not confirmed in a
+  real window). Pictures 03, 04, 07 to 10 and 14 were compared by text counts only; picture 06 not line by line.
+- The Tokens line "the fullest is at 6555 % of its cap" on his copy: one root's tree tokens (393.3 M, cache reads
+  included) over the cap quoted from its own brief (6 M). The arithmetic is right; whether that cap counts the same
+  thing is doubtful. Not repaired.
+- A second copy of the program stays up only with `SESSION_TOOL_WINDOW=background` beside `SESSION_TOOL_LANE=2`.
+
+**Read by the top session at 06:11 UTC:** the data of his copy on 7463 holds `lastRecord` and `sideChats` on 41
+entries each (one read "recorded" from a line of its file). One try to open a tree screen on his copy in the app's
+browser did not reach it (the open tab stayed on the Tokens screen), so the two lines are **not seen on his screen by
+anyone**: either they are drawn only where the data holds them and the test data does not, or they do not draw. Not
+looked into: the cap is reached.
+
+**Counted:** the gate's 60.9 M at the run's start + 6.95 M + the top session's messages since = about 68.9 M of 69 M.
+Records of the round: five, added through the journal tool in the commit that carries this section (ids in its
+message). Nothing more starts under this cap.
+
+**What is left, each waiting for his word:** finding why the tree's two lines were not seen, and the other
+differences above; ts-L2 (his copy closed about 20 minutes; attach.test.mjs needs its program built again first);
+joining `build` (e82ee016, local) into `bilal/build`; the picture for the Hooks place; the swap of the installed
+program; a live trial of answer and stop; the assistant study's two model parts.
