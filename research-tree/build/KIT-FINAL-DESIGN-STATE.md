@@ -834,3 +834,97 @@ Meter read 2026-12-10 09:14 UTC: five-hour 52 % (reset 12:30 UTC), weekly 14 % a
 file, the six `briefs/KIT-FINAL-*.md`, `units/kit-final/`, the decision record, `harness-kit-final/` and the day's
 journal file of prefix kf1. The planning session put it to this session's judgment (441 files of the round sat only
 in the working tree); nothing is pushed, which stays his word.
+
+**The commit: 38b22efe on `bilal/build`, 432 files, local only.** The commit check asked first for records that name
+the round's result documents (274 were named by none). Seven records were added through the journal tool (input
+`units/kit-final/records-kf1-b.json`): kf1-0400 the final design (a hypothesis, designed only), kf1-0106 the blocks
+by state, kf1-0107 the cost of writing the design, kf1-0701 to kf1-0704 where the files of steps 1 to 4 are, each
+listing its files. The two longest lines pass the library's length guide (a warning of the tool, not a refusal).
+
+**Step 5 done 2026-12-10 09:30 UTC: the comparison is written** (one Opus session, 4.40 M tokens, 25 messages; limit
+8 M). Files under `units/kit-final/compare/`: `COMPARISON.md` (30 KB), `FOR-THE-OWNER.md` (690 words, read whole by
+this session), `PAGE-SPEC.md`, `HANDBACK.md`. Its answer to his two questions, in its words: "Are we improving? On
+paper, yes. In results, nobody knows yet. Only the first kit has ever run." and "Are we on pace for extreme gains?
+Not yet. Every measured number we have is from November". What it rests on: v3 traced 103 of 876 mechanisms and
+kept law, condition and size in 5; the final design uses 397 of 558 blocks and at most 246 of those state all three
+(an upper bound: counted from the index rows, not decision by decision); the speed ceiling has not moved between
+the three designs (the same law, about 3.2 to 4 times at four at once; 13 to 40 times needs about fifty requests at
+once, untried); kit v1's best measured gain is on a part of the work (the test suite, about five times, one set of
+runs). Its own weakest statements: what v1 and v2 carry is a reading, not a count; "the same ceiling" puts one
+value of the unspreadable share into all three designs; the ceiling beside v1's test suite is not like for like.
+
+**A fault the comparison saw in the decision record, listed and not repaired** (CLAUDE.md rule 8: it changes no
+decision): in section 12 of the record the column on kit v2 is wrong against v2's own text in at least four places
+(what spans, memory, enforcement, a session's life); the join had not opened v2's architecture. The places are in
+`compare/HANDBACK.md`. The comparison itself reads v2 from v2's own files. Whoever next edits the record corrects
+those four cells from that list.
+
+**The design gate held the first start of the page builder (09:19 UTC)**: a brief that names a design skill must
+name the owner's table of design skills (fp1-0003) and carry its case line. The brief now does both (the picture
+case: ux-designer with three of its references, the two look-up tables of ui-ux-pro-max, web-design-guidelines, and
+Impeccable's critique rubric, distill and craft floor read from its directory and applied to the builder's own
+screenshots, the way he accepted on 1 December, fp1-0004). This session's own first reading of the table had left
+out the look-up tables and the case line.
+
+**Run A done 09:48 UTC: the picture and the page of the final design** (one Sonnet builder; 7.32 M tokens in 37
+messages against a limit of 6 M and 3.5 M expected: the reading of the skills and the looks at its own screenshots
+cost more than this session had priced). Under `docs/program/hypotheses/kit-final/`: `build-diagram.mjs`,
+`kit-final.svg`, `kit-final.drawio`, `kit-final.png` (copies in `harness-kit-final/diagram/`), `build-page.mjs`,
+`steps-data.mjs`, `kit-final-design.html` (83 KB), its preview file, `shots/`, `HANDBACK-A.md`. The picture: twenty
+steps in six lanes drawn in three rows, seven loops, six places where work waits, the side roads, the three limits
+never traded. The page: the standing first, the job as seven stages that open, then the words in their order, then
+the whole picture. This session looked at the first screen at 1870 px and at the picture, read the page's text and
+every label of the picture, searched it for paths, ids and links (none), and published it as a private page for
+him at 09:49 UTC: https://claude.ai/artifact/JcANjX7BbvhQkhkNNaa1qB . Weak, by the builder's own account: the
+picture is 2340 px wide and scrolls sideways on the page (a button fits it to the width); some arrows cross at the
+right margin; the draw.io file was checked as text only, not opened in draw.io.
+
+**Run B started 09:48 UTC** (the page of the comparison; one Sonnet builder in the background, limit 4 M).
+
+**The count at 09:49 UTC.** The round itself: 351.1 M (helpers 324.7 M in 99 helpers, this session 26.4 M). On the
+gate's count: about 417 M of 435 M; 18 M is left: run B 3 to 7, this session about 3; it ends near 425 M.
+
+Meter read 2026-12-10 09:48 UTC: five-hour 56 % (reset 12:30 UTC), weekly 15 % all models and 22 % Fable.
+
+**Run B done 09:51 UTC: the page of the comparison** (one Sonnet builder, 2.12 M tokens in 22 messages; limit 4 M).
+`docs/program/hypotheses/kit-final/kit-versions-compared.html` (26 KB), its preview, `build-compare.mjs`,
+`shots/compare-*.png`, `HANDBACK-B.md`. The page: the verdict first; the four kits as four nodes on one line that
+open; the seven measures, one band each, every statement marked measured, derived or not known; what each kit
+carries of the research as bars, each against its own total; the five measurements in order and what would end the
+design. This session looked at its first screen at 1870 px, read the page whole (no path, id or link in it) and
+published it as a private page for him: https://claude.ai/artifact/NusBJqsPWy8gimmNAcJtyY . Weak, by the
+builder's own account: the open kit panel leaves its right half empty; two of the five steps say their short line
+twice; the small notes are quiet at his screen size. A gap against the table of design skills: this builder did not
+open the look-up table of guidelines (it reused run A's look, and run A had loaded it).
+
+### The round is done (2026-12-10 09:55 UTC)
+
+**What exists.** The final design: the decision record (thirty decisions), the architecture for the implementer,
+the picture (draw.io file, SVG, PNG), one line for each of the 558 mechanisms, and a page for him. The comparison
+of kit v1, v2, v3 and the final design on the seven measures, with its page; it says plainly that it compares
+designs, since nothing after v1 has run. Both pages are published privately to him. Everything is a design and a
+hypothesis: nothing was built, run or tested in this round, and he has not passed the design.
+
+**Records.** kf1-0001, kf1-0100 to kf1-0107, kf1-0400, kf1-0600, kf1-0601, kf1-0700 to kf1-0704, and four more for
+step 5 and the pages (input `units/kit-final/records-kf1-c.json`).
+
+**Commits, local only, on `bilal/build`:** 38b22efe (steps 1 to 4) and one more for step 5, the picture and the
+pages. Nothing is pushed; a push and a pull request are his word.
+
+**The count at 09:52 UTC.** The round itself: 354.7 M (helpers 326.7 M in 99 helpers, this session 28.0 M). On the
+gate's count: about 420 M of the 435 M cap. Steps 4 and 5 with the pages: the design 35.0 M, the comparison 4.4 M,
+the picture and the two pages 9.4 M.
+
+**Left open, listed and not done (none changes a decision):**
+1. He has not looked at the pages or passed the design.
+2. The plan for his teammate is to be written again from the final design (the task's last line; told to him in
+   the closing report).
+3. Section 12 of the decision record misstates kit v2 in at least four cells; the places are in
+   `units/kit-final/compare/HANDBACK.md`.
+4. The picture is wide and some of its arrows cross at the right margin; the draw.io file was not opened in
+   draw.io.
+5. What nobody read: the texts behind the eight partial accounts (the safety check stopped their readers), and the
+   rest listed under step 3 above.
+6. Every measurement needs his word. The comparison's order: the splitting program over past changes (no tokens);
+   a few dozen requests on the platform's facts (under a million tokens); how often one request writes its piece
+   right; one job at widths 1, 2, 4 and 8; then paired against plain Claude Code.

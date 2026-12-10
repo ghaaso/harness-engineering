@@ -3,6 +3,12 @@
 Kind build, model Sonnet. Two runs use this brief: run A (the picture and the page of the final design, sections 3
 and 4) and run B (the page of the comparison, section 5). The message that starts you says which run you are.
 
+Design case: picture
+
+The owner's table of design skills (record fp1-0003, his word of 24 November, enforced since 1 December by record
+fp1-0002) holds for both runs: each is a picture and a page drawn for his look. Section 2 names what the table gives
+this case and how each skill is loaded.
+
 Deliverable: `docs/program/hypotheses/kit-final/` (the picture's generator, the picture as SVG, draw.io file and PNG, the two pages, their screenshots) and a copy of the picture under `harness-kit-final/diagram/`
 
 R = `C:\Users\User\Documents\projects\harness-engineering`. Every path below is under R unless it starts with a drive.
@@ -65,11 +71,18 @@ What follows from them for both pages (the coordinating session's reading, lower
   pieces of about 1350 px, since a tall image read whole is shrunk until its text is unreadable; a phone width by an
   iframe in a small harness file). Node v24 is on the path; Python is not.
 - The design skills (his word of 24 November: "Use these skills to build it set them up for your helpers"; the table
-  in `docs/program/monitor/NEXT-ROUND-8.md` section 5). From `C:\Users\User\.claude\skills\`, read and follow:
-  `ux-designer/SKILL.md` with its references `04-visual-design.md`, `05-information-architecture.md` and
-  `18-data-visualization.md`; `web-design-guidelines/SKILL.md` as the checklist while you draw; and on your own
-  screenshots before you hand back, `impeccable/reference/critique-rubric.md`, `distill.md` and `craft-floor.md`.
-  Nothing else of those directories is read; no script in them is run, no `npx`, nothing is downloaded.
+  is record fp1-0003, `docs/program/monitor/NEXT-ROUND-8.md` section 5, and its case here is the picture case). Load
+  each with the Read tool, from `C:\Users\User\.claude\skills\`, before you draw, and follow it:
+  - `ux-designer/SKILL.md`, with its references `04-visual-design.md`, `05-information-architecture.md` and
+    `18-data-visualization.md`;
+  - `ui-ux-pro-max/data/ux-guidelines.csv` and `ui-ux-pro-max/data/charts.csv`, as a look-up of guidelines and chart
+    types only (never its style catalogue; its search scripts are not run);
+  - `web-design-guidelines/SKILL.md`, the checklist while you draw;
+  - Impeccable, on your own screenshots before you hand back: `impeccable/reference/critique-rubric.md`, `distill.md`
+    and `craft-floor.md` (the skill itself loads only at the owner's own call; reading these three and applying them
+    is the way he accepted on 1 December, record fp1-0004).
+  Nothing else of those directories is read; no script in them is run, no `npx`, nothing is downloaded. Your
+  hand-back says which of them you loaded and one thing each changed in what you drew.
 
 ## 3. Run A: the picture
 

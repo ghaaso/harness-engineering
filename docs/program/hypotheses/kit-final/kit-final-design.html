@@ -1,0 +1,817 @@
+<title>Kit Final Design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#f6f8fb;--surface:#ffffff;--ink:#1b2430;--ink2:#3f4a58;--ink3:#566170;--line:#d3dbe5;--line2:#e4e9f0;--accent:#2f5f9e;--accent-ink:#1f4672;--accent-tint:#e6eef8;--model:#9a6208;--model-ink:#6b4305;--model-tint:#fcecc8;--person:#3d7d4f;--person-ink:#245234;--person-tint:#e2f1e5;--queue:#c2185b;--loop:#6a3d9a;--grey-tint:#eceff3;
+--font:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+--t-sm:13px;--t-base:16px;--t-md:18px;--t-lead:21px;--t-lg:26px;--t-xl:40px;
+--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:72px;--r:8px}
+body{background:var(--bg);color:var(--ink)}
+.kf{background:var(--bg);color:var(--ink);font:var(--t-base)/1.55 var(--font);padding-block:var(--s6) var(--s8);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));-webkit-text-size-adjust:100%}
+.kf *{box-sizing:border-box}
+.in{max-width:1560px;margin-inline:auto}
+.kf h1{font-size:var(--t-xl);line-height:1.12;margin:0 0 var(--s3);font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.kf h2{font-size:var(--t-lg);line-height:1.2;margin:var(--s8) 0 var(--s4);font-weight:700;text-wrap:balance}
+.kf h3{font-size:var(--t-md);line-height:1.25;margin:0;font-weight:700;text-wrap:balance}
+.kf h4{font-size:var(--t-base);line-height:1.3;margin:0 0 var(--s2);font-weight:700;display:flex;gap:var(--s2);align-items:flex-start}
+.kf p{margin:0 0 var(--s3);max-width:65ch}
+.lead{font-size:var(--t-lead);line-height:1.4;max-width:46ch;margin-bottom:var(--s4)!important;color:var(--ink)}
+.standing{display:flex;gap:var(--s3);align-items:flex-start;flex-wrap:wrap;background:var(--surface);border:1.5px solid var(--ink3);border-radius:var(--r);padding:var(--s3) var(--s4);max-width:82ch}
+.standing p{margin:0;max-width:66ch}
+.chip{display:inline-block;font-size:var(--t-sm);line-height:1.2;font-weight:600;padding:3px 10px;border-radius:999px;border:1.5px solid;white-space:nowrap}
+.k-design{background:var(--grey-tint);border-color:#8a94a0;color:#2c3642}
+.k-derived{background:#fff;border-color:var(--accent);color:var(--accent-ink)}
+.k-unknown{background:#fff;border:1.5px dashed #5b6673;color:#36404c}
+.k-measured{background:var(--ink);border-color:var(--ink);color:#fff}
+.kf .legend{display:grid;gap:var(--s2);margin:var(--s5) 0 0;font-size:var(--t-sm);color:var(--ink2)}
+.kf .legend .lg{max-width:none;margin:0;display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center}
+.row{display:flex;align-items:stretch;list-style:none;padding:0;margin:var(--s5) 0 var(--s2)}
+.row .cell{flex:1 1 0;min-width:0;display:flex}
+.row .arr{flex:0 0 30px;display:grid;place-items:center;color:var(--ink3)}
+.stage{appearance:none;font:inherit;color:var(--ink);text-align:left;width:100%;background:var(--surface);border:1.5px solid var(--line);border-radius:var(--r);padding:var(--s3) var(--s3) var(--s3);cursor:pointer;display:flex;flex-direction:column;gap:var(--s1);min-width:0}
+.stage:hover{border-color:var(--accent)}
+.stage[aria-expanded="true"]{border-color:var(--accent);background:var(--accent-tint);box-shadow:inset 0 0 0 1px var(--accent)}
+.stage:focus-visible,.band:focus-visible,.fit:focus-visible,.pic:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.sname{font-weight:700;font-size:var(--t-base);line-height:1.25;text-wrap:balance}
+.ssub{font-size:var(--t-sm);color:var(--ink3)}
+.sqs{display:flex;gap:var(--s1);margin-top:var(--s1);flex-wrap:wrap}
+.sq{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 4px;border-radius:4px;font-size:12px;font-weight:700;border:1.5px solid;flex:none;line-height:1}
+.sq.program{background:var(--accent-tint);border-color:var(--accent);color:var(--accent-ink)}
+.sq.model{background:var(--model-tint);border-color:var(--model);color:var(--model-ink)}
+.sq.person{background:var(--person-tint);border-color:var(--person);color:var(--person-ink)}
+.stage[aria-expanded="true"] .sq.program{background:#fff}
+.band{appearance:none;font:inherit;color:var(--ink2);text-align:left;width:100%;background:transparent;border:1px dashed var(--line);border-radius:var(--r);padding:var(--s2) var(--s3);cursor:pointer;display:flex;gap:var(--s3);flex-wrap:wrap;align-items:baseline;font-size:14px}
+.band b{color:var(--ink);font-weight:600}
+.band:hover{border-color:var(--accent)}
+.band[aria-expanded="true"]{background:var(--accent-tint);border-style:solid;border-color:var(--accent)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s5);margin-top:var(--s3)}
+.phead{display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap;margin-bottom:var(--s3)}
+.words{font-size:var(--t-md);color:var(--ink);max-width:70ch!important;margin-bottom:var(--s4)!important}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:var(--s5) var(--s6)}
+.step{min-width:0}
+.does{color:var(--ink);margin-bottom:var(--s2)!important}
+.io{display:grid;grid-template-columns:max-content 1fr;gap:var(--s1) var(--s3);margin:0 0 var(--s2);font-size:14px;color:var(--ink2)}
+.io dt{font-weight:600;color:var(--ink3)}
+.io dd{margin:0;min-width:0}
+.note{display:flex;gap:var(--s2);align-items:flex-start;font-size:14px;color:var(--ink2);margin:0 0 var(--s2)!important}
+.note>span:last-child{min-width:0}
+.mk-loop{flex:none;width:24px;height:0;margin-top:10px;border-top:2.5px dashed var(--loop)}
+.mk-queue{flex:none;display:flex;gap:2px;margin-top:3px}
+.mk-queue i{display:block;width:5px;height:15px;background:var(--queue)}
+.plain{margin:0;padding-left:1.1em;max-width:60ch}
+.plain li{margin-bottom:var(--s1)}
+.fields{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4);margin:0}
+.fields div{min-width:0}
+.fields dt{font-weight:700;margin-bottom:2px}
+.fields dd{margin:0;color:var(--ink2);max-width:60ch}
+.kn{list-style:none;margin:0;padding:0;display:grid;gap:var(--s4)}
+.kn li{display:grid;grid-template-columns:175px minmax(0,1fr);gap:var(--s4);align-items:start}
+.kn li p{margin:0}
+.kn .chipcol{padding-top:2px}
+.plainlist{margin:0;padding-left:1.2em;max-width:65ch}
+.plainlist li{margin-bottom:var(--s3)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s7)}
+.cols>div{min-width:0}
+.cols h2{margin-top:var(--s8)}
+.picbar{display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap;margin-bottom:var(--s3)}
+.picbar p{margin:0}
+.fit{appearance:none;font:inherit;font-size:14px;font-weight:600;color:var(--accent-ink);background:var(--surface);border:1.5px solid var(--accent);border-radius:var(--r);padding:var(--s2) var(--s4);cursor:pointer;min-height:36px}
+.fit:hover{background:var(--accent-tint)}
+.pic{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:var(--r)}
+.pic svg{display:block}
+.pic.fitted svg{width:100%;height:auto}
+@media (max-width:1100px){.row{flex-wrap:wrap;gap:var(--s2)}.row .cell{flex:1 1 200px}.row .arr{display:none}.cols{grid-template-columns:1fr;gap:0}}
+@media (max-width:700px){.row .cell{flex:1 1 150px}.kf h1{font-size:30px}.lead{font-size:var(--t-md)}.kn li{grid-template-columns:1fr;gap:var(--s2)}.panel{padding:var(--s4)}.kf h2{margin-top:var(--s7)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+<div class="kf"><div class="in">
+<header>
+<h1>The kit’s final design</h1>
+<p class="lead">Programs do the deciding and the checking. A model is asked only in small single requests with no tools, on text a program prepared, and whatever it writes is a proposal.</p>
+<div class="standing"><span class="chip k-design">design: not built or run</span><p><b>This is a design and a hypothesis.</b> Nothing of it is built, run or tested, and you have not yet passed it. The final design is finished as a design.</p></div>
+</header>
+
+<nav aria-label="The stages of one job">
+<ol class="row">
+<li class="cell"><button type="button" class="stage" data-stage="setup" aria-expanded="true" aria-controls="p-setup">
+  <span class="sname">Set up, choose the way</span><span class="ssub">steps 1 to 3</span>
+  <span class="sqs" aria-label="who does each step"><span class="sq person" title="the person">1</span><span class="sq program" title="a program">2</span><span class="sq program" title="a program">3</span></span></button></li><li class="arr" aria-hidden="true"><svg width="26" height="14" viewBox="0 0 26 14"><path d="M1 7h21M16 2l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+<li class="cell"><button type="button" class="stage" data-stage="name" aria-expanded="false" aria-controls="p-name">
+  <span class="sname">Name places, agree the text</span><span class="ssub">steps 4 to 6</span>
+  <span class="sqs" aria-label="who does each step"><span class="sq model" title="a model request">4</span><span class="sq model" title="a model request">5</span><span class="sq program" title="a program">6</span></span></button></li><li class="arr" aria-hidden="true"><svg width="26" height="14" viewBox="0 0 26 14"><path d="M1 7h21M16 2l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+<li class="cell"><button type="button" class="stage" data-stage="cut" aria-expanded="false" aria-controls="p-cut">
+  <span class="sname">Cut and plan</span><span class="ssub">steps 7 to 9</span>
+  <span class="sqs" aria-label="who does each step"><span class="sq program" title="a program">7</span><span class="sq program" title="a program">8</span><span class="sq program" title="a program">9</span></span></button></li><li class="arr" aria-hidden="true"><svg width="26" height="14" viewBox="0 0 26 14"><path d="M1 7h21M16 2l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+<li class="cell"><button type="button" class="stage" data-stage="write" aria-expanded="false" aria-controls="p-write">
+  <span class="sname">Start the workers</span><span class="ssub">steps 10 to 11</span>
+  <span class="sqs" aria-label="who does each step"><span class="sq program" title="a program">10</span><span class="sq model" title="a model request">11</span></span></button></li><li class="arr" aria-hidden="true"><svg width="26" height="14" viewBox="0 0 26 14"><path d="M1 7h21M16 2l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+<li class="cell"><button type="button" class="stage" data-stage="check" aria-expanded="false" aria-controls="p-check">
+  <span class="sname">Check the answers</span><span class="ssub">steps 12 to 14</span>
+  <span class="sqs" aria-label="who does each step"><span class="sq program" title="a program">12</span><span class="sq program" title="a program">13</span><span class="sq model" title="a model request">14</span></span></button></li><li class="arr" aria-hidden="true"><svg width="26" height="14" viewBox="0 0 26 14"><path d="M1 7h21M16 2l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+<li class="cell"><button type="button" class="stage" data-stage="join" aria-expanded="false" aria-controls="p-join">
+  <span class="sname">Accept and join</span><span class="ssub">steps 15 to 17</span>
+  <span class="sqs" aria-label="who does each step"><span class="sq program" title="a program">15</span><span class="sq program" title="a program">16</span><span class="sq program" title="a program">17</span></span></button></li><li class="arr" aria-hidden="true"><svg width="26" height="14" viewBox="0 0 26 14"><path d="M1 7h21M16 2l6 5-6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+<li class="cell"><button type="button" class="stage" data-stage="land" aria-expanded="false" aria-controls="p-land">
+  <span class="sname">Land, hand back</span><span class="ssub">steps 18 to 19</span>
+  <span class="sqs" aria-label="who does each step"><span class="sq program" title="a program">18</span><span class="sq person" title="the person">19</span></span></button></li>
+</ol>
+<button type="button" class="band" data-stage="ctl" aria-expanded="false" aria-controls="p-ctl"><b>One controller and one record, under every stage</b><span>It decides every start, counts every token (step 20), and keeps the record of every change.</span></button>
+</nav>
+<main>
+<section class="panel" id="p-setup" aria-label="Set up, choose the way">
+  <header class="phead"><h3>Set up, choose the way</h3><span class="chip k-design">design: not built or run</span></header>
+  
+  <div class="steps"><article class="step">
+  <h4><span class="sq person">1</span>The request and the codebase</h4>
+  <p class="does">The person's words; the code at one fixed version.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>the person’s words and the code</dd>
+    <dt>Gives</dt><dd>the request, the base</dd>
+    <dt>Idea from</dt><dd>no field named for this step</dd>
+  </dl>
+  
+</article>
+<article class="step">
+  <h4><span class="sq program">2</span>Check the set-up and prove the guards</h4>
+  <p class="does">Plant one fault per guard; a guard that does not refuse stops the job.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>the request, the base</dd>
+    <dt>Gives</dt><dd>the set-up holds</dd>
+    <dt>Idea from</dt><dd>process safety</dd>
+  </dl>
+  
+</article>
+<article class="step">
+  <h4><span class="sq program">3</span>Choose the way</h4>
+  <p class="does">Wide, or one of the side roads (the band below).</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>the set-up holds</dd>
+    <dt>Gives</dt><dd>a wide job</dd>
+    <dt>Idea from</dt><dd>workflow engines</dd>
+  </dl>
+  
+</article></div>
+</section>
+<section class="panel" id="p-name" aria-label="Name places, agree the text" hidden>
+  <header class="phead"><h3>Name places, agree the text</h3><span class="chip k-design">design: not built or run</span></header>
+  <p class="words">1. A model names the places your request touches. One stronger request writes down what those places must agree on.</p>
+  <div class="steps"><article class="step">
+  <h4><span class="sq model">4</span>Name the places the request touches</h4>
+  <p class="does">In stages, on outlines a program made.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>a wide job</dd>
+    <dt>Gives</dt><dd>the start set, with the kind of each change</dd>
+    <dt>Idea from</dt><dd>software maintenance</dd>
+  </dl>
+  
+</article>
+<article class="step">
+  <h4><span class="sq model">5</span>The head writes what places must agree on</h4>
+  <p class="does">Names, shapes, contracts, the order: the agreed text.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>the start set, with the kind of each change</dd>
+    <dt>Gives</dt><dd>the agreed text</dd>
+    <dt>Idea from</dt><dd>genome pipelines; compilers</dd>
+  </dl>
+  <p class="note queue"><span class="mk-queue" aria-hidden="true"><i></i><i></i><i></i></span><span><b>Where work waits (before step 5):</b> waits for the naming.</span></p>
+</article>
+<article class="step">
+  <h4><span class="sq program">6</span>Check the agreed text</h4>
+  <p class="does">Every name resolves; no ring; it builds as stubs; one writer per text.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>the agreed text</dd>
+    <dt>Gives</dt><dd>the agreed text, checked; more places that must adapt</dd>
+    <dt>Idea from</dt><dd>build systems</dd>
+  </dl>
+  
+</article></div>
+</section>
+<section class="panel" id="p-cut" aria-label="Cut and plan" hidden>
+  <header class="phead"><h3>Cut and plan</h3><span class="chip k-design">design: not built or run</span></header>
+  <p class="words">2. A program cuts the job into places and proves which are independent. What it cannot prove stays in one hand.</p>
+  <div class="steps"><article class="step">
+  <h4><span class="sq program">7</span>Cut the job into places</h4>
+  <p class="does">Prove which places are independent; what cannot be proved stays in one hand.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>the agreed text, checked; more places that must adapt</dd>
+    <dt>Gives</dt><dd>places, pieces, the width the job can have</dd>
+    <dt>Idea from</dt><dd>compilers</dd>
+  </dl>
+  
+</article>
+<article class="step">
+  <h4><span class="sq program">8</span>Plan the job</h4>
+  <p class="does">Floors for this job, model and effort per kind, the looks each kind needs, the budget.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>places, pieces, the width the job can have</dd>
+    <dt>Gives</dt><dd>the plan and the budget</dd>
+    <dt>Idea from</dt><dd>plant control; process safety</dd>
+  </dl>
+  
+</article>
+<article class="step">
+  <h4><span class="sq program">9</span>Put each request together</h4>
+  <p class="does">Shared text first (kept in the cache), the place's own text last.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>the plan and the budget</dd>
+    <dt>Gives</dt><dd>ready requests</dd>
+    <dt>Idea from</dt><dd>the tree code</dd>
+  </dl>
+  
+</article></div>
+</section>
+<section class="panel" id="p-write" aria-label="Start the workers" hidden>
+  <header class="phead"><h3>Start the workers</h3><span class="chip k-design">design: not built or run</span></header>
+  <p class="words">3. Many requests write one place each, at once, from shared text kept in the cache.</p>
+  <div class="steps"><article class="step">
+  <h4><span class="sq program">10</span>Admit starts</h4>
+  <p class="does">The least of the limits decides; redoing comes before new places.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>ready requests; room left under the budget and the plan's lines</dd>
+    <dt>Gives</dt><dd>starts</dd>
+    <dt>Idea from</dt><dd>plant control</dd>
+  </dl>
+  <p class="note loop"><span class="mk-loop" aria-hidden="true"></span><span><b>Goes round again (loop C):</b> a second start for a slow one. How fast: seconds.</span></p><p class="note queue"><span class="mk-queue" aria-hidden="true"><i></i><i></i><i></i></span><span><b>Where work waits (under step 10):</b> the whole job waits at the plan's line, and goes on at the reset.</span></p>
+</article>
+<article class="step">
+  <h4><span class="sq model">11</span>Workers write one place each</h4>
+  <p class="does">Many at once; each returns a proposed change, or says what it lacks.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>starts</dd>
+    <dt>Gives</dt><dd>proposed changes; four token counts per request</dd>
+    <dt>Idea from</dt><dd>the cell; genome pipelines</dd>
+  </dl>
+  <p class="note loop"><span class="mk-loop" aria-hidden="true"></span><span><b>Goes round again (loop B):</b> the worker lacks text: add it once, send again. How fast: one more pass.</span></p><p class="note queue"><span class="mk-queue" aria-hidden="true"><i></i><i></i><i></i></span><span><b>Where work waits (before step 11):</b> waits for the agreed text and its checks.</span></p>
+</article></div>
+</section>
+<section class="panel" id="p-check" aria-label="Check the answers" hidden>
+  <header class="phead"><h3>Check the answers</h3><span class="chip k-design">design: not built or run</span></header>
+  <p class="words">4. Programs check every answer; a model looks only where no program can test. A failed attempt is thrown away and made again, never mended.</p>
+  <div class="steps"><article class="step">
+  <h4><span class="sq program">12</span>Check the form of each answer</h4>
+  <p class="does">It parses; every name exists; nothing outside its own text.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>proposed changes</dd>
+    <dt>Gives</dt><dd>changes in form</dd>
+    <dt>Idea from</dt><dd>no field named for this step</dd>
+  </dl>
+  <p class="note loop"><span class="mk-loop" aria-hidden="true"></span><span><b>Goes round again (loop A):</b> thrown away, made again (few tries). How fast: seconds to a minute.</span></p>
+</article>
+<article class="step">
+  <h4><span class="sq program">13</span>Build and tests that reach the place</h4>
+  <p class="does">In a check slot.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>changes in form</dd>
+    <dt>Gives</dt><dd>changes that pass the programs (only where a look is needed); changes that passed their looks</dd>
+    <dt>Idea from</dt><dd>no field named for this step</dd>
+  </dl>
+  <p class="note loop"><span class="mk-loop" aria-hidden="true"></span><span><b>Goes round again (loop A):</b> thrown away, made again (few tries). How fast: seconds to a minute.</span></p><p class="note queue"><span class="mk-queue" aria-hidden="true"><i></i><i></i><i></i></span><span><b>Where work waits (before step 13):</b> answers wait for a check slot (kept short). The first queue to form.</span></p>
+</article>
+<article class="step">
+  <h4><span class="sq model">14</span>A model looks at the change</h4>
+  <p class="does">Only where no program can test; told nothing of the writer.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>changes that pass the programs (only where a look is needed)</dd>
+    <dt>Gives</dt><dd>changes that passed their looks</dd>
+    <dt>Idea from</dt><dd>process safety</dd>
+  </dl>
+  <p class="note loop"><span class="mk-loop" aria-hidden="true"></span><span><b>Goes round again (loop A):</b> thrown away, made again (few tries). How fast: seconds to a minute.</span></p>
+</article></div>
+</section>
+<section class="panel" id="p-join" aria-label="Accept and join" hidden>
+  <header class="phead"><h3>Accept and join</h3><span class="chip k-design">design: not built or run</span></header>
+  <p class="words">5. Accepted changes go onto one copy, your codebase’s own checks run on it, and your files change once, at the end.</p>
+  <div class="steps"><article class="step">
+  <h4><span class="sq program">15</span>Accept</h4>
+  <p class="does">Four tests: current, not stale, inside its own text, the agreed text kept.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>changes that passed their looks</dd>
+    <dt>Gives</dt><dd>accepted changes</dd>
+    <dt>Idea from</dt><dd>databases; build systems</dd>
+  </dl>
+  <p class="note loop"><span class="mk-loop" aria-hidden="true"></span><span><b>Goes round again (loop D):</b> the agreed text is wrong or silent: held to the end of the round, the head amends. How fast: a round; three at most; only what was given a changed text runs again.</span></p><p class="note queue"><span class="mk-queue" aria-hidden="true"><i></i><i></i><i></i></span><span><b>Where work waits (beside step 15):</b> places on a contested agreement wait for the end of the round.</span></p>
+</article>
+<article class="step">
+  <h4><span class="sq program">16</span>Put all accepted changes on one copy</h4>
+  <p class="does">Any order.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>accepted changes</dd>
+    <dt>Gives</dt><dd>the whole change on one copy</dd>
+    <dt>Idea from</dt><dd>genome pipelines</dd>
+  </dl>
+  
+</article>
+<article class="step">
+  <h4><span class="sq program">17</span>The codebase's whole check</h4>
+  <p class="does">Once per round; it reports test by test.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>the whole change on one copy</dd>
+    <dt>Gives</dt><dd>"the whole check passed"</dd>
+    <dt>Idea from</dt><dd>large-scale code changes</dd>
+  </dl>
+  <p class="note loop"><span class="mk-loop" aria-hidden="true"></span><span><b>Goes round again (loop E):</b> the whole check failed: find the place, swap in a spare or make it again. How fast: a check.</span></p><p class="note queue"><span class="mk-queue" aria-hidden="true"><i></i><i></i><i></i></span><span><b>Where work waits (before step 17):</b> everything waits for the last places, then for the whole check.</span></p>
+</article></div>
+</section>
+<section class="panel" id="p-land" aria-label="Land, hand back" hidden>
+  <header class="phead"><h3>Land, hand back</h3><span class="chip k-design">design: not built or run</span></header>
+  
+  <div class="steps"><article class="step">
+  <h4><span class="sq program">18</span>Land once</h4>
+  <p class="does">Only when the whole check has passed on exactly this result.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>"the whole check passed"</dd>
+    <dt>Gives</dt><dd>the person's files, changed once</dd>
+    <dt>Idea from</dt><dd>the cell: a hold that rests closed</dd>
+  </dl>
+  
+</article>
+<article class="step">
+  <h4><span class="sq person">19</span>The change is handed back, with a report</h4>
+  <p class="does">Every measure set against this job's floor.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>the person's files, changed once</dd>
+    <dt>Gives</dt><dd>the end of the job; the counted results go on to the next job’s plan</dd>
+    <dt>Idea from</dt><dd>no field named for this step</dd>
+  </dl>
+  <p class="note loop"><span class="mk-loop" aria-hidden="true"></span><span><b>Goes round again (loop G):</b> counted results set the next job's plan. How fast: from job to job.</span></p>
+</article></div>
+</section>
+<section class="panel" id="p-ctl" aria-label="The controller and the record" hidden>
+  <header class="phead"><h3>The controller and the record</h3><span class="chip k-design">design: not built or run</span></header>
+  <p class="words">6. One controller program decides every start, counts every token where it is spent, and keeps each job inside a budget set beforehand.</p>
+  <div class="steps">
+    <article class="step">
+  <h4><span class="sq program">20</span>Count tokens at every answer</h4>
+  <p class="does">Three levels under each line of the plan: shed, stop, trip.</p>
+  <dl class="io">
+    <dt>Takes</dt><dd>four token counts per request</dd>
+    <dt>Gives</dt><dd>room left under the budget and the plan's lines</dd>
+    <dt>Idea from</dt><dd>process safety; plant control</dd>
+  </dl>
+  <p class="note loop"><span class="mk-loop" aria-hidden="true"></span><span><b>Goes round again (loop F):</b> the meter slows the starts. How fast: every answer.</span></p>
+</article>
+    <article class="step"><h4>The record</h4>
+      <p class="does">Written first, every request is made from it. Every change of state is one line, and every step writes it.</p>
+      <p class="note"><span><b>What sets the pace.</b> Whichever limit is tightest: first the head, then the check slots or the meter, then the whole check. The record keeps its name.</span></p></article>
+    <article class="step"><h4>Never traded</h4>
+      <ul class="plain"><li>The person's files change once, after the whole check.</li><li>The job's budget and the plan's lines.</li><li>One writer per text.</li></ul></article>
+  </div>
+</section>
+<div class="legend" aria-label="How each statement is known, and who does each step"><p class="lg"><b>How a statement is known:</b> <span class="chip k-design">design: not built or run</span> <span class="chip k-derived">derived on paper</span> <span class="chip k-unknown">not known</span> <span class="chip k-measured">measured on running work</span> <span>(none of this design is measured)</span></p>
+<p class="lg"><b>Who does a step:</b> <span class="sq program">n</span> a program <span class="sq model">n</span> a model request <span class="sq person">n</span> the person</p></div>
+
+<div class="cols"><div>
+<h2>The answer first</h2>
+<p>The final design is finished as a design. Nothing has been built or run. It asks the question of the design before it (the third version) again, with everything the fields hold: each of the 558 mechanisms from the fifteen fields now has a verdict, and 397 of them carry one of the thirty decisions. It can be built whole and then tested backwards from one real job, as you ruled.</p>
+
+<h2>What the design is</h2>
+<p>Programs do the deciding and the checking. A model is asked only in small single requests with no tools, on text a program prepared, and whatever it writes is a proposal.</p>
+<ol class="plainlist"><li>A model names the places your request touches. One stronger request writes down what those places must agree on.</li><li>A program cuts the job into places and proves which are independent. What it cannot prove stays in one hand.</li><li>Many requests write one place each, at once, from shared text kept in the cache.</li><li>Programs check every answer; a model looks only where no program can test. A failed attempt is thrown away and made again, never mended.</li><li>Accepted changes go onto one copy, your codebase’s own checks run on it, and your files change once, at the end.</li><li>One controller program decides every start, counts every token where it is spent, and keeps each job inside a budget set beforehand.</li></ol>
+
+</div><div>
+<h2>What each field gave</h2>
+<dl class="fields"><div><dt>Compilers and build systems</dt><dd>The test for which pieces are independent; doing again only what was given a changed text.</dd></div><div><dt>Genome pipelines</dt><dd>Borders fixed before the work, and the law for how much width can buy.</dd></div><div><dt>The cell</dt><dd>Workers that hold nothing; second starts that fire by themselves; a gate that stays closed until told to open.</dd></div><div><dt>Chemical plants and their safety practice</dt><dd>Accuracy counted layer by layer for each kind of fault, a layer counting only if independent and proved with planted faults; one objective inside limits.</dd></div><div><dt>The tree code of astrophysics</dt><dd>One shared list for neighbours, and when a far summary must be opened.</dd></div><div><dt>Laboratory workflow engines</dt><dd>The record written before the work; the recipe apart from the equipment.</dd></div><div><dt>The immune system and memory research</dt><dd>How variants are selected; when a stored habit may act.</dd></div><div><dt>Agent systems built by others</dt><dd>Measured cases of what fails: helpers that talk, merging at the end.</dd></div></dl>
+
+</div></div>
+<div class="cols"><div>
+<h2>What changed from the design before</h2>
+<p>The kind of worker and “the agreed text first” stay, each with the law that puts it there. New: the test behind the cut; accuracy counted per kind of fault; a budget for every job; a controller that names which limit binds; rules held by how the kit is made, not by asking the model; a record from which any step can be made again; side roads for work that cannot be cut; a report that says where every token and second above the floor went. Gone: five of its mechanisms, each replaced by one with a stated law.</p>
+<p>The five parts did not fit each other in sixteen places. Each is settled, and twenty decisions were changed to match.</p>
+
+</div><div>
+<h2>What is expected, and how that is known</h2>
+<p>Nothing was measured. What stands is arithmetic on laws, with assumed sizes:</p>
+<ul class="kn"><li><span class="chipcol"><span class="chip k-derived">derived on paper</span></span><p>One place costs about 8 to 26 thousand tokens. A helper session spends 56 to 59 thousand before it starts work.</p></li><li><span class="chipcol"><span class="chip k-derived">derived on paper</span></span><p>Time is bounded by the share of a job that cannot be spread. With the two values the genome field measured, four at once are 3.4 to 3.9 times as fast as one line.</p></li><li><span class="chipcol"><span class="chip k-unknown">not known</span></span><p>Your codebases’ own value is not known.</p></li><li><span class="chipcol"><span class="chip k-unknown">not known</span></span><p>No ratio against the vendor’s session can be given yet: neither side has been measured on the same job.</p></li></ul>
+
+</div></div>
+<div class="cols"><div>
+<h2>The weakest points</h2>
+<ul class="kn"><li><span class="chipcol"><span class="chip k-unknown">not known</span></span><p>Everything hangs on two shares nobody has measured: how often one request writes a place right, and how much of a job a program can prove independent. If the second is small, most work goes by the side roads.</p></li><li><span class="chipcol"><span class="chip k-unknown">not known</span></span><p>Accuracy is bound where no program can test. In the design’s own worked case, nine tenths of the faults that land are misreadings of the request, and a model’s check may claim little against them.</p></li><li><span class="chipcol"><span class="chip k-unknown">not known</span></span><p>Several facts of the platform were read on its pages and never tried, among them whether small requests share the cache and how many run at once.</p></li><li><span class="chipcol"></span><p>One model wrote all of it, in seven sessions. Nobody outside has checked it.</p></li></ul>
+</div><div>
+<h2>What was not read</h2>
+<ul class="plainlist"><li>The join opened no source text. It read the frame, the five parts and their hand-backs whole.</li><li>The parts opened their sources at chosen lines, not whole. About a third of the mechanisms rest on an earlier account only.</li><li>The texts behind eight accounts were never read: the platform’s safety check stopped their readers.</li></ul>
+<h2>What needs your word</h2>
+<p>Every run: first a sitting of a few tens of requests on the platform’s facts, then one real job.</p>
+</div></div>
+
+<h2>The whole picture</h2>
+<div class="picbar"><p>One job from the request to the hand-back: twenty steps in six lanes, seven loops, six places where work waits. It is drawn wide; scroll sideways, or fit it to the page.</p><button type="button" class="fit" id="fit" aria-pressed="false">Fit the picture to the page width</button></div>
+<div class="pic" id="pic" tabindex="0" role="group" aria-label="The whole picture of the final pipeline, scrolls sideways">
+<svg xmlns="http://www.w3.org/2000/svg" width="2340" height="2971" viewBox="0 0 2340 2971" font-family="Segoe UI, Arial, sans-serif">
+<title>The kit: the final pipeline</title>
+<defs><marker id="af" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" fill="#3b4654"/></marker><marker id="al" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" fill="#6a3d9a"/></marker><marker id="at" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa5b1"/></marker></defs>
+<rect width="2340" height="2971" fill="#ffffff"/>
+<rect x="8" y="205" width="2142" height="142" fill="#f7fbf7" stroke="#d3dae2"/><line x1="146" y1="205" x2="146" y2="347" stroke="#d3dae2"/>
+<rect x="8" y="347" width="2142" height="212" fill="#f7f9fc" stroke="#d3dae2"/><line x1="146" y1="347" x2="146" y2="559" stroke="#d3dae2"/>
+<rect x="8" y="771" width="2142" height="280" fill="#fff9ec" stroke="#d3dae2"/><line x1="146" y1="771" x2="146" y2="1051" stroke="#d3dae2"/>
+<rect x="8" y="1051" width="2142" height="180" fill="#f7f9fc" stroke="#d3dae2"/><line x1="146" y1="1051" x2="146" y2="1231" stroke="#d3dae2"/>
+<rect x="8" y="1381" width="2142" height="184" fill="#f7f9fc" stroke="#d3dae2"/><line x1="146" y1="1381" x2="146" y2="1565" stroke="#d3dae2"/>
+<rect x="8" y="1565" width="2142" height="198" fill="#fff9ec" stroke="#d3dae2"/><line x1="146" y1="1565" x2="146" y2="1763" stroke="#d3dae2"/>
+<rect x="8" y="1763" width="2142" height="207" fill="#f7f9fc" stroke="#d3dae2"/><line x1="146" y1="1763" x2="146" y2="1970" stroke="#d3dae2"/>
+<rect x="8" y="1970" width="2142" height="261" fill="#f4f6f9" stroke="#d3dae2"/><line x1="146" y1="1970" x2="146" y2="2231" stroke="#d3dae2"/>
+<rect x="8" y="2411" width="2142" height="159" fill="#f7fbf7" stroke="#d3dae2"/><line x1="146" y1="2411" x2="146" y2="2570" stroke="#d3dae2"/>
+<rect x="8" y="2570" width="2142" height="265" fill="#f7f9fc" stroke="#d3dae2"/><line x1="146" y1="2570" x2="146" y2="2835" stroke="#d3dae2"/>
+<rect x="150" y="112" width="450" height="38" rx="6" fill="#fff" stroke="#8a94a0" stroke-width="1.5"/>
+<rect x="620" y="112" width="450" height="38" rx="6" fill="#fff" stroke="#8a94a0" stroke-width="1.5"/>
+<rect x="1090" y="112" width="450" height="38" rx="6" fill="#fff" stroke="#8a94a0" stroke-width="1.5"/>
+<rect x="1548" y="8" width="760" height="90" rx="6" fill="#fff" stroke="#c9d1da" stroke-width="1"/>
+<rect x="1560" y="19" width="34" height="16" rx="3" fill="#e6eef8" stroke="#35639b" stroke-width="1.5"/>
+<rect x="1560" y="45" width="34" height="16" rx="3" fill="#fcecc8" stroke="#9a6208" stroke-width="1.5"/>
+<rect x="1560" y="71" width="34" height="16" rx="3" fill="#e2f1e5" stroke="#3d7d4f" stroke-width="1.5"/>
+<rect x="2060" y="45" width="34" height="16" rx="8" fill="#fff" stroke="#2b2f36" stroke-width="1.2"/>
+<rect x="925" y="571" width="710" height="188" rx="8" fill="#f1f3f5" stroke="#8a94a0" stroke-width="1.5"/>
+<rect x="1710" y="2006" width="432" height="107" rx="6" fill="#fff" stroke="#8a94a0" stroke-width="1.5"/>
+<rect x="8" y="2885" width="2324" height="56" rx="8" fill="#eef0f3" stroke="#8a94a0" stroke-width="1.5"/>
+<path d="M1810,79 L1844,79" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M170,333 L170,1245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M430,530 L430,1245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M690,530 L690,1245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M950,972 L950,1245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M1210,987 L1210,1245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M1470,1217 L1470,1245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M1730,530 L1730,1245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M1990,545 L1990,1245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M170,1547 L170,2245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M170,2136 L170,2245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M430,1749 L430,2245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M1210,1906 L1210,2245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M1470,1906 L1470,2245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M1730,1749 L1730,2245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M170,2749 L170,2849" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M530,2734 L530,2849" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M890,2749 L890,2849" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M1250,2749 L1250,2849" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M1610,2556 L1610,2849" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M950,2151 L950,2245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M170,1245 L2310,1245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M170,2245 L2310,2245" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M170,2849 L2310,2849" fill="none" stroke="#b9c2cc" stroke-width="1"/>
+<path d="M2310,1245 L2310,2883" fill="none" stroke="#b9c2cc" stroke-width="1" marker-end="url(#at)"/>
+<path d="M1810,27 L1844,27" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1810,53 L1844,53" fill="none" stroke="#6a3d9a" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#al)"/>
+<path d="M340,287 L363,287 Q375,287 375,299 L375,433 Q375,445 387,445 L408,445" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M600,445 L668,445" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M700,530 L700,866 Q700,878 712,878 L928,878" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M820,530 L820,603 Q820,615 832,615 L1556,615" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M1004,615 L1004,625" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1142,615 L1142,625" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1280,615 L1280,625" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1418,615 L1418,625" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1556,615 L1556,625" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1120,878 L1188,878" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1380,878 L1387.5,878 Q1395,878 1395,885.5 L1395,1128.5 Q1395,1140.5 1407,1140.5 L1448,1140.5" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1640,1140.5 L1663,1140.5 Q1675,1140.5 1675,1128.5 L1675,457 Q1675,445 1687,445 L1708,445" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1900,445 L1968,445" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M2065,545 L2065,1295 Q2065,1307 2053,1307 L202,1307 Q190,1307 190,1319 L190,1415" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M290,1547 L290,2004" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M340,2034 L351,2034 Q362,2034 362,2023 L362,1663.5 Q362,1651.5 374,1651.5 L408,1651.5" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M340,2052 L380,2052 Q392,2052 392,2040 L392,1685.5 Q392,1677.5 400,1677.5 L408,1677.5" fill="none" stroke="#6a3d9a" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#al)"/>
+<path d="M1120,1663.5 L1143,1663.5 Q1155,1663.5 1155,1675.5 L1155,1840.5 Q1155,1852.5 1167,1852.5 L1188,1852.5" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1380,1852.5 L1448,1852.5" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1640,1852.5 L1663,1852.5 Q1675,1852.5 1675,1840.5 L1675,1675.5 Q1675,1663.5 1687,1663.5 L1708,1663.5" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1805,1601 L1805,1590 Q1805,1579 1794,1579 L1030,1579 Q1020,1579 1020,1589 L1020,1599" fill="none" stroke="#6a3d9a" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#al)"/>
+<path d="M1285,1799 L1285,1579" fill="none" stroke="#6a3d9a" stroke-width="2" stroke-dasharray="8 5"/>
+<path d="M1480,1799 L1480,1579" fill="none" stroke="#6a3d9a" stroke-width="2" stroke-dasharray="8 5"/>
+<path d="M460,1601 L460,1482.5 Q460,1470.5 448,1470.5 L342,1470.5" fill="none" stroke="#6a3d9a" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#al)"/>
+<path d="M928,2068 L342,2068" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M928,2098 L342,2098" fill="none" stroke="#6a3d9a" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#al)"/>
+<path d="M467,1716 L467,1775" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M550,1716 L550,1775" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M633,1716 L633,1775" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M716,1716 L716,1775" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M799,1716 L799,1775" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M882,1716 L882,1775" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M965,1716 L965,1775" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M1048,1716 L1048,1775" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M467,1775 L1053,1775 Q1065,1775 1065,1787 L1065,2004" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M340,2658.5 L508,2658.5" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M700,2658.5 L868,2658.5" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1060,2658.5 L1228,2658.5" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1420,2658.5 L1450,2658.5 Q1462,2658.5 1462,2646.5 L1462,2513.5 Q1462,2501.5 1474,2501.5 L1588,2501.5" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1000,2606 L1000,2566 Q1000,2554 988,2554 L652,2554 Q640,2554 640,2566 L640,2604" fill="none" stroke="#6a3d9a" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#al)"/>
+<path d="M1900,1663.5 L2163,1663.5 Q2175,1663.5 2175,1675.5 L2175,2287 Q2175,2299 2163,2299 L262,2299 Q250,2299 250,2311 L250,2604" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M1600,1906 L1600,2299" fill="none" stroke="#3b4654" stroke-width="2"/>
+<path d="M1635,665 L2193,665 Q2205,665 2205,677 L2205,2263 Q2205,2275 2193,2275 L212,2275 Q200,2275 200,2287 L200,2604" fill="none" stroke="#3b4654" stroke-width="2" marker-end="url(#af)"/>
+<path d="M300,2606 L300,2337 Q300,2325 312,2325 L2238,2325 Q2250,2325 2250,2313 L2250,1287 Q2250,1275 2238,1275 L1372,1275 Q1360,1275 1360,1263 L1360,989" fill="none" stroke="#6a3d9a" stroke-width="3.5" stroke-dasharray="10 6" marker-end="url(#al)"/>
+<path d="M1860,1275 L1860,785 Q1860,773 1848,773 L1596,773 Q1590,773 1590,767 L1590,761" fill="none" stroke="#6a3d9a" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#al)"/>
+<path d="M1780,2501.5 L2268,2501.5 Q2280,2501.5 2280,2489.5 L2280,457 Q2280,445 2268,445 L2162,445" fill="none" stroke="#6a3d9a" stroke-width="1.5" stroke-dasharray="8 5" marker-end="url(#al)"/>
+<rect x="2066" y="19" width="5" height="15" fill="#c2185b"/>
+<rect x="2073" y="19" width="5" height="15" fill="#c2185b"/>
+<rect x="2080" y="19" width="5" height="15" fill="#c2185b"/>
+<rect x="1145" y="888" width="5" height="15" fill="#c2185b"/>
+<rect x="1152" y="888" width="5" height="15" fill="#c2185b"/>
+<rect x="1159" y="888" width="5" height="15" fill="#c2185b"/>
+<rect x="404" y="1793" width="5" height="15" fill="#c2185b"/>
+<rect x="411" y="1793" width="5" height="15" fill="#c2185b"/>
+<rect x="418" y="1793" width="5" height="15" fill="#c2185b"/>
+<rect x="1405" y="1862.5" width="5" height="15" fill="#c2185b"/>
+<rect x="1412" y="1862.5" width="5" height="15" fill="#c2185b"/>
+<rect x="1419" y="1862.5" width="5" height="15" fill="#c2185b"/>
+<rect x="152" y="2144" width="5" height="15" fill="#c2185b"/>
+<rect x="159" y="2144" width="5" height="15" fill="#c2185b"/>
+<rect x="166" y="2144" width="5" height="15" fill="#c2185b"/>
+<rect x="775" y="2668.5" width="5" height="15" fill="#c2185b"/>
+<rect x="782" y="2668.5" width="5" height="15" fill="#c2185b"/>
+<rect x="789" y="2668.5" width="5" height="15" fill="#c2185b"/>
+<rect x="152" y="2757" width="5" height="15" fill="#c2185b"/>
+<rect x="159" y="2757" width="5" height="15" fill="#c2185b"/>
+<rect x="166" y="2757" width="5" height="15" fill="#c2185b"/>
+<rect x="940" y="627" width="128" height="120" rx="5" fill="#ffffff" stroke="#7a8591" stroke-width="1.3"/>
+<text x="947" y="644" font-size="12" fill="#1f2933">one request (a</text>
+<text x="947" y="659" font-size="12" fill="#1f2933">small job)</text>
+<rect x="1078" y="627" width="128" height="120" rx="5" fill="#ffffff" stroke="#7a8591" stroke-width="1.3"/>
+<text x="1085" y="644" font-size="12" fill="#1f2933">one hand (places</text>
+<text x="1085" y="659" font-size="12" fill="#1f2933">that depend on</text>
+<text x="1085" y="674" font-size="12" fill="#1f2933">each other)</text>
+<rect x="1084" y="725" width="116" height="17" rx="8.5" fill="#fff" stroke="#2b2f36"/><text x="1142" y="737.5" font-size="11.5" text-anchor="middle" fill="#1f2933" font-weight="600">a session in a copy</text>
+<rect x="1216" y="627" width="128" height="120" rx="5" fill="#ffffff" stroke="#7a8591" stroke-width="1.3"/>
+<text x="1223" y="644" font-size="12" fill="#1f2933">a pattern (one</text>
+<text x="1223" y="659" font-size="12" fill="#1f2933">change at many</text>
+<text x="1223" y="674" font-size="12" fill="#1f2933">sites, applied by</text>
+<text x="1223" y="689" font-size="12" fill="#1f2933">a program)</text>
+<rect x="1354" y="627" width="128" height="120" rx="5" fill="#ffffff" stroke="#7a8591" stroke-width="1.3"/>
+<text x="1361" y="644" font-size="12" fill="#1f2933">a search (no clue</text>
+<text x="1361" y="659" font-size="12" fill="#1f2933">where to start)</text>
+<rect x="1360" y="725" width="116" height="17" rx="8.5" fill="#fff" stroke="#2b2f36"/><text x="1418" y="737.5" font-size="11.5" text-anchor="middle" fill="#1f2933" font-weight="600">a session in a copy</text>
+<rect x="1492" y="627" width="128" height="120" rx="5" fill="#ffffff" stroke="#7a8591" stroke-width="1.3"/>
+<text x="1499" y="644" font-size="12" fill="#1f2933">with the person</text>
+<text x="1499" y="659" font-size="12" fill="#1f2933">(work no check</text>
+<text x="1499" y="674" font-size="12" fill="#1f2933">can judge)</text>
+<rect x="1498" y="725" width="116" height="17" rx="8.5" fill="#fff" stroke="#2b2f36"/><text x="1556" y="737.5" font-size="11.5" text-anchor="middle" fill="#1f2933" font-weight="600">a session in a copy</text>
+<rect x="150" y="241" width="190" height="92" rx="8" fill="#e2f1e5" stroke="#3d7d4f" stroke-width="1.8"/>
+<circle cx="168" cy="259" r="11" fill="#3d7d4f"/><text x="168" y="263.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">1</text>
+<text x="186" y="263" font-size="13" font-weight="700" fill="#1f2933">The request and the</text>
+<text x="186" y="280" font-size="13" font-weight="700" fill="#1f2933">codebase</text>
+<text x="161" y="302" font-size="12" fill="#1f2933">the person's words; the</text>
+<text x="161" y="317" font-size="12" fill="#1f2933">code at one fixed version</text>
+<rect x="410" y="383" width="190" height="124" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="428" cy="401" r="11" fill="#35639b"/><text x="428" y="405.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">2</text>
+<text x="446" y="405" font-size="13" font-weight="700" fill="#1f2933">Check the set-up</text>
+<text x="446" y="422" font-size="13" font-weight="700" fill="#1f2933">and prove the</text>
+<text x="446" y="439" font-size="13" font-weight="700" fill="#1f2933">guards</text>
+<text x="421" y="461" font-size="12" fill="#1f2933">plant one fault per</text>
+<text x="421" y="476" font-size="12" fill="#1f2933">guard; a guard that does</text>
+<text x="421" y="491" font-size="12" fill="#1f2933">not refuse stops the job</text>
+<text x="412" y="523" font-size="12" font-style="italic" fill="#5b6673">from process safety</text>
+<rect x="670" y="383" width="190" height="124" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="688" cy="401" r="11" fill="#35639b"/><text x="688" y="405.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">3</text>
+<text x="706" y="405" font-size="13" font-weight="700" fill="#1f2933">Choose the way</text>
+<text x="681" y="427" font-size="12" fill="#1f2933">wide, or one of the side</text>
+<text x="681" y="442" font-size="12" fill="#1f2933">roads (the band below)</text>
+<text x="672" y="523" font-size="12" font-style="italic" fill="#5b6673">from workflow engines</text>
+<rect x="930" y="807" width="190" height="142" rx="8" fill="#fcecc8" stroke="#9a6208" stroke-width="1.8"/>
+<circle cx="948" cy="825" r="11" fill="#9a6208"/><text x="948" y="829.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">4</text>
+<text x="966" y="829" font-size="13" font-weight="700" fill="#1f2933">Name the places the</text>
+<text x="966" y="846" font-size="13" font-weight="700" fill="#1f2933">request touches</text>
+<text x="941" y="868" font-size="12" fill="#1f2933">in stages, on outlines a</text>
+<text x="941" y="883" font-size="12" fill="#1f2933">program made</text>
+<text x="941" y="940" font-size="12" font-style="italic" fill="#5b6673">counted at step 20</text>
+<text x="932" y="965" font-size="12" font-style="italic" fill="#5b6673">from software maintenance</text>
+<rect x="1190" y="807" width="190" height="142" rx="8" fill="#fcecc8" stroke="#9a6208" stroke-width="1.8"/>
+<circle cx="1208" cy="825" r="11" fill="#9a6208"/><text x="1208" y="829.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">5</text>
+<text x="1226" y="829" font-size="13" font-weight="700" fill="#1f2933">The head writes</text>
+<text x="1226" y="846" font-size="13" font-weight="700" fill="#1f2933">what places must</text>
+<text x="1226" y="863" font-size="13" font-weight="700" fill="#1f2933">agree on</text>
+<text x="1201" y="885" font-size="12" fill="#1f2933">names, shapes, contracts,</text>
+<text x="1201" y="900" font-size="12" fill="#1f2933">the order: the agreed</text>
+<text x="1201" y="915" font-size="12" fill="#1f2933">text</text>
+<text x="1201" y="940" font-size="12" font-style="italic" fill="#5b6673">counted at step 20</text>
+<text x="1192" y="965" font-size="12" font-style="italic" fill="#5b6673">from genome pipelines;</text>
+<text x="1192" y="980" font-size="12" font-style="italic" fill="#5b6673">compilers</text>
+<rect x="1450" y="1087" width="190" height="107" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="1468" cy="1105" r="11" fill="#35639b"/><text x="1468" y="1109.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">6</text>
+<text x="1486" y="1109" font-size="13" font-weight="700" fill="#1f2933">Check the agreed</text>
+<text x="1486" y="1126" font-size="13" font-weight="700" fill="#1f2933">text</text>
+<text x="1461" y="1148" font-size="12" fill="#1f2933">every name resolves; no</text>
+<text x="1461" y="1163" font-size="12" fill="#1f2933">ring; it builds as stubs;</text>
+<text x="1461" y="1178" font-size="12" fill="#1f2933">one writer per text</text>
+<text x="1452" y="1210" font-size="12" font-style="italic" fill="#5b6673">from build systems</text>
+<rect x="1710" y="383" width="190" height="124" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="1728" cy="401" r="11" fill="#35639b"/><text x="1728" y="405.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">7</text>
+<text x="1746" y="405" font-size="13" font-weight="700" fill="#1f2933">Cut the job into</text>
+<text x="1746" y="422" font-size="13" font-weight="700" fill="#1f2933">places</text>
+<text x="1721" y="444" font-size="12" fill="#1f2933">prove which places are</text>
+<text x="1721" y="459" font-size="12" fill="#1f2933">independent; what cannot</text>
+<text x="1721" y="474" font-size="12" fill="#1f2933">be proved stays in one</text>
+<text x="1721" y="489" font-size="12" fill="#1f2933">hand</text>
+<text x="1712" y="523" font-size="12" font-style="italic" fill="#5b6673">from compilers</text>
+<rect x="1970" y="383" width="190" height="124" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="1988" cy="401" r="11" fill="#35639b"/><text x="1988" y="405.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">8</text>
+<text x="2006" y="405" font-size="13" font-weight="700" fill="#1f2933">Plan the job</text>
+<text x="1981" y="427" font-size="12" fill="#1f2933">floors for this job,</text>
+<text x="1981" y="442" font-size="12" fill="#1f2933">model and effort per</text>
+<text x="1981" y="457" font-size="12" fill="#1f2933">kind, the looks each kind</text>
+<text x="1981" y="472" font-size="12" fill="#1f2933">needs, the budget</text>
+<text x="1972" y="523" font-size="12" font-style="italic" fill="#5b6673">from plant control; process</text>
+<text x="1972" y="538" font-size="12" font-style="italic" fill="#5b6673">safety</text>
+<rect x="150" y="1417" width="190" height="107" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="168" cy="1435" r="11" fill="#35639b"/><text x="168" y="1439.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">9</text>
+<text x="186" y="1439" font-size="13" font-weight="700" fill="#1f2933">Put each request</text>
+<text x="186" y="1456" font-size="13" font-weight="700" fill="#1f2933">together</text>
+<text x="161" y="1478" font-size="12" fill="#1f2933">shared text first (kept</text>
+<text x="161" y="1493" font-size="12" fill="#1f2933">in the cache), the</text>
+<text x="161" y="1508" font-size="12" fill="#1f2933">place's own text last</text>
+<text x="152" y="1540" font-size="12" font-style="italic" fill="#5b6673">from the tree code</text>
+<rect x="150" y="2006" width="190" height="107" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="168" cy="2024" r="11" fill="#35639b"/><text x="168" y="2028.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">10</text>
+<text x="186" y="2028" font-size="13" font-weight="700" fill="#1f2933">Admit starts</text>
+<text x="161" y="2050" font-size="12" fill="#1f2933">the least of the limits</text>
+<text x="161" y="2065" font-size="12" fill="#1f2933">decides; redoing comes</text>
+<text x="161" y="2080" font-size="12" fill="#1f2933">before new places</text>
+<text x="152" y="2129" font-size="12" font-style="italic" fill="#5b6673">from plant control</text>
+<rect x="410" y="1601" width="710" height="125" rx="8" fill="#fcecc8" stroke="#9a6208" stroke-width="1.8"/>
+<circle cx="428" cy="1619" r="11" fill="#9a6208"/><text x="428" y="1623.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">11</text>
+<text x="446" y="1623" font-size="13" font-weight="700" fill="#1f2933">Workers write one place each</text>
+<text x="421" y="1645" font-size="12" fill="#1f2933">many at once; each returns a proposed change, or says what it lacks</text>
+<text x="412" y="1742" font-size="12" font-style="italic" fill="#5b6673">from the cell; genome pipelines</text>
+<rect x="1190" y="1799" width="190" height="107" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="1208" cy="1817" r="11" fill="#35639b"/><text x="1208" y="1821.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">12</text>
+<text x="1226" y="1821" font-size="13" font-weight="700" fill="#1f2933">Check the form of</text>
+<text x="1226" y="1838" font-size="13" font-weight="700" fill="#1f2933">each answer</text>
+<text x="1201" y="1860" font-size="12" fill="#1f2933">it parses; every name</text>
+<text x="1201" y="1875" font-size="12" fill="#1f2933">exists; nothing outside</text>
+<text x="1201" y="1890" font-size="12" fill="#1f2933">its own text</text>
+<rect x="1450" y="1799" width="190" height="107" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="1468" cy="1817" r="11" fill="#35639b"/><text x="1468" y="1821.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">13</text>
+<text x="1486" y="1821" font-size="13" font-weight="700" fill="#1f2933">Build and tests</text>
+<text x="1486" y="1838" font-size="13" font-weight="700" fill="#1f2933">that reach the</text>
+<text x="1486" y="1855" font-size="13" font-weight="700" fill="#1f2933">place</text>
+<text x="1461" y="1877" font-size="12" fill="#1f2933">in a check slot</text>
+<rect x="1710" y="1601" width="190" height="125" rx="8" fill="#fcecc8" stroke="#9a6208" stroke-width="1.8"/>
+<circle cx="1728" cy="1619" r="11" fill="#9a6208"/><text x="1728" y="1623.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">14</text>
+<text x="1746" y="1623" font-size="13" font-weight="700" fill="#1f2933">A model looks at</text>
+<text x="1746" y="1640" font-size="13" font-weight="700" fill="#1f2933">the change</text>
+<text x="1721" y="1662" font-size="12" fill="#1f2933">only where no program can</text>
+<text x="1721" y="1677" font-size="12" fill="#1f2933">test; told nothing of the</text>
+<text x="1721" y="1692" font-size="12" fill="#1f2933">writer</text>
+<text x="1721" y="1717" font-size="12" font-style="italic" fill="#5b6673">counted at step 20</text>
+<text x="1712" y="1742" font-size="12" font-style="italic" fill="#5b6673">from process safety</text>
+<rect x="150" y="2606" width="190" height="105" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="168" cy="2624" r="11" fill="#35639b"/><text x="168" y="2628.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">15</text>
+<text x="186" y="2628" font-size="13" font-weight="700" fill="#1f2933">Accept</text>
+<text x="161" y="2650" font-size="12" fill="#1f2933">four tests: current, not</text>
+<text x="161" y="2665" font-size="12" fill="#1f2933">stale, inside its own</text>
+<text x="161" y="2680" font-size="12" fill="#1f2933">text, the agreed text</text>
+<text x="161" y="2695" font-size="12" fill="#1f2933">kept</text>
+<text x="152" y="2727" font-size="12" font-style="italic" fill="#5b6673">from databases; build</text>
+<text x="152" y="2742" font-size="12" font-style="italic" fill="#5b6673">systems</text>
+<rect x="510" y="2606" width="190" height="105" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="528" cy="2624" r="11" fill="#35639b"/><text x="528" y="2628.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">16</text>
+<text x="546" y="2628" font-size="13" font-weight="700" fill="#1f2933">Put all accepted</text>
+<text x="546" y="2645" font-size="13" font-weight="700" fill="#1f2933">changes on one copy</text>
+<text x="521" y="2667" font-size="12" fill="#1f2933">any order</text>
+<text x="512" y="2727" font-size="12" font-style="italic" fill="#5b6673">from genome pipelines</text>
+<rect x="870" y="2606" width="190" height="105" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="888" cy="2624" r="11" fill="#35639b"/><text x="888" y="2628.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">17</text>
+<text x="906" y="2628" font-size="13" font-weight="700" fill="#1f2933">The codebase's</text>
+<text x="906" y="2645" font-size="13" font-weight="700" fill="#1f2933">whole check</text>
+<text x="881" y="2667" font-size="12" fill="#1f2933">once per round; it</text>
+<text x="881" y="2682" font-size="12" fill="#1f2933">reports test by test</text>
+<text x="872" y="2727" font-size="12" font-style="italic" fill="#5b6673">from large-scale code</text>
+<text x="872" y="2742" font-size="12" font-style="italic" fill="#5b6673">changes</text>
+<rect x="1230" y="2606" width="190" height="105" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="1248" cy="2624" r="11" fill="#35639b"/><text x="1248" y="2628.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">18</text>
+<text x="1266" y="2628" font-size="13" font-weight="700" fill="#1f2933">Land once</text>
+<text x="1241" y="2650" font-size="12" fill="#1f2933">only when the whole check</text>
+<text x="1241" y="2665" font-size="12" fill="#1f2933">has passed on exactly</text>
+<text x="1241" y="2680" font-size="12" fill="#1f2933">this result</text>
+<text x="1232" y="2727" font-size="12" font-style="italic" fill="#5b6673">from the cell: a hold that</text>
+<text x="1232" y="2742" font-size="12" font-style="italic" fill="#5b6673">rests closed</text>
+<rect x="1590" y="2447" width="190" height="109" rx="8" fill="#e2f1e5" stroke="#3d7d4f" stroke-width="1.8"/>
+<circle cx="1608" cy="2465" r="11" fill="#3d7d4f"/><text x="1608" y="2469.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">19</text>
+<text x="1626" y="2469" font-size="13" font-weight="700" fill="#1f2933">The change is</text>
+<text x="1626" y="2486" font-size="13" font-weight="700" fill="#1f2933">handed back, with a</text>
+<text x="1626" y="2503" font-size="13" font-weight="700" fill="#1f2933">report</text>
+<text x="1601" y="2525" font-size="12" fill="#1f2933">every measure set against</text>
+<text x="1601" y="2540" font-size="12" fill="#1f2933">this job's floor</text>
+<rect x="930" y="2006" width="190" height="107" rx="8" fill="#e6eef8" stroke="#35639b" stroke-width="1.8"/>
+<circle cx="948" cy="2024" r="11" fill="#35639b"/><text x="948" y="2028.5" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">20</text>
+<text x="966" y="2028" font-size="13" font-weight="700" fill="#1f2933">Count tokens at</text>
+<text x="966" y="2045" font-size="13" font-weight="700" fill="#1f2933">every answer</text>
+<text x="941" y="2067" font-size="12" fill="#1f2933">three levels under each</text>
+<text x="941" y="2082" font-size="12" fill="#1f2933">line of the plan: shed,</text>
+<text x="941" y="2097" font-size="12" fill="#1f2933">stop, trip</text>
+<text x="932" y="2129" font-size="12" font-style="italic" fill="#5b6673">from process safety; plant</text>
+<text x="932" y="2144" font-size="12" font-style="italic" fill="#5b6673">control</text>
+<rect x="432" y="1688" width="70" height="28" rx="4" fill="#fff" stroke="#9a6208" stroke-width="1.3"/><text x="467" y="1706" font-size="12" text-anchor="middle" fill="#1f2933">place 1</text>
+<rect x="515" y="1688" width="70" height="28" rx="4" fill="#fff" stroke="#9a6208" stroke-width="1.3"/><text x="550" y="1706" font-size="12" text-anchor="middle" fill="#1f2933">place 2</text>
+<rect x="598" y="1688" width="70" height="28" rx="4" fill="#fff" stroke="#9a6208" stroke-width="1.3"/><text x="633" y="1706" font-size="12" text-anchor="middle" fill="#1f2933">place 3</text>
+<rect x="681" y="1688" width="70" height="28" rx="4" fill="#fff" stroke="#9a6208" stroke-width="1.3"/><text x="716" y="1706" font-size="12" text-anchor="middle" fill="#1f2933">place 4</text>
+<rect x="764" y="1688" width="70" height="28" rx="4" fill="#fff" stroke="#9a6208" stroke-width="1.3"/><text x="799" y="1706" font-size="12" text-anchor="middle" fill="#1f2933">place 5</text>
+<rect x="847" y="1688" width="70" height="28" rx="4" fill="#fff" stroke="#9a6208" stroke-width="1.3"/><text x="882" y="1706" font-size="12" text-anchor="middle" fill="#1f2933">place 6</text>
+<rect x="930" y="1688" width="70" height="28" rx="4" fill="#fff" stroke="#9a6208" stroke-width="1.3"/><text x="965" y="1706" font-size="12" text-anchor="middle" fill="#1f2933">place 7</text>
+<rect x="1013" y="1688" width="70" height="28" rx="4" fill="#fff" stroke="#9a6208" stroke-width="1.3"/><text x="1048" y="1706" font-size="12" text-anchor="middle" fill="#1f2933">place n</text>
+<text x="330" y="187.08" font-size="16" font-weight="700" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">Getting ready: steps 1 to 8</text>
+<text x="330" y="1363.08" font-size="16" font-weight="700" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">The round, first half: steps 9 to 14, with the controller (steps 10 and 20)</text>
+<text x="330" y="2393.08" font-size="16" font-weight="700" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">The round, second half: steps 15 to 19</text>
+<text x="12" y="36.64" font-size="28" font-weight="700" text-anchor="start" fill="#1f2933">A design. Nothing here has been built or run.</text>
+<text x="12" y="64.32" font-size="14" text-anchor="start" fill="#3b4654">One coding job passing through the pipeline from left to right: what each step does, what passes from step to step, where work goes round again, and where work waits.</text>
+<text x="12" y="82.32" font-size="14" text-anchor="start" fill="#3b4654">Programs do the deciding and the checking; a model is asked only in small single requests; the person's files change once, at the end.</text>
+<text x="12" y="137.2" font-size="15" font-weight="700" text-anchor="start" fill="#1f2933">Never traded</text>
+<text x="162" y="135.44" font-size="13" text-anchor="start" fill="#1f2933">the person's files change once, after the whole check</text>
+<text x="632" y="135.44" font-size="13" text-anchor="start" fill="#1f2933">the job's budget and the plan's lines</text>
+<text x="1102" y="135.44" font-size="13" text-anchor="start" fill="#1f2933">one writer per text</text>
+<text x="1604" y="30.560000000000002" font-size="12" text-anchor="start" fill="#1f2933">a program does it</text>
+<text x="1604" y="56.56" font-size="12" text-anchor="start" fill="#1f2933">a model request, no tools</text>
+<text x="1604" y="82.56" font-size="12" text-anchor="start" fill="#1f2933">the person</text>
+<text x="1854" y="30.560000000000002" font-size="12" text-anchor="start" fill="#1f2933">work moves on</text>
+<text x="1854" y="56.56" font-size="12" text-anchor="start" fill="#1f2933">work goes round again</text>
+<text x="1854" y="82.56" font-size="12" text-anchor="start" fill="#1f2933">to the record</text>
+<text x="2104" y="30.560000000000002" font-size="12" text-anchor="start" fill="#1f2933">a place where work waits</text>
+<text x="2104" y="56.56" font-size="12" text-anchor="start" fill="#1f2933">a session with tools, in a</text>
+<text x="2104" y="71.56" font-size="12" text-anchor="start" fill="#1f2933">copy</text>
+<text x="383" y="341.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the request, the base</text>
+<text x="635" y="371.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the set-up holds</text>
+<text x="710" y="866.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">a wide job</text>
+<text x="1155" y="781.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the start set, with the kind of</text>
+<text x="1155" y="796.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">each change</text>
+<text x="1155" y="1005.56" font-size="12" text-anchor="middle" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">before step 5: waits for the</text>
+<text x="1155" y="1020.56" font-size="12" text-anchor="middle" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">naming</text>
+<text x="1404" y="864.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the agreed text</text>
+<text x="1684" y="891.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the agreed text, checked; more</text>
+<text x="1684" y="906.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">places that must adapt</text>
+<text x="1935" y="357.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">places, pieces, the width the job can</text>
+<text x="1935" y="372.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">have</text>
+<text x="2073" y="1295.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the plan and the budget</text>
+<text x="939" y="591.32" font-size="14" font-weight="700" text-anchor="start" fill="#1f2933">Work that cannot be cut</text>
+<text x="282" y="1813.56" font-size="12" text-anchor="end" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">ready requests</text>
+<text x="354" y="1833.56" font-size="12" text-anchor="end" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">starts</text>
+<text x="400" y="1863.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">C   a second start for a slow one</text>
+<text x="430" y="1799.56" font-size="12" text-anchor="start" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">before step 11: waits for the agreed text</text>
+<text x="430" y="1814.56" font-size="12" text-anchor="start" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">and its checks</text>
+<text x="1164" y="1682.06" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">proposed changes</text>
+<text x="1415" y="1789.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">changes in form</text>
+<text x="1415" y="1924.56" font-size="12" text-anchor="middle" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">before step 13: answers wait for a</text>
+<text x="1415" y="1939.56" font-size="12" text-anchor="middle" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">check slot (kept short)</text>
+<text x="1415" y="1956.56" font-size="12" font-weight="700" text-anchor="middle" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the first queue to form</text>
+<text x="1490" y="1612.06" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">changes that pass the</text>
+<text x="1490" y="1627.06" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">programs (only where a look</text>
+<text x="1490" y="1642.06" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">is needed)</text>
+<text x="1155" y="1569.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">A   thrown away, made again (few tries)</text>
+<text x="468" y="1467.06" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">B   the worker lacks text: add it once, send again</text>
+<text x="354" y="2056.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">room left under the budget and the plan's lines</text>
+<text x="354" y="2112.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">F   the meter slows the starts</text>
+<text x="668" y="1793.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">four token counts per request</text>
+<text x="180" y="2152.56" font-size="12" text-anchor="start" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">under step 10: the whole job waits at the plan's line, and</text>
+<text x="180" y="2167.56" font-size="12" text-anchor="start" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">goes on at the reset</text>
+<text x="1722" y="2025.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">What sets the pace</text>
+<text x="1722" y="2045.56" font-size="12" text-anchor="start" fill="#1f2933">Whichever limit is tightest: first the head, then the check</text>
+<text x="1722" y="2060.56" font-size="12" text-anchor="start" fill="#1f2933">slots or the meter, then the whole check. The record keeps its</text>
+<text x="1722" y="2075.56" font-size="12" text-anchor="start" fill="#1f2933">name.</text>
+<text x="425" y="2596.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">accepted changes</text>
+<text x="785" y="2580.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the whole change on one</text>
+<text x="785" y="2595.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">copy</text>
+<text x="785" y="2767.56" font-size="12" text-anchor="middle" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">before step 17: everything waits for</text>
+<text x="785" y="2782.56" font-size="12" text-anchor="middle" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the last places, then for the whole</text>
+<text x="785" y="2797.56" font-size="12" text-anchor="middle" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">check</text>
+<text x="1145" y="2580.56" font-size="12" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">&quot;the whole check passed&quot;</text>
+<text x="1472" y="2601.06" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">the person's</text>
+<text x="1472" y="2616.06" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">files, changed</text>
+<text x="1472" y="2631.06" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">once</text>
+<text x="180" y="2765.56" font-size="12" text-anchor="start" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">beside step 15: places on a contested</text>
+<text x="180" y="2780.56" font-size="12" text-anchor="start" fill="#c2185b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">agreement wait for the end of the round</text>
+<text x="650" y="2524.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">E   the whole check failed: find the place, swap in a</text>
+<text x="650" y="2539.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">spare or make it again</text>
+<text x="900" y="2290.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">changes that passed their looks</text>
+<text x="1685" y="655.56" font-size="12" text-anchor="start" fill="#1f2933" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">proposals, checked like any other</text>
+<text x="1640" y="2343.56" font-size="12" font-weight="700" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">D   the agreed text is wrong or silent: held to the end of the round, the head</text>
+<text x="1640" y="2358.56" font-size="12" font-weight="700" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">amends. A round; three at most.</text>
+<text x="1640" y="2373.56" font-size="12" font-weight="700" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">Only what was given a changed text runs again.</text>
+<text x="1872" y="789.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">not settled in three rounds:</text>
+<text x="1872" y="804.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">one hand takes over</text>
+<text x="2172" y="379.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">G   counted</text>
+<text x="2172" y="394.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">results set the</text>
+<text x="2172" y="409.56" font-size="12" text-anchor="start" fill="#6a3d9a" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">next job's plan</text>
+<text x="22" y="2907.08" font-size="16" font-weight="700" text-anchor="start" fill="#1f2933">The record: written first, every request is made from it</text>
+<text x="2310" y="2924.44" font-size="13" text-anchor="end" fill="#1f2933">every change of state, one line</text>
+<text x="16" y="267.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">The person</text>
+<text x="16" y="444.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">Programs that</text>
+<text x="16" y="461.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">prepare</text>
+<text x="16" y="902.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">Model requests:</text>
+<text x="16" y="919.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">one request each,</text>
+<text x="16" y="936.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">no tools</text>
+<text x="16" y="1132.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">Programs that</text>
+<text x="16" y="1149.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">check and join</text>
+<text x="16" y="1464.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">Programs that</text>
+<text x="16" y="1481.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">prepare</text>
+<text x="16" y="1655.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">Model requests:</text>
+<text x="16" y="1672.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">one request each,</text>
+<text x="16" y="1689.44" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">no tools</text>
+<text x="16" y="1857.94" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">Programs that</text>
+<text x="16" y="1874.94" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">check and join</text>
+<text x="16" y="2091.94" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">The controller</text>
+<text x="16" y="2108.94" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">and the meter</text>
+<text x="16" y="2481.94" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">The person</text>
+<text x="16" y="2693.94" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">Programs that</text>
+<text x="16" y="2710.94" font-size="13" font-weight="700" text-anchor="start" fill="#1f2933">check and join</text>
+</svg>
+</div>
+</main>
+</div></div>
+<script>(function(){
+var btns=[].slice.call(document.querySelectorAll('[data-stage]'));
+var panels=[].slice.call(document.querySelectorAll('.panel'));
+function openStage(id){btns.forEach(function(b){b.setAttribute('aria-expanded',String(b.getAttribute('data-stage')===id));});panels.forEach(function(p){p.hidden=(p.id!=='p-'+id);});}
+btns.forEach(function(b){b.addEventListener('click',function(){openStage(b.getAttribute('data-stage'));});});
+var fit=document.getElementById('fit'),pic=document.getElementById('pic');
+if(fit&&pic){fit.addEventListener('click',function(){var on=pic.classList.toggle('fitted');fit.textContent=on?'Show at full size':'Fit the picture to the page width';fit.setAttribute('aria-pressed',String(on));});}
+})();</script>
