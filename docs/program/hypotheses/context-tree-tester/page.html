@@ -1,0 +1,288 @@
+<title>Session Tree Next Step</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: one wide sheet read top to bottom; the answer and the picture share the first row, numbers under them, then the comparison with the first round */
+  :root {
+    --bg: #f5f7f9;
+    --card: #ffffff;
+    --ink: #17222d;
+    --muted: #586472;
+    --rule: #d3d9e0;
+    --tree: #0b6e63;
+    --regular: #2f4a7a;
+    --summary: #9a5f08;
+    --then: #9c3a2b;
+    --soft: #eaf0f1;
+    --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color-scheme: light;
+  }
+  body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.5; }
+  .sheet {
+    max-width: 1640px; margin: 0 auto; padding-block: 28px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column; gap: 26px;
+  }
+  header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
+  header.top h1 { font-family: var(--display); font-size: 30px; line-height: 1.15; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  header.top p { margin: 0; color: var(--muted); font-size: 15px; }
+  header.top .standing { margin-left: auto; color: var(--tree); font-weight: 600; }
+  h2 { font-family: var(--display); font-size: 21px; line-height: 1.25; margin: 0; font-weight: 650; text-wrap: balance; }
+  h3 { font-size: 15px; margin: 0; font-weight: 650; }
+  p { margin: 0; }
+  .first { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px; align-items: start; }
+  .answer { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .answer .lead { font-family: var(--display); font-size: 27px; line-height: 1.22; font-weight: 650; text-wrap: balance; }
+  .answer .lead em { font-style: normal; color: var(--tree); }
+  .answer p.body { color: var(--ink); max-width: 62ch; }
+  .lanes { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--rule); }
+  .lane { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+  .lane b { font-weight: 650; }
+  .lane span { color: var(--muted); }
+  .lanes-title { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-bottom: 6px; }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--rule); padding: 16px 16px 12px; min-width: 0; }
+  .scroll { overflow-x: auto; }
+  figure svg { display: block; width: 100%; min-width: 860px; height: auto; color: var(--ink); font-family: var(--sans); }
+  figcaption { color: var(--muted); font-size: 14px; padding-top: 10px; max-width: 95ch; }
+  .numbers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); }
+  .num { padding: 14px 18px 14px 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .num + .num { padding-left: 18px; border-left: 1px solid var(--rule); }
+  .num .big { font-family: var(--display); font-size: 30px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .num .what { font-size: 15px; }
+  .num .was { font-size: 13.5px; color: var(--then); }
+  .num .note { font-size: 13.5px; color: var(--muted); }
+  .pairs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .pair { background: var(--card); border: 1px solid var(--rule); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .pair .then { color: var(--then); font-size: 14.5px; }
+  .pair .now { font-size: 15px; }
+  .tag { display: inline-block; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 650; margin-right: 8px; }
+  .then .tag { color: var(--then); }
+  .now .tag { color: var(--tree); }
+  details { border-top: 1px solid var(--rule); padding-top: 10px; }
+  details summary { cursor: pointer; font-weight: 600; color: var(--regular); }
+  details summary:focus-visible { outline: 2px solid var(--tree); outline-offset: 3px; }
+  details ul { margin: 10px 0 0; padding-left: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 36px; }
+  details li { color: var(--ink); font-size: 14.5px; }
+  .last { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .block { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .outcomes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .outcome { background: var(--soft); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+  .outcome p { font-size: 14.5px; color: var(--ink); }
+  ol.word { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 7px; }
+  ol.word li { font-size: 15px; }
+  ol.word li span { color: var(--muted); }
+  .foot { color: var(--muted); font-size: 14px; border-top: 1px solid var(--rule); padding-top: 12px; max-width: 150ch; }
+  @media (max-width: 1100px) {
+    .first, .last { grid-template-columns: minmax(0, 1fr); }
+    .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .num + .num { border-left: 0; padding-left: 0; }
+    .num { border-bottom: 1px solid var(--rule); padding-right: 12px; }
+    .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .numbers, .pairs, .outcomes, details ul { grid-template-columns: minmax(0, 1fr); }
+    .lane { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    header.top .standing { margin-left: 0; }
+    .answer .lead { font-size: 23px; }
+  }
+</style>
+
+<div class="sheet">
+
+  <header class="top">
+    <h1>Session tree: the next step</h1>
+    <p>11 December 2026</p>
+    <p class="standing">Passed by you on 11 December 2026. Nothing is built or run yet.</p>
+  </header>
+
+  <section class="first">
+    <div class="answer">
+      <p class="lead">The next step is to <em>measure what the tree is for</em>: where output falls as a window fills, and whether a fresh window keeps it up.</p>
+      <p class="body">The tree is meant to keep every session's window in its best range, so that output stays good at the cost of a regular session. Nobody has measured where that range ends, for any model. The first round switched windows at a line worked out from token cost, and then judged the tree on tokens.</p>
+      <div>
+        <div class="lanes-title">Side by side, from now</div>
+        <div class="lanes">
+          <div class="lane"><b>The tester</b><span>Built first. Its first measurement needs regular sessions and very little of the tree.</span></div>
+          <div class="lane"><b>The hand-over, repaired</b><span>What a fresh window is given comes first. Then finishing the step in hand, restarting a window that stops early, and a note forced at every step.</span></div>
+          <div class="lane"><b>The routing</b><span>The split and merge that was never built. Built after the measurement gives the line it steers by.</span></div>
+          <div class="lane"><b>Then the whole job</b><span>The tree by itself beside a regular session: output no worse, cost the same, nobody stepping in.</span></div>
+        </div>
+      </div>
+    </div>
+
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 1100 432" role="img" aria-label="One long regular session is copied at six points. At each point the same next step is done four ways from the same past: the session itself goes on, a copy is summarised first, the tree starts a fresh window, or a fresh window gets nothing. Programs judge each result.">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M0 0L10 5L0 10z" fill="currentColor"></path>
+            </marker>
+          </defs>
+
+          <circle cx="66" cy="22" r="6" fill="currentColor"></circle>
+          <text x="80" y="27" font-size="13" fill="currentColor">a point where the session is copied: six in every session</text>
+          <text x="1040" y="27" font-size="13" text-anchor="end" fill="currentColor" opacity="0.75">the window fills as the session goes on</text>
+          <polyline points="60,94 200,86 480,70 760,54 1040,38" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5" stroke-dasharray="5 4"></polyline>
+
+          <line x1="60" y1="110" x2="1040" y2="110" stroke="currentColor" stroke-width="3"></line>
+          <line x1="60" y1="100" x2="60" y2="122" stroke="currentColor" stroke-width="2"></line>
+          <line x1="200" y1="100" x2="200" y2="122" stroke="currentColor" stroke-width="2"></line>
+          <line x1="480" y1="100" x2="480" y2="122" stroke="currentColor" stroke-width="2"></line>
+          <line x1="760" y1="100" x2="760" y2="122" stroke="currentColor" stroke-width="2"></line>
+          <line x1="1040" y1="100" x2="1040" y2="122" stroke="currentColor" stroke-width="2"></line>
+
+          <text x="130" y="144" font-size="13" text-anchor="middle" fill="currentColor">3 foundation steps</text>
+          <text x="340" y="144" font-size="13" text-anchor="middle" fill="currentColor">early: 6 features</text>
+          <text x="620" y="144" font-size="13" text-anchor="middle" fill="currentColor">middle: 6 features</text>
+          <text x="900" y="144" font-size="13" text-anchor="middle" fill="currentColor">late: 6 features</text>
+
+          <circle cx="293" cy="110" r="6.5" fill="currentColor" stroke="#ffffff" stroke-width="2"></circle>
+          <circle cx="433" cy="110" r="6.5" fill="currentColor" stroke="#ffffff" stroke-width="2"></circle>
+          <circle cx="573" cy="110" r="6.5" fill="currentColor" stroke="#ffffff" stroke-width="2"></circle>
+          <circle cx="713" cy="110" r="6.5" fill="currentColor" stroke="#ffffff" stroke-width="2"></circle>
+          <circle cx="853" cy="110" r="8" fill="#0b6e63" stroke="#ffffff" stroke-width="2"></circle>
+          <circle cx="993" cy="110" r="6.5" fill="currentColor" stroke="#ffffff" stroke-width="2"></circle>
+
+          <line x1="853" y1="119" x2="853" y2="196" stroke="currentColor" stroke-width="1.5"></line>
+          <line x1="175" y1="196" x2="925" y2="196" stroke="currentColor" stroke-width="1.5"></line>
+          <text x="500" y="186" font-size="13" text-anchor="middle" fill="currentColor">the same next step, from the same past, done four ways</text>
+
+          <line x1="175" y1="196" x2="175" y2="226" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"></line>
+          <line x1="425" y1="196" x2="425" y2="226" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"></line>
+          <line x1="675" y1="196" x2="675" y2="226" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"></line>
+          <line x1="925" y1="196" x2="925" y2="226" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"></line>
+
+          <rect x="70" y="228" width="210" height="84" fill="#ffffff" stroke="#2f4a7a" stroke-width="2.5"></rect>
+          <text x="175" y="254" font-size="15" font-weight="700" text-anchor="middle" fill="#2f4a7a">Stay</text>
+          <text x="175" y="275" font-size="12.5" text-anchor="middle" fill="currentColor">the session itself goes on</text>
+          <text x="175" y="293" font-size="12.5" text-anchor="middle" fill="currentColor">regular, no tree</text>
+
+          <rect x="320" y="228" width="210" height="84" fill="#ffffff" stroke="#9a5f08" stroke-width="2.5"></rect>
+          <text x="425" y="254" font-size="15" font-weight="700" text-anchor="middle" fill="#9a5f08">Summary</text>
+          <text x="425" y="275" font-size="12.5" text-anchor="middle" fill="currentColor">a copy, summarised first</text>
+          <text x="425" y="293" font-size="12.5" text-anchor="middle" fill="currentColor">by the platform, no tree</text>
+
+          <rect x="570" y="228" width="210" height="84" fill="#ffffff" stroke="#0b6e63" stroke-width="3.5"></rect>
+          <text x="675" y="254" font-size="15" font-weight="700" text-anchor="middle" fill="#0b6e63">Fresh</text>
+          <text x="675" y="275" font-size="12.5" text-anchor="middle" fill="currentColor">a new window,</text>
+          <text x="675" y="293" font-size="12.5" text-anchor="middle" fill="currentColor">started by the tree</text>
+
+          <rect x="820" y="228" width="210" height="84" fill="#ffffff" stroke="#7d8792" stroke-width="2" stroke-dasharray="6 4"></rect>
+          <text x="925" y="254" font-size="15" font-weight="700" text-anchor="middle" fill="#586472">Empty</text>
+          <text x="925" y="275" font-size="12.5" text-anchor="middle" fill="currentColor">a new window with nothing:</text>
+          <text x="925" y="293" font-size="12.5" text-anchor="middle" fill="currentColor">shows the checks can see a loss</text>
+
+          <line x1="175" y1="312" x2="175" y2="350" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"></line>
+          <line x1="425" y1="312" x2="425" y2="350" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"></line>
+          <line x1="675" y1="312" x2="675" y2="350" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"></line>
+          <line x1="925" y1="312" x2="925" y2="350" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"></line>
+
+          <rect x="70" y="352" width="960" height="66" fill="#eaf0f1" stroke="currentColor" stroke-width="1"></rect>
+          <text x="550" y="378" font-size="14.5" font-weight="700" text-anchor="middle" fill="currentColor">Programs judge the finished step on checks no session ever sees</text>
+          <text x="550" y="401" font-size="12.5" text-anchor="middle" fill="currentColor">it works · it keeps the rules given once at the start · it uses the current rule, not the replaced one · it breaks nothing · its own report is true</text>
+        </svg>
+      </div>
+      <figcaption>How the tester measures it. The four results at one point share everything up to that point, so the difference between them is not blurred by how differently two whole runs of a job go. Read over the early, middle and late points, it shows where staying starts to lose and whether the tree's fresh window does better there.</figcaption>
+    </figure>
+  </section>
+
+  <section class="numbers" aria-label="A handful of numbers">
+    <div class="num">
+      <div class="big">6</div>
+      <div class="what">long regular sessions for each model: the fewest an exact test can read</div>
+      <div class="was">First round: 2 runs an arm</div>
+    </div>
+    <div class="num">
+      <div class="big">to the limit</div>
+      <div class="what">every session runs to where a regular one ends: 700 to 800 thousand tokens, or two of its own summaries on Opus</div>
+      <div class="was">First round: 24 % of the way</div>
+    </div>
+    <div class="num">
+      <div class="big">5 kinds of check</div>
+      <div class="what">all by programs, each proved first on a known-good and a known-bad result</div>
+      <div class="was">First round: one script with a wrong line, read by one arm</div>
+    </div>
+    <div class="num">
+      <div class="big">about 50 million</div>
+      <div class="what">tokens to build the tester and shake it down</div>
+      <div class="note">Estimate. Cap asked: 75 million</div>
+    </div>
+    <div class="num">
+      <div class="big">about 0.6 billion</div>
+      <div class="what">tokens for the first full measurement, on Opus</div>
+      <div class="note">Estimate, about a sixth of that at the meter's weights. Priced again after the shake-down</div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Why it cannot repeat the first round</h2>
+    <div class="pairs">
+      <div class="pair">
+        <p class="then"><span class="tag">Then</span>The tree was judged on tokens.</p>
+        <p class="now"><span class="tag">Now</span>It is judged on the work itself. Tokens are a guard only, read on whole jobs, with the margin fixed beforehand.</p>
+      </div>
+      <div class="pair">
+        <p class="then"><span class="tag">Then</span>No window ever ran long and full, so the loss was never seen.</p>
+        <p class="now"><span class="tag">Now</span>Every session runs to where a regular session ends. No line is assumed; the measurement reports it.</p>
+      </div>
+      <div class="pair">
+        <p class="then"><span class="tag">Then</span>Two runs an arm, and a gap smaller than the spread between two runs.</p>
+        <p class="now"><span class="tag">Now</span>The arms share one past, so that spread drops out. Six sessions, and more if the measured spread asks for it.</p>
+      </div>
+      <div class="pair">
+        <p class="then"><span class="tag">Then</span>The done-check had a wrong line, and one arm was fed its results.</p>
+        <p class="now"><span class="tag">Now</span>Every check is proved before the trial, and nothing of the judge is shown to any session.</p>
+      </div>
+      <div class="pair">
+        <p class="then"><span class="tag">Then</span>The tree ran in every arm, and a stored rule could only trip a new window.</p>
+        <p class="now"><span class="tag">Now</span>The regular session has no tree at all. A known-good solution is replayed through every set-up and must draw no refusal.</p>
+      </div>
+      <div class="pair">
+        <p class="then"><span class="tag">Then</span>One stopped run carried the result. The verdicts and logs stayed on one machine.</p>
+        <p class="now"><span class="tag">Now</span>What a stopped run counts as is written beforehand. Every log, count and verdict is on a shared branch before a verdict is shown.</p>
+      </div>
+    </div>
+    <details>
+      <summary>The rest of the list</summary>
+      <ul>
+        <li>One model, fixed by a route. Now a measurement per model, Opus first, then a model with a 1,000,000 window.</li>
+        <li>The purpose changed at each hand. Now your words, unedited, head every brief, and the pass rule is your own measure.</li>
+        <li>The first design was not handed over. Now both designs, the audit and this plan go with any build.</li>
+        <li>Parts were cut on token counts. Now no part is cut, kept or built on a token count alone.</li>
+        <li>Departures from the design went unmarked. Now one list holds every departure, written before the run it bears on.</li>
+        <li>One job carried two stages. Now two new jobs, one of them on an outside library.</li>
+        <li>The line stopped a step in the middle. Now copies are made at step boundaries only.</li>
+        <li>One reader, not blind, judged what a window needed. Now no reader decides anything; two read only to explain a failure.</li>
+        <li>Waiting time was counted as work. Now working time and waiting are read apart.</li>
+        <li>A broken trial was not run again. Now the tester is shaken down before anything is measured.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="last">
+    <div class="block">
+      <h2>What the result will say</h2>
+      <div class="outcomes">
+        <div class="outcome"><h3>Output does not fall</h3><p>For that model and those jobs the tree has nothing to keep, up to the regular limit. The routing gets no quality line.</p></div>
+        <div class="outcome"><h3>It falls, and the switch loses more</h3><p>Staying does cost, and the hand-over as built costs more. The next work is what a fresh window is given.</p></div>
+        <div class="outcome"><h3>The switch pays</h3><p>The fresh window is better late in the job. The middle points say how early the best range ends.</p></div>
+        <div class="outcome"><h3>The checks saw nothing</h3><p>If a window with nothing does as well as the others, the checks are blind and nothing is concluded.</p></div>
+      </div>
+    </div>
+    <div class="block">
+      <h2>What still needs your word</h2>
+      <ol class="word">
+        <li>Building the tester and its shake-down. <span>About 50 million tokens, cap 75 million.</span></li>
+        <li>One outside open-source library for the second job. <span>Named with its source and size when chosen.</span></li>
+        <li>Each run and its cap. <span>The first measurement on Opus, about 0.6 billion; the second on a model with a 1,000,000 window, about 0.8 billion; then the whole-job test.</span></li>
+        <li>Trial sessions on Opus. <span>The routes send trial sessions to Sonnet or Haiku today.</span></li>
+        <li>A shared branch for the tester's files and results.</li>
+        <li>The repairs to the hand-over, on the build side.</li>
+      </ol>
+    </div>
+  </section>
+
+  <p class="foot">Not tested by this plan: other models, work other than building features on two small libraries, sessions that direct helpers, your own conversation. One session wrote the plan and nobody else has checked it. Copying a running session, which the measurement rests on, has not been tried here yet; the shake-down tries it first. Every cost is an estimate from the first round's figures.</p>
+
+</div>
