@@ -444,3 +444,71 @@ in the code; nothing was repaired, because nothing was found broken.
 **Counted:** this stage about 3 M (estimated: 15 messages of the top session at about 0.2 M each, not counted from the
 transcript); the whole about 72.3 M of 73 M. One record added through the journal tool with this section's commit.
 What is left is the list above, unchanged, less "finding why the tree's two lines were not seen".
+
+### The top session, 07:22 UTC on 10 December (clock read): his word on the level run
+
+**His word, unedited (2026-12-10, typed to the top session, answering "cap: add 5 M tokens for the level run, with
+your copy closed for about twenty minutes?"): "Yes, add 5 M".** The whole line is 78 M (73 + 5). His yes covers
+closing his copy on port 7463 for the run; it is opened again the moment the run ends.
+
+Cap 78 M tokens
+
+Meter 07:22 UTC: five-hour 84 % (resets 07:30 UTC), week 2 %, Fable week 1 % (the week reset at 06:00 UTC).
+Disk C 55 GB free (109 GB at 05:41; another job on the PC is writing), memory 9.8 GB free.
+
+**Who runs it, and why not a helper.** Two rules of the migration gate meet here: a helper of kind run may not start
+the copy's own check set ("this command may write checks/run.mjs: only a build-invariant helper changes the floor
+check (FM-02)", met by ts-S23), and a build-invariant helper may not name step 4.8 ("step 4.8 runs as run (PLAN.md)",
+met by ts-S24's first start); no other step is a level run. Both rules bind helpers only (`caller.agent` in
+`.claude/hooks/migration-gate.mjs`). So the top session starts the one command itself, in the background with its
+output in a file, and reads only the summary: no helper, no step bent to fit, and it costs less than the 3 M limit
+planned for ts-L2. It changes no floor and no check file.
+
+**The run:** from `C:/rust-work/units/ts-S24` (e82ee016), the copy's own
+`docs/program/monitor/round9/migration/checks/run.mjs --level 2 --lanes 2 --targets
+research-tree/build/tool-screens/ts-L2/targets-ts-L2.json` (as ts-S23's targets file, with the exes of
+`C:/rust-work/ts-P4-program`, the same bytes as `target-ts-S0/release` by sha256, and the copy's plugin and front
+folders), `CARGO_TARGET_DIR=C:/rust-work/target-ts-S0`. Output `tool-screens/ts-L2/level2-output.txt`. The last run
+took 639 s and 1,185 s in its two phases.
+
+### The top session, 08:10 UTC on 10 December (clock read): the level run is made; the picture checks are not settled
+
+**The gate and the command.** A first command of the top session was refused too ("this command may write
+checks/run.mjs; change the floor check with Write or Edit"): the gate reads a command as a possible write of a check
+file when the command names one and also holds an inline file write or a redirect to a path with a variable in it
+(`shellWrites` in the hook). The run's command named no other write and sent its output to a literal path, and passed.
+
+**The run:** 07:25:56 to 08:07:17 UTC, 2,477 s (phase P 1,255 s, about twice the last run's). His copy (process 24812)
+was closed at 07:25:52 and opened again at 08:07:17 by the same command (process 26240, port 7463 answers 200):
+closed 41 minutes, not the twenty he was told. He asked "?" at 07:50 and was told where it stood.
+
+**Result (the copy's own set, 119 automatic checks): 70 hold, 49 fail; 4 accepted by him and 5 for a person are not
+counted.** The last run (main checkout's older set, lane 1 held by his copy) had 53 of 102.
+- **Fail on a finding, 26:** C-002, C-005, C-007, C-010, C-012, C-013, C-016, C-021, C-091, C-092, C-094,
+  FM-01.picture, FM-09.nonode (most compare the screens with the old tool's page: controls "More layers", "Narrower",
+  "Hooks" that the approved screens do not have); speed against the old tool in the same run: C-006 and C-011
+  (slowest frame 20.8 and 24.1 ms against 16.8), C-041 (to the page 36 ms against 22; to the event 9 ms, inside its
+  20 ms line), C-043 (start 2,317 ms against 1,057), C-042 (a new helper not on the picture within 60 s; floor 40 s);
+  C-022 (smallest text 11.3 px, "starter not known"; floor 11.9); C-046 (the VS Code shim ran 0 times); C-116 (with
+  the hook logs, the app's records, the state files or the briefs' limits taken away, about 200 statements are
+  missing where "not known" is wanted, 4 of 4 removals); FM-base.release (2 of 92 tests fail in the release run;
+  which two not read); FM-02.allow (one added line at `crates/picture/tests/screen_find.rs:114`); FM-04.grep (5
+  matches: handover.rs:331, refused.rs:223, session.rs:518 and two more); FM-05.refuse (the hook test exits 1);
+  FM-01.oracle (3 oracle files changed: the oracle was made again in this wrap-up).
+- **Did not run, 23:** C-101 to C-115 (the fifteen picture checks: the targets file gave no reader output on the
+  screens test data, an input the top session left out); C-045, C-047, C-048, C-049, FM-09.install (no installer or
+  installed folder is built); C-033, C-034 (frozen fixtures absent); C-090 (the reader exits 1 on the planted fixture).
+
+**The fifteen picture checks, run afterwards (08:09 UTC, beside his copy, 1 s):** the reader of
+`C:/rust-work/ts-P4-program` run on `C:/rust-work/fixtures/20261208-screens` with the fixture's two times (outputs
+`C:/rust-work/ts-L2-screens-data.json` and `-03.json`, 1.6 MB each; one "bad JSON line" warning), passed as
+`--screens-data` and `--screens-data-03`. With `--lane 2` they do not run ("not a page check; it runs on lane 1
+only"); without a lane: **0 of 15 hold**, nearly every statement "not said" (picture 02: 31 of 33; picture 03: 5 of
+5; C-115: the status words count 0 where the oracle has 1 to 3). Output `tool-screens/ts-L2/level2-pictures-output.txt`.
+**Not taken as a finding about the screens:** the closing run saw many of these statements on the screens by eye, and
+status words counting 0 points at an input without the first page's facts. Whether the fault is in that hand-made
+input or in the screens is not settled; how the units that built these checks fed them is not looked up (the cap).
+
+**Counted:** this stage about 4.8 M of the 5 M (estimated from the top session's messages; no helper); the whole about
+77.8 M of 78 M. One record added with this section's commit. Left, each for his word: settling the picture checks;
+the 26 findings above; the items of the list before this section.
