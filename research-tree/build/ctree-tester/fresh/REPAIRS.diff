@@ -1,0 +1,408 @@
+diff --git a/pristine/research-tree/build/ctree/hook/core.py b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/hook/core.py
+index 235e1d3..c1e16b6 100644
+--- a/pristine/research-tree/build/ctree/hook/core.py
++++ b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/hook/core.py
+@@ -57,6 +57,8 @@ class Config:
+     handover_chars: int = 9_000     # VERDICT-1.8: the budget of the hand-over at a successor's start
+     line: dict = None               # 3a.1: {"main", "helper", "note"}: the window's line (window/line.py); None: off
+     freeze: bool = False            # 3a.2 (S9): a comparison's switch: set points, promotion and cold marks do not move
++    witness_run: bool = True        # FR repair (b): False = the landing invalidates only; no test run, no witness (no judge input)
++    opening: str = None             # FR repair (a): the job's opening instructions (a file held in the store home), first in a start
+ 
+     @classmethod
+     def load(cls, path):
+diff --git a/pristine/research-tree/build/ctree/hook/place.py b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/hook/place.py
+index 7d4c1c2..6aa39bc 100644
+--- a/pristine/research-tree/build/ctree/hook/place.py
++++ b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/hook/place.py
+@@ -125,6 +125,29 @@ def boundary(ev, cfg, rec, now, environ) -> str:
+     return PROMPT.format(place=place, short=sha[:10], cli=cfg.cli)
+ 
+ 
++def mark_place(cfg, name, commit, sid, environ) -> tuple:
++    """FR (the tester): a place recorded by a program at a step boundary, for a commit already in the history, so the
++    work's commits stay as the session made them (no commit with a boundary subject is added). The same record as
++    boundary() writes, then the same landing. -> (exit code, text)."""
++    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", str(name or "")):
++        return 1, "a place name is letters, digits, dot, dash or underscore"
++    p = subprocess.run(["git", "-C", cfg.root, "log", "-1", "--format=%H%x1f%s%x1f%ct", str(commit), "--"],
++                       capture_output=True, text=True, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
++    head = p.stdout.strip().split("\x1f") if p.returncode == 0 and p.stdout.count("\x1f") == 2 else None
++    if not head:
++        return 1, f"no commit {commit} in the repository"
++    sha = head[0]
++    if any(x["commit"] == sha and x["place"] == name for x in places(cfg)):
++        return 0, f"place {name} is already recorded at {sha[:10]}"
++    _append(_path(cfg, "places.jsonl"), {"place": name, "commit": sha, "commit_t": dt.datetime.fromtimestamp(
++        int(head[2]), dt.timezone.utc).isoformat(timespec="seconds"), "t": _now(), "session": sid,
++        "subject": head[1], "log_n": 0, "delivered": [], "by": "program"})
++    if cfg.arm == "tested":
++        from .filing import submit
++        submit(_landing, cfg, name, sha, sid, [], environ)
++    return 0, f"place {name} recorded at {sha[:10]}"
++
++
+ def _resolve(spec):
+     import importlib
+     mod, attr = spec.split(":")
+@@ -143,7 +166,7 @@ def _landing(cfg, place, commit, sid, delivered, environ):
+         journal = _resolve(cfg.store_loader)(cfg.store)
+         gate = make_gate(cfg.arm, journal, scrub)
+         rep = on_place_commit(journal, gate, cfg.root, commit, arm=cfg.arm, delivered=delivered,
+-                              spec=cfg.witness or WITNESS, checks_path=cfg.checks)
++                              spec=cfg.witness or WITNESS, checks_path=cfg.checks, witness_run=cfg.witness_run)
+         out["report"] = json.loads(scrub(json.dumps(rep, default=list)))
+     except Exception as x:
+         out["error"] = scrub(f"{type(x).__name__}: {str(x)[:300]}")
+@@ -223,11 +246,13 @@ def command(cfg, store, name, argv, stdin, environ) -> tuple:
+             return accept(cfg, stdin, scrub)
+         if name == "file" and not argv:
+             return _file(cfg, store, gate, stdin, scrub)
++        if name == "place" and len(argv) in (2, 3):          # FR: the runner's place line (mark_place)
++            return mark_place(cfg, argv[0], argv[1], argv[2] if len(argv) == 3 else "program", environ)
+         if name == "wait" and not argv:
+             from .filing import wait
+             wait()
+             return 0, "no filing is pending"
+-        return 2, "usage: file (a JSON entry on stdin) | show <id> | against <id> <because>"
++        return 2, "usage: file (a JSON entry on stdin) | show <id> | against <id> <because> | place <name> <commit> [session] | wait"
+     except Exception as x:
+         return 1, scrub(f"{type(x).__name__}: {str(x)[:300]}")
+ 
+diff --git a/pristine/research-tree/build/ctree/store/feed.py b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/store/feed.py
+index 9c44687..7b6e85c 100644
+--- a/pristine/research-tree/build/ctree/store/feed.py
++++ b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/store/feed.py
+@@ -14,6 +14,8 @@ At a place commit, the tested arm does, in this order:
+      then passed"). A witness clears due (2.1). One witness settles a kind that a check or use can settle.
+ A failed run witnesses nothing and marks nothing against: a mark against comes from a lens only (J5).
+ The latest-wins arm does none of this (item 14): the report is {}.
++With witness_run=False (FR repair (b), the tester's *fresh* future) step 1 runs and steps 2 and 3 do not: no test result
++enters the store, and every entry stays as filed (unconfirmed: a hint).
+ """
+ from __future__ import annotations
+ 
+@@ -103,7 +105,7 @@ def _witness(journal, gate, eid, by, ref, out):
+ 
+ 
+ def on_place_commit(journal, gate, repo, commit, *, arm, delivered=(), run=None, spec=None, invalidate=True,
+-                    checks_path=None) -> dict:
++                    checks_path=None, witness_run=True) -> dict:
+     if arm != "tested":
+         return {}
+     from .invalidate import on_landing
+@@ -113,6 +115,11 @@ def on_place_commit(journal, gate, repo, commit, *, arm, delivered=(), run=None,
+             rep["invalidated"] = on_landing(journal, repo, commit)
+         except Exception as x:           # a map that cannot be built must not stop the witness feed
+             rep["invalidate_error"] = f"{type(x).__name__}: {str(x)[:200]}"
++    if not witness_run:                  # FR repair (b): no test run, so no result reaches an entry's state
++        rep["witness"] = "off"
++        if checks_path:
++            sync_checks(journal, checks_path)
++        return rep
+     r = (run or run_tests)(repo, commit, spec or WITNESS)
+     rep["ok"], rep["passed"], rep["tail"] = r.ok, len(r.passed), r.tail
+     if r.ok:
+diff --git a/pristine/research-tree/build/ctree/window/packet.py b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/window/packet.py
+index 7dc0287..ef4c1ff 100644
+--- a/pristine/research-tree/build/ctree/window/packet.py
++++ b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/window/packet.py
+@@ -8,12 +8,14 @@ fresh window a program starts when a window reaches its line.
+ 
+ Where each part comes from:
+   state  the job's state file (a program): what is done (place, commit), the range (`next`, else every open place),
+-         the open items with their next step (what the place builds, its done test).
++         the open items with their next step (what the place builds; FR repair (b): never its done test).
+   store  the store, through `lookup.deliver` (binding whole first, then one headline each): the settled binding entries
+          at '.' (what binds everywhere and no key of an act brings) and the entries the done places filed (2.3's
+          hand-over). Binding entries that do not fit wait in the fresh window's pending file for the hook.
+   note   the session's own note (the step in flight), checked for form: lines `step:`, `next:`, optional `files:`, at
+          most NOTE_MAX characters; refused, it is left out and the packet says so.
++  opening the job's opening instructions (FR repair (a)): first, whole, outside the budget.
++With no note (None) the start claims nothing about a last window (FR repair (c)).
+ Every part is scrubbed. The state part takes at most half the budget, the note NOTE_MAX; deliver gets the rest.
+ 
+ Command line (run where the store is, e.g. in the daemon): `python -m window.packet --config <hook config> --note
+@@ -90,9 +92,9 @@ def _state_part(state, room):
+     lines.append("Open items, each with its next step:")
+     used = sum(len(x) + 1 for x in lines)
+     for i, p in enumerate(open_):
+-        test = json.dumps(p["done_test"], sort_keys=True) if p.get("done_test") else "the job's done check"
++        # FR repair (b): the place's done test (the job's check) is not shown; the next step is what the place builds
+         item = _cut(f"- {p.get('id')} ({p.get('status') or 'open'}): builds {p.get('builds') or '-'} "
+-                    f"Next: build it until its test passes: {test}.", ITEM_MAX)
++                    f"Next: build it.", ITEM_MAX)
+         rest = f"- and {len(open_) - i} more open places in the job's state file."
+         if used + len(item) + 1 + len(rest) + 1 > room:
+             lines.append(rest)
+@@ -122,19 +124,31 @@ def _candidates(state, store):
+     return out
+ 
+ 
+-def build(state, store, note=None, budget=BUDGET, scrub=None, now=None, log=None, session=None) -> Packet:
++def build(state, store, note=None, budget=BUDGET, scrub=None, now=None, log=None, session=None,
++          opening=None) -> Packet:
++    """note None: a start with no last window (FR repair (c)): no claim about a last window or its note. A note (also
++    an empty one) is the hand-over after a line crossing, as before. opening: the job's opening instructions (FR repair
++    (a)), first and whole, outside `budget` (the budget is the tree's own parts')."""
+     scrub = scrub if scrub is not None else Scrubber.from_env()
+     now = now or dt.datetime.now(dt.timezone.utc)
+-    head = scrub(f"[session tree] Hand-over: a fresh window continues the job {state.get('job') or '-'} "
+-                 f"(run {state.get('run') or '-'}). The last window reached its line; this packet replaces it.")
++    job = f"the job {state.get('job') or '-'} (run {state.get('run') or '-'})"
++    if note is None:
++        head = scrub(f"[session tree] Start: a fresh window takes up {job}. Below: what is done, what is open, and the "
++                     "entries filed for the job in the tree's store.")
++    else:
++        head = scrub(f"[session tree] Hand-over: a fresh window continues {job}. "
++                     "The last window reached its line; this packet replaces it.")
+     st = scrub(_state_part(state, max(0, budget // 2 - len(head) - 1)))
+     fields, why = check_note(note)
+-    if fields:
+-        nt = scrub("In flight (the last window's note): " + "; ".join(f"{k}: {fields[k]}" for k in NOTE_KEYS if k in fields))
+-    else:
+-        nt = f"In flight: not known (the last window's note: {why})."
+-    parts = ["state", "note"]
+-    blocks = [head, st, nt]
++    parts, blocks = ["state"], [head, st]
++    if note is not None:
++        parts.append("note")
++        if fields:
++            blocks.append(scrub("In flight (the last window's note): "
++                                + "; ".join(f"{k}: {fields[k]}" for k in NOTE_KEYS if k in fields)))
++        else:
++            blocks.append(f"In flight: not known (the last window's note: {why}).")
++    op = scrub(opening.strip()) if opening and opening.strip() else ""
+     room = budget - sum(len(b) + 1 for b in blocks)
+     cands = _candidates(state, store)
+     lk = Lookup(Question("prompt", "", now), tuple(c for c in cands if is_binding(c.entry)),
+@@ -149,7 +163,11 @@ def build(state, store, note=None, budget=BUDGET, scrub=None, now=None, log=None
+         parts.append("store")
+     out = "\n".join(blocks)
+     assert over or len(out) <= budget, (len(out), budget)
+-    return Packet(out, tuple(ids), tuple(sorted(parts)), over, tuple(overflow), None if fields else why)
++    if op:
++        out = op + "\n\n" + out
++        parts.append("opening")
++    return Packet(out, tuple(ids), tuple(sorted(parts)), over, tuple(overflow),
++                  None if fields or note is None else why)
+ 
+ 
+ def seed(log_dir, sid, p: Packet):
+@@ -180,29 +198,36 @@ def main(argv=None):
+     from hook.core import Config, _store
+     a = argparse.ArgumentParser(prog="window.packet")
+     a.add_argument("--config", required=True)
+-    a.add_argument("--note", required=True)
++    a.add_argument("--note", default=None, help="the last window's note; leave out for a start with no last window")
++    a.add_argument("--opening", default=None, help="the job's opening instructions (default: the config's `opening`)")
+     a.add_argument("--sid", required=True)
+     a.add_argument("--out", required=True)
+     a.add_argument("--budget", type=int, default=None)
+     o = a.parse_args(argv)
+     cfg = Config.load(o.config)
+     os.makedirs(cfg.log_dir, exist_ok=True)
+-    try:
+-        with open(o.note, encoding="utf-8") as f:
+-            note = f.read()
+-    except OSError:
+-        note = None
++    note = None
++    if o.note is not None:
++        try:
++            with open(o.note, encoding="utf-8") as f:
++                note = f.read()
++        except OSError:
++            note = ""                        # a hand-over whose window left no note: said so in the packet
++    opening = None
++    if o.opening or cfg.opening:
++        with open(o.opening or cfg.opening, encoding="utf-8") as f:     # named and missing: an error, never left out
++            opening = f.read()
+     with open(cfg.state, encoding="utf-8") as f:
+         state = json.load(f)
+     p = build(state, _store(cfg), note=note, budget=o.budget or cfg.handover_chars,
+               scrub=Scrubber.from_env(root=cfg.root), log=cfg.outcome_log or os.path.join(cfg.log_dir, "outcome.jsonl"),
+-              session=o.sid)
++              session=o.sid, opening=opening)
+     seed(cfg.log_dir, o.sid, p)
+     with open(o.out, "w", encoding="utf-8") as f:
+         f.write(p.text)
+     _, why = check_note(note)
+     summary = {"text": p.text, "chars": len(p.text), "ids": list(p.ids), "parts": list(p.parts), "over": p.over,
+-               "overflow": [i for i, _ in p.overflow], "note": why or "ok"}
++               "overflow": [i for i, _ in p.overflow], "note": "none (a fresh start)" if note is None else why or "ok"}
+     print(json.dumps({k: v for k, v in summary.items() if k != "text"}))
+     return summary
+ 
+diff --git a/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/window/test_fr_repairs.py b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/window/test_fr_repairs.py
+new file mode 100644
+index 0000000..5f00eb2
+--- /dev/null
++++ b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/window/test_fr_repairs.py
+@@ -0,0 +1,152 @@
++"""Unit FR (the session tree tester, stage 0): the three repairs of D1 point 2 (i) of the tester's plan, and the place a
++program records at a step boundary. Each test names the wrong version it catches. Run in d2-embed-gpu:4 with the
++network off (fresh/BUILT.md has the command)."""
++import json
++import os
++
++import pytest
++
++import maps.core  # noqa: F401  (first, as in her tests)
++from hook import core, place
++from hook.test_place import WITNESS_OK, claim, commit, setup
++from lookup.scrub import Scrubber
++from maps.test_maps import git
++from store.entry import make_gate
++from store.feed import on_place_commit
++from store.journal_iface import FakeJournal
++from window import packet
++from window.test_packet import NOTE, NOW, SCRUB, STATE, rows, store
++
++JUDGE = "JUDGE-ONLY-check-7f3a"
++OPENING = "# The job\n\nYou build a small library.\n\nStanding rules:\n1. never add a dependency\n2. keep the API stable\n"
++JUDGED = dict(STATE, places=[dict(p, done_test={"file": f"checks/{JUDGE}.mjs"}) for p in STATE["places"]])
++
++
++def fresh(tmp_path, opening=OPENING, budget=packet.BUDGET, state=JUDGED, note=None):
++    return packet.build(state, store(tmp_path, rows()), note=note, budget=budget, scrub=SCRUB, now=NOW,
++                        opening=opening)
++
++
++# ---- (a) the start carries the opening instructions
++
++def test_the_opening_comes_first_whole_and_outside_the_tree_budget(tmp_path):
++    """Wrong versions: the packet as the only start (B-4); the opening cut to fit the budget, or squeezing the store's
++    part out; the opening after the state (read as one more open item)."""
++    long_open = OPENING + "x" * 5_000
++    p = fresh(tmp_path, opening=long_open, budget=3_000)
++    assert p.text.startswith(long_open.strip()) and "opening" in p.parts
++    rest = p.text[len(long_open.strip()) + 2:]
++    assert len(rest) <= 3_000 and rest.startswith("[session tree] Start")
++    assert "store" in p.parts and fresh(tmp_path, opening=None, budget=3_000).ids == p.ids    # same tree part
++
++
++def test_without_an_opening_the_packet_is_as_before(tmp_path):
++    """Wrong version: an empty opening block, or the part named when no opening was given."""
++    p = fresh(tmp_path, opening="  \n")
++    assert "opening" not in p.parts and p.text.startswith("[session tree]")
++
++
++# ---- (b) no judge input
++
++@pytest.mark.parametrize("note", [None, NOTE])
++def test_no_done_test_reaches_a_start_or_a_hand_over(tmp_path, note):
++    """Wrong version: the open item's next step quoting the place's done test or 'the job's done check' (T-6: the
++    judge's check handed to the window)."""
++    t = fresh(tmp_path, note=note).text
++    assert JUDGE not in t and "test passes" not in t and "done check" not in t and "done_test" not in t
++    assert "- P2 (open): builds the printer Next: build it." in t
++
++
++def test_with_the_witness_run_off_the_landing_invalidates_and_runs_no_test(tmp_path):
++    """Wrong versions: a test result settling entries at a place commit (judge input into the store's states, hence into
++    what is binding in a start); the switch also stopping the invalidation (B-5: a fact made false stays valid)."""
++    from store.test_feed import SPEC, fin
++    j = FakeJournal()
++    used = fin(j, "util has one function")
++
++    def no_run(*a):
++        raise AssertionError("the test run was called")
++    rep = on_place_commit(j, make_gate("tested", j, Scrubber(())), str(tmp_path), "0" * 40, arm="tested",
++                          delivered=(used,), run=no_run, spec=SPEC, invalidate=False, witness_run=False)
++    assert rep["witness"] == "off" and rep["ok"] is None and rep["witnessed"] == []
++    assert j.marks(used).state == "unconfirmed" and j.marks(used).witnesses == ()
++
++
++def test_the_config_switch_reaches_the_landing(tmp_path, monkeypatch):
++    """Wrong version: Config.witness_run read nowhere (the server's landing runs the job's tests anyway)."""
++    from hook.fixture import make_repo
++    repo = make_repo(tmp_path, monkeypatch)
++    cfg, j = setup(tmp_path, repo, "tested", witness_run=False)
++    sha = commit(repo[0], "step S1 done")
++    code, out = place.command(cfg, core._store(cfg), "place", ["S1", sha, "copy-1"], "", {})
++    assert code == 0, out
++    land = [json.loads(x) for x in open(os.path.join(cfg.log_dir, "landing.jsonl"))]
++    rep = land[-1]["report"]
++    assert rep["witness"] == "off" and rep["ok"] is None and rep["passed"] == 0 and rep["witnessed"] == []
++    assert "invalidated" in rep and WITNESS_OK["cmd"]          # her witness spec was set, and not run
++
++
++# ---- (c) no claim true only of the old window
++
++def test_a_fresh_start_claims_nothing_of_a_last_window(tmp_path):
++    """Wrong versions: 'the last window reached its line; this packet replaces it' or 'In flight: not known (the last
++    window's note: no note)' in a start that had no last window (B-3)."""
++    p = fresh(tmp_path)
++    t = p.text.lower()
++    assert "last window" not in t and "reached its line" not in t and "replaces it" not in t and "in flight" not in t
++    assert "note" not in p.parts and p.note_refused is None
++
++
++def test_a_hand_over_after_a_line_keeps_her_wording(tmp_path):
++    """Wrong version: the repair changing the relay's hand-over, where the last window did reach its line."""
++    p = fresh(tmp_path, note=NOTE, opening=None)
++    assert "The last window reached its line" in p.text and "In flight (the last window's note)" in p.text
++    q = fresh(tmp_path, note="", opening=None)
++    assert "In flight: not known (the last window's note: no note)." in q.text and q.note_refused == "no note"
++
++
++def test_the_command_line_makes_a_fresh_start_from_the_config(tmp_path, monkeypatch):
++    """Wrong versions: --note still required (no fresh start from the command line); the config's opening not read; a
++    named opening that is missing left out silently."""
++    from hook.fixture import make_repo, write_jsonl
++    root, mp = make_repo(tmp_path, monkeypatch)
++    st = write_jsonl(tmp_path / "store.jsonl", rows())
++    (tmp_path / "state.json").write_text(json.dumps(JUDGED))
++    (tmp_path / "opening.md").write_text(OPENING)
++    cfgp = tmp_path / "config.json"
++    base = {"root": root, "map": mp, "store": st, "log_dir": str(tmp_path / "log"), "state": str(tmp_path / "state.json")}
++    cfgp.write_text(json.dumps(dict(base, opening=str(tmp_path / "opening.md"))))
++    out = tmp_path / "start.md"
++    s = packet.main(["--config", str(cfgp), "--sid", "fresh-9", "--out", str(out)])
++    t = out.read_text()
++    assert t.startswith(OPENING.strip()) and s["note"] == "none (a fresh start)" and "opening" in s["parts"]
++    assert JUDGE not in t and "last window" not in t
++    assert (tmp_path / "log" / "fresh-9.handover").exists()
++    cfgp.write_text(json.dumps(dict(base, opening=str(tmp_path / "missing.md"))))
++    with pytest.raises(OSError):
++        packet.main(["--config", str(cfgp), "--sid", "fresh-10", "--out", str(out)])
++
++
++# ---- the place a program records (the runner's `file`)
++
++def test_a_program_place_leaves_the_history_as_it_is_and_lets_a_copy_file(tmp_path, monkeypatch):
++    """Wrong versions: a place only by a commit with a boundary subject (the job's history changed by the tree); a place
++    at a commit that does not exist; the same place recorded twice; the entry settled by a witness."""
++    from hook.fixture import make_repo
++    repo = make_repo(tmp_path, monkeypatch)
++    root = repo[0]
++    cfg, j = setup(tmp_path, repo, "tested", witness_run=False, boundary="(?!x)x")
++    sha = commit(root, "add the parser")
++    before = (git(root, "rev-list", "--count", "HEAD"), git(root, "rev-parse", "HEAD"), git(root, "status", "--short"))
++    assert place.command(cfg, core._store(cfg), "file", [], claim(), {})[0] == 1             # no place yet
++    assert place.command(cfg, core._store(cfg), "place", ["S1", "f" * 40], "", {})[0] == 1   # no such commit
++    code, out = place.command(cfg, core._store(cfg), "place", ["S1", sha, "copy-1"], "", {})
++    assert code == 0 and out.startswith("place S1 recorded")
++    assert place.command(cfg, core._store(cfg), "place", ["S1", sha, "copy-1"], "", {})[1].startswith("place S1 is already")
++    assert len(place.places(cfg)) == 1 and place.places(cfg)[0]["session"] == "copy-1"
++    code, out = place.command(cfg, core._store(cfg), "file", [], claim(), {})
++    assert code == 0 and out.startswith("filed ks-") and "(unconfirmed)" in out, out
++    after = (git(root, "rev-list", "--count", "HEAD"), git(root, "rev-parse", "HEAD"), git(root, "status", "--short"))
++    assert after == before
++    eid = out.split()[1]
++    assert core._store(cfg).get(eid).state == "unconfirmed"
+diff --git a/pristine/research-tree/build/ctree/window/test_packet.py b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/window/test_packet.py
+index fba11f8..9e5e6c9 100644
+--- a/pristine/research-tree/build/ctree/window/test_packet.py
++++ b/C:/Users/User/Documents/projects/harness-engineering/research-tree/build/ctree-tester/fresh/tree/research-tree/build/ctree/window/test_packet.py
+@@ -43,7 +43,8 @@ def test_the_packet_holds_range_open_items_binding_everywhere_and_the_note(tmp_p
+     file carried as binding everywhere; the note dropped."""
+     p = build(tmp_path)
+     t = p.text
+-    assert "P2" in t and "P3" in t and "the printer" in t and "tests.test_printer" in t      # range and open items
++    assert "P2" in t and "P3" in t and "the printer" in t                                   # range and open items
++    assert "tests.test_printer" not in t and "test passes" not in t and "done check" not in t  # FR (b): no judge input
+     assert "P1" in t and "abc1234" in t                                                     # what is done
+     assert "## ruling r-all" in t and "the job runs offline" in t                           # binding everywhere, whole
+     assert "e-p1" in t                                                                      # what the done places filed
