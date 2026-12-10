@@ -1,0 +1,165 @@
+{
+  "about": "Kit v3's jobs, prepared by kit2's tested job preparation (job4.rs, copied unchanged into kit3) from v2 step 4's config with the work folder moved. Used by stages 3-U to 3-J. Only the keys job preparation reads matter here; v2's other keys are kept as they were for provenance.",
+  "repo": "/Users/eash/Repos/fomi-backend",
+  "commit": "",
+  "crate": "",
+  "work": "/Users/eash/kit3-work/jobs.noindex",
+  "seed": 2335961132,
+  "claude": "/opt/homebrew/bin/claude",
+  "cli": "2.1.328 (Claude Code)",
+  "model": "claude-sonnet-5-5",
+  "setting_sources": "project,local",
+  "disallowed_tools": [
+    "Edit",
+    "Write",
+    "Bash",
+    "NotebookEdit",
+    "WebFetch",
+    "WebSearch",
+    "Agent",
+    "Task"
+  ],
+  "cpu_threshold_pct": 25,
+  "cpu_window_s": 10,
+  "heavy_wait_min": 10,
+  "heavy_names": [
+    "cargo",
+    "rustc",
+    "rustdoc",
+    "clippy-driver",
+    "cc",
+    "clang",
+    "ld",
+    "xcodebuild",
+    "swift-frontend",
+    "docker",
+    "backupd",
+    "mds_stores",
+    "softwareupdated",
+    "go",
+    "compile",
+    "link"
+  ],
+  "require_mains": false,
+  "cap_probe": 3000000,
+  "probe_widths": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "probe_repeats": 2,
+  "probe_slowdown_pct": 25,
+  "probe_check_tree": "/Users/eash/kit2-work/step3/k1/fixed",
+  "probe_check_cache": "/Users/eash/kit2-work/step3/k1/gocache-base",
+  "probe_check_module": "services/generation-service",
+  "probe_check_max": 6,
+  "stock_permission_mode": "acceptEdits",
+  "stock_settings": {
+    "sandbox": {
+      "enabled": true,
+      "autoAllowBashIfSandboxed": true,
+      "allowUnsandboxedCommands": false,
+      "failIfUnavailable": true
+    }
+  },
+  "stock_disallowed_tools": [
+    "WebFetch",
+    "WebSearch",
+    "RemoteTrigger",
+    "PushNotification",
+    "DesignSync",
+    "SendMessage",
+    "ListAgents"
+  ],
+  "stock_env": {
+    "GOCACHE": "{cache}",
+    "GOPROXY": "off",
+    "GOTOOLCHAIN": "local"
+  },
+  "stock_allow_write": [
+    "{cache}"
+  ],
+  "window_guard": {
+    "seven_day": 0.85
+  },
+  "jobs": [
+    {
+      "id": "f1",
+      "repo": "/Users/eash/Repos/fomi-backend",
+      "commit": "d9486934c",
+      "lang": "go",
+      "kind": "wide",
+      "why": "step 3's k2: one shared change (credit pricing moved) used at many places in 3 packages; step 3 measured s_time 0.19 and 0.27"
+    },
+    {
+      "id": "f2",
+      "repo": "/Users/eash/Repos/fomi-backend",
+      "commit": "0c26458cc",
+      "lang": "go",
+      "kind": "chain",
+      "why": "step 3's k3: the delayed-queue package removed through two modules, each step needing the one before; step 3 measured s_time 0.63 and 0.64"
+    },
+    {
+      "id": "f3",
+      "repo": "/Users/eash/Repos/fomi-backend",
+      "commit": "978af273e",
+      "lang": "go",
+      "kind": "small",
+      "why": "two functions in one package (editor's render memory cap) and one test file"
+    },
+    {
+      "id": "e1",
+      "repo": "/Users/eash/kit3-work/jobs.noindex/repos/expr",
+      "commit": "b9f96a0fd",
+      "lang": "go",
+      "kind": "wide",
+      "why": "one new shared package (internal/deref) and its users in builtin, checker, conf, docgen and vm/runtime, which do not call each other's new code",
+      "env": {
+        "GOMODCACHE": "/Users/eash/kit3-work/jobs.noindex/gomod"
+      },
+      "vet_flags": [
+        "-tests=false"
+      ],
+      "test_flags": [
+        "-vet=off"
+      ]
+    },
+    {
+      "id": "t1",
+      "repo": "/Users/eash/kit3-work/jobs.noindex/repos/go-toml",
+      "commit": "3aaf147e3",
+      "lang": "go",
+      "kind": "wide",
+      "no_tests": true,
+      "why": "the node navigation (Node and Iterator) changes once and the parser, builder and decoder follow it; the unsafe cache keys are replaced at their own places"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "3-jobs",
+      "value": "v2 step 4's Go jobs f1, f2, f3 (fomi-backend, read-only), e1 (expr-lang/expr) and t1 (pelletier/go-toml, its tests taken out: the codebase without tests), prepared again by kit2's job4::prepare because the folders of 5 Dec were removed by the disk cleanup of 9 Dec. expr and go-toml cloned again from GitHub on 9 Dec, and expr's test modules fetched into this work folder's own GOMODCACHE, as v2's 4-OD2 did. The Python job c1 is left out: v3's section 11 asks only for codebases that are not his, and c1's tools need a PyPI download.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    }
+  ],
+  "import_fix": "/Users/eash/go/bin/gopls",
+  "attempts": 3,
+  "specialist_attempts": 3,
+  "planner_attempts": 3,
+  "watchdog_min": 15,
+  "map_bound": 400,
+  "rounds": 2,
+  "tools": [
+    "Read",
+    "Grep",
+    "Glob"
+  ],
+  "specialist_model": "claude-fable-5-2",
+  "planner_model": "claude-fable-5-2",
+  "lens_model": "claude-fable-5-2",
+  "probe_model": "claude-fable-5-2",
+  "acceptance_model": "claude-fable-5-2",
+  "merger_model": "claude-fable-5-2",
+  "lane1_model": "claude-fable-5-2",
+  "lane1_limit_min": 60
+}
