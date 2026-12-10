@@ -1,0 +1,2807 @@
+arXiv:2305.05656v3 [cs.DM] 29 Nov 2023                                                                                                                                                                                       1
+
+                                           Cover Your Bases: How to Minimize the
+                                             Sequencing Coverage in DNA Storage
+                                                                 Systems
+
+                                        Daniella Bar-Lev, Student Member, IEEE, Omer Sabary, Student Member, IEEE,
+                                         Ryan Gabrys, Senior Member, IEEE, and Eitan Yaakobi, Senior Member, IEEE
+
+                                                                                                           Abstract
+
+                                                    Although the expenses associated with DNA sequencing have been rapidly decreasing, the current
+                                               cost of sequencing information stands at roughly $120/GB, which is dramatically more expensive than
+                                               reading from existing archival storage solutions today. In this work, we aim to reduce not only the cost
+                                               but also the latency of DNA storage by initiating the study of the DNA coverage depth problem, which
+                                               aims to reduce the required number of reads to retrieve information from the storage system. Under this
+                                               framework, our main goal is to understand the effect of error-correcting codes and retrieval algorithms on
+                                               the required sequencing coverage depth. We establish that the expected number of reads that are required
+                                               for information retrieval is minimized when the channel follows a uniform distribution. We also derive
+                                               upper and lower bounds on the probability distribution of this number of required reads and provide a
+                                               comprehensive upper and lower bound on its expected value. We further prove that for a noiseless channel
+                                               and uniform distribution, MDS codes are optimal in terms of minimizing the expected number of reads.
+                                               Additionally, we study the DNA coverage depth problem under the random-access setup, in which the
+                                               user aims to retrieve just a specific information unit from the entire DNA storage system. We prove that
+                                               the expected retrieval time is at least k for [n, k] MDS codes as well as for other families of codes.
+                                               Furthermore, we present explicit code constructions that achieve expected retrieval times below k and
+                                               evaluate their performance through analytical methods and simulations. Lastly, we provide lower bounds
+                                               on the maximum expected retrieval time. Our findings offer valuable insights for reducing the cost and
+                                               latency of DNA storage.
+
+                                                                                         I. INTRODUCTION
+                                           The world’s digital data is growing exponentially, doubling from 30 to 64 zettabytes in just
+                                        three years, and it is anticipated to reach 180 zettabytes by 2025, resulting in a data storage crisis.
+                                        The demand for storage capacity already exceeds the supply, and the gap continues to grow [27].
+                                        Recent research and insights from the IDC emphasize the struggle of existing storage technologies
+                                        to meet the demands of the big data era.
+                                           Recognizing this challenge, DNA emerges as a promising storage medium due to its exceptional
+                                        density and durability. The DNA storage pipeline usually involves three main components. The
+                                        first is DNA synthesis, which produces artificial DNA molecules. These synthetic DNA molecules
+
+                                           Parts of this work were presented at the IEEE International Symposium on Information Theory (ISIT), Taipei, Taiwan, 2023 [3].
+                                           D. Bar-Lev, O. Sabary and E. Yaakobi are with the Henry and Marilyn Taub Faculty of Computer Sci-
+                                        ence, Technion - Israel Institute of Technology, Haifa 3200003, Israel (e-mail: {daniellalev,omersabary,
+                                        yaakobi}@cs.technion.ac.il). R. Gabrys is with University of California, San Diego, California, USA (e-mail:
+                                        rgabrys@ucsd.edu).
+                                           The research was funded by the European Union (ERC, DNAStorage, 865630). Views and opinions expressed are however those
+                                        of the authors only and do not necessarily reflect those of the European Union or the European Research Council Executive Agency.
+                                        Neither the European Union nor the granting authority can be held responsible for them. This work was also supported in part by
+                                        NSF Grant CCF2212437.
+                                           The first two authors contributed equally to this work.
+                                                                                                                                                                                     2
+
+are called oligos or strands and they can be designed in a way that encodes the user’s information.
+The current synthesis technologies only produce strands that are up to a length of 300 bases [22]
+and due to technology limitations, they also produce several noisy copies per encoded strand. Thus,
+it is likely that the user information is stored in several different strands. The second component
+of the DNA storage pipeline is a storage container, usually a small tube that contains all the short
+strands that encode the user information. Lastly, to read back the user information, it is required to
+perform DNA sequencing on the strands in the tube. The sequencing process translates the DNA
+strands into digital sequences over the DNA alphabet, which are noisy copies of the synthesized
+strands. These DNA sequences can be decoded to read back the user’s information.
+
+   The sequencing process, which is done using a DNA sequencer, is one of the principal compo-
+nents in any DNA storage system [1], [12], [24], [34]. Nowadays, DNA sequencers suffer from
+relatively slow throughput as well as high costs relative to other alternative storage technologies [30],
+[35], [37]. These issues are related to the so-called coverage depth of DNA storage, which is defined
+as the ratio between the number of reads that are sequenced and the number of designed strands [17].
+Reducing the coverage depth can improve the latency of any existing DNA storage system and
+reduce its costs.
+
+   Motivated by the connection between the coverage depth, latency, and cost, and in an effort to
+design coding schemes that overcome the drawbacks associated with existing sequencing technolo-
+gies, in this work we initiate the study of a novel problem, referred to as the DNA coverage depth
+problem. Simply stated, the DNA coverage depth problem aims to minimize the coverage depth
+while maintaining system reliability. We will study the required coverage depth as a function of
+the DNA storage channel, the error-correcting code, and the algorithms involved in retrieving the
+user’s information. Furthermore, we seek to understand how to pair an error-correcting code with a
+given DNA storage system in order to minimize the coverage depth. This problem will be studied
+under both the random and non-random access settings. While the latter addresses the problem of
+retrieving all the information that was being stored, the former describes the case in which the
+user is interested in retrieving only a specific part of the stored information. Moreover, we plan to
+suggest coding schemes that optimize the required coverage depth and to study, both theoretically
+and experimentally, how one can utilize codes to minimize the sequencing time and costs.
+
+   Despite significant work on DNA storage, only a small number of works have focused on reducing
+the latency and costs associated with sequencing in experimental or theoretical setups. Erlich
+et. al. [12] encoded digital information into DNA strands using a Luby transform-based coding
+scheme. Later, they diluted their synthesized strands and studied the effect of this dilution on
+their ability to sequence and decode the information. The dilution procedure reduced the potential
+(maximal) coverage depth of their system down to roughly 1300 reads per strand, thus making the
+decoding process more challenging. They showed that thanks to the error-correcting capability of
+their scheme, they were able to perfectly retrieve the stored information. In another related work,
+Chandak et. al. [6] defined the ratio between the number of synthesized bits and the number of
+information bits as the writing cost, and similarly the ratio between the number of bits that have to
+be read (sequenced) and the number of information bits was defined as the reading cost. In their
+work, they studied the tradeoffs and relations between the writing and reading costs. They first
+showed that for the noiseless channel, it is enough to read one copy per designed strand. Thus,
+the relation of these two costs can be obtained by inferring the channel as an erasure channel
+with an erasure probability that can be approximated using Poisson approximation. Additionally,
+the authors suggested an LDPC-based coding scheme that can improve the ratio between the two
+costs. They also showed by simulations how their suggested scheme can be used with different
+redundancy levels to reduce both the writing cost and the reading cost.
+
+   The DNA coverage depth problem is related to the coupon collector’s (CCP), dixie cup, and urn
+                                                                                                                                                                                     3
+
+problems [11], [14], [15], [23]. For all these problems, it is assumed that there are n different types
+of coupons and the question of interest is how many coupons one should collect before possessing
+one coupon of each type. It is well known that if the coupons are drawn uniformly at random (with
+repetition), then the expected number of coupons necessary to have at least one coupon from each
+type is roughly n log n. Under our setting, the coupons refer to the copies of the synthesized oligos
+and the goal is to read at least one copy of every oligo.
+
+   The CCP has several generalizations [11], [15], [23], some of which will be explored in this work.
+One such problem, which is referred to as the MDS coverage depth problem, is how many coupons
+one should collect before possessing t copies of k coupons. This generalization represents the
+scenario where a reconstruction algorithm that requires t reads of an oligo for successful decoding
+is used along with an MDS code that requires correctly retrieving k out of the n synthesized
+sequences to recover the stored encoded information. Another problem that is addressed in this
+paper is the coding coverage depth problem, which generalizes the MDS coverage depth and
+considers the effect of an error-correcting code, which is not necessarily an MDS code. Under this
+setup, our main results show that MDS codes are optimal codes for the purpose of reducing the
+expected coverage depth. Furthermore, our analysis for the MDS coverage depth problem provides a
+deep understanding of the required number of reads that should be sequenced in order to guarantee
+a successful retrieval of the information with high probability.
+
+   Additionally, motivated by the random-access setting where one wishes to retrieve a single strand
+of DNA from a storage system, in Section VI we consider another problem that is related to the
+CCP, but to the best of our knowledge has not been studied before. Suppose we are given k
+information coupons which we can encode into a set of n total coupons. For any information
+coupon say i, what is the expected number of coupons that need to be collected in order to retrieve
+the information in coupon i? Trivially, if no code is used and every coupon is collected with the
+same probability, then the expected number of coupons that need to be collected is equal to k. In
+Section VI, we initiate the study of this problem, which we refer to as the singleton-random-access
+problem. Our main result is to show that it is indeed possible to design coding schemes that allow
+random access that requires less than k coupons and provide examples of several such schemes.
+
+   This paper is organized as follows. Section II introduces the definitions that are used throughout
+the paper. In Section III, we formally define the problems that are studied throughout this paper
+along with related work. Section III also gives a detailed summary of the main results given in this
+paper. Next, in Section IV, we consider the case in which the channel is noiseless and address the
+MDS coverage depth problem and the coding coverage depth problem for the noiseless channel.
+Section V extends the study of the MDS coverage depth problem to noisy channels, and gives
+several bounds on the success probability of the decoding as a function of the number of reads
+that were sequenced. Finally, in Section VI, we present our results for the singleton-random-access
+problem. For more details on the results and contributions presented in each section, the reader is
+referred to Section III-C.
+
+                                  II. DEFINITIONS AND CHANNEL MODEL
+
+   In the typical model of DNA-based storage systems [12], [24], [34], the data is stored as a
+codeword that can be described by a vector of length-ℓ sequences or strands over the alphabet
+Σ = {A, C, G, T }. The set of all length-ℓ vectors over Σ is denoted by Σℓ, and Σ∗ ≜ ℓ=0 ∞ Σℓ. For
+a positive integer n, [n] denotes the set {1, . . . , n}. In many cases an outer error-correcting C is
+used to encode the data over the length-ℓ sequences, so it is assumed that the outer code C receives a
+vector of k length-ℓ sequences, U = (u1, u2, . . . , uk) ∈ (Σℓ)k and returns a vector of n length-ℓ se-
+quences X = (x1, x2, . . . , xn) ∈ (Σℓ)n. For two vectors U = (u1, . . . , uk1) and V = (v1, . . . , vk2),
+we denote by U ◦ V their concatenated vector, i.e., U ◦ V = (u1, . . . , uk1, v1, . . . , vk2). In this
+                                                                                                                                                                                     4
+
+work, the code C is denoted by (n, k) or by [n, k] in case C is an MDS code. The vector X is the
+input to the DNA storage system, which we now describe in more detail and is also illustrated in
+Fig. 1.
+
+   The DNA storage channel, denoted by S, first produces many noisy copies for each of the strands
+in the vector X. Then, these noisy copies are amplified using PCR, and lastly, a sample of M of
+these strands is sequenced using a DNA sequencing technology [17]. Therefore, the output of the
+DNA storage channel can be described as a multiset YM = {{y1, y2, . . . , yM }}, where each yj ∈ Σ∗
+for j ∈ [M ] is called a read and is a noisy version of some xi, i ∈ [n]. It should be noted that our
+model assumes that for any read yj, the index i ∈ [n] such that yj is a noisy copy of xi is known
+(this can be achieved by encoding the index i within the strand x + i). Depending on the specific
+sequencing technology being used, the reads in YM can be obtained either sequentially (one after
+the other), or altogether. The former corresponds to Nanopore sequencing technologies [32], while
+the latter describes next-generation sequencing (NGS) technologies [5] (e.g. Illumina). The number
+of reads in YM that are noisy copies of the i-th strand xi, i ∈ [n], depends upon some categorical
+probability distribution p = (p1, . . . , pn), where for i ∈ [n], pi is the probability to sample a read
+of xi. The probability distribution p is a function of the DNA storage channel S and is referred
+by the channel probability distribution, or in short channel distribution; Note that the distribution
+p might also depend on the design of the DNA strands in X, however for simplicity, in this work
+we assume that p is only a function of the channel S.
+
+Remark 1. Note that in several works, see e.g. [21], [29], it is assumed that a set (and not a
+vector) of strands is stored in the DNA storage system. However, since the strands in these sets
+are tagged by indices anyway, we assume for simplicity that the information is a vector of strands.
+Furthermore, it may also be possible that every strand is encoded using an inner code [12], [24].
+Nevertheless, since this part is independent of the study of this work, it is not treated as part of the
+encoding process, but it is taken into account in the success probability of a retrieval algorithm, as
+will be explained below.
+
+   The decoding process of X (and thus U) starts with partitioning the reads in YM into groups,
+also called clusters, according to their origin strand, i.e., for i ∈ [n], the i-th cluster should contain
+all the reads yj that are noisy copies of xi. To simplify the analysis, we assume that this step is
+accomplished error-free. In practice, this assumption can be reached using indices in the sequence
+xi which can be further protected using some error-correcting code [34]. Hence, the probability of
+successfully retrieving X and U mainly depends on the following two components of the solution
+being used.
+
+   1) Error-correcting code. When X is a codeword in some error-correcting code C, it is possible
+       to successfully retrieve X even if not all of its n symbols were decoded successfully. The
+       applicable subsets J ⊆ [n] such that X can be retrieved from the symbols xj for j ∈ J
+       are determined by the code C. For example, if C is an [n, k] MDS code, then any k strands
+       (symbols of X) are sufficient to decode the data.
+
+   2) The retrieval algorithm. The success probability to retrieve the strand xi also depends on
+       the retrieval algorithm, which aims to decode a sequence using several noisy copies [4].
+       Typically, this probability depends on the number of noisy copies which are given as input,
+       the channel error rates, and the use of an inner code within the strands. In this work, we
+       model the retrieval algorithm using an integer t ≥ 1, and we assume that each strand xi can
+       be retrieved given t reads, which are noisy copies of it, and cannot be retrieved given less
+                                                                                                                  5
+
+       than t reads1.
+The main goal of this paper is to study the required sample size M that guarantees successful
+decoding of the information. According to our model, this sample size depends on the channel, the
+error-correcting code, and the channel probability distribution p.
+
+Remark 2. The analysis presented in this work assumes that the reads in the multiset YM are
+received sequentially from the DNA storage channel as illustrated in step 5a of Fig. 1. However, our
+results are also relevant for the case in which all the reads are obtained together. More specifically,
+the random variable that governs the sample size M for which decoding is possible in the sequential
+case can be used to describe the non-sequential case as well. That is, the probability distribution
+of the latter corresponds to the decoding success probability given M strands in the non-sequential
+case.
+
+   In this paper, we explore two different scenarios concerning our problem. In the first scenario,
+discussed in both Section IV and Section V, we focus on the objective of recovering all the stored
+information. This involves retrieving the entire vector U. On the other hand, in Section VI, we shift
+our attention to a different scenario where our goal is to retrieve a specific part of the information,
+i.e., a specific subset of symbols from the vector U. For these scenarios, we calculate the expected
+required sample size for noiseless/noisy channels and study how it can be minimized using coding
+schemes.
+
+          III. THE COVERAGE DEPTH PROBLEM IN THE DNA STORAGE CHANNEL
+
+A. Problems Definition
+
+This work studies the required sample size to retrieve the information vector U, or a specific
+
+subset of its symbols, as a function of the DNA storage channel, the error-correcting code, and
+
+the retrieval algorithm. Under this framework, our goal is to understand how to optimally pair an
+
+error-correcting code with a given retrieval algorithm in order to minimize the sample size, while
+
+guaranteeing successful decoding with high probability.
+   According to our model characterization, we let νtp(C) be the random variable that governs the
+
+number of reads that should be sampled for successful decoding of U. When C is an [n, k] MDS
+
+code, this notation is replaced by νtp(n, k). The uniform distribution is denoted by pu ≜ ( 1n , . . . , n1 )
+                                       νtpu (C)                       pu
+and  for  brevity,  we  let  νt(C)  ≜            and  νt(n, k)  ≜  ν  t   (n,  k  ).  The  first  two  problems,  which
+
+focus on retrieving the entire information vector U, are defined below.
+
+Problem 1. (The MDS coverage depth problem.) For given values of k and n, and a channel
+distribution p find the expectation and the probability distribution of the random variable νtp(n, k).
+That is, find the values of E [νtp(n, k)] and P [νtp(n, k) > m] for any m ∈ N.
+
+Problem 2. (The coding coverage depth problem.) For a given value of k, find the following.
+   1) Given n and p, find an (n, k) code C that is optimal with respect to minimizing E [νtp(C)].
+   2) The minimum value of E [νtp(C)] over all possible codes C with dimension k and channel
+       distributions p. That is, find the value Mopt(k) ≜ lim infC,p{E [νtp(C)]}.
+
+   The third problem is related to the other setup, in which the user wishes to retrieve a subset of
+the k information strands (i.e., a subset of U’s symbols). This subset can be described by an index
+set I ⊆ [k], such that the set of information strands to be retrieved is UI = {ui : i ∈ I}. In this
+work, we consider the special case in which this subset is a singleton, i.e., the case where the user
+
+   1Note that, in practice, the probability that the retrieval algorithm succeeds is not binary. More precisely it is a function that
+returns a value between 0 and 1 and increases with t.
+                                                                                                                                                                                     6
+
+                                       Fig. 1: The DNA storage pipeline.
+wishes to retrieve a single information strand ui for some i ∈ [k]. More formally, we are interested
+in the following problem.
+Problem 3. (The singleton coverage depth problem.)
+
+   Given an (n, k) code C, for i ∈ [k], let τi(C) be the random variable that governs the number of
+samples to recover the i-th information strand assuming noiseless channel with uniform distribution.
+Find the following:
+
+   1) The expectation value E[τi(C)] and the probability distribution P [τi(C) > r] for any r ∈ N.
+   2) The maximal expected number of samples to retrieve an information strand, i.e.,
+
+                                                  Tmax C ≜ max E[τi(C)].
+
+                                                                                           1≤i≤k
+                                                                                                               7
+
+   3) The average expected number of trials to retrieve an information strand, i.e.,
+                                                            1k
+
+                                                   Tavg C ≜ k E[τi(C)].
+
+                                                                                              i=1
+
+When no coding is used, (i.e., U = X) C is removed from the notations.
+
+B. Related Work
+
+For the noiseless channel, it is sufficient to have a single read of each xi, i ∈ [n] to retrieve it.
+
+We note that if the channel distribution is the uniform distribution pu, and no code is defined on
+the data (i.e., k = n) then finding the expectation listed in Problem 1 is equivalent to the classical
+
+coupon collector’s problem [14]. This problem was first studied by Feller [14] where it was referred
+
+to as the dixie cup problem. Under the assumption that we have n coupons and it is equally likely
+
+to collect any of the coupons, the expected number of draws (i.e., sample size) required to get a
+
+single copy for each coupon is E[ν1(n, k = n)] = nHn = n log n + γn + O(1), where Hn is the
+n-th harmonic number and γ ∼ 0.577 is the Euler–Mascheroni constant. Furthermore, it was also
+
+proven [15] that E[ν1(n, k)] = n(Hn − Hn−k). It is well-known that when limn→∞ n − k = ∞,2
+the expectation can be approximated by E[ν1(n, k)] ≈ n log(n) − n log(n − k) = n log( n−nk ).
+
+   For noisy channels, i.e., t > 1, the problem is closely related to the classical urn problem [11],
+
+[23]. Suppose there are n labeled urns and each can be filled with identical balls. At every round,
+
+a ball is thrown into one of the urns randomly. In each round, the probability of throwing a
+
+ball to the j-th urn is denoted by pj, for 1 ≤ j ≤ n, and we let p = (p1, . . . , pn). In [23], it
+
+was shown that in order to have t balls in each urn (or equivalently t copies per coupon), the
+
+expected sample size is E[νt(n, k = n)] = n log n + n(t − 1) log log n + nCt + o(n), where Ct is a
+constant that depends on t. Following that, Erdo˝s and Re´nyi [11] proved that the distribution of this
+
+random variable is tightly concentrated around the expectation. More specifically, when drawing
+
+n log n + n(t − 1) log log n + nx times, the probability to have at least t copies for n coupons is
+asymptotically equal to e− e−x (t−1)! for n large enough. Flajolet et al. [15] generalized these results to
+
+a general discrete distribution on the coupons/balls and proved that the expected sample size to
+
+have at least t copies/balls for k out of the n coupons/urns is
+
+                              k−1 ∞ n
+
+                 E[νtp(n, k)]=        [uq] (et−1(piv)+u (epiv−et−1(piv)))e−vdv,                                (1)
+
+                              q=0 0   i=1
+
+where et(x) =    t xi    and  for  a  polynomial  Q(u),  [uq]Q(u)            is  the  coefficient  of  uq  in  Q(u).
+                 i=0 i!
+This known result solves the expectation value listed in Problem 1, not only for pu but for any
+
+channel distribution. As can be seen, for practical purposes, the expression in (1) and its asymptotic
+
+behavior are not easy to calculate or to work with. Hence, in Section V we solve a closely related
+
+problem and present a closed-form expression. Moreover, to the best of our knowledge, the other
+part of Problem 1, i.e., studying the cumulative probability distribution P [νtp(n, k) > m], is still
+
+open.
+
+Another related problem was presented in [6] by Chandak et al. In their paper, the authors defined
+
+the writing cost as the number of synthesized bases per information bit, and the reading cost as
+
+the number of bases that have to be sequenced per information bit in order to retrieve the stored
+
+information. Their paper studies the tradeoffs between these two costs. They first showed that for
+
+the noiseless channels, the event of obtaining zero copies of a specific strand is equivalent to an
+
+erasure of this strand, which can be approximated as a Poisson random variable. Thus, they were
+
+2In this case, there exists 0 < a < 1, such that for n large enough k < an.
+                                                                                        8
+
+able to compute the capacity of this channel and by this obtaining the tradeoffs of the costs. For
+the noisy channel, the authors suggested an LDPC-based scheme to improve the ratio between the
+costs, for more details see [6].
+
+   The problem of random access in DNA storage has already been addressed in several works;
+see e.g. [2], [20], [24], [33], [36]. The main goal is to support random access to specific DNA
+strands in the storage and this can be supported by the use of different primers for the different
+strands or physically storing strands in different storage containers. However, these solutions incur
+high costs, and thus the problem of storing strands together using these primers is still important
+and this work addresses it from a coding theory perspective.
+
+C. Main Contributions
+
+In this paper, we define a new family of problems that should be considered when designing
+
+DNA storage systems. Additionally, this work provides an extensive analysis and present results
+
+that enhance our understanding of the interplay between error-correcting codes, retrieval algorithms,
+
+and coverage depth. The main results with respect to each of the three problems we defined are
+
+listed below.
+
+The MDS coverage depth problem (Problem 1) For this problem, we have the following results.
+   1) We show in Theorem 1 that the value of E[νtp(n, k)] is minimized if and only if the channel
+       has the uniform distribution.
+
+2) We show in Theorem 3 and in Theorem 4 two upper bounds on the probability distribution
+
+of P [νt(n, k) > m]. We further prove in Lemma 1 a lower bound on the probability
+
+P [νt(n, k) ≤ m]. Combining these results in Theorem 5 we prove that for any ε > 0,
+
+        log 1 + fc(n, R) ≤ E νt(n, k) ≤ log 1 + t log log n + 2 log(t + 1) · (1 + 2ε),
+               1−R                         n  1−R
+
+where          fc(n,  R)  =  O  (  1   ).
+                                   n2
+
+3) For practical purposes of DNA storage systems, it is sometimes required to plan ahead and
+
+set the number of reads that should be sampled to guarantee successful decoding. Hence, we
+
+show in Theorem 6, that when sampling more than rE(n, k, t) reads, the expected number
+
+of encoded strands that can not be recovered (i.e., have less than t copies) is at most n − k,
+
+which indicates on the probability of successful decoding. The value of rE(n, k, t) can be
+
+found in equation (11).
+
+The coding coverage depth problem (Problem 2) We fully solve Problem 2 for the noiseless
+
+channel with uniform distribution. We show that MDS codes are optimal with respect to minimizing
+
+E[νt(n, k)]. We also show that for a fixed k, the larger n is, the smaller the value of E[νt(n, k)] is.
+The results of this problem are given in Corollary 1 and Theorem 2.
+
+The singleton coverage depth problem (Problem 3) We extensively study the singleton coverage
+
+depth problem for the case in which the channel is noiseless. Our main results are summarized
+
+below.
+
+1) We first study and fully solve the case in which n = k. In particular, we prove that if n = k
+
+    then the expected time to retrieve a singleton is minimized when no coding is used and it is
+    equal to k and T Cmax = T Cavg = k (see Lemma 2 and Claim 5).
+2) Next, to study more involved cases, we define retrieval sets and minimal retrieval sets, which
+
+correspond to the (minimal) sets of encoded strands from which a specific target singleton
+
+information strand can be recovered. Using this property of codes, we analyze the expected
+
+time to retrieve a singleton given that its minimal retrieval sets are disjoint. See these results
+
+in Theorem 8 and Corollary 3. Moreover, in Corollary 2 we use Theorem 8 to conclude that
+
+the expected time to retrieve a singleton given that C is the simple parity [k + 1, k] code is k.
+                                                                                                      9
+
+3) We extend the result of Corollary 2 to any systematic [n, k] MDS code, by the construction and
+
+detailed evaluation of the corresponding generating function. That is, we show in Theorem 9,
+
+    that for any [n, k] MDS code C and any i ∈ [k], E[τi(C)] = T Cmax = T Cavg = k.
+4) We give two explicit code constructions (Construction 1 and Construction 2) for codes with
+
+k information strands for which T Cmax < k, i.e., E[τi(C)] < k for all i ∈ [k]. Furthermore, we
+analyze the behavior of these codes both analytically and by computer simulations.
+
+5) To conclude the analysis of the singleton coverage depth problem, we provide in Lemma 3
+
+and in Theorem 13 two lower bounds on the value of TmCax. Moreover, in Corollary 6,
+for n large enough, we show that for any (n, k) code C, such that R = nk , we have that
+T Cmax ≥ k     1      1−R
+               R  +    R2   · ln(1 − R)      .  In  particular,  the  latter  implies  that  when  R  approaches
+
+zero, T Cmax ≥ 2k , and when R approaches one, the lower bound approaches k from below.
+
+         IV. THE CODING COVERAGE DEPTH PROBLEM - NOISELESS CHANNEL
+
+In this section, we focus on the setup where the channel is noiseless which refers to t = 1. Hence,
+
+we can assume that the retrieval algorithm simply returns the sampled sequences and thus if xi
+
+has at least one copy, i.e., t ≥ 1, it is enough to retrieve it. Under this setup, the minimum sample
+size M is equivalent to the quantity which is governed by the random variable ν1p(n, k). Using
+our notation, note that the expected value of ν1p(n, k) is given in (2). In this case the distribution
+
+probability function was studied in [11] and is given in (1). Clearly, when k = 1, we have that
+
+E[ν1(n, 1)] = 1. Hence, this section is focused on the case where k ≥ 2. Our main result is to
+
+solve Problem 2 and to show that MDS codes are optimal for any categorical channel distribution.
+
+Furthermore, we show that E[ν1p(n, k)] is minimized when p is the uniform distribution and is
+                                       k
+bounded  from  below  by  k log e  if  n  =  Θ(1).
+
+In light of the existing results and as a first step toward obtaining Theorem 2, we first show that
+
+for the uniform channel distribution, when k is fixed, E[ν1(n, k)] decreases as n increases.
+
+Claim 1. For all n ≥ k, E[ν1(n, k)] > E[ν1(n + 1, k)].
+
+Proof. The proof follows by showing that E[ν1(n, k)] is a monotonic function that decreases with n.
+From [15] for any n ∈ N we have that
+
+               E[ν1(n, k)] − E[ν1(n + 1, k)] =         k−1 n               k−1 n + 1
+                                                                        −
+                                                       i=0       n−i       i=0  n+1−i
+
+                       k−1  n          −     n+1    =  k−1 i                           > 0,
+
+                  =         n−i n+1−i                  i=0 (n − i)(n + 1 − i)
+
+                       i=0
+
+which completes the proof.
+
+   The next claim solves Problem 2.1 and states that given k information strands, for any channel
+distribution p, using an [n, k] MDS code minimizes the expectation of ν1p(C) compared to any
+other length-n codes. This can be verified by showing that the number of subsets of size k which
+
+are sufficient to retrieve the information is maximized when an MDS code is used.
+
+Claim 2. Given k, n, and p, assume that C is an (n, k) code. Then, it holds that, E[ν1p(n, k)] ≤
+E[ν1p(C)], where equality is obtained if and only if C is an MDS code.
+
+Proof. Given a sample of size M , we denote by J ⊆ [n] the indices of the unique strands that are
+represented in this sample. If |J| < k then it is impossible to successfully decode the information,
+which follows since the dimension of the code is k. Otherwise, when |J| ≥ k, any [n, k] MDS code
+can decode the stored information, while if C is not an MDS code there exists J′ of size k from
+                                                                                                                                      10
+
+which the stored information can not be decoded using C. Therefore, if C is not an MDS code,
+for any J ⊆ [n] we have that either none of the codes can successfully decode the information,
+or that the [n, k] MDS code can decode, while C cannot. This implies the inequality stated in the
+theorem, where equality holds if and only if C is an MDS code.
+
+   We continue towards solving Problem 2.2, and in the next theorem it is shown that for MDS
+codes, E[ν1p(n, k)] is minimized when p = pu.
+
+Theorem 1. For any p, E[ν1p(n, k)] ≥ E[ν1(n, k)].
+
+Proof. By (1), which was proven originally in [15], we have that
+
+                                                         k−1     ∞      n
+
+                              E[ν1p(n, k)] =                        [uq] (1 + u(epiv − 1)) e−vdv
+
+                                                         q=0  0         i=1
+                                                                                                    
+
+                                                   k−1           ∞                                  
+                                                                    e−nv                 (epiv − 1) dv
+                                              =                                                     
+                                                              0
+                                                   q=0                        I⊆[n] i∈I
+
+                                                                              |I |=q
+                                                                                                    
+
+                                                      ∞             k−1                             
+                                                              e−nv ·                      (epiv − 1) dv.
+                                              =                                                                       (2)
+
+                                                 0                  q=0 I⊆[n] i∈I
+
+                                                                                 |I |=q
+
+Define f (p1, . . . , pn) ≜ q=0 k−1 I⊆[n] i∈I (epiv − 1) . We show next that f is minimized if and
+                                              |I |=q
+                                                                                                                        E[ν1p(n, k)]
+only  if  pi  =  1  for  all  1  ≤  i  ≤  n.  Furthermore,          since        f    is  minimized  if  and  only  if                is
+                 n
+
+minimized, this concludes the proof.
+
+Define g(p) = −1 + i=1 n pi. Using Lagrange multipliers, the Lagrangian function is
+                                                                                                
+
+                                                                 k−1                                        n
+
+                    L(p, λ) = f (p) + λg(p) =                                        (epiv − 1) − λ + λ pi.
+                                                                                                
+
+                                                                 q=0 I⊆[n] i∈I                                i=1
+
+                                                                        |I |=q
+
+We are looking for values of p, that satisfy
+
+                                              ∂L(p, λ) n
+                                                 ∂λ = −1 + pi = 0, (3)
+
+                                                                                i=1
+
+and for all 1 ≤ i ≤ n,                                                                              
+
+                         ∂L(p, λ)                k−1                                                
+                                          =λ+                                vepiv (epjv − 1) = 0,
+                                 ∂pi                                                                
+
+                                                 q=1 I⊆[n]\{i}                        j∈I
+
+                                                                    |I |=q−1
+
+which is equivalent to
+
+                                          λ = −vepiv                                (epjv − 1).                         (4)
+
+                                                                 I⊆[n]\{i} j∈I
+                                                                  |I |<k−1
+                                                                                                                                        11
+
+Hence, for any 1 ≤ i < i′ ≤ n we have that
+
+                                     epiv                  (epjv − 1) = epi′ v                        (epjv − 1).
+
+                                            I⊆[n]\{i} j∈I                             I⊆[n]\{i′} j∈I
+                                             |I |<k−1                                  |I |<k−1
+
+By reorganizing the latter equation, we have that for any 1 ≤ i < i′ ≤ n,
+
+             (epiv − epi′ v)                                  (epjv − 1) = (epiv − epi′ v)                          (epjv − 1),
+
+                                            I⊆[n]\{i,i′} j∈I                                      I⊆[n]\{i,i′} j∈I
+                                              |I |<k−1                                              |I |<k−2
+
+which is equivalent to
+
+                                            (epiv − epi′ v)                           (epjv − 1) = 0.
+
+                                                                 I⊆[n]\{i,i′} j∈I
+                                                                   |I |=k−2
+
+Hence, we have that pi = pi′ or that |{j : j̸ = i, i′, pj > 0}| < k − 2. To complete the proof, let
+
+us show that the minimum is not attained for any p such that, |supp(p)| < n. We prove the latter
+
+using an induction on n. For clarity, we will use the notation fn to indicate the relevant value of
+
+n  and  pnu  ≜  (  1  ,  .  .  .  ,  1  ).  The  base  case   in   which      n  =       2   can  be  verified  manually.  This  implies
+                   n                 n
+that p = p2u = 21 , 21 is the only minimum point for f2. Assume the claim holds up to n, and
+let us prove its correctness for n + 1. Let p = (p1, . . . , pn+1) be a minimum point for fn+1, and
+
+assume by contradiction that |supp(p)| < n + 1 and further assume w.l.o.g. that pn+1 = 0. Define
+p′ = (p1, . . . , pn) and note that fn+1(p) = fn(p′). By the induction assumption, we know that a
+
+minimum point of fn has a support of size n and hence, by the analysis of the Lagrangian function,
+we have that fn has a unique minimum point at pnu. Therefore, we have that
+
+                                                       fn+1(p) = fn(p′) ≥ fn(pnu),
+
+and equality is obtained if and only if p′ = pnu. Moreover, Claim 1 implies that fn(pnu) >
+fn+1(pnu+1), and thus,
+
+                                        fn+1(p) ≥ fn(pnu) > fn+1(pun+1),
+
+which is a contradiction. Thus, we get that |supp(p)| = n+1, which implies that the only minimum
+point of fn+1 is pn+1 u .
+
+   Theorem 1, together with the previous claims imply a lower bound on E[ν1p(n, k)], which is
+given next.
+
+Corollary 1. For any channel distribution p and any (n, k) code C, it holds that,
+
+                                                                                          k−1 n
+                                        E[ν1p(C)] ≥ E[ν1p(n, k)] ≥ E[ν1(n, k)] = n − i , (5)
+
+                                                                                                                   i=0
+
+and if limn→∞ n − k = ∞ then                           k−1     n   ≈  n  log  (    n  k  ).  Moreover  (5)  holds   with  equality  if  and
+only if p = pu.                                        i=0    n−i                n−
+
+   Finally, we give the asymptotic value for the minimum expected sample size for the noiseless
+channel, E[ν1(n, k)].
+
+Theorem 2. Let R be a constant, 0 < R < 1. Then, we have that
+
+                                            lim E[ν1(n, k = ⌊nR⌋)] = 1 log 1 .
+                                            n→∞               k                       R           1−R
+                                                                                              12
+
+Furthermore, consider a sequence of MDS codes {Ci}∞ i=1 with parameters [ni, ki] such that limi→∞ ki/ni =
+
+0. Then,                                 lim E[ν1(ni, ki)] = 1.
+
+                                         i→∞          ki
+
+Proof. If 0 < R < 1 is fixed, then n goes to infinity together with k and thus we have that,
+
+                   lim E[ν1(n, k = ⌊nR⌋)] = lim n(Hn − Hn−k) = 1 log 1 ,
+               n→∞                k              n→∞          k           R            1−R
+
+where the first equality holds from [14] and the second equality is a known result.
+
+Furthermore, in the case in which we have a sequence of MDS codes {Ci}∞ i=1, such that
+        ki
+limi→∞  ni  =  0,  the  equality  below  holds.
+
+                   lim E[ν1(ni, ki)] = lim ni(Hni − Hni−ki) = lim            ki−1 ni
+                   i→∞  ki               i→∞              ki           i→∞
+                                                                             j=0 ni−j ,
+                                                                               ki
+
+where,
+
+                   lim  j=0 ni−j ki−1 ni ki            ni             ki      1        = 1,
+                                     ≤ lim       ni−(ki−1)    = lim       1− n ki−1 i
+                   i→∞  ki               i→∞
+                                                   ki             i→∞      ki
+
+and,
+
+                                  lim    j=0 ni−j k−1 ni ki        ni
+                                                 ≥ lim           ni−0  = 1.
+                                  i→∞    ki           i→∞
+                                                                 ki
+
+Thus, we can conclude that, limi→∞ ki E[ν1(ni,ki)] = 1.
+
+                 V. THE MDS COVERAGE DEPTH PROBLEM - THE NOISY CHANNEL
+
+   The main goal of this section is to address Problem 1 for the noisy channel under the uniform
+distribution. Under this setup, we assume the data is encoded with an [n, k] MDS code and that
+each strand xi can be retrieved given some t > 1 reads, which are noisy copies of it, and cannot
+be retrieved given less than t reads. Similarly to the previous section, it is enough to successfully
+decode k (or more) sequences xi in order to retrieve the stored information and so under this setup
+the minimum sample size for our problem is equivalent to the quantity νt(n, k) where t > 1.
+
+   It should be noted that as listed in the related work section, the first part of Problem 1, i.e.,
+the value of E[νt(n, k)] is known [15] and is given in (1). However, it is not a closed-form
+expression, and in this section, we give several closed-form expressions that bound this value
+and thus extend the known result. Furthermore, the most related result regarding the probability
+distribution P [νt(n, k) > m] was given in [11]. The authors showed that for n = k any x ∈ R, the
+
+                                                                                                                                 − e−x
+
+probability satisfies P [νt(n, n) > n log n + (t − 1) log log n + nx] ≤ e (t−1)! .
+   In this section, we extend the latter result, by providing several bounds for the case when k < n,
+
+which is assumed for the rest of this section. Our main results for this case are stated in Theorem 3
+and in Lemma 1. To discuss these results, we first define the following value. Given n, k, and t
+as stated above, we define
+
+                                                   n
+                         r(n, k, t) ≜ n log n − k + nt log log n + 2n log(t + 1). (6)
+                                                                                                                                                                 13
+
+In Theorem 3, it is shown that when n is large enough, the probability that more than r(n, k, t)
+
+reads are required to retrieve the information i.e., P [νt(n, k) > r(n, k, t)] approaches zero.
+
+Furthermore, for the case in which k = Rn, where 0 < R < 1 is a fixed constant, the value
+
+of r(n, k, t) can be reduced by replacing the expression log log(n) with any function of n that
+
+approaches to infinity with n. To conclude this discussion, we also show in Lemma 1 that for any c,
+
+the  probability  that  less  than  n  log(    n  )−nc  reads     are   enough     to  retrieve   the  information                                  is  bounded
+                                             n−k
+                  e−c(1+    1
+from  above  by           n−k  ).   We  start  by  showing        that  for  any  ε  >  0,  P  [νt(n,  k)  ≤                                  r(n,  k,  t)]  ≥   1−ε
+
+for n large enough.
+
+                                                                                                                                     6t·2t−1
+
+Theorem 3. For any ε and n, such that ε > 0, n > e ε ≥ 16, we have that,
+
+                                        P [νt(n, k) ≤ r(n, k, t)] ≥ 1 − ε
+
+Proof. To prove the statement in the theorem it is suffice to show that P [νt(n, k) > r(n, k, t)] < ε.
+Denote r ≜ r(n, k, t) and recall that within the context of the urn problem (see Section III-B),
+the random variable νt(n, k) denotes the number of balls (or rounds) until we have a set of k
+urns where each urn has at least t balls. Hence, we show that if the number of balls thrown is at
+
+least r, then the probability of having n − k + 1 or more urns which are not filled with t balls is
+
+approaching zero. The approach leveraged in the proof is inspired by a technique first employed
+
+by Erdo˝s and Re´nyi in [11]. Let us define the following event.
+   Et(r): After r rounds, there exists a set St, of n − k + 1 urns, each containing less than t balls.
+
+Next, we show that the probability of Et(r) approaches zero when n is large. To this end, we define
+zi(n, r) for 1 ≤ i ≤ n, as a random variable that governs the number of balls in the i-th urn, after
+r draws. For n large enough, the probability that urn i has at most t − 1 balls after r draws is
+
+denoted by P [zi(n, r) ≤ t − 1] and is given by,
+
+                                               t−1 r              1j         1−      1 r−j
+                    P [zi(n, r) ≤ t − 1] = j
+                                                                  n                n
+                                                             j=0
+
+                                                          r             1 t−1      1−   1 r−(t−1)
+                                               ≤t·
+                                                                        n               n
+                                                       t−1
+
+                                               ≤t·      r · e t−1            1 t−1           1    r−(t−1)
+                                                        t−1                  n          1−
+                                                                                                          ,
+                                                                                             n
+
+where the first inequality is proven in Claim 6 in Appendix A, and the last inequality follows from
+
+the fact that   r   ≤ ( re t−1 )t−1. Note that ( t−1 e )t−1 < 3, for t > 1. Thus,
+               t−1
+
+                          P [zi(n, r) ≤ t − 1] ≤ 3t ·             r t−1           1     n( rn − t−1 n )
+                                                                  n          1−                    .
+
+                                                                                  n
+
+We have that,
+
+                                                  n t−1                                                                                       e( n n −r + t−1 )
+      P [zi(n, r) ≤ t − 1] ≤ 3t · log n − k + t log log(n) + 2 log(t + 1)
+
+                              ≤ 3t · (2 log n)t−1 n − k                      1                 1         t−1
+                                                         n                 logt n       (t + 1)2 e n
+
+                                        e t−n1 (2 log n)t−1 n − k
+                              = 3t · (t + 1)2 · logt(n) · n
+
+                                           t−1      2t−1 n − k
+
+                                        en
+                              = 3t · (t + 1)2 · log(n) · n ,
+                                                                                                14
+
+where the second inequality holds since for n large enough log( n n−k ) + t log log(n) + 2 log(t + 1) ≤
+
+(2 log n). It should be noted that for n > t, which is the case of our interests, we have that
+
+      t−1
+       en
+3t ·  (t+1)2  ≤  6t,  and  hence,
+
+                                                                     2t−1 n − k
+                                   P [zi(n, r) ≤ t − 1] ≤ 6t · log(n) · n .
+
+Now let us define a random variable Y as the number of urns with less than t balls. From the
+linearity of expectation, regardless if the urns are independent or not, the expected number of urns
+that have less than t balls is,
+
+                           E[Y ] = Σni=1E[zi(n, r)]
+                                                                                      2t−1
+
+                                 = n · P [zi(n, r) ≤ t − 1] ≤ (n − k) · 6t · log(n) ,
+
+where the last inequality holds for n large enough.
+
+Note that                          P Et(r) = P [Y ≥ n − k + 1],
+
+and hence by Markov’s inequality, we can conclude that,
+
+                           P [Y ≥ n − k + 1] ≤ E[Y ] < 6t · 2t−1 .
+                                        n−k+1                    log(n)
+
+Thus, we get that P [Et(r)] → 0 for n large enough which implies the statement in the theorem.
+
+   For fixed-rate codes, i.e., for the case where k = Rn, when 0 < R < 1, and R is a fixed constant
+(when n grows), we present a stronger result in the next theorem. The proof of this theorem can
+be found in Appendix A.
+
+Theorem 4. Let f : N → R be a function such that limn→∞ f (n) = ∞, and let
+
+                                                             1
+                        rf (n, k = Rn, t) ≜ n log 1 − R + ntf (n) + 2n(t + 1). (7)
+
+Then, for n large enough, it holds that
+
+                                                                t (2 · f (n))t−1
+                           P [νt(n, k) > rf (n, k, t)] ≤ 6t t·f(n) · (1 − R) .
+
+                                                                     e
+   Theorem 4 draws a connection between the sample size and the probability of successful retrieval
+when using fixed-rate codes. In particular, using the results of Theorem 4 one can pick any function
+f (n) that approaches infinity as slowly (or fast) as possible to get an upper bound on this probability
+which gets bigger (or smaller).
+   Next, for any c ∈ R, we denote,
+
+                                                                   n
+                                       rL(n, k, c) ≜ n log n − k − nc. (8)
+
+In the next lemma, an upper bound on the probability P [νt(n, k) ≤ rL(n, k, c)] is given.
+
+Lemma 1. For any c > 0, and any t ≥ 1 it holds that,
+
+                           P νt(n, k) ≤ n log( n ) − nc ≤ e−c 1 + 1 .
+                                   n−k                           n−k
+                                                                                                                                                    15
+
+Proof. We first highlight that νt(n, k) ≥ ν1(n, k), and thus it is enough to show that
+
+                       P ν1(n, k) ≤ n log( n ) − nc ≤ e−c 1 + 1 .
+                                                                     n−k                                    n−k
+
+We have that,                                                 ∞
+elog( n−k n )−c · E e− n ν1(n,k)
+                                  = elog( n−nk )−c · e− nj P [ν1(n, k) = j]
+
+                                                             j=1
+
+                                        ∞
+
+                                  = elog( n−nk )−c− nj P [ν1(n, k) = j]
+
+                                        j=1
+
+                                  ⌊  n  log  (    n     )−  nc⌋                                             ∞
+                                                n−k
+
+                                  = elog( n−nk )−c− nj P [ν1(n, k) = j] + elog( n−nk )−c− nj P [ν1(n, k) = j]
+
+                                                j=1                                          j     =1+⌊  n  log  (    n  )−  nc⌋
+                                                                                                                    n−k
+
+                                        ⌊n   log  (  n  n   )  −nc⌋
+                                                        −k
+
+                                  ≥ elog( n−nk )−c− nj P [ν1(n, k) = j]
+
+                                                     j=1
+
+                                        ⌊n   log  (  n  n   )  −nc⌋
+                                                        −k
+
+                                  ≥                            1 · P [ν1(n, k) = j]
+
+                                                     j=1
+
+                                                                  n
+                                  ≥ P ν1(n, k) ≤ n log n − k − nc .
+
+From [25], the generating function of the geometric random variable ν1(n, k) is given by
+
+Gν1(n,k)(x) = E[x                         ∞                                           j k (n − (i − 1))x k (1 − n i−1 )x
+                       ν1(n,k)                                                                                                            i−1 .
+                                        ] = P [ν1(n, k) = j]x =                                                          =
+                                                j=0 i=1 n − (i − 1)x i=1 1 − n x
+
+Thus, given x = e−1/n, we get that,
+
+                           −ν1 (n,k)        k (1 − n i−1 )e− n1
+                                        = i−1 − 1
+                Ee n
+                                           i=1 1 − ( n )e n
+
+                                              k           1 − n i−1 k                 1 − n i−1
+                                                          1 i−1 ≤
+                                        =                                                 1 i−1
+                                                i=1 e n − n                i=1 1 + n − n
+
+                                                  k 1 − i−1 1 − k−1 n − k + 1 n − k + 1
+                                        = i−2 n = 1n =                                                      ≤                     ,
+                                                i=1 1 − n                  1+ n              n+1                         n
+
+where  in  the  first  inequality       we        used         the   fact  the     1  ≥  1+  n1 .  Hence,        it  holds   that,   for  positive  c,
+
+                                                                                en
+
+           elog( n−nk )−c · E e−ν1(n,k)/n ≤ e−c · n · n − k + 1 = e−c 1 + 1 .
+                                                                           n−k           n                                   n−k
+
+Finally, we conclude that,
+
+       P ν1(n, k) ≤ n log( n ) − nc ≤ elog( n−nk )−c · E e−ν1(n,k)/n ≤ e−c 1 + 1 .
+                                      n−k                                                                                            n−k
+                                                                                                             16
+
+Combining Lemma 1 and Theorem 3, and assuming t is a constant with respect to n, in the next
+
+theorem we show upper and lower bounds on E     νt(n,k)  .
+                                                    n
+
+Theorem 5. For any ε > 0, there exists nε, such that for any n > nε we have that,
+
+log 1 + fc(n, R) ≤ E νt(n, k) ≤ log 1 + t log log n + 2 log(t + 1) · (1 + 2ε),
+1−R                                  n          1−R
+
+where fc(n, R) = 12n (1 − 1−R 1 ) −  ∞ B2h      1 − (1−R)2h 1  =  O  (  1   ),  and  Bh      denotes  the  h-th
+Bernoulli number.                    h=1 2hn2h                          n2
+
+Proof. First, we highlight that for any integer t > 0, it holds that νt(n, k) ≥ ν1(n, k). Next, we
+
+recall the known results proven in [15], where they showed E[ν1(n, k)] = n(Hn − Hn−k). Hence,
+we can conclude that the following holds for n large enough,
+
+E[νt(n, k)] ≥ E[ν1(n, k)]
+
+= n(Hn − Hn−k)
+
+                         1              ∞  B2h                                  1            ∞        B2h
+= n log(n) + γ + −
+                                              2h − log(n − k) − γ −                  +                           2h
+                           2n              2hn                          2(n − k)                  2h(n − k)
+                                     h=1                                                     h=1
+
+         n                 1               1        ∞       B2h                    1
+                                                               2h 1 −
+= n log                    + 1−                 −n       2hn                             2h
+         n−k 2                             1−R                          (1 − R)
+                                                    h=1
+
+               1
+= n log 1 − R + nfc(n, R),
+
+where γ ∼ 0.5772156649 is the Euler-Mascheroni constant, where the last equality was proven
+in [15]. Next, let rn ≜ r(n, k, t) (recall that by (6), r(n, k, t) = n log( 1−1R ) + nt log log(n) +
+2n log(t + 1)). In Theorem 3 we showed that P [νt(n, k) > rn] < ε. Using the same methods, in
+
+Appendix B we proved Theorem 14 which states that for any integer i ≥ 1 and for n large enough,
+                                                                                                  17
+
+P [νt(n, k) > rn · i] < ε · logt(i−1)(n) it−1 , and thus we can conclude that,
+
+   E[νt(n, k)] = P (νt(n, k) ≥ r)
+
+                             r∈N
+
+                            = P (νt(n, k) ≥ r) + P (νt(n, k) ≥ r)
+
+                                       r<rn              r≥rn
+
+                            ≤ 1 · rn + P (νt(n, k) ≥ r)
+
+                                                r≥rn
+
+                                             ∞ (i+1)·rn
+
+                            = rn +                       P (νt(n, k) ≥ r)
+
+                                             i=1 r=i·rn
+
+                                             ∞ (i+1)·rn
+
+                            ≤ rn +                       P (νt(n, k) ≥ i · rn)
+
+                                             i=1 r=i·rn
+                                             ∞
+
+                            = rn + rn · P (νt(n, k) ≥ i · rn)
+
+                                           i=1
+
+                                      ∞ it−1
+                            i=1 < rn + rn · ε · logt(i−1)(n)
+
+                                             ∞ it−1
+                            i=1 = rn + ε · rn logt(i−1)(n)
+
+                            (a)
+
+                            < rn + 2ε · rn
+
+                            = rn · (1 + 2ε),
+
+where (a) follows since   i=1 logt(i−1)(n) ∞ it−1 < 2 for n large enough and any integer t > 0. Lastly, we
+simplify the expression,
+
+1                                            1                                        · (1 + 2ε)
+n rn(1 + 2ε) = log 1 − R + t log log n + 2 log(t + 1)
+
+                          = log        1        + O(t log log n),
+
+                                       1−R
+
+which completes the proof.
+
+   For practical purposes of DNA storage systems, it is sometimes required to plan ahead and sample
+
+the number of reads that guarantees successful decoding with high probability. Hence, we turn to
+
+the following strongly related problem and give a closed-form expression to the corresponding
+value. Turning back to the urn problem terminology, we define X(r) as the number of urns that
+are not filled with at least t balls after r rounds. The goal is to find a lower bound on the number
+of rounds r, that guarantees that the expected number of urns that are not filled with t balls is at
+most n − k. That is, to find rE, such that for any r ≥ rE, we have that E[X(r)] ≤ n − k. In order
+to derive this result, we first consider the probability that any fixed urn is not filled with t or more
+balls by the r-th round. This probability is given by,
+
+                                  t−1  r n−j         1   r−j
+                                       j        1−
+                          p=                                 ≤ e−rD( r n t−1 || 1 ),
+                                                     n
+                                  j=0
+                                                                                                                      18
+
+where the last inequality follows from Chernoff bound [8] for r ≥ n(t − 1), and D(a||p) is the
+Kullback–Leibler divergence [9] which is given by
+
+                                                 a                  1−a
+                              D(a||p) ≜ a log2 p + (1 − a) log2 1 − p .
+
+   Under our setup, each of the n urns can be interpreted as a Bernoulli random variable with
+probability p, which is denoted by Xi(r) for 1 ≤ i ≤ n. Note that X(r) = i=1 n Xi(r) is the number
+of urns that are not filled with at least t balls after r rounds, which implies that the number of
+
+urns that have at least t balls is n − X(r). Our approach will be to determine a value for r, which
+
+guarantees (in expectation) that X(r) is at most n − k. From the linearity of expectation,
+
+                  E[X (r)] = np ≤ ne−(t−1) log2( n(t−1) r )−(r−(t−1)) log2( (r−(t−1))n r(n−1) ). (9)
+
+   The next claim will be used in the derivation to follow and its proof can be found in Appendix
+C.
+
+Claim 3. For r ≥ n(t − 1), we have that E[X(r)] ≤ n − k, if,
+
+                              − r e− n(t−1) r ≥ − 1         k          log 2                                    (10)
+                              n(t − 1)              e  1−              t−1
+
+                                                            n              .
+
+   Using known results on the Lambert W function [10, Section IV], [7, Theorem 1], the values of
+r for which (10) holds can be concluded. This is summarized in the next theorem, and the complete
+proof can be found in Appendix C. For 0 < R < 1, we denote,
+
+                                                                                     2 log 2
+     rE(n, k = Rn, t) ≜ n(t − 1) − n log 2 log(1 − R) + n(t − 1) − t − 1 log(1 − R). (11)
+
+Theorem 6. Let R = nk . For any r ≥ rE(n, k, t), we have that E[X(r)] ≤ n − k.
+
+At this point, we would like to shed some light on the relation between Theorem 3, Theorem 4
+
+and Theorem 6. In our setup, which uses the urn problem terminology, it is assumed that r balls are
+
+thrown into n unique urns, and we are interested in the event that at least k of these urns contain
+
+at least t balls each. This scenario can be parameterized in two different ways; (a) the number of
+
+balls that need to be thrown, and (b) the number of urns that contain t−1 or less balls. The random
+
+variable νt(n, k) governs the value in (a), assuming that the value in (b) is fixed. Analogously, the
+random variable X(r) governs the value in (b), assuming that the value in (a) is fixed.
+
+   In the case where the probability distribution is tightly concentrated (i.e., where νt(n, k) is tightly
+concentrated around its mean and similarly for X(r)), one would expect these two quantities to
+
+coincide. Fig. 2, shows results from computer simulations we made to demonstrate the results of
+
+Theorem 3 and Theorem 6. In the presented simulation we used n = 100, 000 urns, R ∈ {0.5, 0.8},
+
+k = Rn, and t = 5. In each simulation r balls are drawn, each inserted into one of the urns
+
+randomly, and the simulation is considered as success if it ends with at least k urns, each with at
+
+least t balls. For any value of r, the presented result is the fraction of successful simulations out of
+
+1, 000 simulations we have made per r. The Y-axis shows the fraction of successful experiments,
+
+and  the  X-axis  shows  the  number  of  draws  r  normalized  by  n  log  (    1  R  )  .  It  can  be  seen  that  the
+                                                                               1−
+
+success rate of both values presented in Theorem 3 (r(n, k, t)) and Theorem 6 (rE(n, k, t)) are 1.
+
+Practically speaking, as mentioned above, the noisy channel fits the real scenario of DNA storage
+
+systems. Hence, it should be mentioned that a similar problem was studied experimentally by Erlich
+
+and Zielinski [12], however, with a slightly different setup. They presented the DNA fountain, a
+
+Luby transform-based scheme and assumed that the total number of reads is fixed and is given (from
+                                                                                                             19
+
+                                             (a) R = 0.5
+
+                                             (b) R = 0.8
+
+Fig. 2: Simulation results of the success rate (fraction of successful experiments) as a function of
+
+the  number  of  draws.  The  X-axis  shows  the  number  of  draws  (normalized  by  n  log  (  1  1   )),  while
+                                                                                                    −R
+
+the Y-axis shows the fraction of simulations in which there were at least k urns with t balls each.
+
+The parameters used in the simulations were n = 100, 000, t = 5, and for each number of draws,
+
+we had 1, 000 simulations. It can be seen that for both Theorem 3 and Theorem 6 the success rate
+
+of 1, as expected.
+                                                                                           20
+
+the DNA sequencer) and it is distributed with a negative binomial distribution. Thus, they were able
+to calculate the average number of copies per strand and empirically evaluate the required sample
+size as a function of the distribution’s parameters. It should be noted that they only considered
+reads of the design length and thus the error rates were reduced. They also evaluated how dilution
+affects the distribution and the required sample size.
+
+   Finally, another variation of the noisy channel S is studied, which is relevant to the DNA
+fountain [12] and similar schemes. Here, it is required to obtain a single noiseless copy from k
+out of the n synthesized strands. Assuming uniform distribution on the strands, in this channel,
+any sampled read is drawn noiseless with some fixed probability 0 < α < 1. We use the notation
+of ωα(n, k) to denote the random variable describing the required sample size to ensure successful
+decoding in this case. We note that this setup is easier to analyze, and the following results
+can be derived using similar techniques as in the classical coupons collector’s problem [14]; see
+Appendix D.
+
+Theorem       7.  For  any  k  ≤  n,  E[ωα(n, k)]  =   n  (Hn  − Hn−k) .
+                                                       α
+
+                                              VI. RANDOM ACCESS
+
+   In this section we study the problem of optimizing the sample size for random access queries
+in DNA storage systems. Recall that, in this problem, a vector of k information strands each of
+length ℓ, U = (u1, u2, . . . , uk) ∈ (Σℓ)k, is encoded into a vector of n strands, each of length ℓ,
+X = (x1, x2, . . . , xn) ∈ (Σℓ)n that are stored in the DNA storage channel as described in Section II.
+Later, the user wishes to retrieve a single information strand ui for some i ∈ [k]. Unless stated
+otherwise, we assume the channel is uniform and noiseless.
+
+   We start by studying the case when the number of information strands matches the number of
+coded strands (i.e. n = k), and prove that the optimal retrieval strategy involves no coding, resulting
+in an expected retrieval time of k. Next, we extend our insights to more involved cases, including
+systematic MDS codes, affirming that the expected retrieval time remains k for any information
+strand. Finally, we present explicit code constructions achieving expected retrieval times below k
+and evaluate their performance analytically and through simulations, while also providing lower
+bounds on the maximum expected retrieval time in different scenarios.
+
+A. Preliminary Results
+
+   Recall that given an (n, k) code C, for i ∈ [k], we denote by τi(C) the random variable that
+governs the number of samples to recover the i-th information strand. The next lemma fully solves
+Problem 3 when no coding is used.
+
+Lemma 2. Let n ≥ 1. For any 1 ≤ i ≤ n, we have that
+
+   1) E[τi] = n and Tmax = Tavg = n.
+   2) For any r ∈ N we have that P [τi > r] = 1 − n1 r, and P [τi = r] = n1 · 1 − n1 r−1.
+
+Proof. For the first part, note that for any i, τi has geometric distribution with success probability
+
+p  =  1  and  hence    we   have  that  E[τi]  =  p−1  =  n  which  implies  that
+      n
+
+                                        Tmax = max E[τi] = p−1 = n,
+
+                                                      1≤i≤n
+
+1 np and n −1 −1
+                                    Tavg = n E[τi] = n = p = n.
+
+                                                                         i=1
+                                                                                                                                                                                   21
+
+   For the second part we have that τi > r for an integer r only if ui was not sampled in the first
+r trials, and hence
+
+                                      P [τi > r] = (1 − p)r = 1 − 1 r ,
+                                                                            n
+
+and
+                                                          1 1 r−1
+
+                                          P [τi = r] = n · 1 − n .
+
+   Before we continue with the analysis of more involved cases, we define the n random variables
+
+τi(C), i ∈ [n], such that τi(C) governs the required sample size to retrieve the i-th encoded strand.
+Additionally, for every set J ⊆ [n], let τJ (C) ≜ maxi∈J τi(C). These random variables are used as
+a technical tool in our analysis and the key idea is given in the next lemma. The proof follows the
+
+same ideas as the proof for the coupon collector’s problem and is given here for completeness.
+
+Claim 4. For any (n, k) code C and any J ⊆ [n] of size ρ we have that E[τJ (C)] = nHρ.
+
+Proof. Let ti for 1 ≤ i ≤ ρ be the number of draws to collect the i-th strand in J after the (i−1)-th
+strand from J was collected. Note that τJ (C) = i=1 ρ ti. Additionally, observe that ti is a geometric
+                                                     ρ−i+1                 pi1 .
+random  variable  with  success  probability  pi  =     n   and  E[ti]  =         Hence,  by  the  linearity  of  the
+
+expectation we have that
+
+                                  ρ           ρ ρ n ρ1
+        E [τJ (C)] = E                   = E [ti] = ρ − i + 1 = n i = nHρ.
+                                     ti
+                                         i=1         i=1                          i=1
+                                 i=1
+
+   For the rest of this section, it is assumed that C is an (n, k) code and X is the encoded codeword
+of the information vector U. The structure of C defines for each information strand all the possible
+sets of encoded strands that are sufficient for its recovery. This concept is similar to recovery sets
+in locally repairable codes [26] as well as the ones with availability [13], [19], [31].
+
+   This can be defined formally as follows.
+
+Definition 1. Let C be an (n, k) code. We say that J ⊆ [n] is a retrieval set of the i-th information
+strand (i.e., ui) if it is possible to decode the information strand ui from the encoded strands whose
+indices belong to J. The set of all retrieval sets of ui is denoted by D(i), and D(i) is the set of
+all minimal retrieval sets of ui (with respect to the inclusion relation).
+
+   We say that an (n, k) code C is a systematic code if for any i ∈ [k] it holds that ui has a retrieval
+set of size one. In other words, C is systematic if for any i ∈ [k] we have that
+
+                                             min{|J| : J ∈ D(i)} = 1.
+
+   Next, we consider the case of non-systematic codes for k = n (in particular U̸ = X). Since X
+and U have the same length, given any set of strands {xi : i ∈ J}, we can recover at most |J|
+information strands from U. Our goal is to extend Lemma 2 to the coded case when k = n using
+this basic insight.
+
+Claim 5. For any code (n = k, k) C, we have that T Cmax ≥ Tmax = n and T Cavg ≥ Tavg = n, where
+equality is obtained if and only if C is systematic. In particular, if we let ρi be the size of the
+smallest retrieval set for the information strand ui, then
+                                                                                      22
+
+1) E[τi(C)] = nHρi,
+2) T Cmax = nHρ, where ρ ≜ maxi ρi,
+3) Tavg C = i=1 n Hρi .
+
+Proof. If each ui can be retrieved from a single strand xj (i.e., C is a systematic code), then
+similarly to the proof of Lemma 2 we have that T Cmax = T Cavg = E[τi(C)] = n, for any i ∈ [n].
+Otherwise, assume w.l.o.g. that u1 cannot be retrieved from a single strand and let J ⊆ [n] be a set
+
+of minimal size |J| = ρ1 such that J ∈ D(1). By the latter observation and since it is possible to
+
+retrieve any information strand ui from all the n strands, the fact that n = k implies that if there
+exists J′ ⊆ [n], such that J′ is a retrieval set of u1 (i.e., J′ ∈ D(1)) then J′ contains J. Hence,
+
+|D(1)| = 1, i.e., the set J is the only minimal retrieval set of u1, and by Claim 4, we have that
+
+E[τi(C)] = E [τJ (C)] = nHρ1 > n, where the last inequality holds since |J| = ρ1 > 1. Thus,
+
+          Tmax C = max E[τi(C)] = max nHρi = nHρ,
+               1≤i≤k                           1≤i≤n
+
+and            1k                              1n n
+
+     Tavg C = k E[τi(C)] = n nHρi = Hρi.
+               i=1                             i=1         i=1
+
+Note that Hρi ≥ 1 for any i ∈ [k] and since ρ1 > 1, we have that Hρ1 > 1. Hence T Cmax > n and
+T Cavg > n which completes the proof.
+
+B. The Singleton Coverage Depth Problem
+
+   We continue by studying cases where n > k. Next, the case where the minimal retrieval sets
+are disjoint is considered. We start with the case in which a strand xi has exactly two minimal
+retrieval sets D(i) = {A, B} and A ∩ B = ∅, while the next example considers the simple parity
+code which is a special instance of this case.
+
+Example 1. Let C be the (4, 3) parity code. We have that X = (u1, u2, u3, x4), where
+
+                    x4 = u1 + u2 + u3.
+
+Since the code is symmetric, let us consider w.l.o.g. u1. Note that D(1) = {{u1}, {u2, u3, x4}}
+and the two retrieval sets are disjoint. Hence, we cannot recover u1 from a series of r draws only
+if the series of draws does not contain u1, and it either contains one unique strand or two unique
+strands. Hence,
+
+     ∞ ∞ 1 3 r−1 r 1 1
+     E [τ1(C)] = P [τi(C) > r] = 1 +           3 · 4r + 2          j 4j · 4r−j
+
+     r=0                                  r=1              j=1
+
+          ∞1                         ∞ 2r − 2         1         1
+     = 1 + 3 4r + 3                       4r = 1 + 3 · 3 + 3 · 3 = 3.
+          r=1                        r=1
+
+That is, in this case, E [τ1(C)] = k.
+
+   The next theorem extends Example 1 to any code C and an information strand xi with exactly
+two minimal retrieval sets A, B such that A ∩ B = ∅.
+
+Theorem 8. Let C be an (n, k) code and i ∈ [k]. If D(i) = {A, B}, for two disjoint retrieval sets,
+A ∩ B = ∅, then E [τi(C)] = n · H|A| + H|B| − H|A|+|B| .
+                                                                    23
+
+Proof. Denote ρA = |A|, ρB = |B|. For a set of indices J ⊆ [n], let λJ (r − 1) be the number of
+different options to draw strands in the first r − 1 draws such that for at least one of the indices
+j ∈ J, the strand xj was not drawn. Additionally, let λ(r − 1) be the number of different options
+to draw strands in the first r − 1 draws such that the i-th information strand cannot be retrieved
+from the set of drawn strands. Note that since D(i) = {A, B}, we have that λ(r − 1) is the number
+of different options to draw strands in the first r − 1 draws such that at least one strand from A
+and at least one strand from B were not drawn. Hence.
+
+     λA∪B(r − 1) = λA(r − 1) + λB(r − 1) − λ(r − 1),
+
+and
+
+     λ(r − 1) = λA(r − 1) + λB(r − 1) − λA∪B(r − 1)
+
+                        ρA      ρA (−1)j+1(n − j)r−1
+                  (a)           j
+
+                  =
+
+                       j=1
+
+                            ρB    ρB (−1)j+1(n − j)r−1
+                                  j
+                       +
+
+                           j=1
+
+                           ρA+ρB  ρA + ρB   (−1)j+1(n − j)r−1,
+                                      j
+                       −
+
+                             j=1
+
+where (a) follows from the inclusion-exclusion principle. Using the tail sum formula for the
+expectation, we have that
+
+     E [τi(C)] =  ∞ λ(r − 1) ∞ ρA           ρA j (−1)j+1(n − j)r−1
+                       nr−1 =                         nr−1
+                  r=1             r=1 j=1
+
+           ∞ ρB                 ρB j (−1)j+1(n − j)r−1
+                                          nr−1
+     +
+
+         r=1 j=1
+
+           ∞ ρA+ρB                ρA+ρB j (−1)j+1(n − j)r−1  .
+
+     −                                      nr−1
+
+          r=1 j=1
+
+   Next, we analyze the first term in the latter expression and the other two terms can be analyzed
+similarly.
+
+           ∞ ρA        ρA j (−1)j+1(n − j)r−1
+                                 nr−1
+          r=1 j=1
+          ∞ ρA         ρA (−1)j+1 1 − j r−1
+                       j                    n
+     =
+                                        ∞        j r−1
+         r=1 j=1                            1−
+                       (−1)j+1
+     (a) ρA ρA                                   n
+     =                                 r=1
+
+        j=1 j          (−1)j+1 n ρA = n ρA (−1)j+1
+     (b) ρA ρA                    j               j     j
+     =                                      j=1
+
+        j=1 j
+
+     (c)
+
+     = nHρA .
+                                                                                                                                                  24
+
+                                                                                                                                       j r−1 ∞
+We note that (a) holds since the sum is absolutely convergent. (b) follows since 1 − n                                                            is
+
+                                                                                                                                             r=1
+a geometric series. The equality (c) can be observed by considering Euler’s integral representation
+
+of the harmonic numbers [28], HρA = 0 1−x 1 1−xρA dx. using the latter we have that
+
+                            1 1 − xρA                                            1 1 − (1 − y)ρA
+                    0 HρA = 1 − x 0 dx =                                                             dy
+                                                                                            y
+
+                                 ρA   ρA (−1)j+1                                    1                        ρA  ρA (−1)j+1 .
+                                      j                                                                          j         j
+                           =                                                         yj−1dy            =
+
+                                j=1                                              0                          j=1
+
+Thus,
+
+                            E [τi(C)] = n · HρA + HρB − H(ρA+ρB) ,
+
+which concludes the proof.
+
+   A direct corollary from Theorem 8 is that Example 1 can be generalized to any (n = k + 1, k)
+simple parity code C, and for any i ∈ [k] the expected number of draws to retrieve ui using C is
+exactly k.
+
+Corollary 2. Assume C is the (n = k + 1, k) simple parity code (i.e., X = (u1, . . . , uk,                                                   j=1 k uj)).
+Then, for any i ∈ [k], we have that, E [τi(C)] = k and T Cmax = T Cavg = k.
+
+   The proof of Theorem 8 relies on the inclusion-exclusion principle and can be extended to more
+than two retrieval sets. Since the proof is technical and repeats the same ideas as the ones from
+Theorem 8, it is omitted from the paper.
+
+Corollary 3. Let C be an (n, k) code and i ∈ [k]. If D(i) = {A1, A2, . . . , Av} for mutually disjoint
+
+retrieval sets, then
+
+                                                                              v
+
+                           E [τi(C)] = n ·                                       (−1)s+1 H(|Aj1 |+···+|Ajs |) .
+
+                                            s=1                                     1≤j1<···<js≤v
+
+Corollary 2 states that the simple parity code does not improve the value of TmCax. This observation
+
+raises the problem of finding codes that indeed improve this parameter, and next we consider MDS
+
+codes for this purpose. First, recall that by Lemma 2, if no code is used, then we have that
+
+Tmax = Tavg = E [τi] = k for any i ∈ [k]. On the other hand, assume C is a k-non systematic MDS
+code in which the minimal size of a retrieval set, for each of the information strands is k. In other
+
+words, any set of less than k encoded strands is not a retrieval set. If C is used, then in order to
+
+retrieve any specific information strand, one should sample a subset of k distinct encoded strands.
+
+Hence, by Corollary 1, for any i ∈ [k], we have that, T Cmax = E [τi(C)] = j=0 n−j k−1 n ≈ n log( n−k n ),
+
+while  if  k  =  R  is  a  constant,  we  have  that                             n  log  (    n  k  )  =  kR log( 1 1−R )  >  k.  The  next  theorem
+           n                                                                                n−
+
+discusses the case where C is a systematic MDS code and shows that for any such code the
+
+expected sample size is exactly k. The proof can be found in Appendix E.
+
+Theorem 9. Let C be a systematic [n, k] MDS code. For any i ∈ [k] we have that E[τi(C)] = k
+and hence T Cmax = T Cavg = k.
+
+C. Reducing the Singleton Coverage Depth Below k
+
+   In all the codes we studied so far, the expected number of reads to retrieve a single information
+strand ui, was at least k, which means that these codes do not improve upon the case where no
+                                                                                                                                         25
+
+coding is used. Next, we present families of (n, k) codes for which T Cmax < k. We start with the
+following example of an (8, 4) code.
+
+Example 2. Let C(8,4) be the (8, 4) code defined as follows. Let U(8,4) = (u1, u2, u3, u4) ∈ (Σℓ)4
+and let
+
+                 X(8,4) = (u1, u2, u3, u4, u1 + u2, u2 + u3, u3 + u4, u4 + u1) ∈ (Σℓ)8.
+
+Denote xi,j ≜ ui + uj and w.l.o.g. assume that we are interested in retrieving u1. It can be verified
+                                                                                                 
+that                     {u1} , {u2, x1,2} , {u4, x1,4} , 
+
+                     D(1) =  {u3, x2,3, x1,2} , {u3, x3,4, x1,4} , {u4, x3,4, x2,3, x1,2} , {u2, x3,4, x2,3, x1,4} ,
+
+while D(1) is given with a slight abuse of notation, in which the retrieval sets are given in terms
+of the encoded strands rather than their indices to simplify the example. Let Er−1 be the random
+variable that represents the number of unique strands that were sampled in the first r − 1 draws.
+Since any set of 6 or more unique strands is a retrieval set of u1, we have that
+
+                                                     5
+
+            P τ1(C(8,4)) ≥ r = P τ1(C(8,4)) ≥ r|Er−1 = i · P [Er−1 = i]
+
+                                                   i=1
+
+                                    + P τ1(C(8,4)) ≥ r|Er−1 ≥ 6 · P [Er−1 ≥ 6]
+
+                                                     5
+
+                                  = P τ1(C(8,4)) ≥ r|Er−1 = i · P [Er−1 = i] .
+
+                                                   i=1
+
+It can be readily verified that P    τ1(C(8,4)) ≥ r|Er−1 = 1                 = 87 . In case Er−1 = 2, there are                      8   =
+                                                                                                                                     2
+
+28 different pairs of strands, and since τ1(C(8,4)) ≥ r, we should consider only the pairs from which
+
+u1 cannot be retrieved. Note that two of the pairs are in D(1) and 7 additional pairs contain u1.
+                                                                                                                        8
+Hence we have that P    τ1(C(8,4)) ≥ r|Er−1 = 2  =               28−9  =     28 19 .  Similarly,  there  are            3  = 56 different
+                                                                   28
+                     7
+triples, from which  2  = 21 contain u1, five more triples contain {u2, x1,2} and do not contain u1,
+
+additional five triples contain {u3, x1,3} (and do not contain u1), and two more triples are in D(1).
+
+That is, P  τ1(C(8,4)) ≥ r|Er−1 = 3  =  56−21−5−5−2              =  56 23 .  Using    similar     counting              techniques,  it  can
+                                                 56
+be shown that P τ1(C(8,4)) ≥ r|Er−1 = 4 = 708 , and P τ1(C(8,4)) ≥ r|Er−1 = 5 = 561 . Furthermore,
+
+using the inclusion-exclusion principle, it can be proved that
+
+                                                      8 i−1      i (−1)j(i − j)r−1.
+                                                                 j
+                        P [Er−1 = i] = 8ri−1
+
+                                                            j=0
+
+By combining all of the above we obtain that
+                                        ∞ 403
+
+                     E[τ1(C(8,4))] = P τ1(C(8,4)) ≥ r = 105 ≈ 3.838 = 0.9595k.
+
+                                                           r=1
+
+   Example 2 can be extended to any integer k ≥ 2 as follows.
+
+Construction 1. Let C(2k,k) be the (n = 2k, k) code such that
+                                       U(2k,k) = (u1, u2, . . . , uk) ∈ (Σℓ)k
+
+and
+                   X(2k,k) = (u1, . . . , uk, u1 + u2, . . . , uk−1 + uk, uk + u1) ∈ (Σℓ)2k.
+                                                                                                            26
+
+   Similarly to Example 2, the value E[τ1(C(2k,k))] can be expressed using the conditional proba-
+bilities P [τ1(C(2k,k)) ≥ r|Er−1 = i]. The evaluation of these conditional probabilities can be done
+using a recursive formula which is given in the next theorem together with the expected value of
+
+τ1(C(2k,k)), while the proof appears in Appendix E.
+
+Theorem 10. For any k ≥ 2, and any j ∈ [k] we have that
+
+                                               2k−3 2k                  ,
+                       i=1 E[τj(C(2k,k))] = 1 + B(k, i) · (2k − i) i2k
+                                                                        k ≥ 2, i ≥ 2
+where                                                                  k ≥ 0, i = 0
+                   2k−1                                                k ≥ 0, i = 1
+                  i           + 2B(k − 1, i − 1) − B(k − 2, i − 2)
+                                                                                    .
+                  1                                                   k = 1, i = 2
+                                                                      k = 0, i ≥ 2
+                       2k + 1                                           k = 1, i ≥ 3
+       B(k, i) =
+                  1
+                  0
+                  0
+
+   Even though we did not solve the recursive formula in Theorem 10 to obtain an exact value for
+
+E[τ1(C(2k,k))], we used it to calculate E[τ1(C(2k,k))] for values 2 ≤ k ≤ 100 and the results can be
+found in Fig 5. Based on these results we have the following conjecture.
+
+Conjecture 1. For any k ≥ 4 and any j ∈ [k], we have that E[τj(C(2k,k))] < k. Moreover, the ratio
+k E[τj(C(2k,k))] decreases with k and
+
+                               lim E[τj(C(2k,k))] < 0.9456.
+                               k→∞           k
+
+The following definition is used in the next theorem.
+
+Definition 2. Given an (n, k) code C as defined above and an integer γ ≥ 1, we say that a (γn, γk)
+code Cγ is the γ-block code of C if for an information word
+
+       U = U1 ◦ U2 · · · ◦ Uγ = (u1, . . . , uk) ◦ (uk+1, . . . , u2k) ◦ · · · ◦ (u(γ−1)k+1, . . . , uγk),
+
+the corresponding codeword Xγ satisfies,
+
+       ECγ (U) = X = X1 ◦ X2 ◦ · · · ◦ Xγ = EC(U1) ◦ EC(U2) ◦ · · · ◦ EC(Uγ),
+
+where EC denotes the encoder of the code C.
+
+   In the next theorem, we show that given an (n, k) code C, one can increase k by using a γ-
+block code Cγ, without changing the ratio between the expected number of draws to the number
+of information strands.
+
+Theorem 11. Let C be an (n, k) code. For an integer γ ≥ 1, let Cγ be a γ-block code of C. For
+any 1 ≤ i ≤ γk, it holds that, E[τi(Cγ)] = γE[τi′(C)], where i′ ≡ i (mod k) and 1 ≤ i′ ≤ k.
+                                                                                                                    27
+
+Proof. For any r ≥ 1 draws, let us denote by εri the random variable that governs the number of
+strands drawn from Xs (from the r draws), where s is an integer and ui ∈ Us. Then we have that
+
+                        ∞
+
+E[τi(Cγ)] = P [τi(Cγ) ≥ r]
+
+                         r=1
+
+                         ∞∞
+
+                    =             P [εir−1 = z] · P τi(Cγ) ≥ r|εir−1 = z
+
+                         r=1 z=0
+
+                         ∞ r−1
+
+                    (a)           r−1                       γ           r−1
+                    =             P [εi = z] · P τi(C ) ≥ r|εi = z
+
+                         r=1 z=0
+
+                          ∞ r−1   r−1         1z                1 r−z−1         γ            r−1
+                                    z                     1−             · P τi(C ) ≥ r|εi = z
+                    =                         γ                γ
+
+                         r=1 z=0
+
+                          ∞ r−1   r−1         1z          1−    1 r−z−1  · P [τi(C) ≥ z + 1]
+                                    z
+                    =                         γ                γ
+
+                         r=1 z=0
+
+                         ∞                             ∞    r−1         1z          1 r−z−1
+                                                              z
+                    = P [τi(C) ≥ z + 1]                                 γ       1−  γ
+
+                         z=0                      r=z+1
+
+                         ∞ ∞r                                     1z     1−  1 r−z
+                    = P [τi(C) ≥ z + 1] z
+                         z=0                      r=z             γ          γ
+
+                         ∞
+
+                    (b)
+
+                    = P [τi(C) ≥ z + 1] · γ
+
+                         z=0
+                         ∞
+
+                    = P [τi(C) ≥ z] · γ = γE [τi(C)] ,
+
+                         z=1
+
+where equality (a) follows from the fact that the probability to collect z > r − 1 unique strands
+
+from Xs, using only r − 1 draws is zero for any integer s, i.e., P [εir−1 = z] = 0. To see that
+                                  ∞    xr     1−x 1 ,
+equality (b) holds, recall that   r=0      =           and  by  taking  the  derivative  of  the  latter  z  times  we
+
+get
+                               ∞ z!
+                                   r · (r − 1) · · · (r − z + 1)xr−z = (1 − x)z+1 ,
+
+                                              r=z
+
+which is equivalent to
+
+                                       ∞      r r−z                  1
+
+                                  r=z         z x = (1 − x)z+1 .
+
+Lastly, by substituting x = 1 − γ1 , equality (a) follows.
+
+Theorem 11 implies that given an (n, k) code C, that achieves good results in terms of minimizing
+
+the expressions E[τi(C)] k , for i ∈ [k], it is possible to construct an infinte family of fixed-rate codes
+{Cγ}∞ γ=1, such that for any integer γ ≥ 1, Cγ is an (γn, γk) code and for any iγ ∈ [γk] there exists
+
+i ∈ [k], such that                         E[τiγ (Cγ)] = E[τi(C)] .
+
+                                              γk                  k
+                                                                                                                   28
+
+That is, for any integer γ ≥ 1, the code Cγ has the same behavior as the code C in terms of
+minimizing the normalized expected singleton coverage depth. Hence, combining Example 2 and
+Theorem 11 leads to the following corollary.
+
+Corollary 4. For any integer γ ≥ 1, let C(8γ,4γ) γ be the γ-block code of C = C(8,4) (see Example 2).
+For any iγ ∈ [γk], where k = 4, we have that
+
+                                                           γ C(8γ,4γ) γ C(8γ,4γ) γ
+
+                             E τiγ (C(8γ,4γ)) = Tmax = Tavg = 0.9595γk.
+
+   Note that our numerical computations of the expression in Theorem 10 imply that the value
+k E[τi(C(2k,k))] decreases with k, for 2 ≤ k ≤ 100. In particular, for k > 3, k E[τi(C(2k,k))] ≤ 0.9456 and
+thus by Theorem 11 it is possible to construct codes that improve upon the result in Corollary 4
+
+for infinite values of k.
+
+Next,  we  demonstrate     that  the  value  E[τi(C)]  can  be     further  reduced,  by  letting  the  rates  of  our
+                                                 k
+
+codes vanish.
+
+Construction 2. Let n be an integer, p ∈ (0, 1), and assume for simplicity that np is an integer
+
+that is dividable by k. Additionally, let Cn,k,p MDS be a [n(1 − p) + k, k] systematic MDS code. We
+define the (n, k) code Ckn,p as follows. For U = (u1, u2, . . . , uk) ∈ (Σℓ)k, let
+
+                           (u1, u2, . . . , uk, x1, x2, . . . , x(1−p)n) ∈ (Σℓ)n(1−p)+k
+
+be the encoding of U using the encoder of CMDS n,k,p. Then,
+
+       X = (u1, . . . , u1, u2, . . . , u2, . . . , uk, . . . , uk, x1, x2, . . . , x(1−p)n) ∈ (Σℓ)n.
+
+               k pn times        k pn times            k pn times
+
+Theorem 12. For k = 2, 3, there exists p2, p3 ∈ (0, 1), such that for any information strand i ∈ [k],
+
+we have that,
+                                          E[τi(Cn2,p2)] ≈ 1.83 = 0.9143k,
+
+and
+                                           E[τi(Cn3,p3)] ≈ 2.67 = 0.89k.
+
+Proof. We prove the claim only for k = 2, while the proof for k = 3 relies on the exact same ideas.
+
+Assume w.l.o.g. that we want to retrieve u1. For simplicity of the analysis, also assume that X
+contains two information stands u1, u2 (without multiplicity), and that each of them can be drawn
+with probability 2p . First note that since (u1, u2, x1, x2, . . . , x(1−p)n) belongs to a [(1 − p)n + 2, 2]
+MDS code, any two distinct strands form a retrieval set for u1, and hence the only case in which
+we didn’t retrieve u1 in r draws, is when we draw the same strand (which is not u1) r times.
+
+   • τ1(Cn2,p) = 1 only in case we draw u1 in the first draw which happens with probability 2p .
+   • τ1(Cn2,p) = r for r ≥ 2 only if the first r − 1 draws are of the strand x̸ = u1 and the last draw
+
+     is of a different strand. Hence we have that
+
+               P [τ1(Cn2,p) = r] =    p r−1            p                    1 r−1 1
+                                             1 − + (1 − p)n ·                             1− .
+                                      2                2                    n             n
+                                                                                           29
+
+Thus,
+
+       ∞
+
+       E[τ1(Cn2,p)] = P [τi(Cn,p) = r] · r
+
+       r=1
+
+          p∞            p r−1                    p              1     r−1 1
+       =+ r                     1 − + (1 − p)n ·                            1−
+                        2                        2              n                 n
+          2 r=2
+
+          p       p      ∞      p r−1                              1   ∞     1 r−2
+       =+    1−                         + (1 − p)             1−                     .
+                            r                                             r
+          2       2             2                                  n         n
+                        r=2                                           r=2
+
+For n large enough (1 − n1 ) r=2 ∞ r n1 r−2 ≈ 2 and hence for n large enough we have that
+
+       E[τ1(Cn,p 2 )] ≈ p +          p            ∞     p r−1
+                        2       1−                              + 2(1 − p)
+                                                     r
+                                     2                  2
+                                                 r=2
+
+                     p                      p p(4 − p)
+                 = 2 + 1 − 2 (2 − p)2 + 2(1 − p)
+
+                     p p(4 − p)                  + 2(1 − p).
+                 =+
+                     2 2(2 − p)
+
+                                                       √
+This expression is minimized when p = 2 − 2 and in this case we have
+
+                 p p(4 − p)                 + 2(1 − p) ≈ 1.83.
+                 +
+                 2 2(2 − p)
+
+Note that even though the optimal p is irrational, since the latter function is continuous for p ∈ (0, 1),
+we can get as close as we want to this optimum value. Hence, we have that
+
+                 E[τ1(Cn2,p)] ≈ 1.83 = 0.9143k.
+
+Combining Theorem 11 and Theorem 12 leads to the following corollary.
+
+Corollary 5. Let p2, p3 ∈ (0, 1) be the constants from Theorem 12. For any integer γ ≥ 1, let Cn,p2 2,γ
+be the (nγ, 2γ) γ-block code of C = Cn2,p2, and similarly let Cn,p3 3,γ be the (nγ, 3γ) γ-block code of
+C = Cn,p3 3 (see Definition 2). For any i2 ∈ [2γ], and i3 ∈ [3γ] we have that
+
+                        2,γ                 2,γ
+            2,γ      Cn,p2                  Cn,p2
+       E[τi2(Cn,p2)] = Tmax = Tavg ≈ 1.83γ = 0.9143 · (2γ),
+
+and                        3,γ              3,γ
+       E[τi3 (Cn,p3 3,γ )] = Tmax Cn,p3 = Tavg Cn,p3 ≈ 2.67γ = 0.89 · (3γ).
+
+   The evaluation of E[τi(Cnk,p)] for k > 3 can be done using the same technique, however, it becomes
+less elegant and we do not attempt to evaluate the latter expression rigorously. Nevertheless, we
+
+did try to gain a better understanding of the behavior of these codes by computer simulations
+
+as follows. Each simulation was done while fixing k ∈ {1, . . . , 10} ∪ {20, 30, . . . 100} and p ∈
+
+{0.2, 0.4, 0.6, 0.8}. For each pair of k and p we started by encoding k information strands with
+an [⌊(1 − p)n⌋ + k, k] MDS code CMDS n,k,p, from which we constructed the (n, k) code Ckn,p (see
+Construction 2). Then, we simulated the sampling process by picking a single strand at each draw
+(with an equal probability of 1n ). The simulation stops whenever we can recover u1. We repeated
+this process 107 times for each pair of k and p and plotted the mean number of the required draws,
+                                                                                         30
+
+Fig. 3: Approximated values of E[τi(Cnk,p)] (Construction 2) for different values of p ∈
+{0.2, 0.4, 0.6, 0.8} as a function of k ∈ {1, 2, . . . , 10} ∪ {20, 30, . . . , 100}, where n = 108. The
+approximated values were obtained empirically by 10, 000, 000 computer simulations per any pair
+of values of k and p. The presented results are normalized by k.
+
+which is an empirical approximation of E[τi(Cnk,p)]. Our simulations imply that for most of the
+tested values of k, the optimal value of p is around 0.6. Furthermore, it can be seen that E[τi(Cnk,p)]
+decreases as k increases. Finally, it should be noted that even though such codes are not applicable,
+
+they allow us to gain insights about the achievable values of E[τ1(C)].
+
+D. Lower Bounds
+
+This section concludes with lower bounds on the value of E[τi(C)].
+
+Lemma 3. For any (n, k) code C, T Cmax ≥ 2 k+1 .
+
+Proof. Assume the word U was encoded to the codeword X. Every sequence of reads can be
+expressed as a vector v ∈ [n]∗, and for every such a v, denote by ni(v), for i ∈ [k], the minimum
+read index h which allows retrieving the i-th information strand ui. The key intuition behind our
+approach is that each new sample collected during the sequence of reading the strands allows us
+
+to recover at most one new information strand. Hence,
+
+                 k                                              k
+
+                    ni(v) = n1(v) + n2(v) + · · · + nk(v) ≥ i = k(k + 1)/2.
+
+i=1                                               i=1
+
+Hence, it follows that, i=1 k τi(C) ≥ k(k + 1)/2 and therefore
+
+                    k    k
+
+                    E τi(C) = E[τi(C)] ≥ k(k + 1)/2.
+
+                    i=1  i=1
+
+In particular, there exists i ∈ [k] for which E[τi(C)] ≥ 2 k+1 , i.e., T Cmax ≥ 2 k+1 .
+
+   Even though the bound in Lemma 3 holds for any code C, it appears that in most cases the
+bound is not tight. To obtain a tighter lower bound on T Cmax in the next theorem we also consider
+the rate of the code C.
+                                                                                                            31
+
+Theorem 13. Let C be an (n, k) code. It holds that
+
+                               n k k−i                 n(n − k)
+                    TmCax ≥ k · n − i = n − k · (Hn − Hn−k).
+                                    i=0
+
+Proof. Let us use the same notations as in the proof of Lemma 3. Additionally, denote by ti(v)
+the time to collect the i-th new sample (after collecting the previous one). Clearly, we have that
+
+                                 k             k                       ki
+
+                                    τi(C) = ni(v) ≥                             tj (v).
+
+                               i=1             i=1                     i=1 j=1
+
+   Define tj(C) to be the random variable that governs the time to collect the j-th new sample (after
+collecting the previous one). Hence,
+
+ k                                   k               ki                                  ki
+
+    E [τi(C)] = E                       τi(C)  ≥E            tj (C )               =           E [tj(C)] .
+
+i=1                                 i=1             i=1 j=1                           i=1 j=1
+
+Note that for any j ∈ [k], we have that tj(C) is a geometric random variable with success probability
+pj = n n−(j−1) and so E[tj(C)] = n−(j−1) n , and
+
+k ki ki n
+                    E [τi(C)] ≥           E [tj(C)] =
+                                                                          n − (j − 1)
+i=1                              i=1 j=1               i=1 j=1
+
+                                 k             1    +                  1        +...+    1
+
+                       =n                 n−i+1 n−i+2                                    n
+
+                               i=1
+
+                                    k k−1                                 1 k−1 k − i                  .
+                       =n +                         +...+                             =n
+                                    n n−1                              n−k+1                i=0 n − i
+
+For any i ∈ [k], we have that
+
+                                    k−i k                 ki
+                                          = − 1−                                ,
+                                    n−i n                 n n−i
+
+which implies that
+
+                    n  k k−i        =n    k−1 k     − 1−               ki
+
+                       i=0 n − i          i=0 n                        n n−i
+
+                                    = k2 − n 1 − k                     k−1 i
+                                                       n               i=0 n − i
+
+                                                                 k−1        n
+                                                                                 −1
+                                    = k2 − (n − k)
+                                                                          n−i
+                                                                  i=0
+
+                                                                        k−1 1
+                                    = k2 + k(n − k) − n(n − k)
+
+                                                                        i=0 n − i
+
+                                    = nk − n(n − k)(Hn − Hn−k).
+                                                                                            32
+
+Hence we have that
+
+                 1 k n k k − i n(n − k)
+                 k E [τi(C)] ≥ k · n − i = n − k · (Hn − Hn−k).
+                        i=1                       i=0
+
+In  particular,  there  exists  i  ∈  [k]  for  which  E[τi(C)]  ≥  n  ·  i=0 n−i k k−i = n − k n(n−k) · (Hn − Hn−k),
+                                                                    k
+i.e., Tmax C ≥ kn · i=0 n−i k k−i = n − k n(n−k) · (Hn − Hn−k).
+
+    Lastly, we conclude with the following lemma.
+
+Corollary 6. Let 0 < R < 1 and consider a sequence of codes {Ci}∞ i=1 with parameters (ni, ki)
+such that for any i, ni < ni+1, and R = ki ni . It holds that,
+
+                                   lim     T Ci   ≥    1 1−R
+                                                       R + R2 · log(1 − R) .
+                                             max
+
+                                   i→∞ ki
+
+That is, for any ε > 0, there exists i large enough (i.e., ni, ki large enough) such that,
+
+                                   Tmax Ci ≥ ki 1R + R2 1 − R · log(1 − R) − ε.
+
+Proof. From Theorem 13, for any (n, k) code C, we have that
+
+                                      Tmax C ≥ n − n(n − k) · (Hn − Hn−k).
+                                                          k
+
+Thus, we have that
+
+                        lim TmCiax ≥ lim 1             ni − ni(ni − ki) · (Hni − Hni−ki )
+                        i→∞ ki             i→∞ ki                  ki
+
+                                      = lim ni         1 − ni − ki · (Hni − Hni−ki )
+                                         i→∞ ki                ki
+
+                                                  1 (1 − R)
+                                      = lim −             2 (Hni − Hni−ki )
+                                           i→∞ R       R
+
+                                           1 1−R                 1
+                                      = R − R2 log 1 − R .
+
+   It can be verified that in this case if R approaches zero, one, then the latter expression ap-
+proaches 12 , 1, respectively.
+
+   Fig. 4 presents a comparison between the lower bounds of Lemma 3 and Corollary 6 as a function
+of the code rate R = nk . As can be seen in the figure, in most cases, the bound in Corollary 6
+is tighter than the one from Lemma 3. More than that, the code rate from which the bound in
+Corollary 6 is tighter than the bound from Lemma 3 decreases with k.
+
+   Finally, we give in Fig. 5 a comparison of the normalized expected singleton coverage depth for
+different codes with rate of exactly R = 0.5. It can be seen in the figure that the k-non systematic
+
+MDS code achieves the worst results, while the code in Theorem 10 achieves the best results,
+which are roughly 55% lower than the k-non systematic MDS code and roughly 10% lower than a
+
+systematic MDS code. To offer a better understanding of these results, the lower bounds discussed
+
+in Lemma 3 and Corollary 6 are also given in the figure.
+                                                                                                                                                                                   33
+
+Fig. 4: Comparison of the lower bounds (Lemma 3 and Corollary 6) as a function of the rate
+R = nk . The presented results are normalized by k.
+
+Fig. 5: Comparison of the normalized expected singleton coverage depth for code with rate R = 0.5.
+                                                VII. CONCLUSION
+
+   In this paper, we have introduced and extensively investigated the novel problem of DNA cov-
+erage depth, aiming to reduce sequencing costs and latency while ensuring high-accuracy retrieval.
+Our contributions encompass the MDS coverage depth problem, demonstrating the superiority
+of MDS codes in the noiseless channel. For noisy channels, we proved several bounds on the
+probability of successfully retrieving the information for a given sample size. Additionally, we
+have explored the singleton coverage depth problem, revealing insights into code properties and
+retrieval times, as well as presenting code constructions that can improve the retrieval time. These
+findings collectively provide a foundational framework for designing efficient and reliable DNA
+storage systems, with potential implications for advancing the field.
+                                                                                                                                                                                   34
+
+   Nonetheless, future research should address the diverse challenges posed by different noise
+models, investigate coding schemes beyond MDS codes, and extend the coverage depth problem
+for additional scenarios. Several possible directions and open problems are listed below.
+
+   1) Extend the results presented in this paper with respect to Problem 1 from a uniform distri-
+       bution to additional channel distributions p; e.g. the normal distribution.
+
+   2) In this work, the noisy channel was modeled by a parameter t, under the assumption that
+       retrieval succeeds with probability 1 given t or more noisy copies and fails otherwise. A
+       very relevant extension to this noise model is to consider the more realistic behavior of the
+       channel, in which the success probability can increase or decrease as a function of the number
+       of noisy copies, i.e., as a function of the cluster size.
+
+   3) Define and study the coverage depth random access problem for the case in which a subset
+       of size greater than one should be retrieved. This can be considered for arbitrary subsets of
+       the information strands or for pre-defined subsets, that represent units of information (e.g.
+       files).
+
+   4) Study the coverage depth random access problem under the assumption of noisy channel
+       and/or channel with non-uniform distribution.
+
+                                              ACKNOWLEDGEMENT
+
+   The authors thank John M. Hoffman for raising up the real-world necessity of minimizing the
+coverage depth and understanding how it can be done with coding and to Zohar Yakhini for
+helpful discussions about the theoretical definition of the model. The authors also thank Tomer
+Cohen for analyzing the code presented in Construction 1. Lastly, the authors thank Ron M. Roth
+for suggesting the current version of the proof of Theorem 1, which is more elegant than its original
+version.
+
+                                                    REFERENCES
+
+ [1] L. Anavy, I. Vaknin, O. Atar, R. Amit, and Z. Yakhini, “Data storage in DNA with fewer synthesis cycles using composite
+       DNA letters,” Nature Biotechnology vol. 37, no. 1237, 2019.
+
+ [2] J.L. Banal, T.R. Shepherd, J. Berleant, H. Huang, M. Reyes, C.M. Ackerman, P.C. Blainey, and M. Bathe, “Random access
+       DNA memory using Boolean search in an archival file storage system,” Nature Materials, vol. 20, pp. 1272–1280, 2021.
+
+ [3] D. Bar-Lev, O. Sabary, R. Gabrys and E. Yaakobi, “Cover your bases: How to minimize the sequencing coverage in DNA
+       storage systems,” IEEE International Symposium on Information Theory (ISIT), Taipei, Taiwan, pp. 370–375, 2023.
+
+ [4] V. Bhardwaj, P. A. Pevzner, C. Rashtchian , and Y. Safonova, “Trace reconstruction problems in computational biology,” IEEE
+       Trans. on Information Theory, vol. 67, no. 6, 2021.
+
+ [5] H.P.J. Buermans and J.T. den Dunnen, “Next generation sequencing technology: Advances and applications,” Biochimica et
+       Biophysica Acta (BBA)-Molecular Basis of Disease, vol. 1842, no. 10 pp. 1932–1941, 2014.
+
+ [6] S. Chandak, K. Tatwawadi, B. Lau, J. Mardia, M. Kubit, J. Neu, P. Griffin, M. Wootters, T. Weissman, H. Ji, “Improved
+       read/write cost tradeoff in DNA-based data storage using LDPC codes,” Annual Allerton Conference on Communication,
+       Control, and Computing, 2019.
+
+ [7] I. Chatzigeorgiou, “Bounds on the Lambert Function and their application to the outage analysis of user cooperation,” IEEE
+       Communications Letters, vol. 17, pp. 1505–1508, 2013.
+
+ [8] H. Chernoff, “A measure of asymptotic efficiency for tests of a hypothesis based on the sum of observations.” The Annals of
+       Mathematical Statistics, vol. 23, no. 4, pp. 493–507, 1952.
+
+ [9] I. Csiszar, “ℓ-divergence geometry of probability distributions and minimization problems,” The Annal of Probabilty, vol. 3,
+       no. 1, pp. 146–158, 1975.
+
+[10] R. Corless, H. Gonnet, D. Hare, D. J. Jeffrey, and D. E. Knuth, “On the LambertW function,” Advances in Computational
+       Mathematics, vol. 5, pp. 329–359, 1996.
+
+[11] P. Erdo˝s, and A. Re´x nyi, “On a classical problem of probability theory,” Magyar Tud. Akad. Mat. Kutato´ Int. vol. 6, no. 1-2,
+       pp. 215–220, 1961.
+
+[12] Y. Erlich, and D. Zielinski, “DNA Fountain enables a robust and efficient storage architecture,” Science, vol. 335, no. 6328,
+       pp. 950-954, 2017.
+
+[13] A. Fazeli, A. Vardy, and E. Yaakobi, “Codes for distributed PIR with optimal storage overhead,” Proc. IEEE Int’l Symp. on
+       Information Theory, pp. 2852–2856, Hong Kong, Jun. 2015.
+
+[14] W. Feller, “An introduction to probability theory and its applications,” Wiley, vol. 1, 2nd edition, 1967.
+                                                                                                                                                                                   35
+
+[15] P. Flajolet, D. Gardy, and L. Thimonier, “Birthday paradox, coupon collectors, caching algorithms and self-organizing search,”
+       Discrete Applied Mathematics, vol. 39, no. 3, pp. 207-229, 1992.
+
+[16] F. E. Harris, “Chapter 9 - gamma function,” in Mathematics for Physical Science and Engineering, Academic Press, pp.
+       325–347, https://www.sciencedirect.com/topics/mathematics/digamma-function ,2014.
+
+[17] R. Heckel, G. Mikutis, and R. N. Grass, “A Characterization of the DNA data storage channel,” Scientific Reports, vol. 9, no.
+       9663, 2019.
+
+[18] W. Hoeffding, “Probability inequalities for sums of bounded random variables,” The collected works of Wassily Hoeffding,
+       pp. 409–426, 1994.
+
+[19] P. Huang, E. Yaakobi, H. Uchikawa and P. H. Siegel, “Linear locally repairable codes with availability,” IEEE International
+       Symposium on Information Theory (ISIT), pp. 1871-1875, 2015.
+
+[20] B. Lau, S. Chandak, S. Roy, K. Tatwawadi, M. Wootters, T. Weissman, and H.P. Ji, “Magnetic DNA random access memory
+       with nanopore readouts and exponentially-scaled combinatorial addressing,” BiorXiv, 10.1101/2021.09.15.460571, 2021.
+
+[21] A. Lenz, P. H. Siegel, A. Wachter-Zeh, and E. Yaakobi, “Coding over sets for DNA storage,” IEEE Transactions on Information
+       Theory, vol. 66, no. 4, pp. 2331–2351, 2020.
+
+[22] E. M. LeProust, B. J. Peck, K. Spirin, H. B. McCuen, B. Moore, E. Namsaraev, M. H. Caruthers, “Synthesis of high-quality
+       libraries of long (150mer) oligonucleotides by a novel depurination controlled process,” Nucleic Acids Research, no. 38, pp.
+       2522–2540, 2010.
+
+[23] D. J. Newman, “The double dixie cup problem,” The American Mathematical Monthly, vol. 67, no. 1, pp. 58-61, 1960.
+[24] L. Organick, S.D. Ang, Y. J. Chen , R. Lopez, S. Yekhanin, K. Makarychev, M. Z. Racz, G. Kamath, P. Gopalan, B. Nguyen,
+
+       C. N. Takahashi, S. Newman, H. Y. Parker, C. Rashtchian, K. Stewart, G. Gupta, R. Carlson, J. Mulligan, D. Carmean, G.
+       Seelig, L. Ceze, K. Strauss, “Random access in large-scale DNA data storage,” Nature Biotechnology, vol. 36, no. 3, pp.
+       242–248, 2018.
+[25] A. N. Philippou, C. Georghiou, G. N. Philippou, “A generalized geometric distribution and some of its properties,” Statistics
+       & Probability Letters, vol. 1, no. 4, pp.171–175, 1983.
+[26] D. S. Papailiopoulos, and A. G. Dimakis, “Locally repairable codes,” IEEE Transaction on Information Theory, vol. 60, no.
+       10, 2014.
+[27] J. Rydning. “Worldwide IDC Global DataSphere Forecast, 2022–2026: Enterprise Organizations Driving Most of the Data
+       Growth,” International Data Corporation (IDC), 2022.
+[28] C. E. Sandifer, How Euler Did It. Washington, DC: Mathematical Association of America, 2007.
+[29] J. Sima, N. Raviv, and J. Bruck, “On coding over sliced information,” IEEE International Symposium on Information Theory
+       (ISIT), pp. 767–771, 2019.
+[30] I. Shomorony and R. Heckel, “Information-theoretic foundations of DNA data storage,” Foundations and Trends in
+       Communications and Information Theory vol. 19, no. 1, pp 1–106, 2022.
+[31] A. Vardy and E. Yaakobi, “Private information retrieval without storage overhead: Coding instead of replication,” to appear
+       IEEE Journal on Selected Areas in Inform. Theory, 2023.
+[32] Y. Wang, Y. Zhao, A. Bollas, Y. Wang, and K. F. Au, “Nanopore sequencing technology, bioinformatics and applications,”
+       Nature Biotechnology, no. 39, pp. 1348–1365, 2021.
+[33] C. Winston, L. Organick, D. Ward, L. Ceze, K. Strauss, and Y.-J. Chen, “Combinatorial PCR method for efficient, selective
+       oligo retrieval from complex oligo pools”, ACS Synth. Biol., vol. 11, pp. 1727–1734, 2022.
+[34] S.M.H.T. Yazdi, R. Gabrys, and O. Milenkovic, “Portable and error-free DNA-based data storage,” Scientific Reports vol. 7,
+       no. 5011, 2017.
+[35] S.M.H.T. Yazdi, H. M. Kiah, E. Garcia-Ruiz, J. Ma, H. Zhao, and O. Milenkovic, “DNA-based storage: Trends and methods,”
+       IEEE Transactions on Molecular, Biological and Multi-Scale Communications, vol. 1, no. 3, pp. 230–248, 2015
+[36] S.M.H.T. Yazdi, Y. Yuan, J. Ma, H. Zhao, and O. Milenkovic, “A rewritable, Random-access DNA-based storage system,”
+       Scientific Reports, vol. 5, pp. 1–10, 2015.
+[37] White paper by DNA Data Storage Alliance, “Preserving our digital legacy: An introduction to DNA data storage,” a publication
+       of DNA Data Storage Aliance, 2021.
+                                                                                                      36
+
+Claim 6. For n > 16, it holds that,                APPENDIX A
+                                                 r−j r
+              t−1 r             1j 1                                      1 t−1         1 r−(t−1)
+              j=0 j                    1−            ≤t·                          1−
+                                n             n               t−1   n                   n
+
+      Proof: To prove the claim, we show that for 0 ≤ j ≤ t − 1,
+
+                      r 1j             1−    1 r−j        r 1 j+1 1                     r−(j+1)
+                                                    ≤                        1−
+                      jn                   n              j+1 n                      n          .
+
+The latter can be proved by showing the following equivalent inequality
+
+                                              n≤    r−j   1−  1 −1        .
+
+                                                    j+1       n
+
+The expression j+1 r−j 1 − n1 −1 is minimized at j = t − 1 (considering only j ∈ {0, 1, . . . , t − 1}),
+                                                    1 − n1 −1 = t r−t+1
+thus  it  is  enough  to  show  that,  n  ≤  r−t+1                             n  , which follows if
+                                                 t                           n−1
+
+                                       r = r(n, k, t) ≥ t(n − 1) + (t − 1).
+
+Lastly, it can be verified that r(n, k, t) ≥ t(n − 1) + (t − 1) for any integers n > 16 and t > 1.
+
+Proof of Theorem 4
+
+   Denote rf ≜ rf (n, k, t). Similarly to the proof of Theorem 3, when n is large enough, the
+probability that urn i has at most t − 1 balls after rf draws is denoted by P (zi(n, rf ) ≤ t − 1),
+
+where zi(n, rf ) is a defined as in the proof of Theorem 3. Thus, the probability is given by,
+
+                                                          rf t−1             1 n( n rf − n t−1 )
+                          P (zi(n, rf ) ≤ t − 1) ≤ 3t · n          1−
+                                                                        n
+
+                                                        t (2 · f (n))t−1
+                                                    ≤ 6t     t·f(n) · (1 − R)
+                                                          e
+
+   Now let us define a random variable Y as the number of urns with less than t balls. As in the
+proof of Theorem 3, we have that,
+
+                          (rf )                                    t (2 · f (n))t−1
+                          P (Et ) = P (Y ≥ n − k + 1) ≤ 6t t·f(n) (1 − R),
+                                                                          e
+
+where the last inequality follows from Markov’s inequality.
+
+                                                    APPENDIX B
+
+                                                                                         6t·2t−1
+
+Theorem 14. For any ε > 0, n > e ε ≥ 15, and any integer h ≥ 1, we have that,
+
+                                                                             ht−1
+                                P [νt(n, k) > h · r(n, k, t)] < ε · logt(h−1)(n) .
+
+Proof. Denote r ≜ r(n, k, t) and recall that within the context of the urn problem (see Sec-
+tion III-B), the random variable νt(n, k) denotes the number of balls (or rounds) necessary to
+guarantee that we have a set of k urns where each urn has at least t balls.
+                                                                                                                              37
+
+   If r balls are drawn, we show that the probability that there are at least k urns each with at least
+t balls is approaching one when n grows. Analogous to the approach used in the previous section,
+we will show that if the number of balls thrown is at least r, then the probability to have at most
+n − k + 1 urns which are not filled with t balls is approaching zero.
+
+   The approach leveraged in this section is inspired by a technique first employed by Erdo˝s and
+
+Re´nyi in [11]. First, we define the following event.
+   Et(r): After r rounds, there exists a set St, of n − k + 1 urns, each containing less than t balls.
+
+Next, we show that the probability of Et(r) approaches zero when n is large. We first define zi(n, r)
+for 1 ≤ i ≤ n, as a random variable that governs the number of balls in the i-th urn, after r draws.
+For n large enough, the probability that urn i has at most t − 1 balls after h · r draws is denoted
+by P (zi(n, r) ≤ t − 1) and is given by,
+
+                                               t−1 h · r            1j       1−  1 h·r−j
+               P (zi(n, h · r) ≤ t − 1) = j
+                                                                    n            n
+                                                               j=0
+                                                                    1 t−1         1    h·r−(t−1)
+                                                    h·r             n        1−
+                                           ≤t·                      t−1 1
+                                                                                  n
+                                                    t−1                   n
+                                                    h·r·e                     t−1 1 h·r−(t−1)             ,
+                                           ≤t·                                      1−
+                                                      t−1                                 n
+
+where the last inequality follows from the fact that                h·r  ≤ t−1 hre t−1. Note that ( t−1 e )t−1 < 3, for
+                                                                    t−1
+
+t > 1. Thus,
+
+               P (zi(n, r) ≤ t − 1) ≤ 3t ·  hr t−1                            1     n( rn − t−1 n )
+                                            n                            1−                    .
+
+                                                                              n
+
+We have that,
+
+                                               n t−1                                                      e( n n −hr + t−1 )
+P (zi(n, r) ≤ t − 1) ≤ 3t · h log n − k + ht log log(n) + 2h log(t + 1)
+
+               ≤ 3t · (2h log n)t−1 n − k h 1                                          1             t−1
+                                                                                    (t + 1)2h e n
+                                  n                                      ht
+                                                                       log n
+
+                          e t−n1 (2h log n)t−1                         n−k h
+               = 3t · (t + 1)2h · loght(n) ·                             n
+
+                  t−1             (2h)t−1                                n−k h
+                                                                                    ,
+               en
+               = 3t · (t + 1)2h · logt(h−1)+1(n) ·                         n
+
+where the second inequality holds since for n large enough h log( n−nk ) + th log log(n) + 2h log(t +
+
+                                                                                                                                                                               t−1
+
+                                                                                                                                 en
+
+1) ≤ (2h log n). It should be noted that for n > t, we have that 3t · (t+1)2h ≤ 6t, and hence,
+
+                                                    (2h)t−1                         n−k h
+               P (zi(n, r) ≤ t − 1) ≤ 6t · logt(h−1)+1(n) ·                                    .
+
+                                                                                      n
+                                                                                                                                       38
+
+Now let us define a random variable Y as the number of urns with less than t balls. From the
+linearity of expectation, regardless if the urns are independent or not, the expected number of urns
+that have less than t balls is,
+
+lim E[Y ] = lim Σi=1 n E[zi(n, r)]
+n→∞        n→∞
+
+           = lim nP (zi(n, r) ≤ t − 1) ≤ lim (n − k)                       n−k   h−1 (2h)t−1
+           n→∞                                           n→∞                 n       · 6t · logt(h−1)+1(n)
+
+Note that       P (Et+1 (r) ) = P (Y ≥ n − k + 1)
+
+Using Markov’s inequality with n − k + 1 as the parameter we can conclude that,
+
+           P (Y ≥ n − k + 1) ≤           n−k                       h−1 (2h)t−1
+                                           n                           6t · logt(h−1)+1(n) .
+
+Let us denote ε∗ = 6t · log(n) 2t−1 , then we get that,
+
+           P (Y ≥ n − k + 1) ≤ ε∗   n−k                  h−1       (h)t−1     ≤ ε∗ ·                 (h)t−1
+                                      n                                                                         .
+                                                             ·  logt(h−1)(n)          logt(h−1)(n)
+
+Hence, we get that P (Et(r)) → 0 for n large enough which implies the statement in the theorem.
+
+                                                    APPENDIX C
+
+   In this appendix, we prove Theorem 6. The proof is partially based on Claim 3 which is proven
+next.
+
+Proof of Claim 3:
+   Recall that by (9), for r ≥ nt we have that
+                              E[X (r)] ≤ ne−(t−1) log2 r n(t−1) −(r−(t−1)) log2 r(n−1) (r−(t−1))n .
+
+Hence, a sufficient condition for E[X(r)] ≤ n − k = n(1 − R), it that                                                                  (12)
+                               e−(t−1) log2 r n(t−1) −(r−(t−1)) log2 r(n−1) (r−(t−1))n ≤ (1 − R).
+
+Note that
+
+e−(t−1) log2 r n(t−1) −(r−(t−1)) log2 r(n−1) (r−(t−1))n = e− ln 2 t−1 ln( r n(t−1) )− ln 2 (r−(t−1)) ln( r(n−1) (r−(t−1))n )
+
+                                    =                    n(t − 1) − t−1 ln 2 (r − (t − 1))n − (r−(t−1)) ln 2
+
+                                                                r                r(n − 1)
+
+                                                                   t−1                                                        r−(t−1)
+
+                                                                r  ln 2          rn − r                                       ln 2
+
+                                    =                    n(t − 1)          rn − (t − 1)n                                           ,
+
+and by denoting r = βn(t − 1), for some β ≥ 1 we can rewrite the sufficient condition in (12) as
+
+follows.
+
+                β 1−                (β − 1) ln 2 βn−1
+                                                                ≤ (1 − R) t−1 .                                                        (13)
+                                    βn − 1
+                                                                                                                             39
+
+By the definition of e, for any constant β we have that                                (β−1) βn−1          −(β−1)
+                                                                                    1 − βn−1       ≤ e . Hence, if
+
+βe−β  ≤  1 (1 − R) t−1 ln 2  holds   than  (13)  also  holds.
+
+         e
+
+    By the assumption,
+
+                             − r e− n(t−1) r = −βe−β ≥ − 1 (1 − R) t−1 ln 2
+                                     n(t − 1)                                    e
+
+or equivalently                                  βe−β ≤ 1 (1 − R) t−1 ln 2
+                                                           e
+
+which completes the proof.
+
+    The following two claims are known results related to the Lambert W function and are given as
+
+part of the proof of Theorem 6.
+
+Claim 7. [10, Section IV] For any real numbers − e1 ≤ x < 0 and y, the equation yey = x has
+exactly two solutions which are given by y = W0(x) and y = W−1(x), where W0 and W−1 are
+
+branches of the Lambert W function.
+
+Claim 8. [7, Theorem 1] For any u > 0 we have that
+                            −1 − √2u − u < W−1(−e−u−1) < −1 − √2u − 2 u.
+                                                                                         3
+
+Proof of Theorem 6
+
+    Denote  x=   1 (1 − R) t−1 ln 2  and   y=    n(t−1) r ,  by  Claim  7,  the  equation
+
+                 e
+
+                             − r e− n(tr−1) = −ye−y = −x = − 1 (1 − R) tln−21
+                             n(t − 1)                                               e
+
+has exactly two solutions which are y = −W0(−x) and y = −W−1(−x). Note that for any y ≥ 1
+
+the  function  −ye−y  is     continuous    and   monotonically         increasing   with  y.  Hence,  for  any  given  R  =  k
+                                                                                                                             n
+
+only the branch W−1 is relevant. This implies that for r ≥ n(t − 1), Equation (10) holds if and
+
+only if y ≥ −W−1(−x).                                                   √
+
+    By Claim 8, we know that −W−1(−e−u−1) < 1 + 2u + u for any u > 0. We can rewrite −x
+
+as                                               1
+
+                                                                 ln 2       ln 2 ln (1−R)−1
+                                     −x = − (1 − R) t−1 = −e t−1
+                                                 e
+
+with u = − t−1 ln 2 ln (1 − R) > 0 to obtain
+                                               √
+
+                        −W−1(−x) < 1 + 2u + u
+
+                                           =1+ −       2 ln 2        ln (1 − R) −   ln 2  ln (1 − R)
+
+                                                             t−1                    t−1
+
+Hence, a sufficient condition for E[X(r)] ≤ n − k is that
+
+                  y=         r             ≥1+ −             2 ln 2  ln (1 − R) −   ln 2     ln (1 − R),
+
+                             n(t − 1)                        t−1                    t−1
+
+or equivalently,
+
+                                                                            2 ln 2
+                  r ≥ n(t − 1) − n ln 2 ln(1 − R) + n(t − 1) − ln (1 − R).
+
+                                                                            t−1
+                                                                                                    40
+
+                                                    APPENDIX D
+
+Proof of Theorem 7:
+
+   We denote by ωi the probability of collecting an error-free new strand, given that i−1 strands were
+collected. In this case, ωi = α n n−(i−1) = α n n−i+1 We denote by ωi the probability of collecting an
+error-free new strand, given that i − 1 strands were collected. In this case, ωi = α n n−(i−1) = α n n−i+1 .
+We let ti be the time to collect a new error-free strand, given i−1 such strands were already sampled.
+Since ti is geometric random variable it holds that ti = ωi1 . Thus, from the linearity of expectation,
+we have that
+
+                 E [ωα(n, k)] = E[t1 + t2 + . . . tn] − E[tk + tk+1 + . . . tn]
+
+                                = E[t1] + E[t2] + . . . E[tn] − E[tk] + E[tk+1] + . . . E[tn]
+
+                                   n1 1                  1 n1 1                              1
+                                =      + +···+ −                                + +···+
+                                   α1 2                  n α1 2                              n−k
+
+                                   n
+                                = α (Hn − Hn−k)
+
+                                                APPENDIX E
+
+Proof of Theorem 9:
+
+Let Wk,n be the random variable that represents the number of samples needed to obtain k
+
+distinct coupons where each draw is taken from a pool of n total coupons. We denote by Wk,n(x)
+
+the  generating  function  for  Wk,n.  For  x<              1   =   n   it  is  known  [25]  that,
+                                                      1− n−k+1     k−1
+                                                      n
+
+                                       x k (n − i + 1)x
+                     Wk,n(x) = P [Wk,n = r] · xr =                                     .
+                                       r=0 i=1 n − (i − 1)x
+
+   Additionally, let Vr,n be the random variable that represents the number of distinct coupons in
+the first r draws, where each coupon is taken from a pool of n total coupons. Note that
+
+                      P [Wk,n = r] = P [Vr−1,n = k − 1] · P [Vr,n = k|Vr−1,n = k − 1]
+                                         n − (k − 1)
+
+                                      = n P [Vr−1,n = k − 1],
+and hence,
+
+                                                                 n
+                                P [Vr−1,n = k − 1] = n − (k − 1) P [Wk,n = r]. (14)
+
+We let Dk,i,n denote the random variable that represents the required number of draws to obtain
+
+k distinct coupons or to retrieve coupon i (whichever occurs first), where each draw is taken from
+
+a pool of n total coupons. We denote by Dk,i,n(x) the generating function for Dk,i,n. To this end
+we define Dk,i,n (j) for 0 ≤ j ≤ k − 1, to be the random variable that represents the number of
+samples needed to obtain j distinct coupons (each not equal to the i-th coupon), followed by the
+i-th coupon. Additionally, let Dk,i,n (k) , be the random variable that represents the number of samples
+needed to obtain k distinct coupons (each not equal to the i-th coupon).
+
+It holds that,
+
+                                P [Dk,i,n (k) = r] =       1r
+                                                      1 − n · P [Wk,n−1 = r],
+                                                                                                41
+
+and
+
+                        ∞
+
+         Dk,i,n (k) (x) = xr · P [Dk,i,n (k) = r]
+
+                        r=0
+
+                      ∞                                 1  r
+                                                   1−
+                = xr ·                                      · P [Wk,n−1 = r]
+                                                        n
+                     r=0
+
+                = Wk,n−1                                1
+                                                   1− x
+
+                                                        n
+
+                      k                            (n − ℓ)(1 − 1n )x
+                                                                       1.
+                =
+                        ℓ=1 n − 1 − (ℓ − 1)(1 − n )x
+
+For 1 ≤ j ≤ k − 1, using (14), we have that
+
+      (j) 1 r−1 1
+      P [Dk,i,n = r] = 1 − n                       · n · P [Vr−1,n−1 = j]
+
+                        1 r−1 1                            n−1
+                = 1−                               · n · n − 1 − j · P [Wj+1,n−1 = r]
+                          n
+
+and,
+
+                              ∞
+
+      Dk,i,n (j) (x) = xr · P [Dk,i,n (j) = r]
+
+           r=0       1  r−1 1                              n−1
+            ∞   1−                              · n · n − 1 − j · P [Wj+1,n−1 = r]
+
+      = xr ·         n
+
+           r=0
+
+         n−1 1               1                     −1 ∞              1     r
+      =         ··      1−                                      1−
+         n−1−j n                                      · xr ·                · P [Wj+1,n−1 = r]
+                             n                                       n
+                                                           r=0
+
+              1                                         1
+      = n − 1 − j · Wj+1,n−1                       1− x
+
+                                                        n
+
+      =  1 j+1 (n − ℓ) 1 − n1 x                            1.
+
+         n − 1 − j ℓ=1 n − 1 − (ℓ − 1) 1 − n x
+
+   Note that, P [Dk,i,n (0) = r] = n1 if r = 1 and otherwise P [Dk,i,n (0) = r] = 0. Therefore, we have that
+Dk,i,n (0) (x) = nx . Next, we present Dk,i,n(x) as a function of Dk,i,n (j) for 0 ≤ j ≤ k.
+
+                                                ∞
+
+                Dk,i,n(x) = xr · P [Dk,i,n = r]
+
+                              r=0
+
+                                                ∞  k
+
+                              = xr P [Dk,i,n (j) = r]
+
+                              r=0 j=0
+
+                                     k∞
+
+                              = xr · P [Dk,i,n (j) = r]
+
+                                   j=0 r=0
+
+                                     k
+
+                              = Dk,i,n (j) (x).
+
+                                   j=0
+                                                                                                                       42
+
+From the above, it can be derived that,
+
+              1 k−1 n(n − (j + 1))(ψ(−n) − ψ(j + 1 − n)) n(n − k)(ψ(−n) − ψ(k − n))
+E[Dk,i,n] = Dk′ ,i,n(1) = n +                                                                +
+                                               n(n − (j + 1))                                                   n
+                               j=1
+
+        1 k−1
+     = + (ψ(−n) − ψ(j + 1 − n)) + (n − k)(ψ(−n) − ψ(k − n)),
+
+        n j=1
+
+where ψ(z) ≜ 0 t ∞ e−t − 1−e−t e−zt dt is the digamma function. In [16], it is claimed that for any
+
+z ∈ C and j ∈ N, we have that, ψ(z + j) = ψ(z) +            j    z+h−1 1 ,               which  implies  that,  ψ(−n)  −
+ψ(j − n) = Hn − Hn−j.                                       h=1
+
+Hence,
+
+                                 1 k−1
+     E[τi(C)] = E[Dk,i,n] = n + (Hn − Hn−j−1) + (n − k) (Hn − Hn−k)
+
+                                                         j=1
+
+           1 k−1
+        = n + (n − 1)Hn − (n − k)Hn−k − Hn−j−1
+
+                                                                             j=1
+
+           1                                        n−2                           n−k−1
+        = n + (n − 1)Hn − (n − k)Hn−k −
+                                                            Hj −                         Hj
+
+                                                       j=1                        j=1
+
+        (a) 1
+        = n + (n − 1)Hn − (n − k)Hn−k − ((n − 1)(Hn−1 − 1 − (n − k)(Hn−k − 1)))
+
+           1
+        = n + (n − 1)(Hn − Hn−1 + 1) − (n − k)
+
+        1 n−1
+        =+     + (n − 1) − n + k
+        nn
+
+        = k,
+
+where (a) follows since for any integer n > 0 we have that j=1 n Hj = (n + 1)Hn − n.
+
+                                                    APPENDIX F
+Proof of Theorem 10:
+
+   Let Ck be the systematic (2k, k) code that is defined by Uk = (u1, u2, . . . , uk) and
+
+              Xk = (u1, . . . , uk, u1 + u2, . . . , uk−1 + uk, uk + u1).
+
+Similarly to Example 2, we have that
+
+                                            2k−3
+
+              P [τ1(C) ≥ r] = P [τ1(C) ≥ r|Er−1 = i] · P [Er−1 = i] ,
+
+                                             i=1
+
+and                                   2k i
+
+               P [Er = i] =              i          i (−1)i−j(i − j)r.
+                                            r       j
+                                      (2k)
+                                               j=0
+                                                               43
+
+Since P [τ1(C) ≥ r|Er−1 = i] does not depend on r, let us denote Pi = P [τ1(C) ≥ r|Er−1 = i]. We
+have that
+
+∞                                  ∞ 2k−3
+
+E[τ1(C)] = P [τ1(C) ≥ r] = 1 +              Pi · P [Er−1 = i]
+
+r=0                             r=1 i=1
+
+     2k−3 ∞
+
+= 1 + Pi P [Er−1 = i]
+
+     i=1 r=1
+
+     2k−3 ∞ 2k i                   (−1)  i−j i   j r−1
+= 1 + Pi                                         2k
+                 i                          j
+     i=1 r=1           j=0
+
+        2k−3 2k     i i∞                         jr
+= 1 + Pi              (−1)i−j
+          i                              j       2k
+     i=1         j=0                        r=0
+
+     2k−3 2k                    i           ji       2k
+                                                 ·
+=1+       Pi i (−1)   i            (−1)
+                                            j     2k − j
+     i=1                 j=0
+
+        2k−3 2k          · (−1)i ·              (−1)i
+= 1 + Pi · 2k · i
+                                                           2k
+             i=1                            (2k − i) i
+
+        2k−3 2k
+= 1 + Pi · (2k − i) .
+
+             i=1
+
+Hence, our goal is to calculate Pi. Let A(2k − 1, i) be the number of options to draw r − 1 strands
+such that u1 cannot be recovered from this set of draws, knowing that the set of different encoded
+strands that were drawn is of size exactly i. Then, we have that Pi = 2k A(2k−1,i) .
+
+                                                                                          (i)
+   To present a recursive expression for the values A(2k − 1, i), we describe an equivalent way to
+represent the options that contribute to A(2k − 1, i). Let Gk = (V, E) be the directed graph with
+the 2k − 1 nodes that correspond to the symbols in X excluding u1. The set E consists of the
+following edges:
+
+   • For each 2 ≤ j ≤ k − 1, the vertex uj + uj+1 has four outgoing edges. Two green outgoing
+     edges to the nodes uj and uj−1 + uj, and two blue outgoing edges to the nodes uj+1 and
+     uj+1 + uj+2 (where uj+2 = u1 if j = k − 1).
+
+   • There are two blue outgoing edges from u1 + u2, to the nodes u2 and u2 + u3.
+   • There are two green outgoing edges from uk + u0, to the nodes uk and uk−1 + uk.
+
+                                      Fig. 6: Schematic description of Gk
+Denote the nodes u1 + u2 and uk + u1 by S2 and Sk, respectively. Additionally, denote the nodes
+uj, for 2 ≤ j ≤ k by ending nodes. For a set J ⊆ [2k]\{1}, let Gk(J) be the subgraph of Gk that
+                                                                                            44
+
+contains all the nodes that correspond to J (considering their locations in X). Note that any set
+J ⊆ [2k] of size i is not a retrieval set of u1 if and only if the subgraph of Gk(J), does not contain
+a monochromatic path from S2 or Sk to one of the ending nodes (if S2, Sk is not in Gk(J), we say
+that there is no such path from S2, Sk, respectively). Hence, A(2k − 1, i) is equal to the number
+of subgraphs Gk(J) of Gk, such that J ⊆ [2k]\{1} and Gk(J) does not contain a monochromatic
+path from S2 or Sk to one of the ending nodes. Denote the nodes of Gk(J) by V ′ and consider the
+
+following cases.
+
+1) If S2, Sk ∈/ V ′ then any such a subgraph Gk(J) cannot contain a valid monochromatic path
+                      2k−3
+       and there are     i  such subgraphs.
+
+2) If S2 ∈ V ′ then we have that u2 ∈/ V ′ and there are A(2k − 3, i − 1) such sub-graphs.
+
+3) If Sk ∈ V ′ then we have that uk ∈/ V ′ and there are A(2k − 3, i − 1) such sub-graphs.
+
+4) If S2, Sk ∈ V ′ then we have that u2, uk ∈/ V ′ and there are A(2k − 5, i − 2) such subgraphs.
+
+Thus,
+
+       A(2k − 1, i) =            2k − 3  + 2A(2k − 3, i − 1) − A(2k − 5, i − 2).
+
+                                    i
+
+By denoting B(k, i) = A(2k + 1, i), we can write the latter as
+
+                      B(k, i) =  2k − 1  + 2B(k − 1, i − 1) − B(k − 2, i − 2),
+
+                                 i
+
+for any k ≥ 2, i ≥ 2, and for all k ≥ 0 we have that B(k, 0) = 1 and B(k, 1) = 2k +1. Additionally
+
+A(1, 2) = 1, for i ≥ 2 we have A(0, i) = 0 and for i ≥ 3 we have B(1, i) = 0.
+
+Thus, we have that
+
+                                               2k−3 2k
+                            i=1 E[τ1(C)] = 1 + B(k, i) · (2k − i) i2k .
+

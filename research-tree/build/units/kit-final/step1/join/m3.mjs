@@ -1,0 +1,11 @@
+import {load} from './load.mjs';
+const r=load('M-');
+const c={}; r.forEach(x=>{const m=x.how_known.toLowerCase().match(/^(text read in full|text read in part|from another account or a summary|not said|round 2|read here)/); const k=m?m[1]:'OTHER:'+x.how_known.slice(0,40); c[k]=(c[k]||0)+1}); console.log(c);
+const t=r.filter(x=>!/^absent/i.test(x.transfer));
+const ptr=/member list|pointer|only (as|by) (a )?(name|label)|name only|named only|label range|by label|names? (it|the entry|the account) only|only the (name|label)|list only|only in a list|only names|mentions? only|names only/i;
+const P=t.filter(x=>ptr.test(x.transfer_note)||ptr.test(x.transfer));
+console.log('nonabsent transfer',t.length,'pointer',P.length);
+P.slice(0,12).forEach(x=>console.log(x.id,'|',x.transfer.slice(0,60),'|',x.transfer_note.slice(0,120)));
+console.log('--- sample content');
+t.filter(x=>!P.includes(x)).filter(x=>/name|list|mention/i.test(x.transfer_note)).slice(0,25).forEach(x=>console.log(x.id,'|',x.transfer_note.slice(0,140)));
+const ab=r.filter(x=>/^absent/i.test(x.transfer)&&x.transfer.length>8).slice(0,5); ab.forEach(x=>console.log('ABS+',x.id,x.transfer.slice(0,100)));

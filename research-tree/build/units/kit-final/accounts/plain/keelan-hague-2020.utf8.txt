@@ -1,0 +1,736 @@
+arXiv:2007.07039v1 [q-bio.TO] 14 Jul 2020  The role of vascular complexity on optimal junction
+                                           exponents
+
+                                           Jonathan Keelan1 and James P. Hague1
+
+                                           1School of Physical Science, The Open University, MK7 6AA, UK
+                                           *Jim.Hague@open.ac.uk
+
+                                           ABSTRACT
+
+                                            We examine the role of complexity on arterial tree structures, determining globally optimal vessel arrangements using the
+                                            Simulated AnneaLing Vascular Optimization (SALVO) algorithm, which we have previously used to reproduce features of
+                                            cardiac and cerebral vasculatures. Fundamental biophysical understanding of complex vascular structure has applications to
+                                            modelling of cardiovascular diseases, and for improved representations of vasculatures in large artiﬁcial tissues. In order to
+                                            progress in-silico methods for growing arterial networks, we need to understand the stability of computational arterial growth
+                                            algorithms to complexity, variations in physiological parameters such as tissue demand, and underlying assumptions regarding
+                                            the value of junction exponents. We determine the globally optimal structure of two-dimensional arterial trees; analysing
+                                            sensitivity of tree morphology and optimal bifurcation exponent to physiological parameters. We ﬁnd that, for physiologically
+                                            relevant simulation parameters, arterial structure is stable, whereas optimal junction exponents vary. We conclude that the
+                                            full complexity of arterial trees is essential for determining the fundamental properties of vasculatures. These results are
+                                            important for establishing that optimisation-based arterial growth algorithms are stable against uncertainties in physiological
+                                            parameters, while identifying that optimal bifurcation exponents (a key parameter for many arterial growth algorithms) are
+                                            sensitive to complexity and the boundary conditions dictated by organs.
+
+                                           1 Introduction
+
+                                           Vascular systems are highly complex, multiscale systems, with dominant physics that changes with length scale. Within a
+                                           typical organ, vascular trees connect major arteries of ∼ 10mm diameter to huge numbers of tiny arterioles with width of
+                                           ∼ 10 − 100µm. The physics of large vessels is often dominated by pulsatile ﬂows and turbulence, while small vessels are
+                                           microﬂuidic1. Evolution must account for this complex and multiscale physics when optimizing arterial networks, since
+                                           efﬁcient vasculatures are crucial for supplying oxygen to tissues.
+
+                                               Computational techniques and analytic expressions for describing these complex and multiscale networks have applications
+                                           in physiology, tissue engineering, and medical diagnosis. Beyond the desire to understand the fundamental biological properties
+                                           of vascular networks, deviations from optimal ﬂow conditions could be a sign of underlying disease, and vascularization is a
+                                           key issue limiting the growth of large engineered tissues.
+
+                                               The challenge is that the complex and multiscale structures of vascular networks are difﬁcult to reproduce in-silico.
+                                           Within organs, there can be hundreds of thousands of arterioles dependent on every major artery. The number of possible
+                                           combinations of vessels associated with these connections is enormous. Since it is not possible to deterministically search
+                                           all these combinations for all but the smallest trees, stochastic methods are needed. We previously introduced the SALVO
+                                           algorithm to ﬁnd the globally optimal structure of arteries using simulated annealing to overcome these problems2,3.
+
+                                               Vascular networks are primarily constructed from bifurcations4, which can be characterized by deﬁning a bifurcation
+                                           exponent (also known as radius exponent and junction exponent), γ. The radii of the two output vessels, rout,A and rout,B, are
+                                           related to the radius of the input vessel, rin, via,
+
+                                                  rinγ = rout,A γ + rout,B γ . (1)
+
+                                               Murray carried out a single-vessel analysis, which when combined with conservation of ﬂow, shows that when ﬂow in
+                                           vessels is approximately laminar (Poiseuille ﬂow) the optimal junction exponent, γopt = 35. In Murray’s analysis, there are two
+                                           competing contributions to the metabolic demand of vessels: the power dissipated during Poiseuille ﬂow, and the metabolic
+                                           cost of maintaining a volume of blood. The former is minimized for wide vessels and the latter for narrow vessels, so the actual
+                                           radius is a compromise.
+
+                                               In living systems, the bifurcation exponent is often measured to deviate from three1, which is not fully understood, although
+                                           several factors are known to modify γopt in single-vessel analyses. Inclusion of pulsatile ﬂow, elastic wall vessels, and turbulence
+
+                                                                                                                      1
+contribute to reduction of the optimal junction exponent to γopt = 2.331. A key assumption leading to allometric scaling laws is
+that cross-sectional area is conserved, i.e. γopt = 26.
+
+    Values of γ, measured in many vascular networks, are larger than expected from single-segment analyses. In some organs,
+γ is found to be slightly greater than three1,3. To our knowledge, no explanation of this effect is currently available, since
+corrections to ﬂow in single artery analyses to include turbulence, pulsatile ﬂow, and elastic wall vessels, lead to γopt < 3. This
+suggests a role for complexity in vascular network analysis.
+
+    We propose that, in order to fully understand the optimal branching exponents in vascular trees, it is essential to take into
+
+account the complexity of the entire arterial network in an organ, and the boundary conditions imposed by the organism. A
+
+single vessel is part of a much larger arterial tree for an organ, that is in turn part of an organism, and the role of this additional
+
+complexity is poorly understood. The metabolic demand of the organ determines the blood ﬂow to the organ. The radius of the
+
+primary artery supplying that organ is determined by a compromise between the whole organism and the organ. These two
+
+properties deﬁne boundary conditions for arterial growth algorithms.
+
+    In this paper we carry out a theoretical and numerical analysis of the optimal bifurcation exponent for large and complex
+arterial trees with physiologically measured boundary conditions. The work goes beyond previous analyses1,5,7–10, by
+
+optimizing entire trees, rather than a single arterial bifurcation. The constraints on ﬂow and radius of root vessels in real organs
+are also taken into account. Further to this analysis, we use the SALVO algorithm2,3 to determine the numerically exact globally
+
+optimal bifurcation exponent.
+
+2 Methods
+
+2.1 Power cost
+The arterial tree is divided into straight segments and bifurcations, with Poiseuille ﬂow assumed within segments. The power
+cost for a single arterial tree segment experiencing Poiseuille ﬂow is,
+
+          2          8µ  f  2l  j
+
+                            j
+Wj = mbπr j l j + 4                                                                                                    (2)
+                     πrj
+
+where j denotes a segment, r j the segment radius, l j its length, f j its volumetric ﬂow, mb the metabolic power cost of blood,
+and µ the dynamic viscosity of blood. The power cost associated with bifurcations is neglected.
+
+    The total cost, W , of an arterial tree is the sum of these individual segment costs,
+
+W = ∑ Wj.                                                                                                              (3)
+
+      j∈{segments}
+
+2.2 Murray’s law
+Murray’s law is derived by optimizing total cost in a single segment (Eq. 2). By differentiating with respect to r j,
+
+∂Wj             2        32µ       f  2l  j
+
+                                      j
+      = 2mbπ f j l j − 5 .                                                                                             (4)
+∂rj                             πrj
+
+When ∂Wj/∂ r j = 0, the optimal r j can be found. This leads to a relation for ﬂow in terms of r j
+
+      mb1/2π 3
+f j = 1/2 r j                                                                                                          (5)
+      4µ
+
+    In the following analysis, we will assume that l = lrootrα /rrαoot, where lroot and rroot are the length and radius of the root
+segment respectively, and α is the length–radius exponent. This slightly modiﬁes the preceding argument, so that,
+
+fj =  mb1/2π 3 2 + α froot 3
+            1/2 r j                   = 3 rj,                                                                          (6)
+      2(2µ )         4 − α rroot
+
+where froot is the ﬂow through the root segment.
+
+                                                                                                                       2/11
+                                                           cd
+                                                   a
+
+                                           a          b
+
+                                                            d
+
+                                                   a     c
+
+                                        a             b
+
+                                  (a)         (b)
+
+Figure 1. Two types of update, that move node coordinates and swap the parent segments of nodes respectively, are required
+for ergodicity. The ﬁgure shows a summary of these updates. In panel (a) node a is moved. In panel (b) parents of two nodes
+(nodes b and d) are swapped. The parent of node b is node a, and the parent of node d is node c. After the swap, the parent of
+node b is node c and the parent of node d is node a.
+
+2.3 SALVO
+The power of the numerical SALVO algorithm is that the generated trees are globally optimized and therefore represent the
+lowest possible power cost, allowing the effects of evolutionary optimization to be investigated. While the globally optimized
+solution represents an idealized evolutionary endpoint, insight into the compromise associated with optimizing the competing
+costs of the different metabolic requirements associated with maintaining a complicated vasculature will be gained by this
+analysis.
+
+    The (SALVO) algorithm developed in earlier papers2,3 can be used to generate arterial trees in the 2D plane. In this section,
+an outline of this algorithm is given. The algorithm is similar to the approach for growing cardiac and cerebral vasculature2,3,
+with some differences relating to the use of ﬁxed nodes to supply tissue.
+
+    Equation 3 is the cost function at the core of the SALVO algorithm. In this paper we study an idealized two-dimensional
+(2D) piece of ‘tissue’. Leaf nodes are ﬁxed in place, and there is no supply penalty. Similarly, there is no penalty for tissue
+penetration of large vessels, since all vessels lie within the 2D tissue. The root node of the tree is ﬁxed to the corner of a square
+region of side a. In contrast to earlier use of the algorithm, a Poisson disc process is used to place leaf nodes11. The whole 2D
+region was accessible by nodes, with only metabolic- and ﬂow-related penalties consistent with Eq. 2.
+
+    On each iteration, modiﬁcations to the binary tree are attempted by either (1) moving a node or (2) changing the tree
+structure by swapping node connections. These updates are sufﬁcient to ensure ergodicity. Updates are summarized in Fig. 1
+and Table 1. The root node is never updated. In this version of the algorithm, leaf nodes are never moved. We use simulated
+annealing to optimize the cost function12.
+
+    Acceptance of the updates is determined according to the probability,
+
+Pθ,θ+1 = min exp(  −∆W (θ ,θ +1)  ), 1                         (7)
+
+                   T
+
+where ∆W (θ,θ+1) = W (θ+1) − W (θ) is the change in cost associated with modifying the tree from conﬁguration (θ ) to
+conﬁguration (θ + 1), respectively. T is the annealing temperature, which is slowly reduced using the common exponential
+schedule, Tθ+1 = εTθ where θ is the iteration number, ε = exp(ln T0 − ln TΘ)/Θ, Θ the total number of iterations, and T0 (TΘ)
+are the initial (ﬁnal) temperatures.
+
+    SALVO was implemented in C++ making full use of the 2011 standard library (g++ version 7.4.0 compiled with the -O3
+
+ﬂag). Generated trees were analyzed using Python 3.7. A Threadripper 2990WX processor was used for the calculations, with
+calculations for different γ, Ω and tree sizes sent to different threads by a Python script. The optimization of a 500 node tree
+takes approximately 30 minutes, and a 5000 node tree takes approximately 11 hours on a single thread for 108 updates.
+
+3 Analytical results
+
+3.1 Formalism and simpliﬁcations
+Arteries can be grouped together, so that each group comprises arteries with identical properties (e.g length, diameter, ﬂow). In
+a real arterial system, this would not be true, but it would still be possible to group arteries with similar lengths, radii, and ﬂows
+together.
+
+                                                               3/11
+Without loss of generality, the total power can be rewritten as,
+
+                                          2         8µ  f  2l  j
+
+                                                           j
+   W = ∑ N (r j, l j, f j) mbπr j l j + 4 ,                                                                                                 (8)
+                                                    πrj
+   j∈{r,l,q}
+
+where N (r j, l j, f j) is the number of arterial segments with identical radii, lengths and ﬂows.
+    Under the restriction that the ﬂow in all leaf nodes is identical and equal to fleaf, the ﬂow in each segment is,
+
+   fn = n fleaf                                                                                                                             (9)
+
+where n is an integer and represents the total number of leaf nodes downstream of the segment.
+    Comparing Eq. 1 with ﬂow conservation, a radius–ﬂow relation is identiﬁed:
+
+   fn = fleaf(rn/rleaf)γ                                                                                                                    (10)
+
+thus,
+       rn = rleaf ( fn/ fleaf)1/γ = rleafn1/γ . (11)
+
+Experimental data suggest that the length of an arterial segment is proportional to a power of the radius,
+
+   ln = lleaf (rn/rleaf)α = lleaf ( fn/ fleaf)α/γ , (12)
+
+where the value of the exponent α is typically close to 1.01,13.
+    By substituting Eqs. 12, the power required to maintain blood ﬂow through a segment depends only on the ﬂow fn,
+
+       Wn = W ( fn) = mbπrleaf 2 lleaf ( fn/ fleaf)(2+α)/γ
+                               + 4 8µlleaf fn2 ( fn/ fleaf)(α−4)/γ . (13)
+                                  π rleaf
+
+    Thus, the dimensionless metabolic ratio, deﬁned as Ω = mbπ2r6leaf/8µ f 2leaf, along with N, controls location in parameter
+space.
+
+   Wn = C Ωn(2+α)/γ + n2+(α−4)/γ                                                                                                            (14)
+
+   = Cn1+(α−1)/γ Ωn3/γ−1 + n1−3/γ                                                                                                           (15)
+
+        8µ f 2leaflleaf
+
+C = 4 . Both C and Ω are deﬁned in terms of the leaf node.
+
+           π rleaf
+
+A  similar  ratio  for  the  root  node,  Ωroot  =  mb π 2 rr6oot /8µ  f2     can  be  deﬁned  for  convenient  contact  with  experiment.  The
+
+                                                                        root
+
+values rroot and froot are often known from experiment, e.g. Doppler ultrasound, and N can be estimated. This ratio can be
+related to Ω via Ωroot = N6/γ−2Ω.
+
+The total power requirement is,
+
+   W = ∑ NnWn.                                                                                                                              (16)
+
+   n
+
+Nn is the number of segments with ﬂow n fleaf, and simpliﬁes the function N (ri, li, fi). For any tree structure, N is always the
+number of leaf nodes, so N1 = N. There is always a single root node with total ﬂow N fleaf, so NN = 1. The remaining Nn are
+dependent on the structure of the tree. At each bifurcation, ﬂow conservation requires that nin = nout,1 + nout,2, so n is an integer.
+
+    Total power is linear in length scale, so the structure of the power landscape (including the location of any minima with
+respect to γ) is independent of a. It is the global minimum with respect to γ that sets the structure of the tree, and when locating
+the minimum, ∂ W /∂ γ = 0, so the factors of lleaf simply cancel, thus making the solution independent of a. Changes in rleaf
+can be absorbed into the ratio mb/µ and thus are similar to changing the metabolic requirements of the organ2.
+
+    There are two special cases: fully symmetric and fully asymmetric. In the ﬁrst case, identiﬁed as a fully symmetric tree, the
+
+ﬂow is split evenly at each bifurcation. For the case which we shall identify as fully asymmetric, a single leaf node emerges at
+
+each bifurcation and the rest of the ﬂow passes down the other bifurcation. We will explore these special cases in the following
+
+two sections.
+
+                                                                                                                                            4/11
+(a) 5                                                           (b) 3.5
+
+      4.5
+
+4                                                                                                3
+
+3.5
+
+γopt3                                                                                            2.5
+                                                                                           γopt    2
+                      asymmetric, N=2.047x103
+                      symmetric, N=1.023x103                                                     1.5
+2.5                   symmetric, N=2.047x103                                                         0
+                                                                                                                α=0.89
+2                     symmetric, N=1.049x106                                                                    α=1.00
+                                                                                                                α=1.05
+1.5                   symmetric, N=1.074x109                                                                    α=1.15
+                         SALVO, N=2.160x103
+1
+           0       2  4     6  8                   10                                                   0.5  1  1.5     2
+
+                         Ω                                                                                   Ω
+
+Figure 2. (a) Deviations from Murray’s law (γopt = 3) depend strongly on changes in the metabolic ratio, but are insensitive to
+the structure of the tree. The ﬁgure shows a comparison of γopt vs Ω for fully symmetric, asymmetric and numerical trees. (b)
+Optimal bifurcation exponent is insensitive to changes in α.
+
+3.2 Fully symmetric vascular tree
+In a fully symmetric tree, all of the segments with ﬂow n exist at the same bifurcation layer. Each layer, m, has 2m segments,
+
+where m is the number of bifurcations upstream of that layer (m = 0 at the root segment). Within a layer, all segments have the
+
+same ﬂow, and thus the same radius and length. The tree has a total of M layers.
+    The total power cost can be determined by substituting the deﬁnitions Nn = 2m if n = 2M−m otherwise Nn = 0, into Eq. 16,
+
+              M                                                                                                            (17)
+
+W = C ∑ 2m Ω2(M−m)(2+α)/γ + 2(M−m)(2+(α−4)/γ) .
+
+            m=0
+
+Thus, by summing the geometric series, the total power cost for a fully symmetric tree is,
+
+W = 2MC            2−M(1−(2+α)/γ) − 1 2M(1+(α−4)/γ) − 1                                                                    (18)
+                 Ω 1 − 21−(2+α)/γ + 1 − 2−(1+(α−4)/γ)
+
+3.3 Fully asymmetric tree
+The total power cost of the fully asymmetric tree may be calculated by noting that each discrete ﬂow is represented once for all
+n, so Nn = 1, except there are N leaf nodes so N1 = N.
+
+    Substitution into Eq. 16 gives,
+
+              N
+
+W = C ∑ (Ωn(2+α)/γ + n2+(α−4)/γ ) + (Ω + 1)(N − 1)                                                                         (19)
+
+              n=1
+
+So the total power cost for an asymmetric tree is
+
+W = C ΩHN(−(2+α)/γ) + HN(−(2+(α−4)/γ))
+
+                      +C(Ω + 1)(N − 1),                                                                                    (20)
+
+where Hn(r) is the generalized harmonic function, ∑k=1 n 1/kr.
+
+3.4 Optimal bifurcation exponent
+The optimal value of γ is obtained by solving ∂ W /∂ γ = 0 for Eqs. 18 and 20. We numerically solve ∂ W /∂ γ = 0 using
+Mathematica’s contour plot routines (Mathematica v8.0.4.0, Wolfram). Computations are much faster for the symmetric than
+the asymmetric trees.
+
+    The optimal bifurcation exponent is strongly dependent on the metabolic ratio, Ω, which can change due to physiological
+boundary conditions on ﬂow and radius at the input vessels. These constraints may be due to limits in the size of the largest
+vessel and changing ﬂow demands of tissue. Figure 2(a) shows the optimal value of γ. When Ω = 1 and α = 1 the result of
+Murray’s law (γopt = 3) is recovered.
+
+                                                                                                                           5/11
+γopt    5
+      4.5
+             Ω=0.1        Ω=1     Ω=2
+        4    Ω=0.5        Ω=1.1   Ω=5
+      3.5    Ω=0.9        Ω=1.5   Ω=10
+
+        3    1000 2000 3000 4000 5000
+      2.5                        N
+
+        2
+      1.5
+
+        1
+          0
+
+Figure 3. Deviations from Murray’s law are largest for small trees and strongly dependent on changes in the metabolic ratio.
+The ﬁgure shows γopt vs N for a fully asymmetric tree.
+
+Table 1. Simulation parameters and their ranges.
+
+           Name           symbol          range
+  bifurcation exponent       γ
+                             Ω            1.0-5.0
+      metabolic ratio        N            0.1-10
+  number of leaf nodes       µ          100-5000
+                             a      3.6 × 10−3 Pa s
+      blood viscosity        Θ             1cm
+         tissue size         T0   108 (109 for checks)
+         SA steps           TΘ            1 Js−1
+                                       10−12 Js−1
+SA initial ‘temperature’   dmove         0.05mm
+ SA ﬁnal ‘temperature’     dmove          0.5mm
+
+   short move distance                      0.3
+   long move distance                       0.2
+short move node weight                      0.5
+long move update weight
+   swap update weight
+
+    γopt is qualitatively unchanged by the structure of the tree. Results for asymmetric and symmetric trees with N = 2.047 × 103
+follow essentially the same functional forms. The optimal bifurcation exponent for the asymmetric tree is closer to γ = 3 than
+the symmetric tree. Also shown in Fig. 2(a) are numerical values from SALVO, which will be discussed later.
+
+    The optimal bifurcation exponent is modiﬁed up or down from γ = 3 by changes in the length exponent, α (Fig. 2(b)). This
+structural effect potentially has implications for the value of γopt in organs, since α can vary with organ type, with estimates
+ranging from 0.89 − 1.15. In practice, changes in γopt for this variation in α are far less than the error for measurements of γ
+and changes in α can essentially be neglected.
+
+    Deviations from Murray’s law are larger for smaller trees and strongly dependent on changes in the metabolic ratio. The
+larger the tree, the closer to Murray’s law γopt becomes. Figure 3 shows variation of γopt with N for fully symmetric trees. For
+vascular tree sizes of between 103 and 106 segments, which are typical in organs, γopt ranges between 2 and 4.
+
+4 Numerical results
+
+The generation of globally optimal trees using a numerical algorithm helps to test analytic expressions, and provides additional
+morphological measures that can be used to understand arterial networks. In this section, we use SALVO to investigate the role
+of vascular complexity and physiological boundary conditions on the properties of globally optimal trees. Several properties of
+the numerically generated trees are investigated. We determine the sensitivity of globally optimal trees to Ω and γ. Through
+examination of Wtot, we compute γopt for complex trees. For each value of γ and Ω investigated, arterial trees with up to 5000
+nodes were generated. Table 1 summarizes the parameters used for the numerical calculations.
+
+    Three sectors of the parameter space have qualitatively different tree structures (Fig. 4): (1) for γ 2, Ω > 1 and γ 4, Ω < 1,
+long and narrow leaf nodes originate from the vicinity of the root node; (2) for γ 2, Ω < 1 and γ 4, Ω > 1 asymmetric and
+tortuous branches dominate; (3) for 2 γ 4 trees have a branching structure similar to the kinds of vasculature seen in living
+tissue. In the ﬁgure, the vessel widths are normalized to the root radius to improve visibility.
+
+                                                        6/11
+                        
+
+                           
+
+                  
+
+                           
+
+                  
+
+                           
+
+                  
+
+                           
+
+                           
+
+                  
+
+                           
+
+                  
+                         
+
+Figure 4. The structure of the globally optimal vasculature varies with γ and Ω. Trees have size N = 100. Radii are
+normalized by the root radius for easier visualization.
+
+    Trees with Ω 1, γ < 2 and Ω 1, γ > 4 are very similar, which is not a coincidence, and can be explained by examining
+the structure of Eq. 15. When α ≈ 1, the power in a segment is Wn = Cn(Ωn3/γ−1 + n1−3/γ ). For γ > 3, the exponents (which
+involve 3/γ − 1) have opposite sign to those for γ < 3. So after the substitutions Ω = 1/Ω , γ = 3γ /(2γ − 3),C = ΩC,
+Wn = C n(Ω n3/γ −1 + n1−3/γ ), and the sum has an equivalent structure. The substitution is determined by identifying where
+1 − 3/γ = 3/γ − 1. Since the prefactor C scales the entire sum, then the minima of W and thus the results for γ, Ω and γ , Ω
+are identical. This symmetry is only approximate if α = 1.
+
+    For γ 2 and small Ω (and γ 4 and large Ω), the tree structure is highly asymmetric, with long trunks snaking through
+leaf node sites (see top left panels in Fig. 4). This is due to the domination of the n1−3/γ term due to Poiseuille ﬂow for low γ,
+and the n1−3/γ metabolic cost term for large γ. Thus terms with large n (i.e. thick trunks) are favored.
+
+    For γ 2 and large Ω (and γ 4 and small Ω), long leaf segments connect root and leaf nodes (see top right panels in Fig.
+4). This is due to the domination of the n3/γ−1 term due to metabolic maintenance of blood for low γ, and the n3/γ −1 Poiseuille
+term for large γ. The term related to metabolic maintenance of blood (with n3/γ−1) dominates. Thus, terms with small n (i.e.
+leaf nodes) are favored.
+
+    For the biologically relevant regime, 2 < γ < 4, trees have a symmetric structure. No single term in W dominates. There is
+surprisingly little variation between the tree structures in this region.
+
+    To quantify the effect of varying γ and Ω on the network structure, we have examined average segment length, path length
+and radius asymmetry. The radius of an arterial segment is given by r j, and the length by l j. Average length is deﬁned as
+
+                                                                                                                                                                  7/11
+               0.8 N=2163               N=3968
+
+               0.6
+
+l/a            0.4
+
+               0.2
+
+                  0
+               0.95
+
+               0.9
+
+L/a            0.85
+
+               0.8
+
+               0.75
+
+                                           Ω=0.1
+                                           Ω=0.5
+               0.65                        Ω=1.1
+rc>/(rc<+rc>)                              Ω=2
+                                           Ω=5
+               0.6                         Ω=10
+
+               0.55
+
+               0.5   1  2  3  4  51  2  3         4  5
+
+                           γ            γ
+
+Figure 5. The tree morphology is highly sensitive to variation in the bifurcation exponent, but relatively insensitive to
+variation in Ω within the region of interest between γ = 2 and γ = 4. There is essentially no sensitivity to tree size.
+
+l = ∑ l j/N. The average summed path length from root to leaf node is L = ∑path l j . Radius asymmetry is measured using
+ rc>/(rc< + rc>) (where rc> ≥ rc<). The sensitivities of these quantities to variations in γ and Ω are presented in Figure 5.
+
+    In the typical range of biological tissue (2 < γ < 4), the dominant factor controlling morphological properties is γ. All
+morphological properties are insensitive to variation in Ω. Average segment length is short and path length is long in this region,
+consistent with the branching structures seen for intermediate γ in Fig. 4. Bifurcation symmetry is in the range 0.58 − 0.62, so
+bifurcations are moderately symmetric. Although Ω leads to minor changes in tree morphology in this regime, we note it can
+affect γopt and thus the tree morphology via γ as a secondary effect.
+
+    In the regions γ < 2 and γ > 4, Ω is responsible for huge variations in the tree morphology, and γ can also produce
+large variations in√the various morphological and structural properties of the tree. Path length drops outside this region to
+approximately a/ 2 consistent with a large number of straight paths from the root node to leaf nodes. For γ < 2, Ω 1, the
+asymmetry increases dramatically. For all other regions of the parameter space, the asymmetry drops.
+
+    Morphological measurements are essentially insensitive to changes in N, consistent with additional segments adding more
+detail, but not qualitatively changing the tree structure. Panels on the left of Fig. 5 show results for N = 2163 and panels to the
+right for N = 3968.
+
+    Optimal bifurcation exponent γopt can be determined without ambiguity from the minimum in W . Figure 6(a) shows how
+the total power cost varies with γ. There is a clearly deﬁned global minimum for all values of Ω shown. γopt can be found by
+ﬁtting a quadratic form to the bottom of the minimum.
+
+    The variation of γopt with Ω and N, numerically determined using SALVO, is qualitatively similar to the results from
+analytic expressions. Numerical values of γopt for various values of Ω vs N are shown in Fig. 6(b), and compare favorably to
+Fig. 3. Several numerical values are compared with the analytic results in Fig. 2(a), also showing good agreement for both
+symmetric and asymmetric trees.
+
+    A power-law relationship, l = Arα , is found for the median segment length in terms of segment radius calculated using
+
+                                                                                                                                                                  8/11
+D                             E 
+
+                                                                                 
+
+                                                                                               
+
+                                                                                           
+
+                                                                                          
+
+/ opt                                                                                     
+
+                                                                                 extrmopt
+
+                                                                                          
+
+                                                                    
+
+
+                                                                    
+
+                                                                                     
+                                                                                                   
+                                                                                                                      1
+
+Figure 6. (a) A well deﬁned global minimum in total power cost means that optimal bifurcation exponent γopt can be
+determined without ambiguity. The ﬁgure shows total power cost as a function of bifurcation exponent γ for several values of
+Ω. (b) The relationship of γopt to N and Ω, numerically determined using SALVO, is qualitatively similar to the relationship
+determined from analytic expressions. The ﬁgure shows γopt vs N for several Ω.
+
+SALVO (Fig. 7(a)). The variation of the value of l/rroot with r/rroot is analyzed using Python 3. The expression l = Arα is
+ﬁtted to the median value. Figure 7(a) shows the ﬁt. Regions shaded light blue show the range between the 25th and 75th
+percentiles in the length histograms. For segments selected from trees with N > 2000, 2.75 < γ < 3.25, Ω = 0.9, the ﬁt has
+exponent α = 0.887 ± 0.088, consistent with experimental values1. As in experiment, there is a strong scatter on the length.
+
+    The length–radius exponent, α, is consistent with experimental values for trees grown with realistic 2.5 < γ < 3.5, but can
+become effectively negative when long leaf segments dominate outside this region (Fig. 7(b)). To calculate the length–radius
+relation, segments are binned from trees with N > 2000 and speciﬁc γ and Ω values. Where exponents are negative, the relation
+only poorly follows a power law, and errors on α are large. The relation is well followed within the region 2.5 < γ < 3.5, and
+this leads to smaller error bars. Overall, errors on α are relatively large, and could be reduced by making calculations for
+additional N.
+
+5 Discussion and conclusions
+
+In this paper we determined analytic expressions, and carried out numerical calculations, for the properties and structures of
+globally optimal vascular trees, with the aim of understanding how overall complexity and physiological boundary conditions
+contribute to the optimal junction exponent and other structural properties of arterial trees. Analytic expressions were derived
+for the special cases of maximally symmetric and asymmetric arterial trees. The parameter space of the arterial trees was more
+fully explored by making numerical calculations with SALVO, enabling globally optimal vasculatures to be found for arbitrary
+tree morphology. Tree structures, morphological properties, sensitivity to dimensionless parameters and optimal bifurcation
+(junction) exponent are calculated.
+
+    Our analytic expressions are consistent with numerical calculations, and predict that γopt is insensitive to tree symmetry, so
+we propose that the analytic expressions derived here are applicable to a wide range of vasculatures. Analytic expressions can
+be used for much larger trees, and would, therefore, be useful for predicting the properties of vasculatures within a range of
+organs where the number of vessel segments and overall complexity exceed the capabilities of current computers. We expect
+that it will be possible to extend the analytic expressions to include pulsatile ﬂow and turbulence, and will investigate this
+possibility in future studies.
+
+    We predict that tree complexity is a signiﬁcant contributor to the bifurcation exponents in living organisms. The deviations
+we ﬁnd from complexity are of similar size to those predicted by including turbulence and pulsatile ﬂow in previous analyses.
+These deviations are particularly signiﬁcant if physiological boundary conditions lead to Ω = 1. This may occur since all
+organs, with their dramatically varying demands, are connected to the same major vasculature. We expect that large variations
+of γopt with increasing complexity will also occur if a more detailed analysis including pulsatile ﬂow and turbulence is carried
+out.
+
+    We predict that arterial tree complexity can lead to optimal bifurcation exponent, γopt > 3, a situation which can be found in
+experiment, and is of interest since inclusion of turbulence and pulsatile ﬂow in single artery analyses leads to γopt < 3. Large
+
+                                                                                                                          9/11
+D    PHGLDQ                                                         (b) 2
+
+       Ax  = 0.887 ± 0.088                                              1.5
+                                                                                1
+l/rroot
+                                                                              0.5
+                                                                        α
+                                                                                           Ω=0.1
+                                                                        0               Ω=0.5
+
+                                                                           -0.5            Ω=2.0
+                                                                                           Ω=10.0
+
+                                                         -1
+          r/rroot                                                                  2  2.5  3       3.5  4
+
+                                                                                           γ
+
+Figure 7. (a) A power law relationship is found for the median segment length in terms of segment radius calculated using
+SALVO. The ﬁgure shows median values of l/rroot vs r/rroot, a power law ﬁt (dashed line), and the 25th and 75th percentiles
+(light blue shading). To calculate the length–radius relation, segments are binned from trees with N > 2000, 2.75 < γ < 3.25,
+Ω = 0.9. (b) The length–radius exponent, α, is close to one for trees grown with 2.5 < γ < 3.5. To calculate the length–radius
+relation, segments are binned from trees with N > 2000 and speciﬁc γ and Ω values.
+
+values of γ are measured in e.g. the brain vasculature (γ = 3.2)3, retina (γ = 3.114, γ = 3.9 ± 0.1215) and other mammalian
+vasculatures where γ can range as high as 41. Such large γ are not predicted by single segment analyses including effects related
+to pulsatile ﬂow, elastic vessel walls and turbulence (γ = 2.3),1. Complexity and boundary conditions provide an additional
+contribution that can account for larger values of γopt.
+
+    We predict that tree structures within the physiological regime are only sensitive to γ; outside the physiological regime
+structures are also highly sensitive to Ω; and for all regimes tree structures are insensitive to N. Changes in N do not qualitatively
+change the morphology of the tree, but add more detail. Outside the regime 2 < γ < 4, structure can change dramatically with
+Ω.
+
+    Accurate values of γopt are particularly relevant to computational techniques used for growing very large arterial trees
+in-silico, such as constrained constructive optimization (CCO). Such algorithms rely upon a ﬁxed bifurcation exponent to set
+the radii in the generated trees16–18. Similarly, allometric scaling arguments require knowledge of γ6, and variations of γopt
+could modify such approaches. γopt is quite hard to measure experimentally, leading to values with large uncertainties, and we
+consider the calculation of such values to be a useful application of our technique.
+
+    For values of γ consistent with living systems, we ﬁnd power law exponents in our computational trees that are consistent
+with the value α ∼ 1 obtained experimentally. Experimental values range from 0.85 < α < 1.211. We ﬁnd a similar range
+of values in our numerical calculations, and with improved description of the ﬂow, the accuracy of the predictions could be
+improved. Values of α are also useful as input to other calculations.
+
+    Future work to include additional physics, such as pulsatile ﬂow, turbulence and vessel elasticity, would lead to a
+computational model with enhanced predictive power. These improvements to the treatment of ﬂow through vessels could
+be incorporated into both the analytic expressions derived in this paper, and into the cost function of SALVO without having
+to change the core algorithm. Once analytical expressions are modiﬁed to include this additional physics, we suggest that
+parameters such as mb could be determined from empirical results.
+
+    The signiﬁcant structural changes visible at γ ∼ 2 and γ ∼ 4 would also be interesting areas for further study, since the rapid
+changes in the tree morphology are reminiscent of a phase transition. These changes are on the edge of the physiologically
+relevant regime. Conﬁrmation of a phase transition would require the identiﬁcation of the order parameter and the signatures of
+critical behavior.
+
+    Finally, we hypothesize that evolutionary compromises may favor closer adherence to the predictions of single segment
+analyses in organs with large ﬂow demands to the detriment of less ﬂow-hungry organs. Additional studies could be carried out
+to test this hypothesis. Overall, the computational and analytical approaches introduced here lead to a range of predictions
+regarding the structures of vascular trees, that provide interesting links to experimental and theoretical approaches.
+
+Contributions
+
+JPH carried out the analytical calculations and led the study. JK carried out the numerical calculations. Both authors contributed
+to writing of the manuscript and analysis of the data.
+
+                                                                                                           10/11
+Data availability
+
+The datasets generated and analyzed during the current study are available in the ORDO repository:
+doi.org/10.21954/ou.rd.12220490 (note, these will be added at proof stage, data available on request).
+
+Acknowledgments
+
+The authors have no competing interests. JK would like to acknowledge EPSRC grant no. EP/P505046/1.
+
+References
+
+ 1. Nakamura, Y. & Awa, S. Radius exponent in elastic and rigid arterial models optimized by the least energy principle.
+     Physiol. Rep. 2, e00236, DOI: 10.1002/phy2.236 (2014).
+
+ 2. Keelan, J., Chung, E. M. L. & Hague, J. P. Simulated annealing approach to vascular structure with application to the
+     coronary arteries. R. Soc. Open. Sci. 3, 150431 (2016).
+
+ 3. Keelan, J., Chung, E. M. L. & Hague, J. P. Development of a globally optimised model of the cerebral arteries. Phys. Med.
+     Biol. 64, 125021 (2019).
+
+ 4. Changizi, M. A. & Cherniak, C. Modeling the large-scale geometry of human coronary arteries. Can. J. Physiol. Pharma.
+     78, 603–611 (2000).
+
+ 5. Murray, C. D. The physiological principle of minimum work: I. the vascular system and the cost of blood volume. Proc.
+     Natl. Acad. Sci. 12, 207–14 (1926).
+
+ 6. West, G. B., Brown, J. H. & Enquist, B. J. A general model for the origin of allometric scaling laws in biology. Science
+     276, 122–126 (1997).
+
+ 7. Zamir, M., Medeiros, J. A. & Cunningham, T. K. Arterial bifurcations in the human retina. J. Gen. Physiol. 74, 537–548
+     (1979).
+
+ 8. Wischgoll, T., Choy, J. S. & Kassab, G. S. Extraction of morphometry and branching angles of porcine coronary arterial
+     tree from CT images. Am. J. Physiol. Hear. Circ. Physiol. 297, H1949–55, DOI: 10.1152/ajpheart.00093.2009 (2009).
+
+ 9. Zamir, M. Fractal dimensions and multifractility in vascular branching. J. Theor. Biol. 212, 183–90, DOI: 10.1006/jtbi.
+     2001.2367 (2001).
+
+10. Horsﬁeld, K. & Woldenberg, M. J. Diameters and cross-sectional areas of branches in the human pulmonary arterial tree.
+     Anat. Rec. 223, 245–251 (1989).
+
+11. Bridson, R. Fast poisson disk sampling in arbitrary dimensions. Proc. ACM SIGGRAPH (2007).
+12. Aarts, E., Korst, J. & Michiels, W. Simulated annealing. In Burke, E. K. & Kendall, G. (eds.) Search methodologies,
+
+     187–210 (Berlin: Springer, 2005).
+13. Kamiya, A. & Takahashi, T. Quantitative assessments of morphological and functional properties of biological trees based
+
+     on their fractal nature. J. Appl. Physiol. 102, 2315–2323, DOI: 10.1152/japplphysiol.00856.2006 (2007).
+14. Habib, M., Al-Diri, B., James, L., Hunter, A. & Steel, D. Constancy of retinal vascular bifurcation geometry across the
+
+     normal fundus and between venous to arterial bifurcations. Invest. Opth. Vis. Sci. 47 (2006).
+15. Al-Diri, B., Hunter, A., Steel, D. & Habib, M. Manual measurement of retinal bifurcation features. Conf. Proc. IEEE Eng.
+
+     Med. Biol. Soc. 4760–4764, DOI: 10.1109/IEMBS.2010.5626639 (2010).
+16. Schreiner, W. & Buxbaum, P. F. Computer-optimization of vascular trees. IEEE Trans. Biomed. Eng. 40, 482–491, DOI:
+
+     10.1109/10.243413 (1993).
+17. Schreiner, W. et al. Optimized arterial trees supplying hollow organs. Med. Eng. Phys. 28, 416–429 (2006).
+18. Karch, R., Neumann, F., Neumann, M. & Schreiner, W. Staged growth of optimized arterial model trees. Ann. Biomed.
+
+     Eng. 28, 495–511 (2000).
+
+                                                                                                                                                                 11/11
+

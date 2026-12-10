@@ -1,0 +1,10 @@
+import {load} from './load.mjs';
+const U=load('U-');
+const by=(k,f=x=>x)=>{const c={};U.forEach(x=>{const v=f(x[k]);c[v]=(c[v]||0)+1});return c};
+console.log(by('field'));
+console.log(by('had',v=>v.slice(0,12)));
+console.log(by('state',v=>v.slice(0,12)));
+const src={};U.forEach(x=>{const k=x.id.slice(0,2)+'|'+x.state.slice(0,10);src[k]=(src[k]||0)+1});console.log(src);
+console.log(U.filter(x=>x.id.startsWith('U4')).slice(0,3).map(x=>x.file+' || '+x.key+' || '+x.size));
+console.log(U.filter(x=>x.id.startsWith('U2')).slice(0,3).map(x=>x.file+' || '+x.key+' || '+x.size));
+console.log(U.filter(x=>x.id.startsWith('U3')).slice(0,3).map(x=>x.file+' || '+x.key+' || '+x.size));

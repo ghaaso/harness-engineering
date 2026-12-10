@@ -1,0 +1,10 @@
+const fs=require('fs');
+let s=fs.readFileSync('disk.mjs','utf8');
+s=s.replace("plain.find(x=>//(text|text-full).txt$/.test(x.path))", "plain.find(x=>/\\/(text|text-full)\\.txt$/.test(x.path))");
+fs.writeFileSync('disk.mjs',s);
+let u=fs.readFileSync('umatch.mjs','utf8');
+u=u.replace("kit-speed|teaching/context-tree/[a-z0-9]/.test", "kit-speed|teaching\\/context-tree\\/[a-z0-9]/.test");
+fs.writeFileSync('umatch.mjs',u);
+let e=fs.readFileSync('earlier.mjs','utf8');
+e=e.replace("|| s.match(/(research-tree\\/build\\/[^\\s(,;]+)/)", "|| s.match(/(research-tree\\/build\\/teaching\\/[^\\s(,;*<]+)/) || s.match(/(research-tree\\/build\\/[^\\s(,;]+)/)");
+fs.writeFileSync('earlier.mjs',e);

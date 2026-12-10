@@ -1,0 +1,1702 @@
+arXiv:1910.13357v1 [q-bio.CB] 29 Oct 2019  Roles of repertoire diversity in robustness of
+                                           humoral immune response
+
+                                           Alexander Mozeika1,†, Franca Fraternali2, Deborah Dunn-Walters3, and Anthony C. C. Coolen1,2,4
+
+                                           1Institute for Mathematical and Molecular Biomedicine, King’s College London, Hodgkin Building, London, UK; 2Randall Division of Cell and Molecular Biophysics, School of
+                                           Basic and Medical Biosciences, King’s College London, London, UK; 3Faculty of Health and Medical Sciences, School of Biosciences and Medicine, University of Surrey,
+                                           Guildford, Surrey, UK; 4Department of Mathematics, King’s College London, The Strand, London, UK
+
+                                           This manuscript was compiled on October 30, 2019
+
+                                           The adaptive immune system relies on diversity of its repertoire of receptors to protect the organism from a great variety of pathogens. Since
+                                           the initial repertoire is the result of random gene rearrangement, binding of receptors is not limited to pathogen-associated antigens but
+                                           also includes self antigens. There is a ﬁne balance between having a diverse repertoire, protecting from many different pathogens, and
+                                           yet reducing its self-reactivity as far as possible to avoid damage to self. In the ageing immune system this balance is altered, manifesting
+                                           in reduced speciﬁcity of response to pathogens or vaccination on a background of higher self-reactivity. To answer the question whether
+                                           age-related changes of repertoire in the diversity and self/non-self afﬁnity balance of antibodies could explain the reduced efﬁcacy of the
+                                           humoral response in older people, we construct a minimal mathematical model of the humoral immune response. The principle of least
+                                           damage allows us, for a given repertoire of antibodies, to resolve a tension between the necessity to neutralise target antigens as quickly as
+                                           possible and the requirement to limit the damage to self antigens leading to an optimal dynamics of immune response. The model predicts
+                                           slowing down of immune response for repertoires with reduced diversity and increased self-reactivity.
+
+                                           adaptive immune response | immune repertoire | repertoire diversity | repertoire self-reactivity
+
+                                                  he adaptive immune system relies on an extremely diverse repertoire of receptors that can recognise target molecules
+
+                                           T to protect us from pathogens. Each cell has a unique speciﬁcity, encoded by the T cell receptor on T cells, or the B cell
+
+                                           T receptor on B cells. In the case of B cells, the B cell receptor is also known as surface immunoglobulin, and this immunoglobulin
+
+                                           (Ig) can be secreted as antibody once the cell has developed into a plasma cell. Antibodies (Ab) are an important ﬁrst line of
+                                           defence, they can block the action of harmful target molecules and help to recruit additional elements of the immune system by
+
+                                           F acting as bridges between target molecules and eﬀector cells. The targets of Ab are known as antigens (Ag).
+                                               B cells are formed in the bone marrow, where they acquire a unique Ig via gene rearrangement, a process that can produce
+                                           over 108 diﬀerent genes by reassortment of less than 200 germline gene segments (1, 2). The highest diversity is seen in
+                                           the areas of the Ig gene where diﬀerent gene segments are joined together, and these areas of the gene encode the parts
+
+                                           A of the Ab that bind to Ag, thus ensuring a large diversity in the Abs structural forms of possible binding interactions (3).
+
+                                           Since gene rearrangement is essentially random, the potential binding interactions of the initial repertoire are not limited to
+                                           pathogen-associated target Ag, they can include self-Ag also. Immunological tolerance is a negative selection process whereby
+
+                                           R B cells having Ig with strong binding to self are deleted from the repertoire so that they cannot develop into plasma cells
+
+                                           secreting self-reactive Abs (4). There is a trade-oﬀ between having a large enough shape space to be prepared for many diﬀerent
+                                           pathogen-associated Ags and yet reducing self-reactivity as far as possible to avoid self-damage (5). During activation of B
+                                           cells in an immune response, the B cells with speciﬁcity for target Ag are expanded (6). With the advent of high throughput
+
+                                           D sequencing methods, we can see that there are a broad range of antibodies that respond, even for simple antigens such as tetanus
+
+                                           toxin (7). The aﬃnity for target Ag can be increased in germinal centres of secondary lymphoid tissue where B cells undergo
+                                           cycles of somatic hypermutation of their Ig genes, followed by competitive selection for the best target Ag-binders (8, 9). Thus,
+                                           the initial repertoire is altered by both positive and negative selection events, depending on binding to target and self Ags.
+
+                                               Older people are more susceptible to infection, in particular to bacterial infections such as pneumonia or urinary tract
+                                           infections (2). In the ageing immune system, the balance of the immune system is altered, manifested in a reduced speciﬁc
+                                           target Ab response to infection or vaccination on a background of a higher number of Abs showing evidence of self-reactivity (8).
+                                           In this instance, the presence of self-reactive Abs does not usually indicate autoimmune disease pathology, rather we believe it
+                                           may reﬂect an increased presence of ‘polyspeciﬁc’ or ‘promiscuous’ antibodies which have binding aﬃnities that are measurable
+                                           for several diﬀerent targets. Since we know that T cell availability and function is also compromised with age (10), it is possible
+                                           that the B cell repertoire is not receiving as much help to produce aﬃnity-matured speciﬁc antibodies that can dominate the
+                                           immune response, relying instead on more T-independent responses. Increased use of IgG2 over IgG1 detected in the samples
+                                           of older patients supports this hypothesis (11). Analyses of older Ig gene repertoires indicate that selection events at diﬀerent
+                                           stages of B cell development, both positive and negative, are less eﬀective in the older immune system (2). Some Ig gene
+                                           characteristics that have been associated with polyspeciﬁcity are seen to be increased in the naïve B cell population of older
+                                           people (12). In addition, a reduction in the diversity of the B cell repertoire overall has also been seen in older people (13).
+
+                                               Our question is whether age-related repertoire changes in diversity and target/self-Ag aﬃnity balance could explain the
+                                           reduced eﬃcacy of the humoral response in older people. To this end we construct a minimal mathematical model of the
+                                           humoral immune response. The ingredients of this model are Abs, target Ag and self-Ag. Abs are binding the target Ag
+                                           and thus reduce the amount of free target Ag, i.e. Ag not bound by Abs. The amount of free target Ag plays a role of an
+                                           ‘energy’ in our construction, and we assume that the immune system tries to minimise this energy. We note that various energy
+
+                                           www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX  PNAS | October 30, 2019 | vol. XXX | no. XX | 1–20
+functions have been used in immune system modelling in the past, such as the ‘total aﬃnity’ in somatic hypermutation of B
+cells (14), or the ‘disagreement’ between the B and T cell signalling in lymphocyte ‘networks’ in more recent studies (15–17).
+
+    Furthermore, we assume that we have many types of Abs, each speciﬁed by its aﬃnity to the targets and to self Ag (18), which
+constitute the immune repertoire in our model. Immune repertoires were studied theoretically in e.g. (19, 20), and more recently
+in (21). The role of self-Ags in shaping the diversity of repertoires, important for reliable self/non-self discrimination (19), was
+emphasised in (20). We assume that both the binding of Abs to self-Ag and the presence of free target Ag incurs damage,
+hence the unconstrained use of Abs is not possible and the amount of free target Ag has to be reduced. To resolve these two
+conﬂicting requirements we develop the principle of least damage which allows us to derive an optimal dynamics of the immune
+response. While the resulting theoretical framework is very general, even its simplest analytically solvable version predicts the
+‘slowing down’ of the immune response for repertoires with reduced diversity and increased self-reactivity.
+
+Mechanics of Immune Response
+
+A simple thought experiment. To investigate the trade-oﬀ between antibody binding to a desired target, such as pathogen,
+
+versus a self-damaging target, we consider the case where there are many antibodies responding to a challenge, in the absence of
+
+a single dominating high-aﬃnity antibody. Our thought experiment assumes that we have a ﬁnite volume reservoir containing
+
+a ﬁnite amount of target antigen (Ag) and self-antigen (self-Ag) in some medium (see Figure 1). We also assume that we
+
+are given M diﬀerent types of antibodies (Abs), labelled by the integers 1 to M , which can be released into the reservoir.
+
+The release of each Ab is controlled by a valve. We assume that the reservoir contents are well mixed. Abs released into the
+
+reservoir react with both types of Ag, resulting in the formation of Ag-Ab complexes; thus the amount of ‘free’ (i.e. unbound)
+
+Ag is reduced. The properties of Abs, such as how strongly they react with each Ag, etc., are assumed to be initially unknown.
+
+Two gauges attached to the reservoir measure the amounts of free target Ag and of self-Ag. The opening and closing of valves,
+
+T antibody types by Greek indices. The total amount of Ab µ released into the reservoir up to the time tk is given by the sum
+                        k
+
+bµ(tk) = =1 rµ(t )(t − t −1). If the ﬂow rates rµ(t) are smooth functions of time, each amount approaches an integral
+
+F bµ(tk) = ttk rµ(t)dt in the limit where the measurement times become arbitrarily close, t − t −1 → 0. The system in Figure 1
+                          0
+
+is then fully described by the amounts of Abs b(t) = (b1(t), . . . , bM (t)), delivered into the reservoir up to time t, and the rates
+and performing various measurements (such as of the amount of Abs delivered into the reservoir, the amount of free target Ag
+and self-Ag in the reservoir) constitutes an ‘experiment’.
+
+Measurement protocol. The experimental measurement is deﬁned by a set of time points t0, . . . , tk−1, tk, . . . , tn together
+
+with the ﬂow rates rµ(t1), . . . , rµ(tk−1), rµ(tk), . . . , rµ(tn) recorded at these times, for each Ab µ (see Figure 1). We label
+
+A Figure 1. By construction, the total amount of free Ag in the experiment is a non-increasing function of time, i.e. dtd AT ≤ 0db(t)=db1(t),dbM (t)
+dt           dt                      dt
+and dtd AS ≤ 0.
+                         .  .  .  ,              of delivery of Abs. The amount of free target Ag, measured by the left gauge in Figure 1, is a
+
+Measurement of antibody afﬁnity. Let the amount of free target Ag at time t0 be AT (b(t0)), and assume that at the next
+
+R time-point t1 we release into the reservoir a small amount ∆bµ of Ab µ, i.e. bµ(t1) = bµ(t0) + ∆bµ and bν(t1) = bν(t0) for all
+
+ν = µ. The resulting change in the amount of free target Ag is given by ∆ATµ = AT (b(t1)) − AT (b(t0)) ≤ 0 and for ∆bµ → 0
+we have (∂AT /∂bµ)(dbµ/dt) ≤ 0. The same holds for the free self-Ag AS(b). Upon releasing a single Ab into the reservoir
+
+we will generally observe diﬀerent behaviours of the gauges, which can be used to classify this Ab. Ab µ is more ‘reactive’
+
+D than Ab ν if ∆ATµ ≤ ∆ATν , for ∆bµ = ∆bν, i.e. if the same amount of Ab reduces more Ag upon releasing type µ insterad of
+
+ν . Similarly, Ab µ is more self-reactive than Ab ν when ∆ASµ ≤ ∆AνS, and Ab µ is more reactive than self-reactive when
+∆ATµ ≤ ∆ASµ (and vice versa). For ∆bµ → 0 all of the above deﬁnitions can implemented with partial derivatives, so Ab µ is
+function AT (b(t)) of the Abs b(t). The same is true for AS(b), the amount of free self-Ag, measured by the right gauge in the
+
+more reactive than self-reactive when (∂AT /∂bµ) ≤ (∂AS/∂bµ), etc.
+
+  Signiﬁcance Statement
+
+  The older immune system is less able to protect us from infection and more likely to malfunction, and inappropriate inﬂammation
+  is involved in the aetiology of many diseases of old age. Since the world population is growing older, immune senescence is a
+  signiﬁcant health risk. Previous studies, by us and others, show that the human antibody repertoire is less diverse and there are more
+  antibodies that recognise self-antigens in older people. We posed the scenario that an antibody can bind multiple different targets,
+  both self and non-self, but with varying afﬁnity, and asked how efﬁcacy of the immune system might be affected by this balance and
+  by the loss of diversity of antibodies at a population level. Our theoretical framework was developed from ﬁrst principles. It predicts
+  that a reduced diversity and increased self-reactivity in the antibody pool will slow down immune responses to exogenous targets,
+  thus providing an explanation for the reduced immune response to vaccines and infections in older people.
+
+A.M., F.F., D.D.-W. and A.C.C.C. designed research, performed research and wrote the paper.
+The authors declare no conﬂict of interest.
+
+†To whom correspondence should be addressed. E-mail: alexander.mozeika@kcl.ac.uk
+
+2 | www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                    Alexander Mozeika et al.
+       RAFT
+      D
+
+Fig. 1. Immune Response: the Thought Experiment. Top drawing: antibodies (Abs) are released into a reservoir which contains a mixture of target antigen, Ag (red triangles)
+and self-antigen, self-Ag (blue circles). They can form Ab-Ag complexes and thereby reduce the amount of free (i.e. unbound) Abs, target Ag and self-Ag. The latter two
+amounts are measured, respectively, by the left and right ‘gauges’. The experiment is performed under constraints, such as ﬁnite duration and ﬁnite reservoir volume. Middle
+drawing: the release of antibodies is controlled by the ﬂow rate (vertical axis) at any given time (horizontal axis). The total amount of Ab released up to time tk (crosses) is
+increasing with time. Bottom drawing: the amount of free target Ag (self-Ag) is decreasing with time. Each measurement is taken at the time-point sk with sk tk, to ensure
+that the mixture in the reservoir is always in equilibrium.
+
+Alexander Mozeika et al.  PNAS | October 30, 2019 | vol. XXX | no. XX | 3
+    The diﬀerence ∆ATµ is related to the aﬃnity of Ab µ (22), which is usually deﬁned as the ratio rµ = Kµ+/Kµ− of
+forward/backward rates of the chemical reaction Ag + Ab AgAb. In chemical equilibrium the latter can be computed
+
+experimentally, via the relation rµ = [AgAb]/[Ag][Ab], upon measuring the amount [Ag] of free target Ag, the amount [Ab] of
+
+free Ab, and the amount [AgAb] of Ag-Ab complexes, in the absence of other antibodies or antigens. In our notation, the
+
+aﬃnity can be written as
+
+                          r ([Ag]−[AgAb])−[Ag] 1 ∆Aµ µ = − = − T 1 , [1]
+                                                           [Ab]−0      [Ag]         ∆bµ AT (0)
+
+evaluated at b = 0. Thus for ∆bµ → 0 it becomes the derivative
+
+                                                  rµ(b) = − ∂ log AT (b) . [2]
+                                                                       ∂bµ
+                                                                                    b=0
+
+For b = 0, expression [2] can be seen as a generalised aﬃnity, measured by adding a small amount of Ab µ in to the mixture of
+Ags and Abs. The aﬃnity to self-Ag rµS(b) uses the same deﬁnition as [2], but with AS(b) instead of AT (b).
+
+    In immunology one commonly thinks in terms of a repertoire of diﬀerent antibodies, each reacting to target-Ag or to self-Ag,
+and of changing repertoires representing expansions of target-Ag antibodies in immune activation and deletion of self-Ag
+antibodies in immune tolerance. However, single antibodies can bind to multiple diﬀerent antigens, with varying aﬃnity, and
+these antigens could be either target-Ag or self-Ag. What we may have empirically determined to be a speciﬁc target-Ag
+binding antibody may in fact be a polyspeciﬁc antibody where the binding to self-Ag is so small as to be unnoticed. So we
+need to consider polyspeciﬁc antibodies, with variable aﬃnities for binding to multiple Ag.
+
+Using multiple antibody types to reduce free antigen. We assume here for simplicity that we have one type of target Ag, which
+
+we seek to reduce using a repertoire of antibodies. The Ag has NA distinct regions which can be ‘recognised’ by Abs, the
+epitopes. The Abs, represented by the amounts b = (b1, . . . , bM ), are assumed to interact with free epitopes, i.e. those not bound
+by Abs. The amounts of the free epitopes are written as E = (E1, . . . , ENA ). Each Ei ≡ Ei(b) must be a non-decreasing function
+of the amount of Abs, such that 0 ≤ Ei(b) ≤ Ei(0). Furthermore, the ‘amount’ of free target antigen AT (b) ≡ AT (E (b)) ≥ 0
+will similarly be a non-decreasing function of the amount of free epitopes.
+
+    We assume that the protocol used to reduce the amount of Ag takes the form of diﬀerential equations for the rates of
+
+T antibody delivery, given the amounts b ≡ b(t) of Abs in the reservoir (as in biological processes), i.e. that
+                                                                          d bµ = fµ (b) [3]
+
+       F dt
+
+For the dynamics [3] to reduce target Ag, it is suﬃcient that the rate functions fµ(b) are positive,
+                            A d AT = ∂AT d bµ = −AT (b) rµ(b)fµ (b) ≤ 0. [4]
+                                                  M                          M
+R Abs, etc. Further complications occur if, in addition to target Ag, the reservoir also contains self Ag and, when we try to
+                          dt                      µ=1  ∂bµ dt                µ=1
+
+Clearly, since AT (b) ≥ 0, the AT (b) is a Lyapunov function of [3]. The possible choices for the Ab delivery rate functions fµ(b)
+D the target antigen, so AS(b) = AS ES(b) . Furthermore, one would expect that the Ab dynamics [3] is also a function of
+are further restricted by physical constraints in the experiment, such as ﬁnite time, ﬁnite volume, ﬁnite amount of available
+
+reduce free target Ag, only a ﬁnite amount of reduced self Ag (oﬀ-target damage) can be tolerated. It is natural to assume
+
+that the amount of free self Ag must depend in a similar way on the amount of free epitopes ES(b) =  E1S  (b  ),  .  .  .  ,  E  S  S  (b  )  as
+                                                                                                                                 N
+
+self-epitopes, i.e.
+
+                                                       d bµ = fµ E(b), ES(b) , [5]
+                                                       dt
+
+and that any biologically sensible choice fµ(. . .) must be an increasing function of E(b) and a decreasing function of ES(b).
+
+Antibody Dynamics
+
+Principle of least damage. Instead of guessing an equation for the Ab delivery rates fµ(. . .), we take a Darwinian approach
+and assume that an optimized mechanism will have evolved that reduces the target Ag as quickly as possible, to minimise the
+‘damage’ done, while minimising the harmful binding to self Ag in the process. The optimization problem can be solved using
+mathematical tools from physics. To this end we consider all possible paths b(t), allowed by the setup in Figure 1. Any such
+path will obey dbµ/dt ≥ 0 and dAT /dt ≤ 0, i.e. each will minimize AT (b) (which we will call the ‘potential energy’). The
+latter is a property of the reservoir. We assume that the antibody delivery mechanism in Figure 1 has associated with it a
+‘kinetic energy’ T (db/dt), which reﬂects the likely involvement of further variables governed by ﬁrst order diﬀerential equations
+(equivalently, that the equations for bµ, if autonomous, will be at least second order). The path which begins at b(t0) at time
+t0 and ends in b(t1) at time t1 > t0, with AT (b(t0)) ≥ AT (b(t1)), can then be obtained (23) by minimising the action
+
+                                                       d t1 d                                                                                 [6]
+                              S b, b = dt L b(t), b(t) ,
+                                                       dt                       dt
+                                                                   t0
+
+where L b, ddt b = AT (b) − T ( ddt b) is the Lagrangian (see Materials and Methods).
+
+4 | www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                                                          Alexander Mozeika et al.
+Interpretation of the action. The area under the curve of AT (b(t)) on any path b(t), given by the integral
+
+                                                                                               t1
+
+                                                                  DA (t1 − t0) =                   AT (b(t)) dt,                                                                 [7]
+
+                                                                                           t0
+
+can be seen as a damage inﬂicted upon the organism during the time interval [t0, t1] by the presence of free target Ag. The
+intuition is that during any small time interval the damage inﬂicted by Ag is equal to the amount of free Ag times the time it
+
+spends in the organism. Deﬁnition [7] assumes moreover that this damage is cumulative, i.e. exposure to a large amount of Ag
+
+for a short time or a to a small amount of Ag for a longe time are equivalent. We observe that 0 ≤ DA ≤ AT (b(t0)) (t1 − t0),
+which follows from the properties AT (b(t)) ≥ 0 and AT (b(t0)) ≥ AT (b(t1)). So the path minimising the action [6] is the path
+which minimises the damage DA (t1 − t0), but subject to the constraint on db/dt enforced by the term tt1 dt T dtd b(t) in
+
+                                                                                                                                                                                                                                                                      0
+
+the action (24).
+
+    Similar to [7], we can consider the integral
+
+                                                                                       t1
+
+                                                               DS (t1 − t0) = dt AS(b(t)) ,                                                                                      [8]
+
+                                                                                    t0
+
+where 0 ≤ DS ≤ AS(b(t0)) (t1 − t0). From this integral follows the ‘damage to self’, deﬁned for each small time interval as the
+amount of free self Ag reduced by oﬀ-target action of the Abs times the duration of this reduction. Thus during the interval
+[t0, t1] this damage is AS(b(t0)) (t1 − t0) − DS (t1 − t0).
+
+Determination of optimal antibody dynamics. We minimise the action [6] subject to the constraint [8], i.e. we assume that
+removal of some amount of self Ag can be tolerated. This is equivalent (24) to minimisation of [6] with the Lagrangian
+T where γ is a Lagrange parameter. The solution of the minimization is described by the Euler-Lagrange equation (see Materials
+
+and Methods):
+                                                  L b, d b = AT (b) − T d b − γAS(b), [9]
+                                          F d ∂ T d b = − ∂ [AT (b) − γAS(b)] . [10]dt         dt
+
+A from general system level principles, with only minimal and plausible assumptions. Their solution will involve 2M constants,
+                                          dt ∂(dbµ/dt) dt                               ∂bµ
+
+R the ‘Newtonian’ equation
+We note that the above second order diﬀerential equations that describe the optimal control of antibody release were derived
+
+ﬁxed by the boundary conditions b(t0) and b(t1).
+
+    The  natural    form   for  the   kinetic  energy          is  T  (db/dt)    =  1      µ=1 M Λµ(dbµ/dt)2, where Λµ > 0. It corresponds to assuming
+                                                                                    2
+D where we used the aﬃnities [2] to express the partial derivatives in [10]. We note that the Λµ, which reﬂect properties of the
+
+Ab delivery mechanism, act to introduce ‘inertia’: large (small) Λµ reduce (increases) the tendency to change dbµ/dt. The
+that at least one set of further (as yet unspeciﬁed) variables play a role in the Ab delivery process. Insertion into [10] gives us
+
+                                                            d S 2
+                                                     Λµ 2 bµ = AT (b) rµ(b) − γAS(b) rµ (b) ,                                                                             [11]
+                                                            dt
+
+total ‘force’ Λµ(d2bµ/dt2) in [11] is a sum of a target Ag dependent term AT (b) rµ(b) that increases the rate of Ab delivery,
+
+and  a  self  Ag    dependent   term  −γ  A    S  (  b)  r  S  (  b)  which  decreases     Ab        delivery          (if  γ  >  0).  The  state  of  mechanical  equilibrium
+                                                            µ
+
+Λµ(d2bµ/dt2) = 0, marking the balance of forces in [11], gives us, for AS(b), rµ(b) > 0, the identity
+
+                                                                      AT (b)            =         rµS (b)      .                                                          [12]
+
+                                                                      γ AS (b)                    rµ(b)
+
+It  follows   that  there  exists  a  function    α(b)         such   that   rµ(b)  =   α  (b  )  r  S  (b  )     for  all  µ.  Furthermore,  for  b   =  0  the  latter  gives  us
+                                                                                                     µ
+
+the relation rµ = α rµS between aﬃnities, where α = α(0).
+
+Results
+
+Free Ag reduced by large numbers of ‘weak’ antibodies. To proceed with our model we need to determine the dependencies of
+AT and AS on the antibody amounts b = (b1, . . . , bM ). Here we consider M distinct univalent Abs Iµ, labelled by µ = 1, . . . , M ,
+each interacting with the univalent target Ag ( ) and self-Ag (◦), via the following chemical reactions
+
+                                                                      KµS+ ◦                            Kµ+       Iµ
+                                                            ◦ + Iµ           Iµ            + Iµ                                                                           [13]
+                                                                                                        Kµ−
+                                                                      KµS−
+
+Alexander Mozeika et al.                                                                                                    PNAS | October 30, 2019 | vol. XXX | no. XX | 5
+In chemical equilibrium, given the initial concentrations AT (0) of the target Ag and AS(0) of the self-Ag, the concentrations
+AT (b) of free target Ag and AS(b) of self-Ag are obtained by solving the following recursive system of equations; see
+Supplementary Information (SI ), Section 1A:
+
+                                                  AT =                         AT (0)                                                                                [14]
+                                                               1+         µ=1 M bµ 1+AT rµ+AS rµS rµ                                                                 [15]
+
+                                                  AS =                         AS (0)                     .
+                                                               1+
+                                                                                             S
+                                                                          M                  rµ
+                                                                               bµ
+                                                                          µ=1       1+AT     rµ +AS  rS
+                                                                                                       µ
+
+Each Ab is characterised by its aﬃnities to the target Ag, rµ = Kµ+/Kµ− (the ratio of forward and backward rates), and self-Ag,
+
+rµS  =  KµS+/KµS−.  These  give  rise  to  the  aﬃnity   vectors   r   =  (r1, . . . , rM )  and  rS   =    (  r  S  ,  .  .  .  ,  r  S  ),  which  deﬁne  the  Ab  repertoire.
+                                                                                                                  1                    M
+
+For multiple self-Ags the repertoire is a matrix of aﬃnities (see SI, Sections 1A & 2A).
+
+    In order to use [11] one would prefer an explicit expression for AT (b) and AS(b), but how to solve the non-linear recursion
+[14] analytically is not clear. However, if we assume that aﬃnities scale as rµ ≡ rµ/M and rµS ≡ rµS/M , then in the regime
+
+M → ∞ of having a large number of individually weak Abs, we obtain the concentrations of free Ags in explicit form (see
+
+Materials and Methods):
+
+                                           AT (b) = AT (0) , AS (b) = AS(0) [16]
+                                                        1 + B(b)                             1 + BS(b)
+
+expressed as functions of the averages
+
+The averages BT (b) and BS(b) can be seen as total aﬃnities to the target Ag and the self Ag. A similar object, where bµ wasBT (b) = 1MBS(b) = 1M
+
+T the number of B cells with aﬃnity to Ag rµ/M, was postulated as an ‘energy’ function of somatic hypermutation in (14).Mrµ bµ,MrµS bµ.
+    We note that the result [16], although derived for univalent Abs and Ag, is also true for multivalent Abs (see SI, Section
+1B). Thus our model predicts that it is possible to reduce target antigen without requiring aﬃnity-matured antibodies, such asµ=1µ=1
+
+F those produced in a T-dependent reaction, if a suﬃcient number of weaker binders are available. Furthermore, the framework
+
+outlined here can easily incorporate multiple Ags, chemical species binding Ab-Ag complexes, phagocytes, etc. (see SI, Section
+1A)
+A Reduced macroscopic description. Let us consider the Euler-Lagrange equations [11] for the free and self-Ag. Via [16], and
+
+upon reverting from the right-hand side of [11] back to that of its predecessor [10], these now take the form
+                                                R d2
+where BT ≡ B(b) and BS ≡ BS(b). If we assume that Λµ scales as Λµ = λµφ(M )/M , where φ(M ) = o(M ), we can derive forAT (0) rµAS (0) rµS
+
+D M → ∞ the following equations (SI, Section 2A):
+                                               Λµ dt2 bµ = (1 + BT )2 M − γ (1 + BS)2 M , [17]
+
+                                                  d2   BT =               A0T |r|2  2 −γ     A0S (r · rS )                                                           [18]
+
+                                                  dt2                  (1 + BT )             (1 + BS)    2
+
+                                                  d2    BS =           A0T (r · rS )         A0S |rS |2   2,
+                                                                                    2 −γ
+                                                  dt2                  (1 + BT )             (1 + BS)
+
+where in the above we used the dot product deﬁnition x · y = M µ=1 −1 M λµ−1xµyµ, with the associated norm |x| = √x · x.
+
+We assume that at time t = 0 all Ab amounts and production rates are zero, i.e. bµ = dbµ/dt = 0 for all µ, so the initial
+
+conditions for [18] are BT (0) = BS(0) = 0 and (dBT /dt)(0) = (dBS/dt)(0) = 0. Furthermore, the average Ab concentration
+
+B˜(t) = M −1  M
+
+              ν=1 bν (t) is governed by the equation
+
+                                                  d2     B˜ =          A0T (r · 1)  2 −γ  A0S (rS · 1)                                                               [19]
+                                                                                                       2.
+                                                  dt2                 (1 + BT )           (1 + BS)
+
+with the short-hand 1 = (1, . . . , 1).
+
+    The simplest case to consider is that where each Ab is either self-reactive or non-self-reactive, i.e. for each µ either rµ > 0
+or rµS > 0, but never both. This implies that r · rS = 0, and that hence [18] decouples into two independent equations:
+
+                                           d2   BT =     A0T |r|2  2,        d22 BS = −γ          A0S |rS |2                                                         [20]
+
+                                           dt2        (1 + BT )           dt                     (1 + BS)         2
+
+6 | www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                                                                                                     Alexander Mozeika et al.
+The dynamics of BT is now conservative, with energy function
+
+                                         dBT     1 dBT 2                A0T
+                          E BT ,                 =2                +           ,                                             [21]
+                                          dt     2|r| dt              1 + BT
+
+where the terms (dBT /dt)2/2|r|2 and A0T /(1 + BT ) are, respectively, the ‘kinetic’ and ‘potential’ energies. The equation for BT
+describes the motion of a ‘particle’ of ‘mass’ 1/|r|2 in in a potential ﬁeld (23). Furthermore, solving the energy conservation
+
+equation E(BT , dBT /dt) = E(BT (0), (dBT /dt)(0)), for B(0) = (dBT /dt)(0) = 0, gives us
+
+                                         d BT = 2A0T |r|2 BT . [22]
+                                      dt                          (1 + BT )
+
+The function BT /(1 + BT ) ∈ [0, 1] is monotonic increasing and concave for BT ≥ 0. Hence t B(t) is bounded from above
+
+by 2AT0 |r|2 t and this bound is saturated as t → ∞. Also, the (normalised) amount of target antigen AT (b(t))/AT (0) =
+(1 + BT (t))−1 is bounded from below by (1 + 2AT0 |r|2 t)−1.
+
+    In a similar manner we simplify the dynamics of BS, which is also conservative, describing the motion of a particle of mass
+|rS|−2 and potential energy −γA0S/(1 + BS). Here we ﬁnd
+
+                                      d       2      S S 2 BS
+
+                                      dt  BS = −2γA0 |r |         (1 + BS)                                                   [23]
+
+Since γ > 0 and with the assumed initial conditions, the (trivial) solution is BS = 0, i.e. self-reactive Abs are not used.
+
+We have now seen that [20] can be mapped into equations of Classical Mechanics. The equation for BS describes the
+
+acceleration of a particle of mass |rS|−2 in a gravitational ﬁeld with gravitational constant γ, created by a another particle of
+mass A0S and radius one (23). The equation for BT has a similar interpretation but with a repulsive potential.
+Ag removal is faster in a more diverse repertoire, and slower when the repertoire has higher self-reactivity. We return to the
+more general case where r · rS > 0, so Abs may have the potential to bind both target Ag and self Ag. Further analytic results
+
+T can be obtained in the equilibrium regime of [18], deﬁned by d2BT /dt2 = d2BS/dt2 = 0. This can only occur when rµ = αrµS
+
+for all µ (see SI, Section 2B) , where α > 0. The inverse α−1 can be seen as a degree of self-reactivity. From [17] it follows that
+
+BT = αBS in this regime, and that [18] can be reduced to a single equation:
+                          F d S S 2 2 αβ γ
+A with β = A0T /A0S. It is easy to show, using the above equation and [19], that now d2B˜/dt2 = (rS· 1)|rS|−2d2BS/dt2, and hence
+
+the average concentration of Abs is given by
+                          dt2    BS = A0 |r |                  2−              2,                                            [24]
+                                                 (1 + αBS) (1 + BS)
+R The dynamics [24] is again conservative, now with energy
+                                          B˜ = (rS · 1)|rS |−2BS .                                                           [25]
+D As before we can use energy conservation, following initial conditions BS(0) = (dBS/dt)(0) = 0, to derive
+                                 dBS          1 dBS 2          +  βA0S         γA0S
+                          E BS,           = S2                              −        .                                       [26]
+                                 dt       2|r | dt                1 + αBS 1 + BS
+
+                          d BS = 2A0S|rS|2 βαBS − γBS . [27]
+                          dt                     1 + αBS 1 + BS
+
+From this follows the following upper bound, which is saturated as t → ∞ (see SI, Section 2B):
+
+                                                 BS(t) ≤ t/τ,                                                                [28]
+
+with the time constant
+
+                                          τ = 1/|rS| 2AS0 (β − γ).                                                           [29]
+
+As a consequence of [28], we ﬁnd for the normalised target Ag
+
+                                                        AT (b(t)) = 1 ≥ 1 . [30]
+                                                          AT (0) 1 + αBS(t) 1 + αt/τ
+
+So τ /α is a lower bound for the half-life of free target Ag; to achieve AT (b(t))/AT (0) = 21 , the required time t has to be at
+least τ /α. The lower bound for the half-life of self-Ag, derived by a similar argument, is found to be τ . Furthermore, if we
+deﬁne w(λ) = M µ=1 −1 M λµ−1 then
+
+                                 |rS| = w(λ) [σλ2 (rS) + m2λ (rS)],                                                          [31]
+
+Alexander Mozeika et al.                                                       PNAS | October 30, 2019 | vol. XXX | no. XX | 7
+where σλ2 rS = |rS|2/w(λ) − ((rS · 1)/w(λ))2and mλ(rS) = (rS · 1)/w(λ) are, respectively, variance and mean of the self-
+aﬃnities rS (see SI, Section 2B). Thus τ is monotonically decreasing with the variance σλ2 (rS) and the mean mλ(rS). Since
+the former can be seen as a measure of the repertoire’s ‘diversity’, having a more diverse repertoire facilitates a more rapid
+reduction of target Ag.
+
+    We also solved the diﬀerential equation [24] numerically for diﬀerent inverse self-reactivities α. The solutions are plotted
+in Supplementary Information, in Figures 5-8. Comparison of the upper bound [28] with the solutions of [24] in Figure
+9 allows us to summarise various regimes. We ﬁrst deﬁne, using [7], the normalised damage per unit time δA(t1 − t0) =
+DA (t1 − t0) /AT (b(t0)) (t1 − t0), where 0 ≤ δA ≤ 1, and, using [8], the normalised damage to self per unit time 1 − δS(t1 − t0) =
+1 − DS (t1 − t0) /AS(b(t0)) (t1 − t0), where 0 ≤ δS ≤ 1 and 0 ≤ 1 − δS ≤ 1. For the system [16], on the time interval [0, t], the
+above deﬁnitions give us
+
+δA(t) =  1 t dt                                       , δS(t) =  1 t dt                                         [32]
+
+         t 0 1 + αBS(t )                                         t 0 1 +BS(t )
+
+Now since (1 + αBS)−1 is a monotonic decreasing function of BS, the upper bound [28] gives us the lower bounds
+
+                                                  δA(t) ≥ τ log 1 + α t [33]
+                                                      αt            τ
+
+                                                  δS(t) ≥ τ log 1 + t . [34]
+                                                      t          τ
+
+The latter gives us the upper bound 1 − (τ /t) log(1 + t/τ ) ≥ 1 − δS(t) for the damage to self.
+    The two bounds on damages are plotted in Figure 2 for diﬀerent values of self-reactivity constant α. For a repertoire
+
+with Abs binding α times stronger to the target Ag than to the self-Ag the immune response is ‘normal’ and ‘autoimmune’,
+respectively, when α > 1 and α < 1. The normal response is characterised by a large decrease of free target Ag and a small
+decrease in free self-Ag per unit of time. For the autoimmune response it is the opposite. Furthermore, the normal response is
+‘accelerated’ by a larger α and increased repertoire diversity, but, for the same repertoire diversity, the autoimmune response is
+slower.
+
+T Discussion
+F In this work we have shown, using only minimal assumptions, that antibody repertoire diversity is important in the eﬀective
+
+removal of antigen, in multiple ways. Not just because the repertoire will then have more chance of containing a single dominant
+antibody that can react to the target-Ag, but also because for a more diverse repertoire the half life of target-Ag will be smaller.
+Hence any decrease in repertoire diversity, such as that observed in older age, or caused by a prior immune response, can have
+
+A an adverse eﬀect on the immune response to challenge. Furthermore, reduction in eﬃcacy of central tolerance mechanisms such
+
+as can occur in older age, will result in greater self-reactivity in the repertoire, and this too will hamper an eﬃcient immune
+response against target-Ag.
+
+R The mathematical framework in the form developed here can for now only be used to model the immune response to a ﬁnite
+
+amount of Ag, with a ﬁxed repertoire of Abs. Adaptation of the aﬃnities of Abs to target Ag via aﬃnity maturation (22) is
+not yet included. To model the latter on could modify the Lagrangian [9], and derive dynamic equations for aﬃnities. Also the
+present restriction on the amount of Ag can be relaxed within the current framework, by introducing (partially stochastic) Ag
+
+D reproduction and death.
+
+Materials and Methods
+
+The Variational Problem. We aim to ﬁnd the path b(t) that minimises the action [6] on the time-interval [t0, t1] with the boundaries
+b(t0) = b0 and b(t1) = b1. This path must solve the equation δS = 0 for the diﬀerence δS = S(b + δb, db/dt + dδb/dt) − S(b, db/dt),
+where b(t) + δb(t) is any perturbed path with δb(t0) = δb(t1) = 0 (24). Using the diﬀerential operator ∇b = (∂/∂b1, . . . , ∂/∂bM ) this
+diﬀerence, up to the order O |δb|2 , can be written in the form
+
+δS =                                              t1 db db t1 db         dt
+                                                  L b+δb, +δ  dt − L b,                                         [35]
+         t0 dt dt t0 dt
+
+          t1 db db db
+= δb.∇bL b, dt + δ dt .∇db/dtL b, dt dt
+
+           t0
+
+                                db t1
+= δb .∇db/dtL b, dt t0 + · · ·
+
+      ···+                                        t1 db d db
+                                                      δb . ∇bL b, dt − dt ∇db/dtL b, dt dt
+                                                  t0
+
+          t1 db d db
+= δb . ∇bL b, dt − dt ∇db/dtL b, dt dt
+
+           t0
+
+8 | www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                                            Alexander Mozeika et al.
+       RAFT
+      D
+
+Fig. 2. The damage due to antigen δA (lower bound), plotted as a function of the damage to self 1 − δS (upper bound) for the inverse self-reactivity α = {10−3, 10−2, 10−1}
+(top red curves with α increasing from top to bottom) , α = 1 (black line) and α = {10, 102, 103} (bottom blue curves with α increasing from top to bottom). The direction of
+‘time’ t/τ ∈ [0, ∞), indicated by arrows, is always from left to right.
+
+Alexander Mozeika et al.  PNAS | October 30, 2019 | vol. XXX | no. XX | 9
+where we used integration by parts and the stated boundary conditions. Solving δS = 0 for the part of δS that is linear in δb gives us the
+so-called Euler-Lagrange equation
+
+                                                       d                                                         db                             db
+                                                       dt ∇(db/dt)L b, dt = ∇bL b, dt [36]
+
+with boundary conditions b(t0) = b0 and b(t1) = b1.
+
+Mean-Field Limit. Here   we  explain      brieﬂy  the  derivation  of  [16]                                      from  [14].  Substituting              rµ  →  rµ/M          and  rS  →   rµS /M  into  [14]  gives
+
+                                                                                                                                                                                   µ
+
+                                              AT   =M                                                                     1                                                                                          [37]
+
+                                          AT (0) 1 + 1M µ=1 rµbµ(1 + AT rµ/M + AS rµS /M )−1
+
+hence, if AT (0) = φ(M )AT0 and AS (0) = φ(M )AS0 , where φ(M ) = o(M ), i.e. limM→∞ φ(M )/M = 0, then for M → ∞ we will indeed
+ﬁnd the mean-ﬁeld expressiom [16] since
+
+                                                       AT  =M                                                             1                                                                                          [38]
+
+                                                   AT (0) 1 + 1M µ=1 rµbµ + O(φ(M )/M )
+
+ACKNOWLEDGMENTS. This work was supported by the Medical Research Council of the United Kingdom (grant MR/L01257X/1).
+
+A.M. would like to thank Adriano Barra, Alessia Annibale, Fabián Aguirre López, Attila Csikász-Nagy and Martí Aldea Malo for very
+enlightening discussions.
+Supplementary Information
+
+T 1. Chemical kinetics of antigen-antibody reactions
+F Iµ with µ ∈ {1, . . . , M}, forming complexes with MA diﬀerent univalent target antigens (Ags), v with v ∈ {1, . . . , MA}, and MS self-Ags,
+                                  A Kµu S+ ◦u
+A. Univalent antibodies reacting with univalent antigens . We consider M diﬀerent univalent antibodies (Abs), represented by the symbols
+
+                                                               v                                             ◦u
+
+◦u with u ∈ {1, . . . , MS }. The Ag bound by Ab Iµ and Iµ will subsequently form complexes with ‘phagocytic’ species P (22). The
+
+formation and dissociation of complexes is modelled by the four chemical reactions
+R In chemical equilibrium (25) the concentrations of free self-Ag, target Ag, Ab and P (denoted, respectively, by the symbols [◦u], [ v], [Iµ]
+                                                       ◦u      K+ ◦u                                                                     Kµv + v                 v           K+          v
+
+                         ◦u + Iµ          Iµ           Iµ + P      Iµ P                                                   v + Iµ                   Iµ          Iµ + P                 Iµ P.                          [39]
+
+                                  Kµu S−                       K−                                                                        Kµv −                               K−
+
+                                              D◦u                                                            ◦u ◦u        v              v                                                              ◦u ◦u         v
+
+and [P]) are related to the concentration of bound species Iµ, IµP, Iµ and Iµ P (denoted, respectively, by the symbols [Iµ], [IµP], [ Iµ ]
+
+and       v    via  the  aﬃnity  parameters   rS   =      S+ S−        rµv                                       =     +−             and   r   =  K + /K − ,  i.e.  the     ratios   of  forward/backward     rates  of
+
+     [ Iµ P])                                  µu      Kµu /Kµu ,                                                   Kµv Kµv
+
+reactions:
+
+                                                                   ◦u                                                                       v                        v
+
+                                  rµu S = [Iµ ] [◦ r = u] [Iµ] ◦[Iµ P] u rµv = [ Iµ ] [ r = [ Iµ P] [40] v] [Iµ] v
+                                                                  [Iµ] [P]                                                                                       [ Iµ ] [P]
+
+Upon denoting the initial concentrations of the species ◦u,                                                  v, Iµ and P by [◦u]0, [                   v]0, [Iµ]0 and [P]0, we can use mass conservation to
+write                                                                                                                                                                                                                     [41]
+                                                                                                             ◦u        M     ◦u
+                                                                                                          M
+                                                                                                             [Iµ] + [IµP]
+                                                    [◦u]0 = [◦u] +
+
+                                                                   µ=1                                               µ=1
+
+                                                                   M                                                   M
+
+                                                                                                                 v                    v
+
+                                          [ v]0 = [ v] + [ Iµ ] + [ Iµ P]                                                                                                                                            [42]
+
+                                                                   µ=1                                                 µ=1
+
+                                                                   MS ◦u                                             MA                  MS ◦u              MA
+                                                                                                                                   v                                      v
+
+                                              [Iµ]0 = [Iµ] + [Iµ] + [ Iµ ] + [IµP] + [ Iµ P]                                                                                                                         [43]
+
+                                                                   u=1                                               v=1                 u=1                v=1
+
+                                                                   M MS ◦u                                                    M MA
+                                                                                                                                                    v
+
+                                              [P]0 = [P] +                                                       [IµP] +                       [ Iµ P]                                                               [44]
+
+                                                                   µ=1 u=1                                                   µ=1 v=1
+
+By using [40] these expressions can be written in the alternative form
+
+10 | www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                                                                                                                                                 Alexander Mozeika et al.
+                                                                                                                     M
+
+                                                            [◦u]0 = [◦u] 1 + (1 + r[P]) rµSu[Iµ]                                                                                                          [45]
+
+                                                                                                                  µ=1
+
+                                                                                                                     M
+
+                                                         [ v]0 = [ v] 1 + (1 + r[P]) rµv[Iµ]
+
+                                                                                                                       µ=1
+
+                                                                                                                     MS                      MA
+
+                                                            [Iµ]0 = [Iµ] 1 + (1 + r[P])                                   rµu S [◦u] +            rµv [ v ]
+
+                                                                                                                     u=1                     v=1
+
+                                                                                                     M         MS                    MA
+
+                                                            [P]0 = [P] 1 + r                                         rµu S [◦u] +         rµv [ v ]        [Iµ] .
+
+                                                                                              µ=1 u=1                              v=1
+
+Finally,   upon       introducing          the  notation    AS    and  AT    for    the   concentrations                [◦u]   of  free   self  Ags    and   [    v] of target Ags we obtain the following
+
+                                                               u          v                                          ASu (0)                     AT
+
+system     of  recursive         equations,     which,      given  the   initial     concentrations                           ≡  [◦u]0    and       v  (0)   ≡  [    v]0, bµ ≡ [Iµ]0 and P (0) ≡ [P]0, can
+
+be used to obtain the equilibrium concentrations of free self and target Ag:
+
+                                                S                            ASu (0)                                          T                        AT    (0)
+                                              Au =                                                             ,          Av =                                                                            [46]
+                                                                                                                                                          v
+
+                                                                                       M                                                                        M
+                                                            1 + (1 + r[P]) µ=1 rµSu[Iµ]                                                1 + (1 + r[P]) µ=1 rµv[Iµ]
+
+                                              [Iµ] =                                           bµ                         MA              T
+                                                             1 + (1 + r[P])               MS rS AS +                      v=1 rµv Av
+
+                                                                                          u=1 µu u
+
+                                              [P] =T r[P] =             M                     P (0)                     MA
+                                                                                       MS rS AS +
+                                                            1 + r µ=1                                                   v=1 rµv Av [Iµ]T
+                                                                                       u=1 µu u
+
+                                                                                                            rS          rµSu /M
+
+                                                                                                             µu
+We   assume        that  the        individual      antibody=     aﬃnities   are     weak,        i.e.               ≡             and    rµv    ≡  rµv/M ,       and   consider
+
+                                                            F 1+ rM                                         rP (0)                                                                                        [47]
+
+                                                                  1 + rM          M               MS rS AS +                   MA             T
+                                                                                  µ=1                                          v=1 rµv Av [Iµ]
+                                                                                                  u=1 µu u
+
+A φ(M)/M → 0, i.e. φ(M) ∈ o(M), then                                              M                             rP (0)                                                    ,
+                                                                                  µ=1             MS u=1 rµSuA˜Su ASu (0) +               MA v=1 rµv A˜Tv ATv (0) [Iµ]
+
+where   we     have      deﬁned         the   normalised    concentrations             A˜T    =   AT        /ATv     (0)  and    A˜S   =  ASu /ASu (0),      in    the  limit   M  →   ∞  of  a  ‘large’  number
+
+                                                                                          v          v                              u
+R where                                                                  S             T
+of Ab types.          If MA         and MS          are  ﬁnite  and   A  u  (0  ),  A  v  (0  ),  P     (0  )  ∝     φ(M ),   where       we    allow  for      φ(M )   →    ∞  as  M  → ∞, but such that
+
+                                                r [P] =                                                                 rP0 , [48]
+                                                                   r     M                MS rS A˜S A0S + MA rµv A˜T A0T [Iµ] + 1
+
+                                                                                          u=1 µu u u                                          vv
+                                                       D 1 + (1 + r[P])M µ=1                                                     v=1                                  φ(M )
+
+        P (0)      =  φ(M )P0,             ASu (0)  =  φ(M )A0uS      and   AT    (0)  =     φ(M        )A0T      .  Thus     r [P]  =    O(M 0)     when       rS   ,  rµv  =  O(M −1),  MA, MS  =       O(M 0)
+
+                                                                               v                            v                                                    µu
+
+and  A  S  (0  ),  A  T  (0  ),  P  (0  )  =  o(M ).     Using  the   above     result    in      our   equation          for    [Iµ]  gives
+        u             v
+
+                                    [Iµ] =                                                bµ                                                                                                              [49]
+
+                                                                                  M                               M
+                                                                                    S rS AS +                     A v=1 rµv ATv
+
+                                                                                  u=1 µu u
+
+                                              =                                                  bµ                       MA rµv A˜T A0T            φ(M )
+                                                    1 + (1 + r[P])                MS rS A˜S A0S +                         v=1          vv             M
+
+                                                                                  u=1 µu u u
+
+                                                                                     MS                                 MA                          φ(M )               φ2(M )
+                                                                                                                                                             +O           M2
+                                              = bµ 1 − (1 + r[P])                         rSµuA˜Su A0S u +                    rµv A˜Tv Av0T
+                                                                                                                                                      M
+
+                                                                                    u=1                                 v=1
+
+                                              = bµ + O (φ(M )/M )                                                                                                                                         [50]
+
+Inserting this into equation [48] leads us for b = 0 to
+
+                                    r [P] = rP0 [51]
+                                                         r      M           MS rS A˜S A0S + MA rµv A˜T A0T bµ + O φ(M) + 1
+
+                                                         M µ=1              u=1 µu u u                               v=1           vv                              M            φ(M )
+
+                                                = P0
+                                                            MS BS (b)A˜S A0S + MA Bv (b)A˜T A0T + 1 + O φ(M)
+                                                            u=1 u            uu                   v=1                     vv           rφ(M )                rM
+
+                                                = P0 + O 1
+                                                            MS u=1 BuS (b)A˜Su A0uS + MA v=1 Bv (b)A˜Tv A0vT                                  rφ(M )
+
+Here we have deﬁned the following two macroscopic observables:
+
+                                                            BvT (b) = 1           M                                  BuS (b) = 1          M
+
+                                                                           M           rµv bµ,                                     M            rµSu bµ .
+
+                                                                                  µ=1                                                  µ=1
+
+Alexander Mozeika et al.                                                                                                                      PNAS | October 30, 2019 | vol. XXX | no. XX | 11
+Finally,  for  the  normalised      self-Ag      A˜S   =   ASu /ASu (0)    and   the     normalised    target     Ag    A˜T   =  AT    /ATv    (0)    we  proceed      in  a  similar  way    and
+
+                                                    u                                                                      v        v
+
+obtain the equations
+
+                              A˜S =                                     1                                                                                                                     [52]
+                                                                                                                                                                                              [53]
+                                    u MS
+                                                 1 + (1 + r[P]) µ=1 rµu[Iµ]
+
+                                          =                                1     1                     φ(M )
+                                                                           M                             M
+                                                 1     +   (1  +  r[P])         MS
+
+                                                                                µ=1 rµubµ + O
+
+                                                                                                 1
+                                          =
+
+                                                 1+ 1 +                                      P0                               BuS (b) + O 1 rφ(M)
+
+                                                                     MS BS (b)A˜S A0S +            MA BT (b)A˜T A0T
+                                                                     u˜=1 u˜         u˜ u˜         v=1 v          vv
+
+                              A˜Tv = 1
+
+                                                 1+ 1 +                                      P0                               BvT (b) + O 1 rφ(M)
+
+                                                                     MS BS (b)A˜S A0S +            MA BT (b)A˜T A0T
+                                                                     u=1 u           uu            v˜=1 u˜        u˜ u˜
+
+which for M → ∞ is equivalent to the system
+
+ASu =                                     ASu (0)                                      ,           ATv =                                      AT    (0)                                       [54]
+        1+ 1 +                                                                BuS (b)                      1+ 1 +
+                                                                                                                                                 v
+
+                                             P (0)                                                                                             P (0)                       BvT (b)
+
+                         MS BS (b)AS +                 MA BT (b)AT                                                         MS BS (b)AS +                 MA BT (b)AT
+                         u˜=1 u˜             u˜        v=1 v            v                                                  u=1 u               u         v˜=1 v˜       v˜
+
+These expressions hold when b = 0.                     If  b  =   0  we    simply    have    AS    =  ASu (0)  and   AT       =  A  T  (0  ).  We note that the aﬃnity parameter
+                                                                                                                                    v
+                                                                                                u                       v
+
+limit r → ∞ and the repertoire size limit M → ∞ commute. The meaning of the ﬁrst limit is that the forward rate of the reaction
+
+AbAg + P AbAgP in [39] is much larger than the backward rate, i.e. K+ K−. This limit enables us to use the present equilibrium
+                         T u=1 1+ 1 + y Bu v=1 1+ 1 + y Bv
+framework to describe also irreversible processes, such as Ag ‘removal’ reactions like AbAg + P AbAgP (26).
+
+The equations in [54] are functions of the sum y =                            MS S S                  MA    BT    AT    ,  which    satisﬁes        the  recursive  equation
+                                                                                                      v=1
+                                                                              u=1 Bu Au +                      v     v
+
+                         MS S S     F (1 + BuS) y + P(0)BuS         MA        T           T
+                                                                              Av (0)Bv
+                y=                  Au (0)Bu                   +                                                                                                                              [55]
+
+                                             P (0) S                                 P (0) T
+
+                              MS S S                                          MA             T         T
+
+                                            Au (0)Bu
+                       =y     A u=1 u˜ 1 + BuS˜ y + P (0)BuS˜           +y                   Av (0)Bv
+
+                              u=1                                             v=1  (1 + BvT ) y + P (0)BvT
+
+                              MS AS (0)BS                            1 + BSu˜ y + P (0)BuS˜               MA AT (0)BT             v˜=v 1 + BTv˜ y + P (0)Bv˜T
+                                       u         u         u˜=u                                                   v        v
+                       =yR MS                                                                      +y                                                                           ,
+                                                                                                       v=1 v˜ 1 + Bv˜T y + P (0)Bv˜T
+
+where  BS    ≡  BuS (b)  and  BT    ≡  BT    (b  ).    The     above  identity    follows    directly  from    the   deﬁnition         of  y   and    [54].  Thus   y  is  the  solution  of  the
+
+          u                      v        v
+
+following polynomial equation, of order MS + MA:
+                              D =
+                                                               MA
+
+                         1+BuS y +P (0)BuS                              1+BvT y +P (0)BvT
+
+                    u=1                                        v=1
+
+                                    MS                                                                MA
+
+                                          ASu (0)BuS                 1+BuS˜ y +P (0)BuS˜ + ATv (0)BvT                                  1+Bv˜T y +P (0)Bv˜T                                    [56]
+
+                                    u=1                       u˜=u                                    v=1                  v˜=v
+
+Let us assume that the relevant solution of [56] is given by the function Φ BT , BS , where BT =                                                             B1T , . . . , BM T A  and BS =
+ B1S , . . . , BM S S , so that the solution of the recursion [54] is given by
+
+                ASu BT , BS =                    ASu (0)Φ BT , BS                                  ATv BT , BS =                    A  T   (  0)Φ     BT , BS
+                                                                                                                                       v
+                                                                                      ,                                                                                                       [57]
+                                    (1 + BuS ) Φ (BT , BS ) + P (0)BuS                                                     (1 + BvT ) Φ (BT , BS ) + P (0)BvT
+
+and the concentrations of (total) free self-Ag and target Ag are
+
+                                                              MS                                            MA
+
+                                          AS (b) =                  ASu BT , BS                  AT (b) = ATv BT , BS .                                                                       [58]
+
+                                                              u=1                                           v=1
+
+For P (0) = 0, i.e. in the absence of binding of Ag-Ab complexes to phagocytes, the above expressions simplify signiﬁcantly to
+
+                                                 AS (b) =           MS S                           AT (b) =          MA T                                                                     [59]
+
+                                                                             Au (0)                                           Av (0)
+                                                                                                                                    T,
+                                                                              S
+                                                                        1 + Bu (b)                                         1 + Bv (b)
+                                                                  u=1                                                v=1
+
+so the concentration of free Ag decreases with increasing concentrations of Abs. In Figure 3 we plot the (normalised) free target Ag
+
+concentration AT /AT (0) = 1/(1 + B(b)) against the average concentration of Abs BT (b) = M −1                                                      M
+
+                                                                                                                                                    µ=1 rµbµ. For P (0) > 0 we have to
+
+compute the function Φ in [57]. Since, Φ is a solution of a polynomial of degree MA + MS [56], this could be non-nontrivial. But at least
+
+12 | www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                                                                                                                      Alexander Mozeika et al.
+                                                            AT
+                                                          AT (0)
+
+                                                                                                                          BT
+
+              Fig. 3. Normalised free antigen concentration, AT /AT (0), as a function of theAaverage of Ab concentrations BT (b) = M −1                                             M
+
+                                                                                                                                                                                           rµ bµ .
+                                              Figure 13: Normalised antigen, A(0) , as a function of the average B µ==1
+                                                 PM
+                                              1         µ=1 rµbµ.
+                                              M
+
+for MA + MS = 2 we can compute this function analytically. Here Φ BT , BS ≡ Φ(BT , BS ) is the solution of the quadratic equation
+
+                                              The e↵ect of this perturbation is to increase (or decrease) amount of available
+T Its determinant
+                                         Ag and henc2e it models spontaneous “birth”, ↵(t) 2 (1, b), or “death” of the Ag.
+                          0 = (1 +ABsSs)u(m1+inBg )tyha+t ABisT a(1+AB-Sh)o[mPo(g0e)n−eAouTs(,0)w] h+eBreS(1A+2BTR),[Pfu(0n)c−tioAnS(o0f)]epiytopes6
+
+                                              g+iveBsSuBsT P (0) [P (0)−AS (0)−AT (0)] .
+                             F D = BtuTrb(1e+d BanSd) [iPs(g0i)v−enATby(0t)h] +e eBqSu(a1t+ioBnT ) [P (0)−AS(0)]                                                                                    [60]
+
+                                                                                   At(b) = ↵ A (t)A (E1(b), . . . , ENA (b))                                                   (127)
+
+                                              for some real . Furthermore, the antibody dynamics2(8) is also becomes per-
+A is positive when AT (0) + AS(0) ≥ P (0), in which case the equation has two real solutions. Only one of them is positive:
+                                            where we assumed that fµ is also a homogeneous function of epitopes. For                                                                                [61]
+
+                                                                                   −d4BbµS BT (1+BS ) (1+BT ) P (0) [P (0)−AS (0) − AT (0)]
+                                                                                           dt = ↵ µ (t)fµ ({Ei(b) : i 2 @µ}) ,                                                 (128)
+                                                        R Let us assume that ↵(t) = 1 + e where
+                                      BT   [  A  µ  (>0)  0−  Pth(e0  )f]u  n  c  tBioSn[  A↵S  µ (t)  iPs  (a0  )m]  on  ot  on  i  c  increasing     in  ↵(t),  so  it  is  clear  that
+                                                 T
+                                                                                                (0)−                                                                                                [62]
+              Φ(B, BS ) =                     the increase in+Ag, due to its division, leads to the increase in Abs.
+    D where ⌘(t) is a zero-average Gaussian noise with h⌘(t)⌘(t0)i = 2⌧ (t t0). For2 (1 + BT )2 (1 + BS )
+                                                                                                                      x(t)
+B. Bivalent Antibodies reacting withtu!niva1lentthtearrgaentdAonmtigveanriaanbdlesexlf(-tA)nitsiggeonv.eIrnntehdisbsyectthioendwisetrsihbouwtiothnat in the regime of ‘weak’ Abs, as
+                                                                                                                                                                                           1
+considered in previous section, the amount of free Ag is not aﬀected by the valency of Abs (22). To this end it is suﬃcient only to consider
+                                                 BT [AT (0)−P (0)] BS [AS (0)−P (0)] 2 BT BS P (0) [AT (0)+AS (0)−P (0)] 2
+                                      +                                            +                        dx                          +                                                     .
+                                                        2 (1 + BT )                             2 (1⌧+ BS)= ⇢x + ⌘(t) (1 + BT ) (1 + BS) (129)
+                                                                                                            dt
+
+the case of bivalent Abs interacting with univalent target Ag and self-Ag. In pa1rticular 1we co2 nsider M diﬀerent bivalent Abs, represented
+by  the  symbols    Yµ  with  µ ∈ {1, . . . , M },        forming           complexes           wPi(txh)un=ivalepnt target eAg2,⇢                  x   and    univalent   self-Ag(,1◦3.0)The     formation  of
+                                                                                                                              2⇡/⇢
+                                                                                                                                                    ,
+
+complexes is modelled by the following chemical reactions:
+
+                                                    6This is mathematically convenient but what is the physical meaning of this assumption?
+
+                                                              KµS+ ◦                                        ◦ KµS+ ◦ ◦                             + Yµ    KµN +
+                                                 ◦ + Yµ                     Yµ                  ◦ +Yµ                     Yµ                                      Yµ                                [63]
+
+                                                              KµS−                                               KµS−                                      KµN −
+
+                                                                  KµN +                                          KµSN +◦                              ◦ KµSN + ◦
+                                                        + Yµ                   Yµ               ◦ +Yµ                         Yµ              + Yµ                Yµ                                [64]
+
+                                                                  KµN −                                          KµSN− 34                              KµSN −
+
+In chemical equilibrium, the concentrations of free self-Ag, target Ag, and Ab, which will be denoted, respectively, by the symbols [◦], [ ]
+
+                                                                                                ◦ ◦◦                                       ◦                                                        ◦
+
+and [Yµ], are related to the concentrations of bound species Yµ, Yµ, Yµ, Yµ and Yµ, which we denote, respectively, by the symbols [Yµ],
+
+◦◦                        ◦                                   rS         S+ S−                  rN             N+ N−                          rSN         SN+ SN−
+
+[Yµ],  [Yµ],  [Yµ]  and   [Yµ],  via  the  aﬃnities            µ  =   Kµ /Kµ ,                   µ     =    Kµ /Kµ                   and       µ   =   Kµ /Kµ             via
+
+                                 ◦                  ◦◦                                                                                                     ◦          ◦
+
+                          rµS = [Yµ] [◦] [Y = µ] ◦ [Yµ] rµN = [Yµ] [ ] [Y = [Yµ] r µ] µSN = ◦ [Yµ] = [Yµ] . [65]
+                                                 [◦] [Yµ]                                                        [ ] [Yµ]                          [ ][Yµ] [◦][Yµ]
+
+Alexander Mozeika et al.                                                                                                                      PNAS | October 30, 2019 | vol. XXX | no. XX | 13
+If the initial concentrations of  species ◦,       and Yµ are, respectively, given by [◦]0, [ ]0 and [Yµ]0 then,                                  because  of the mass    conservation,
+we have                                      [◦]0                                                                                                                                     [66]
+
+                                                                  M                   M                  M                   M
+                                                                           ◦                ◦                      ◦               ◦◦
+
+                                                     = [◦] + [Yµ] + [Yµ] + [Yµ] + 2 [Yµ]
+
+                                                               µ=1                    µ=1                µ=1                 µ=1
+
+                                                                  M                   M        ◦            M      ◦             M
+
+                                          [ ]0 = [ ] + [Yµ] + [Yµ] + [Yµ] + 2 [ Yµ]
+
+                                                                  µ=1                 µ=1                µ=1                 µ=1
+
+                                                                      ◦                        ◦            ◦         ◦◦
+
+                                          [Yµ]0 = [Yµ] + [Yµ] + [Yµ] + [Yµ] + [Yµ] + [Yµ] + [ Yµ].
+
+Using the equilibrium relations [65] in the above three lines now gives us
+
+                                          [◦] = M [◦]0 [67]
+                                                     1+               rµS     +  rSN     [     ] rµS + rµN         + 2rµS 2 [◦] [Yµ]
+                                                               µ=1
+                                                                                  µ
+
+                                          [] =                                                 [ ]0                          2,
+
+                                                               M
+                                                     1 + µ=1 rµN + rµSN [◦] rµS + rµN + 2rµN [ ] [Yµ]
+
+where
+
+                              [Yµ] =                                                           2 2 2 2 [Yµ]0 . [68]
+                                             1 + rµS [◦] + rµN [      ]  +    rSN     [◦]   [     ] rµS + rµN         + rµS [◦] + rµN [            ]
+
+                                                                               µ
+
+Finally, with the notation AS = [◦], AS (0) = [◦]0, AT = [ ], AT (0) = [ ]0 and bµ = [Yµ]0, we obtain the recursive equations
+
+                                  AS =                                                      AS (0)                                                                        [69]
+                                                1+
+                                                   T 1+                          rS   +rµS  N  (rµS   +rµN  )AT    +2rµS  2  AS  bµ
+                                                                                   µ
+                                                        M
+
+                                                        µ=1 1+rµS AS +rµN AT +rµSN {rµS +rµN }AS AT +rµS 2A2S +rµN 2A2T
+
+                                                                                            AT (0) .
+                                  AT =       F µ                              rN      +rµS  N      S  +rµN         +2rµN  2
+                                                                                µ              (r  µ        )A
+                                                        M                                                       S            AT  bµ
+
+                                                        µ=1    1+rµS  AS   +rµN  AT      +rSN      {rµS  +rµN   }AS   AT  +rµS   2 A2  +rµN  2 A2
+                                                                                              µ                                     S        T
+
+Now  let  us  redeﬁne  rµ  =  rµ/M ,  rS  =  rµS /M  and  rSN  =    rµSN /M ,         and      consider     the    relevant      term  in    our   expression  for  AS :
+
+                                       µ                   µ
+                              A = M
+                                             rS + rSN      rS  +  rN                    S2            bµ
+                                                     µ
+                                                            µ      µ     AT + 2rµ AS                                                                                      [70]
+
+                              1 + rµS AS  + rµN AT   +  rSN    rµS + rµN         AS AT + rµS 2A2S + rµN 2A2T
+
+                                                         µ
+
+                                                          rSµ SN S N
+R Here we assumed that AS, A ∝ φ(M), where φ(M) = o(M). The same argument applies to the corresponding term in the equation forS2bµ
+
+AT , giving us rµbµ/M + O φ2(M )/M 2 and hence
+                                                             bµ + rµ rµ + rµ AT + 2rµ AS M2
+
+                                      1 + rµS AS + rµN AT M1 + rµSN rµS + rµN AS AT + rµS 2A2S + rµN 2A2T 1 M2
+
+                              = rµS bµ + O φ2(M )/M 2
+                                      M
+                                                   D1 + 1M µ=1 rµSbµ
+                                      AS (b) =            AS (0)                         AT (b) =                     AT (0)                                              [71]
+
+                                                             M                                                            M
+                                                                                                         1 + 1M µ=1 rµN bµ
+
+for M → ∞, so we recover the result [59] for univalent Abs interacting with two types of Ag. The above argument easily generalises to
+include multiple univalent Ags and binding of Ag-Ab complexes.
+
+2. Analysis of Antibody Dynamics
+
+In this section we study the Euler-Lagrange equation
+
+                                                           d2                         ∂
+                                                        Λµ dt2 bµ = − ∂bµ [AT (b) − γAS (b)] , [72]
+
+where Λµ ≥ 0 and γ ≥ 0, with the ‘energy’ functions AT (b) and AS (b) derived in section A.
+
+A. Binding of univalent Antigens by univalent Antibodies in the presence of univalent self-Antigens. Let us deﬁne the total potential ‘energy’
+
+                                             Aγ BT , BS = AT BT , BS − γAS BT , BS ,                                                                                      [73]
+
+where AT BT , BS ≡ AT (b) and AS BT , BS ≡ AS (b), with AT (b) and AS (b) as deﬁned in [58], and we consider equation [72] for
+this energy function:
+
+                                      d2 ∂ T S ∂Aγ MA ∂BkT ∂Aγ MS ∂BS
+                                  Λµ dt2 bµ = − ∂bµ Aγ B , B = −                                         ∂BkT ∂bµ −
+                                                                                                   k=1                           =1    ∂BS ∂bµ
+
+                                                          MA                          ∂Aγ MS rµS
+
+                                                                ∂Aγ rµk
+                                                   = − ∂BT M − ∂BS M
+                                                          k=1 k
+                                                                                      =1
+
+14 | www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                                                                                                              Alexander Mozeika et al.
+                                                       b1
+
+                                                                                                            A
+
+                                                                     rµ
+                                                       bµ
+
+                                                                          rS
+
+                                                                                    µ
+
+                                                                                                                       AS
+
+                                                       bM
+
+Fig. 4. Network representation of M different populations of univalent Abs (small blue circles) interacting with populations of univalent target Ag (red triangle) and self-Ag (large
+
+blue circle). Ab µ is interacting with the targeFt iAgguarned s6e:lf-ANgewtitwh,osrtrkengotfhsM(afﬁnditii↵ese)rreµnatndproµSp,urelsapteicotinvesly.oTfheuAngivs aarleenintteraacnttinigbwoidthiealsl A(bssm. all
+
+                                         blue circles) interacting with populations of the univalent antigen (red triangle)
+
+                                         and self-antigen (blue circle). Population of the antibody µ is interacting with
+
+Assuming that Λµ = λµφ(M )/M , where φ(M ) = o(M ), and using deﬁnition [52] above, allows us to derive the following equations for the
+
+                                         the antigen and self-Ag with, respectively, the ‘strength’ rµ, i.e. a nity , and
+
+set of macroscopic observables BT aSnd BS :
+
+                                         rµ . Population of antigens is interacting with all antibodies.
+                                         T then above equation gives the closed system of equations
+                                  2 MA                                                                  MS
+                              d 2 BvT = − (rv · rk) ∂ T Aγ BT, BS 1 −PM (rv · rS ) ∂ S Aγ BT, BS 1 PM S [74]
+                                                       F k=1
+                              dt Let us deﬁne the av∂eBrakges B(t) = M ⌫=1 r⌫ b⌫ (t∂) Band BS(t) = M ⌫=1 r⌫ b⌫
+                                                       k=1                                                 =1
+
+                                  2 MA                                                                  MS
+                                 d BuS = − (rSu · rk) ∂ Aγ BTA, B(0S)|r−|2 (rASuS· (r0S))hr∂, rSAiγ BT, BS
+                                                                      ∂BB¨T =                                                                                                                                          [75]
+
+                                                                           k
+A and the system of equations [74] simpliﬁes todt2                                                 2                   ∂BS                                     (70)
+
+                                                                                                                             2
+                                                                                        (1 + B) =1 (1 + BS)
+
+with the short-hand x · y = M −1             M      −1          with  as¨sociated     inAn(e0r )phrro,druScit  normAS|x(|0=)|r√Sx|2·   x.
+
+                                             µ=1  λµ xµyµ,            BS =                              2                            2,
+
+In the special simpliﬁed case where each Ab µ interacts with only(o1n+e tByp)e of Ag,(w1e+wBillSh)ave rv · rk = 0 if v = k, rv · rS = 0, etc.,
+R We note that the above simpliﬁed mcaancrbosecocpoimc pduynteadmifcrsomis ctohnesearvantiivteie(s23r)µ, wanitdh rthµSe oefnetrhgey Afubncµtiomneasured indepen-
+                                         where in above we used the deﬁnition of inner product (58) to represent averages
+                                                         PM
+                                  1   ds2uch as       1  ∂ µ=1 rµrµ /SS       µ etc., wi1th tdh2e seSt of init∂ial conditioSns {B˙ (0), B˙ S(0), B(0), BS(0)}.
+                                                      M
+                                     2 2 Bv = −                 Aγ B, B                 S 2 21 BPu M= − S Aγ B, B .                                   1 PM S
+                              |rv |  dtWe        note  t∂hBatv  the  ’observable’     B|r(tu)|  =dt        ⌫=1 r∂⌫Bbu⌫ (t) and BS (t) = M                  ⌫=1 r⌫ b⌫ (t)
+                                  D dt
+                                                                                                     M
+
+                                         dently      from   the    other   Ab’s.      Furthermore,             the  observable        B˜ (t)  =  1    ⌫=1 PM b⌫ (t)
+                                                                      MA                     T 2 MS                                              M
+                              T d Tis gSovedrneSd by the equati1on dBv                                                    dBS 2
+                          E B , B ;B , B                        =                                                   1                            TS
+                                                                                                   + S2                        u         + Aγ B , B                                                                    [76]
+
+                                                  dt                  2|r v=1¨ v| Ad(0t )hr, 1iu=1 2A|rSu(| 0)hrdSt, 1i2
+
+                                                                         B˜ =           (1 + B)    2                           2.                              (71)
+                                                                                                               the(‘1po+teBntSia)l’
+where  the  ﬁrst  two  terms  play  the  role    of  ‘kinetic’  energies,     and  the  third term         is                        energy.     The  factors  1/|rv |2                                           and  1/|rSu |2
+
+can be seen as ‘masses’. So [76] describTeshtehesimmoptlieosnt(c2a3s)eoftoMcAon+siMdeSr ‘ipsawrtihcelens’e, awcihthAdbistiisncetitmhearsssees,lfi-nreaacptoitveentoiarlnﬁoenld- with potential
+energy [73].
+                                         self-reactive, i.e. for Ab µ either the a nity to non-self rµ = 0 and self rµ > 0                                 S
+
+Let us now assume that the numbers of target and self Ags are eSqual, i.e. MA = MS , and that each Ab µS simultaneously interacts with
+two types of Ag, one target and onoersethlfe(saee Fniigtyurreµ4 >for0MaAnd=rMµ S==01.).TThheenlatthteeraﬃimniptlyievsectthoarts rhvr,arndi r=Su s0a,tiisnfytthhee orthogonality
+conditions rv · rk = 0 if k = v and rsSuys·treSm=o0f iefqu=atuio, ni.se.(e7a0c)h, rgoiwviningtuhes athﬃenittwyomeaqtruiacetsioRnsT = (r1, . . . , rMA ) and RS = (rS1 , . . . , rSMA )
+
+has exactly one positive component. Also rv · rS = 0 if = u, so, up to a permutation2 of columns, the matrices RT and RS are the same.
+
+                                                                                           A(0)|r|
+Our equations then simplify to                                                        B¨ =                                                                     (72)
+                                                                                                                 2
+                                                                                                   (1 + B)
+                                      d2 T                      ∂                                       ∂
+                                                                              TS             2                         TS 2 S            S
+                                         2 Bv = − T Aγ B , B |rv| − SAASγ(0)B|r , |B (rv · ru )                                                                                                                        [77]
+                                     dt                         ∂Bv                B¨S = ∂Bu
+                                                                                                                       2
+                                         2                                                                 (1∂ + BS)
+                                      d BuS = −                 ∂     Aγ BT, BS (rSu · rv) −                     Aγ BT, BS |rSu |2.
+                                                                                                                                                                                                                       [78]
+                                     dt2                        ∂BvT                                       ∂BuS
+
+                                                                                                   22
+Assuming    that  the  above  system     is  in  ‘mechanical’    equilibrium,      d2 B T    /dt2  =    d2BuS /dt2     =  0,   leads     us  to  the  two  equalities
+
+                                                                                          v
+
+                                 ∂Aγ BT, BS /∂BvT (rv · rS )                                 ∂Aγ BT, BS /∂BvT                        |rS |2
+                              −                                 =u                      −                                      =u                                                                                      [79]
+                                 ∂Aγ (BT, BS ) /∂BuS                  |rv |2                 ∂Aγ (BT, BS ) /∂BuS (rSu · rv)
+
+and hence
+
+                                                                      (rv · rSu )2 = |rSu |2|rv|2.                                                                                                                     [80]
+
+Alexander Mozeika et al.                                                                                            PNAS | October 30, 2019 | vol. XXX | no. XX | 15
+We note that this will be true if and only if r = α(v, u)rSu , for some α(v, u) > 0. Using this in [77] gives us the equations
+
+                                         d2                  ∂                     S2                 S2         ∂                S              S2                                    [81]
+                                          2 Bv = − Aγ B, B α (v, u)|ru | − S Aγ B, B α(v, u)|ru |
+                                      dt                    ∂Bv                                                ∂Bu
+
+                                      d2 S                   ∂                     S                  S2       ∂                 S S2
+                                         2 Bu = − Aγ B, B α(v, u)|ru | − S Aγ B, B |ru |
+                                      dt                    ∂Bv                                              ∂Bu
+
+We  note   that    α(v, u)  generates     a  mapping     rv  =  α  (v  ,  u)  rS   between     the    aﬃnities      rv  and   rSu .  Without     loss  of  generality,  we    can  always
+
+                                                                                u
+
+re-label the antibodies such that u = v, so that we only need α(v, v) ≡ α(v). Equation [81] can then be simpliﬁed to
+
+                                               1        d2 T                       ∂               TS                    ∂            TS                                               [82]
+                                                  S 2 2 Bv = − T Aγ B , B α(v) − S Aγ B , B
+                                             α(v)|rv | dt                          ∂Bv                                  ∂Bv
+
+                                                  1 d2 S                           ∂               TS                      ∂          TS
+                                                  S 2 2 Bv = − T Aγ B , B α(v) − S Aγ B , B .
+                                               |rv | dt                            ∂Bv                                  ∂Bv
+
+Furthermore,       since  now   BT    =  α(v)BvS  the   above      reduces    to   the    single      equation
+
+                                   v
+
+                                               1 d2 S                                  ∂              TS              ∂              TS                                                [83]
+                                               S 2 2 Bv = −α(v) T Aγ B , B − S Aγ B , B ,
+                                             |rv | dt                              ∂Bv                                ∂Bv
+
+where   the   partial  derivatives    are    evaluated  at   BT    =   α(v)BvS .
+
+                                                                v
+
+    The macroscopic dynamics [83] is conservative when P (0) = 0. In this case the potential energy [73] is given by
+
+                                                                   TS              =      MA T               −γ     MS S                                                               [84]
+                                                         Aγ B , B
+                                                                                                Av (0)                    Au (0)
+
+                                                                                          v=1  1 + BvT            u=1   1 + BuS
+
+and equation [83] reduces to                      T S d S
+
+                                                      1 d2 S                            ∂             A0T                  A0S
+                                                     S 2 2 Bv = − S                                       v      S −γ            S,                                                    [85]
+                                                                                                                              v
+
+                                                     |rv | dt                         ∂Bv 1 + α(v)Bv                     1 + Bv
+
+describing the ‘motion’ a ‘particle’ of ‘mass’ 1/|rSv |2 in a potential ﬁeld. If at time t = 0 we are given the initial position BvS (0) and
+
+F velocity (dBvS/dt)(0) of this particle, then for all t > 0 we have due to energy conservation:
+so this dynamics is conservative, with the energy
+
+                                          Ev Bv , Bv =                        1            d S2                   A0T                 A0S                                              [86]
+                                                                                           Bv +
+                                                                                                                     v                   v
+                                                                                                                           S −γ S ,
+                                                                                   S2                        (1 + α(v)Bv ) (1 + Bv )
+                                                     dt                       2|rv | dt
+
+A B. Binding of univalent Antigen by univalent Antibodies in the presence of univalent self-Antigen. The dynamics [72] with the energy function
+
+[84] can be solved in a full detail when MA = MS = 1 (see Figure 4). Here the Euler-Lagrange equation is
+                                                         Ev BvS , d BvS = Ev BvS (0), ( d BvS )(0) . [87]
+                                                                       dt                                         dt
+                                                                                   RAT(0) rµ
+                                                         d2                        ∂       AT (0)                   AS (0)
+                                                     Λµ 2 bµ = −                                             −γ                                                                        [88]
+where BT (b) = M −1                                      dt                        ∂bµ 1 + BT (b) 1 + BS (b)
+
+D equations                                                                                                         AS (0)        rS
+
+                                                                                                                                   µ
+                                                                       = (1 + BT (b))2 M − γ (1 + BS (b))2 M ,
+
+                                M ν=1 rν bν (t) and BS (b) = M −1                     MS              The latter two macroscopic observables are governed by the
+
+                                                                                      ν=1 rν bν .
+
+                                d2             A0 |r|2             A0 (r · rS )                d2              A0 (r · rS )           A0 |rS |2
+                                      B= T                   −γ S                                     BS = T                   −γ S              ,                                     [89]
+                                dt2          (1 + BT )2 (1 + BS )2                             dt2             (1 + BT )2 (1 + BS )2
+
+where BT ≡ B(b) and BS ≡ BS (b), with initial conditions {(dBT /dt)(0), (dBS /dt)(0), BT (0), BS (0)}. So the above equations are a
+
+special case of [74,75]. Furthermore, the average concentration of Abs B˜(b) = M −1                                        M
+
+                                                                                                                           ν=1 bν is governed by
+
+                                                                   d2  B˜ =            A0T (r · 1)           A0S (rS · 1)                                                              [90]
+                                                                                                      2 −γ               2.
+                                                                dt2                   (1 + BT )              (1 + BS )
+
+    The    simplest  case   is  that  where    each  Ab  is  either    self-reactive       or  non-self-reactive        (never   both),  i.e.  for  all  µ  either  rµ  =  0  and  rS  >  0
+
+                                                                                                                                                                                    µ
+
+or  rµ  >  0  and  rS  =  0.  This    implies  that  (r · rS )  =  0   in  [89],   giving      us  the    two  independent       equations
+
+                    µ
+
+                                                  d2               A0 |r|2                     d2                   A0 |rS |2
+                                                        BT = T 2                                   2 BS = −γ S 2 .                                                                     [91]
+                                                  dt2              (1 + BT )                   dt                   (1 + BS )
+
+We note that above is a special case of [76], so the dynamics of BT is conservative with the energy
+
+                                                                       d                       1d                 2 A0T
+                                                        E BT , BT =                                       BT +                    ,                                                    [92]
+                                                                   dt                      2|r| dt 2                    1 + BT
+
+Since energy is conserved, one can then use the identity E(BT , dBT /dt) = E (BT (0), (dBT /dt)(0)) to obtain a simple equation for dB/dt.
+For the initial conditions (dBT /dt)(0) = BT (0) = 0 this equation is given by
+
+                                                                       d BT = 2AT0 |r|2 BT . [93]
+                                                                       dt                                    1 + BT
+
+16 | www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                                                                                                           Alexander Mozeika et al.
+The function B/(1+B) ∈ [0, 1] is monotonic increasing and concave for B ∈ [ 0, ∞). Hence BT (t) is bounded from above by 2A0|r|2 t,
+saturating this upper bound as t → ∞. Furthermore, the (normalised) amount of antigen AT /A(0) = 1/(1+BT (t)) is bounded from
+below by 1/(1+ 2A0|r|2) t. Also the dynamics of BS in [91] is conservative, with energy
+
+                                                             d                 1               d      2 γA0S
+                                                       E BS , BS =                                BS −             ,                                              [94]
+                                                             dt                         S2               1 + BS
+                                                                               2|r | dt
+
+and using E(BS , dBS /dt) = E(BS (0), (dBS /dt)(0)), with initial conditions (dBS /dt)(0) = BS (0) = 0, gives us the equation
+
+                                                             d             2                 0 S 2 BS
+
+                                                             dt    BS          = −2γAS |r |          1 + BS                                                       [95]
+
+which for γ > 0 has only the trivial solution BS = 0. Values γ < 0 lead to self-antigen removal and hence are not desirable.
+Further results for [89] can in equilibrium states, deﬁned by d2BT /dt2 = d2BS /dt2 = 0. From these conditions we infer that
+(r · rS )2  = r2(rS )2,                   rS
+                         hence  rµ  =  α      for  some    α > 0.  This,   in  return,  via  the  deﬁnitions   of  BT  and  BS ,  implies  BT  = αBS  and  hence  the
+                                           µ
+
+system [89] reduces to a single equation:
+
+                                                       d2              0 S2             αβ                  γ
+                                                           BS = AS |r |                           2−               2,                                             [96]
+                                                      dt2                      (1 + αBS ) (1 + BS )
+
+where we deﬁned β = A0T /A0S . Furthermore, for equation [90], governing the average concentration of antibodies B˜, we obtain
+
+                                                       d2 ˜        0S                      αβ               γ
+                                                           B = AS (r · 1)                         2−               2.                                             [97]
+                                                      dt2                      (1 + αBS ) (1 + BS )
+
+Thus the two equations [96] and [97] are related according to |rS |2d2B˜/dt2 = (rS · 1)d2BS /dt2, and hence
+
+T and we can use E (BS, dBS/dt) = E (BS(0), (dBS/dt)(0)) to obtain
+                                                                   B˜ = [(rS · 1)/|rS |2]BS .                                                                     [98]
+
+The dynamics [96] conserves the energy
+
+                          d                        d                   1d               2                β             γ
+                                                                                                  0
+                          F dtBS =                                             BS + AS                                                                            [99]
+                                       E BS , BS =                     S2                                          −
+                                                   dt              2|r | dt                          (1 + αBS ) (1 + BS )
+
+                                                   A d
+
+                                                   dt BS =
+                                              d 2 BS (0) + 2A0S |rS |2 γ − β − γ − β .                                                                     [100]
+                                              dt                               1 + BS 1 + αBS                  1 + BS (0) 1 + αBS (0)
+
+Let us assume that BS (0) = (dBS /dt)(0) = 0 then this simpliﬁes to
+                                                             Rαβ/γ ≥ (1+αBS)/(1+BS),
+                                                                   2A0 |rS |2           γ      −      β       −γ+β .                                       [101]
+
+                                                                       S       1 + BS 1 + αBS
+
+The argument of the square root above is non-negative if
+equivalently, if γ/(1 + BS ) − β/(1 + αBS ) − γ + β ≥ 0. We note that for the BS = 0 and BS = ∞ this inequality reduces to αβ ≥ γ and
+β ≥ γ, respectively. The right hand side of [102] is monotonically increasing on the interval BS ∈ [ 0, ∞) when α > 1, and monotonically                   [102]
+decreasing if α < 1. Hence we need to satisfy β ≥ γ when α > 1, and αβ ≥ γ when α < 1. The RHS of [101] is a monotonic increasing
+
+D function of BS when
+                                                   β/α > γ for α > 1, and αβ > γ for α < 1                                                                 [103]
+
+Taking the limit BS → ∞ in the right hand side of [101] gives us
+
+                                                                   d           2A0S |rS |2 (β − γ)                                                         [104]
+                                                                   dt BS =
+
+and hence
+
+                                                                 BS (t) =      2A0S |rS |2 (β − γ) t + const.                                              [105]
+If the above monotonicity condition [103] is satisﬁed, then
+
+                                                                              BS (t) ≤ t/τ ,                                                               [106]
+
+where τ is the time constant
+
+                                                                          τ = 1/ 2A0S |rS |2 (β − γ).                                                      [107]
+Furthermore, for α > 1 the RHS of [101] has a has a maximum at
+
+when                                                         BS∗ = α(β − γ) + (α − 1) αβγ ,                                                                [108]
+                                                                                      α(αγ − β)                                                            [109]
+
+                                                                         β/α < γ ≤ β,
+
+Alexander Mozeika et al.                                                                                    PNAS | October 30, 2019 | vol. XXX | no. XX | 17
+       BS                                                            B˙ S                                 A
+
+                                                                           t
+
+                 Figure 7: The (averag˙ e) amount of antibodies, BS, rate B˙ S and (normalised)
+
+Fig. 5. The average Ab concentration, BS , and the rate BS = dBS /dt and (normalised) Ag A (top blue curve: self-Ag; bottom red curve: target Ag), shown as functions of
+
+time t for AS0 |rS|2 =a1n0t, αig=en10A, β,=(t0o.0p1 abndluγe=c0u.0r0v09e. is the self-antigen and bottom red curve is the anti-
+                 gen) plotted as a function of time t for AS(0) |rS|2 = 10, ↵ = 10, = 0.01 and
+                    = 0.0009.
+
+       BS                                                            B˙ S                                 A
+           Taking the limit BS ! 1 in the RHS of (94) gives us
+                                                                           T q
+                                                                           q
+                                                                   B˙ S = 2AS(0) |rS|2 (
+                                                                                                             )                     (98)
+
+  F If the condition in (97) is satisﬁed then tand hence
+
+                  Figure 8: The (average) amount of antibodies, BS, rate B˙ S and (normalised)
+Fig. 6. The average Ab concentration, BS , and the rate B˙ S = dBS /dt aBnd (n(otrm)alise=d) Ag cAt(,top blue curve: self-Ag; bottom red curve: targ(e1t 0Ag0)), shown as functions of
+time t for AS0 |rS|2 =a1n0,tαig=en10,Aβ,=(0t.o0p1 anbdluγ e= c0.u0r09v.e is the sSelf-antigen and bottom red curve is the anti-
+
+  A gen) plottepd as a functSio2n of time t for AS(0) |rS|2 = 10, ↵ = 10, = 0.01 and
+
+                 where c = 2AS(0) |r | ( ), is an upper bound for the solution of (94).
+                    = 0.009.
+
+So here the time constFauntrtinhe[1r0m6]oisred,iﬀfeorren↵t, a>nd1gitvhene bRy HS of (94) has a has a maximum at
+                                                 BS(t) = 2AS(0) |rS|2 (                                ) t + const..               (99)
+
+                                                                           R1
+D We solve equawtiohne[n96] numerically in the regimes [103] and [109], for a given values of β and A0S|rS|2. The solutions are plotted inp
+
+Figures 5–8. Also we compare the upper bound [106] with a typical solution of [96] in Figure 9.
+                                                            τ=             ↵( ) + (↵ 1) ↵ .                                                                                 [110]
+                                                                  ⇤
+                                                               BS ˙= 2A0 |rS |2 ∗ γ − ∗ β + β − γ ,                                (101)
+       BS                                                            BS S             1+↵B(S↵ 1+αB)S A
+
+    Let us now consider the normalised damage per unit of time                                                                     (102)
+
+                                                               < ,                                                                                          [111]
+                                                                           ↵                          t1
+                                                                                      1
+                                                      δA(t1 − t0) = A(b(t0)) (t1 − t0)                  dt A(b(t )),
+           which gives us the upper bound (100) with
+                                                                                                    t0
+
+where 0 ≤ δA ≤ 1, and a similar integrasl ✓ ◆
+                                                                                                   t1
+                                c = δS(2t1A−St(00) )=|rS |2 1                                                                  ) . (103)                                          [112]
+                                                                                         ⇤ t dt AS(b(⇤t )),+ (                                                              described
+                                                                        AS(b(t0()1) (+t1 −BtS0)) t0 (1 + ↵BS )
+           Figure 9: The (average) amount of antibodies, BS, rate B˙ S and (normalised)                                                                                           [113]
+
+where 0 ≤ δS ≤ 1,awnhtiicghedneﬁAne,s(tthoep(nbolrumealicsuedr)vseelif-sdatmheagseeplef-raunntitigoef ntimaen1d−bδoSt,twohmerere0d≤ c1u−rvδSe ≤is1t. hFeoratnhetis-cenario        [114]
+by the equation [96], oWn ethesotilmvee itnhteervealq[u0,att],iothne (a8b3ov)e nexupmreessriiocnaslglyiveinus the regimes (97) and (102) for a                                    [115]
+           ggievne)nplo, tAteSd(0a)s|raS|f2u.ntTcthioensoolfuttiiomnes toffotrhiAs Seq(0u)a|trioSn|2ta=re1p0l,ot↵te=d i1n, Fig=ur0e.s017–a1n0d.
+           Al=so        0w.0e0  9co. δmA              1                    1                        1              1
+                                          p(ta)  r=e     h  e  dutpper             (100)δSw(ti)th=     solduttion      (83. )  in  Figure  11.
+                                                      t                    bound,                   a              of
+                                                      t 0 1 + αBS (t )                              t 0 1 + BS (t )
+           The upper bound allows us to summarise various regimes of the univalent Ag
+
+Since 1/(1 +αB) decreases monotonically with B, from BS (t) < t/τ we obtain for the regime [103] the two lower bounds
+           binding experiment in one ‘ﬁgure as follows.
+           where 0  A  1, of tτhe damaget (12) and the normalτised versiton
+           Let uδsAn(to)w≥ δcA∗o(nt)si=der ltohge 1n+orαmalised veδrSs(ito) n≥ δS∗ (t) = log 1 + ,
+                                                               αt          τ                           Z t2 t τ
+
+with the time constant                           A(t2 t1) =                        1  1  Z t2                      ˜˜
+                                                                                                          A(b(t)) dt,              (104)
+                                          S (t2 t1) = τ −1 A=(b(t12)A)0S(|tr2S|2 (βt1−) γA)t,1S (b(t˜)) dt˜,                       (105)
+                                                                     AS (b(t1)) (t2 t1) t1
+
+18  |  www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                        The latte2r6 gives us the (normalised) self-damaAgleexander Mozeika et al.
+
+                  where 0  S  1, of (17).
+
+           0  1 S  1. For the mean ﬁeld system (??), on the time interval [0, t], above
+
+           gives us
+                  BS                                           B˙ S                                                                  A
+
+                                                                            t
+
+                 Figure 10: The (averag˙e) amount of antibodies, BS, rate B˙ S and (normalised)
+
+Fig. 7. The average Ab concentrations , BS , and the rate BS and (normalised) Ag A (top blue curve: self-Ag; bottom red curve: target Ag), shown as functions of time t for
+
+AS0 |rS|2 = 10, α =a1n, βti=ge0n.01Aan,d (γt=op0.0b0l9u. e curve is the self-antigen and bottom red curve is the anti-
+                 gen) plotted as a function of time t for AS(0) |rS|2 = 10, ↵ = 0.1, = 0.01 and
+                    = 0.009.
+
+                  BS                                           B˙ S                                                                  A
+                  BS                                           A
+                                                                                                                       FT t
+                      A bgeonu)ndplo(bttleadckaslinaef)upnlcottiotendoaf stiamfeutncfotiroAn So(f0t)i|mrSe|2t =for10↵, ↵==100.a1n, d ==0.001.0a0n9d.t˙
+                 Figure 10: The (averag˙ e) amount of antibodies, BS, rate BS and (normalised)
+
+Fig. 8. The average Ab concentrations, BS , and the rate BS and (normalised) Ag A (top blue curve: self-Ag; bottom red curve: target Ag), shown as functions of time t for
+R δ∗(x) → 1 as x →t0imaned tδ∗f(oxr) →↵ 0=as1x0 →an∞d. Sin=ce0t.h0e0i9m.agRe iogf hδ∗t(:x)Tihs etheaninttiegrveanl [0a,n1d] thtehfeunlcotwioenr1b−oδu∗(nxd) i(stmoopnotonic increasing
+AS0 |rS|2 = 10, α =Fa0n.i1gt, uiβgr=een01.0A11:,anL(dteγof=tp:0bT.0l0uh9ee. c(auvrevreaigse)thaemsoeulfn-atnotfigaenntiabnoddibeso,tBtoSm, (rbeldueculirnvee) iasntdheupapnetir-
+
+                      M=idd0l.e0:09T.he∗ (norm−a1lised) antigen, A, (the top ‘blue’ cu∗ rves is self-antigen and                                                                  2
+Let us consider the function δ (x) = x log(1 + x) for x ∈ (0, ∞). Its derivative is δ (x) = [x − (1 + x) log (1 + x)][(1 + x) x ]. Due
+to the inequality ltohge(1b+oxt)to≥m1 −‘r(e1d+’ cx)u−r1v,etshiissdaernivtaitgiveeni)s anengdatitvheefolroawneyrﬁnbioteuxn,dsopδl∗o(txt)eids aams oanoftuonnicctdioecnreoasfing function with
+D interaction with se1l0f i.s greater than the interaction with non-self) we obtain δ∗A > 1 − (1 − δS∗ ), so for a small reduction in the damage δ∗A
+on the same domain. It follows that δA∗ (t) → 1 as t → 0, implying that the (normalised) damage δA(t) → 1 in this limit, and δA∗ (t) → 0 as
+t → ∞. Also 1 − δ‘r∗e(dt)’→cu0ravsets→is0a, nimtipglyeinngatnhadt tthheeseblfo-dttaommage‘b1l−ueδS’ (ctu) → rve0sinisthsies llfi-maint,taignden1)−pδl∗o(tt)te→d 1aassat → ∞. For α = 1
+(where the strBenSgtfhuSsnocftainotniboodfytiinmteeracttifoonrw↵ith=nAo0n.-1selafnadnd se=lf a0re.0id0e0n9ti.caTl) hwee obt=ain0δ.A0∗ 1=aδnS∗ danAd Sth(Se0d)a|mrSag|e2 δ=A∗ (lower bound) is
+linearly related to the self-damage he self-damage 1 − δ∗S (upper bound) via δ∗A = 1 − (1 − δ∗S ). For α < 1 (where the strength of antibody
+
+we ﬁnd a large increase in the damage to self 1 − δ∗S . For α > 1 (where the strength of antibody interaction with non-self is greater than
+the interaction with self) we obtain δ∗A < 1 − (1 − δ∗S ), i.e. for a large reduction in δ∗A we have a small increase in 1 − δ∗S .
+We (re-)label BthSe (atn)ti=bodcietsgsiuvcehsthuast tλh1e≤loλw2 e≤r ·b·o· u≤nλdMs . We deﬁne the mean and the variance of the binding strengths to
+                               M µ=1 rµS and σ2(rS ) = M −1               M (rS )2 − (M −1                                 M µ=1 rµS )2, and consider |rS |2 = M −1               M −1 S 2
+self-antigen, m(rS ) = M −1
+                                                                          µ=1 µ                                                                                                   µ=1 λµ (rµ ) .
+                                                                                                                   1
+We note that for λµ = λ:                                       A(t)       A(t) = log (1 + ↵c t)⇤                                                                      (108)
+
+                                                                     λ |rS |2 = σ2(r↵S )c+t m2(rS ),                                                                                 [116]
+
+Thus the time conasntadnt τ is given by                                                                               t
+
+                      Figure 11: Left: T1h/eτ((λa)Sv(e=tr)age)2aAmS(So⇤0u()tnλ)−t=1o[σf 2a1(nrSlto)ibg+o(md12i+e(rsS,c)B]t()βS,,−(γb)lue line) and u(1p0p9e)r                        [117]
+                      bound (black line) plotted as a function cotf time t for ↵ = 10 and = 0.009.
+Second, the weighwMteiditdhadvetlreha:egeT‘Mthim−e1e(’nocM µor=mn1sλat−µlai1nsetrdµS) 2a,nwtiitgheλn−µ,1A≥,0(ftohrealtl oµp, is‘bblouuen’decdufrrovmesbieslowseblfy-aλn−Mt1iMge−n1 anM µd=1(rµS)2 and from
+              −1     −1  h  e  M µb=o1t(rtµSo)m2.  ‘Hreendc’e  cthuervtiemse icsonasntatnigt eiqnn)[11a5n] dis  tbhouenldoewd earccboroduinngdtoplotted  as  a  function   of
+above  by  λ  1   M
+                      t
+
+                      time t for ↵ = 10 and c= 0=.τ0(0λ91). ≤R2τAig(λSh)(t≤0: )τT|(rλhSMe|)2a(ntigen)a, nd the lower bound(1(1t0o)p                                                  [118]
+
+This fact, in comb‘irneadti’oncuwritvhetsheismaonnottiogneicnityanofdthtehxe−b1 olotgt(o1m+ x‘)balsuiet’acpuperavressinis[11s4e]l,fg-aivnestiugsenne)wplolwoetrtebdounadssaon the damage to
+non-self and the dffaoumrnactgtheieonnresoeglffi:mtiemient(9fo7r).↵ = 0.1 and = 0.0009. The = 0.01 and AS(0) |rS|2 =
+                      10. Let us considτe(rλ1t)he functiont               ⇤(x) =                                1  log(1τ  +(λ1x) )  in  the      dtomain       x  2  (0,  1).
+                               δA(t) ≥                                                                          x                                                                    [119]
+                                                               log 1 + α     ⇤0                                 δS (t)x≥ (1+x) lloogg(1+1 x+)
+                      The derivative oαf tthis functiτo(nλ1) (x) =                                                          t2                 ,τ (bλ1y) the inequality
+                                                                                                                           (1+x)x
+
+We note that, since the time constant τ controls the speed of antigen removal, see equation [101], this speed is a monotonic increasing
+
+                  BS(t) = c t gives us the lower bounds
+
+Alexander Mozeika et al.                                                  ⇤ 28 1                                                     PNAS | October 30, 2019 | vol. XXX | no. XX | 19
+                                                               A(t)       A(t) = log (1 + ↵c t)                                                                       (108)
+                                                                                                                ↵c t
+
+                      and
+    Figure 10: The (average) amount of antibodies, BS, rate B˙ S and (normalised)
+    antigen A, (top blue curve is the self-antigen and bottom red curve is the anti-
+    gen) plotted as a function of time t for AS(0) |rS|2 = 10, ↵ = 0.1, = 0.01 and
+
+      = 0.009.
+
+BS                                                    A
+
+                                                                                                                    t
+
+                 Figure 11: Left: The (average) amount of antibodies, BS, (blue line) and upper
+
+Fig. 9. Left: The average of Ab concentrations , BS , (blue line) and upper bound (black line) as a function of time t for α = 10 and γ = 0.009. Middle: The (normalised) Ag,
+
+A, (blue (cyan) curve ibs soeulf-Angdan(dbrelda(cmkagelnitna)ec)urvpelisottatrgeedt Aga) sandathfeulonwecrtbioounnd aosfa tfuinmctioen otf tfimoert f↵or α== 1100anadnγd= 0.0=09. R0i.g0ht0: A9g.and the lower bound
+
+(red (magenta) curve iMs tairgdedt Aleg :andTbhluee (c(ynano)rcmurvae lisisseeldf-A)g)aans atifugnecntio,n oAf t,im(etthfoer αto=p0.1‘balnud eγ’=c0u.0r0v0e9s. Tihse βse=lf0-.a01natnidgAen0S|raSn|2d= 10.
+
+    the bottom ‘red’ curves is antigen) and the lower bound plotted as a function of
+
+function of the vartiiamncee σt2(froSr) ↵an=d th1e0maenandm(r=S) 0of.0th0e9v.ecRtoirgohfta:ﬃTnihtiees arnS,tii.ge.enof athnedantthibeodlyowreeprertbooirue.nTdhu(st,ohpaving a repertoire
+
+with a higher vari‘arnecde’faccuilirtvateess iasmaonretirgaepnid aAngdretmhoevabl.ottom ‘blue’ curves is self-antigen) plotted as a
+
+1. Dunn-Walters D, TowfnusenndcCt,iSoinnclairoEf, StteiwmarteA (t201f8o) rImm↵uno=glob0ul.in1geanenadnalysis =as a0to.o0l fo0r 0inv9es.tigTatinhg ehuman=imm0un.e0re1spoansnesd. ImAmuSno(lo0gi)ca|l rrevSie|w2s 2=84(1):132–147.
+
+2. Dunn-Walters DK (2016) The ageing human b cell repertoire: a failure of selection? Clinical & Experimental Immunology 183(1):50–56.
+
+3. Dondelinger M, et al1. (200.18) Understanding the signiﬁcance and implications of antibody numbering and antigen-binding surface/residue deﬁnition. Frontiers in immunology 9.
+      179(6):3841–3850.
+
+T 8. Bannard O, Cyster JG (2017) Germinal centers: programmed for afﬁnity maturation and antibody dive1rsiﬁcation. Current opinion in immunology 45:21–30.
+                                                                                        ⇤
+
+9. Ademokun A, et al. (2011) Vaccination-induced changes in humAan(tb-)cell repertoire and(ptne)um=ococcal igmlaondgig(a1ant+ibod↵y act dtiff)erent ages. Aging cell 10(6):922(–19300.8)
+
+                                                                                        A
+
+10. Goronzy JJ, Weyand CM (2019) Mechanisms underlying t cell ageing. Nature Reviews Immunology↵pc. 1.t
+4. Martin VG, et al. (2016) Transitional b cells in early human b cell development–time to revisit the paradigm? Frontiers in immunology 7:546.
+
+5. Childs LM, Baskerville EB, Cobey S (2015) Trade-offs in antibody repertoires to complex antigens. Philosophical Transactions of the Royal Society B: Biological Sciences 370(1676):20140245.
+
+6. Wu YCB, Kipling D, Dunn-Walters DK (2012) Age-related changes in human peripheral blood igh repertoire following vaccination. Frontiers in immunology 3:193.
+
+7. Poulsen TR, Meijer PBJ, SJe(nste)n A=, Nieclsetn gLSi,vAendsersuensPSth(20e07l) oKiwneteicr, afbﬁnioty,uanndddivsersity limits of human polyclonal antibody responses against tetanus toxoid. The Journal of Immunology
+11. Martin V, Wu YC, Kipling D, Dunn-Walters D (2015) Ageing of the b-cell repertoire. Philosophical Transactions of the Royal Society B: Biological Sciences 370(1676):20140237.
+
+F 12. Laffy JM, et al. (2017a) nProdmiscuous antibodies characterised by their physico-chemical properties: From sequence to structure and back. Progress in biophysics and molecular biology 128:47–56.
+
+13. Gibson KL, et al. (2009) B-cell diversity decreases in old age and is correlated with poor health status. Aging cell 8(1):18–25.
+A 17. Mozeika A, Coolen ACC (2016) Statistical mechanics of clonal expansion in lymphocyte networks modelled with slow and fast variables. J. Phys. A: Math. Theor. 50(3):035602.
+14. Kepler TB, Perelson AS (1993) Somatic hypermutation in b cells: An optimal control treatment. Journa1l of Theoretical Biology 164(1):37 – 64.
+15. Agliari E, Barra A, Guerra F, Moauro F (2011) A thermodynamic per(stpe)ctive of immune⇤c(apta)bili=ties. J. Theloor.gBio(l.128+7:48c–6t3). ,                 (109)
+21. Mayer A, Balasubramanian V, Mora T, Walczak AM (2015) How a wcell-ada=pted immun2eAsystem(0is)or|granSize|d2. P(. Natl. Acad). S,ci. USA 112(19):5950–5955.SS
+
+                                                                                              S
+
+R 22. Janeway C, Murphy KP, Travers P, Walport M (2012) Janeway’s Immunobiology. (Garland Science).
+16. Bartolucci S, Annibale A (2015) A dynamical model of the adaptive immune system: effects of cells pcrotmiscuity, antigens and b b interactions. J. Stat. Mech. Theory Exp. 2015(8):P08017.
+
+18. Theoﬁlopoulos AN, KwoniotDhH, Btahcceala‘Rti(2m01e7)’Thceomnultsiptleapnathtways to autoimmunity. Nature immunology 18(7):716.
+
+19. Perelson AS, Oster GF (1979) Theoretical studies of clonal selection: minimal antibody repertoire size and reliability of self-non-self discrimination. Journal of theoretical biology 81(4):645–670.
+
+20. De Boer RJ, Perelson AS (1993) How diverse should the immune system be? Proqceedings of the Royal Society of London. Series B: Biological Sciences 252(1335):171–175.
+
+    D The derivative of this function ⇤0(x) = (1+x)x2 x (1+x) log(1+x) , by the inequality                                                                       (110)
+
+23. Arnold VI (1989) Mathematical methods of classical mechanics. (Springer).
+
+24. Gelfand IM, SilvermafnoRrA,t, eht eal. (r20e0g0)iCmalceuluisnof v(a9ria7tio)n.s. (Courier Corporation).
+25. Yablonskii Gv, Bykov V, Elokhin V, Gorban A (1991) Kinetic models of catalytic reactions. (Elsevier) Vol. 32.
+26. Gorban A, Yablonsky G (20L11e) Etxteundsedcdoetnailsedidbaelarncetfhor esysfteumns wcitthiirorenversible(rexac)tio=ns. Chelmoicgal (E1ngin+eerxing)Sciinenceth66e(21d):5o38m8–5a39i9n. x 2 (0, 1).⇤1
+
+                                                                                                                 x
+
+                                                                                                             28
+
+20 | www.pnas.org/cgi/doi/10.1073/pnas.XXXXXXXXXX                                                                                                                Alexander Mozeika et al.
+

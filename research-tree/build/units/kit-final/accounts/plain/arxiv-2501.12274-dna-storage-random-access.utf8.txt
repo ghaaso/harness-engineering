@@ -1,0 +1,3377 @@
+Making it to First: The Random Access Problem in DNA Storage
+Avital Boruchovsky1, Ohad Elishco2, Ryan Gabrys3, Anina Gruica4, Itzhak Tamo5, and Eitan Yaakobi1
+1Technion – Israel Institute of Technology, Haifa, Israel 2Ben Gurion University of the Negev, Beer-Sheva, Israel
+3University of California, San Diego, USA 4Technical University of Denmark, Lyngby, Denmark
+5Tel-Aviv University, Tel-Aviv, Israel
+
+arXiv:2501.12274v2 [cs.IT] 23 Aug 2025
+
+Abstract
+
+In this paper, we study the Random Access Problem in DNA storage, which addresses the challenge
+
+of retrieving a specific information strand from a DNA-based storage system. In this framework, the
+
+data is represented by k information strands which represent the data and are encoded into n strands
+
+using a linear code. Then, each sequencing read returns one encoded strand which is chosen uniformly
+
+at random. The goal under this paradigm is to design codes that minimize the expected number of
+
+reads required to recover an arbitrary information strand. We fully solve the case when k = 2, showing
+
+that
+
+the
+
+best
+
+possible
+
+code
+
+attains
+
+a
+
+random
+
+access
+
+expectation
+
+of
+
+1+
+
+√2 2+1
+
+≈
+
+0.914 · 2
+
+for
+
+q
+
+large
+
+enough. Moreover, we generalize a construction from [19], specifically to k = 3, for any value of k. Our
+
+construction uses Bk−1 sequences over Zq−1, that always exist over large finite fields. We show that for every k ≥ 4, this generalized construction outperforms all previous constructions in terms of reducing
+
+the random access expectation.
+
+1 Introduction
+The exponential growth in data generation has created an unprecedented demand for storage technologies, which current solutions are unable to meet. The gap between data storage demand and the capacity of existing technologies continues to widen at an alarming rate each year [27]. Addressing this critical challenge has become a global priority, driving the search for innovative and sustainable alternatives. One particularly promising approach is the use of synthetic DNA as a medium for data storage [12, 22].
+A typical DNA data storage system consists of three primary components: DNA synthesis, storage containers, and DNA sequencing. In the first step, synthetic DNA strands, known as oligos, are generated to encode the user’s information. These strands are then stored in an unordered manner within a storage container. In the final step, DNA sequencing reads the stored strands and converts them into digital sequences, referred to as reads, which are decoded back into the original user information. However, due to limitations in current technologies, the process produces multiple noisy copies of each designed strand, and these copies are retrieved in a completely unordered fashion.
+0A. B. and E. Y. are supported by the European Union (DiDAX, 101115134). Views and opinions expressed are those of the author(s) only and do not necessarily reflect those of the European Union or the European Research Council Executive Agency. Neither the European Union nor the granting authority can be held responsible for them. O. E. is supported by the Israel Science Foundation (Grant No. 1789/23). R. G. is supported by NSF Grant CCF2212437. A. G. is supported by the Villum Fonden Grant VIL”52303”. I. T. is supported by the European Research Council (Grant No. 852953). Email addresses: {avital.bor,yaakobi}@cs.technion.ac.il, ohadeli@bgu.ac.il, rgabrys@ucsd.edu, anigr@dtu.dk, tamo@tauex.tau.ac.il
+1
+
+While several studies have demonstrated the significant potential of DNA as a data storage medium
+
+[2, 3, 8, 9, 24, 29, 30], its adoption as a practical alternative to current storage technologies is still limited
+
+by challenges related to cost and efficiency. A key factor contributing to these challenges is the coverage
+
+depth of DNA storage, defined as the ratio between the number of sequenced reads and the number of
+
+designed strands [20]. Reducing the coverage depth is critical for improving the latency of existing DNA
+
+storage systems and significantly lowering their costs.
+
+In a recent paper [4], Bar-Lev et al. initiated the study of the DNA Coverage Depth Problem, which
+
+aims to reduce the cost and latency of DNA sequencing by analyzing the expected number of reads
+
+required to retrieve the user’s information. In this model, k information strands, representing the user’s
+
+data,
+
+are
+
+encoded
+
+into
+
+n
+
+strands
+
+using
+
+a
+
+matrix
+
+G
+
+∈
+
+Fk×n,
+q
+
+often
+
+refereed
+
+to
+
+as
+
+a
+
+generator
+
+matrix
+
+of
+
+an
+
+error-correcting code. The columns of G are then sampled uniformly at random with repetition until
+
+the desired information is successfully retrieved (every such sample is referred to as read). The authors
+
+considered two variants of this problem: the non-random access setting and the random access setting. In
+
+the non-random access setting, the objective is to recover all k information strands, i.e., the entire user’s
+
+information. In contrast, the random access setting focuses on retrieving a single, specific strand out of
+
+the k information strands. We also remark that a subsequent work [1] studied a related model in which
+
+groups of strands that collectively represent a single file are decoded, rather than individual strands or
+
+the entire dataset.
+
+By drawing a connection to the classical Coupon Collector’s Problem [14–16, 23], the authors of [4]
+
+showed that when the k information strands are encoded into n strands using an MDS code, then the
+
+expected number of reads required to recover all k information strands is Hn − Hn−k, where Hi is the i-th
+
+harmonic number. They further proved that no coding scheme can achieve a lower expectation-making
+
+MDS codes optimal for minimizing the expected number of reads when the goal is to retrieve the entire
+
+data. The non-random access setting was later extended in [11] to accommodate composite DNA letters [2],
+
+and further explored in [25, 28] in the context of combinatorial composites of DNA shortmers [26]. A
+
+related direction was examined in [10], where the authors analyzed the trade-offs between reading costs,
+
+tied directly to coverage depth, and writing costs. Finally, [5] studied the non–random-access setting for
+
+codes over small finite fields.
+
+In this work, we focus on the random access setting, which remains relatively less understood and
+
+presents many open questions. Notably, while MDS codes are optimal in the non-random access setting,
+
+they yield an expected number of reads equal to k in the random access case [4] (that is, the expected
+
+number of reads required to retrieve a specific information strand is k). This is as good (or bad) as not
+
+using any code at all and using the identity code, which also gives a random access expectation equal to k.
+
+However, as demonstrated in [4], codes with strictly lower expectation do exist. Our goal is to identify and
+
+analyze such codes, i.e., those that minimize the expected number of reads required to retrieve any one of
+
+the k original strands. Initial steps towards this problem were made in [4] and [18], where constructions,
+
+analysis of well-known codes, and bounds on the random access expectation for arbitrary codes were
+
+presented. In a later work [19], this setting was explored from a geometric perspective, leading to a
+
+construction that outperformed all previously known codes for k = 3. More recently, the authors of [6]
+resolved a conjecture proposed in [4] concerning codes of rate 12 , and provided a closed-form expression for the random access expectation of the geometric construction for k = 3 from [19]. Despite these
+
+advancements, many essential questions remain unsolved.
+
+In this paper, we address some of the open questions in the random access setting. In particular, we
+
+provide a complete solution for the k = 2 case, finding the smallest possible random access expectation in
+
+this case. Moreover, we generalize the construction of [19] to arbitrary values of k, and show that the
+
+resulting code outperforms all current known constructions for k ≥ 4.
+
+The rest of the paper is organized as follows. Section 2 introduces the relevant definitions and formalizes
+
+the problem statement. Section 3 provides a solution to the random access problem for k = 2. In Section 4,
+
+we provide a construction for general k and then analyze if for all values, showing it outperforms all
+
+current constructions. Finally, Section 5 concludes the paper and outlines several directions for future
+
+2
+
+research.
+
+2 Preliminaries
+
+Throughout this paper, we adopt the following notations. Let k and n be positive integers with k ≤ n,
+
+and let q be a prime power. Denote by [k] the set {1, 2, . . . , k} and by Hn the n-th harmonic number,
+
+i.e., Hn
+
+:= 1 + 1/2 + · · · + 1/n.
+
+Let Fq
+
+denote the finite field with q
+
+elements,
+
+and
+
+let
+
+Fk
+q
+
+denote the
+
+k-dimensional
+
+vector
+
+space
+
+over
+
+Fq .
+
+For
+
+i
+
+∈
+
+[k]
+
+denote
+
+by
+
+ei
+
+∈
+
+Fk
+q
+
+the
+
+i-th
+
+standard
+
+vector,
+
+and
+
+for
+
+an
+
+integer ℓ ≥ 0 and a set of vectors g1, g2, . . . , gℓ ∈ Fkq , let ⟨g1, g2, . . . , gℓ⟩ denote their span. For a set S,
+
+we denote by Pr(S) the set of all probability distributions over S.
+
+We study the expected sample size required for uniform random access in DNA storage systems. In
+
+such systems, data is stored as a length-k vector of sequences, referred to as strands, each of length ℓ
+
+over the alphabet Σ = {A, C, G, T }. This corresponds to representing data as elements in (Σℓ)k. We
+
+can embed Σℓ into a finite field Fq, which requires 4ℓ to divide q. However, in this work, we study this problem in a more general setting, considering any prime power q for the size of our underlying finite field.
+
+The encoding process utilizes a k-dimensional linear block code C ⊆ Fnq , mapping an information vector
+
+x
+
+=
+
+(x1, . . . , xk)
+
+∈
+
+Fk
+q
+
+to
+
+an
+
+encoded
+
+vector
+
+y
+
+=
+
+(y1, . . . , yn)
+
+∈
+
+Fnq .
+
+In
+
+this
+
+storage
+
+system,
+
+the
+
+encoded
+
+strands are first synthesized and then sequenced using DNA sequencing technology. This process produces
+
+multiple erroneous copies of the strands, referred to as reads. In line with prior works [4, 18, 19], we assume
+
+that no errors are introduced during synthesis or sequencing. The output of the sequencing process is thus
+
+a multiset of unordered reads of encoded strands. Given the high cost and relatively low throughput of
+
+current DNA sequencing technologies compared to other archival storage systems, reducing the coverage
+
+depth—the ratio of sequenced reads to the number of encoded strands—is crucial for improving efficiency.
+
+In this paper, we focus on the random access setting, where the goal is to retrieve a single information
+
+strand xi for i ∈ [k]. Previous works (e.g., [4, 6, 18, 19]), have shown that appropriate coding schemes can
+
+reduce the expected sample size for recovering an information strand to below k. We illustrate this in
+
+Example 1, as presented in [18].
+
+Example 1. Assume we want to store an information vector of length two, (x1, x2) ∈ F2q. Without coding, the expected number of samples required to recover a specific information strand is 2, assuming that the
+samples are read uniformly at random. Now, suppose we encode the data using the following generator
+matrix:
+
+G = 1 0 1 0 1 0 1 0 1 1 ∈ Fq2×5. (1)
+
+The encoded data is stored as (x1, x2)G = (x1, x2, x1, x2, x1 + x2) ∈ F5q. It can be shown (see Claim 1 in Section 3) that the expected number of samples required to recover a specific information strand for this case is approximately 1.917 < 2. Here, “recovering” means reconstructing the original information strand as a linear combination of the sampled symbols. For instance, if the last two encoded symbols are sampled, the strand x1 can be recovered as x1 = −x2 + (x1 + x2).
+
+Example 1 demonstrates that once the k information strands are encoded using a generator matrix
+
+G
+
+∈
+
+Fk×n,
+q
+
+each
+
+encoded
+
+strand
+
+corresponds
+
+to
+
+a
+
+column
+
+of
+
+G.
+
+Moreover,
+
+recovering
+
+the
+
+i-th
+
+information
+
+strand is equivalent to sampling a collection of columns for which the i-th standard basis vector, ei, lies in
+
+their Fq-span.
+
+Remark 1. Because of the discussion above, we only care about the Fq-span of the sampled columns of the generator matrix G. This means in particular, that the order in which the columns show up in the
+matrix does not matter, and replacing any column by a collinear column will result in the same expected
+number of samples to recover any information strand.
+
+3
+
+We now formally define the main problem addressed in this paper, building on the framework presented in [18].
+
+Problem
+
+1
+
+(The
+
+Random
+
+Access
+
+Problem).
+
+Let
+
+G
+
+∈
+
+Fk×n
+q
+
+be
+
+a
+
+rank-k
+
+matrix.
+
+Suppose
+
+that
+
+the
+
+columns
+
+of G are drawn uniformly at random with repetition, meaning that each column has a probability 1/n of
+
+being drawn and columns can be drawn multiple times. For i ∈ [k], let τi(G) denote the random variable
+
+that
+
+counts
+
+the
+
+minimum
+
+number
+
+of
+
+columns
+
+of
+
+G
+
+that
+
+are
+
+drawn,
+
+until
+
+the
+
+standard
+
+basis
+
+vector
+
+ei
+
+∈
+
+Fk
+q
+
+is in their Fq-span. Our goals are:
+
+1.
+
+Construct
+
+full-rank
+
+matrices
+
+G ∈ Fk×n
+q
+
+for
+
+which
+
+Tmax(G) := max E[τi(G)] < k.
+i∈[k]
+
+2. Determine the smallest possible maximum random access expectation among all rank-k matrices:
+
+Tq(n, k) := min Tmax(G),
+k×n
+G∈Fq
+the asymptotic behavior as n approaches infinity:
+
+and as q approaches infinity:
+
+Tq(k) := lim inf Tq(n, k),
+n→∞
+T (k) := lim inf Tq(k).
+q→∞
+
+Note that the values of Tq(n, k) and Tq(k) are defined only when q is a prime power. If Q is the set
+
+of all prime powers, we omit writing q ∈ Q when writing q → +∞. In addition, note that if a vector
+
+x
+
+appears
+
+nx
+
+times
+
+as
+
+a
+
+column
+
+in
+
+G,
+
+for
+
+some
+
+integer
+
+nx
+
+≥
+
+1,
+
+then
+
+it
+
+has
+
+a
+
+probability
+
+of
+
+nx n
+
+to
+
+be
+
+selected at each draw. In some cases, it is more convenient to approach the problem from a probabilistic
+
+perspective. To this end, we introduce the following related problem.
+
+Problem
+
+2.
+
+Let
+
+P
+
+:=
+
+{⟨v⟩
+
+:
+
+v
+
+∈
+
+Fk
+q
+
+\ {0}}
+
+be
+
+the
+
+set
+
+of
+
+one–dimensional
+
+subspaces
+
+of
+
+Fqk ,
+
+that
+
+is,
+
+the
+
+projective points of P G(k − 1, q). Select one non-zero representative from each subspace and arrange
+
+these vectors as the columns of a matrix H ∈ Fqk×|P|, so that every projective point appears exactly once. For a probability distribution µ on P, sample the columns of H with repetition according to µ. For each
+
+i ∈ [k], let τi(µ) denote the random variable that counts the minimum number of columns of H that are
+
+drawn
+
+until
+
+the
+
+standard
+
+basis
+
+vector
+
+ei
+
+∈
+
+Fk
+q
+
+lies
+
+in
+
+their
+
+Fq -span.
+
+Our
+
+goals
+
+are:
+
+1. Compute the expectation E[τi(µ)] and the maximum expectation: Tmax(µ) = max E[τi(µ)].
+i∈[k]
+
+2. Determine the smallest possible maximum random access expectation among all possible distributions: T q(k) = min Tmax(µ).
+µ∈P r[P ]
+
+Problems
+
+1
+
+and
+
+2
+
+are
+
+closely
+
+connected.
+
+As
+
+observed
+
+before
+
+stating
+
+Problem
+
+2,
+
+any
+
+matrix
+
+G
+
+∈
+
+Fk×n
+q
+
+induces a probability distribution over Pr[P], implying that T q(k) ≤ Tq(k). Conversely, for any probability
+
+distribution in Pr[P], there exists a rational probability distribution that is arbitrarily close to it, and for
+
+large
+
+enough
+
+n,
+
+it
+
+can
+
+be
+
+realized
+
+via
+
+a
+
+matrix
+
+G
+
+∈
+
+Fk×n,
+q
+
+hence
+
+we
+
+have
+
+that
+
+T
+
+q (k)
+
+=
+
+Tq (k).
+
+4
+
+The study of the values of Tmax(G), Tq(n, k), Tq(k), and T (k) was initiated in [4]. It was shown that for several families of codes, such as the identity code, the simple parity code, and MDS codes, it holds
+that E[τi(G)] = k for every i ∈ [k], when G is a systematic generator matrix of these codes. In particular, the result for identity codes established that Tq(k, k) = k. However, determining Tq(n, k) for general parameters remains an open and intriguing question.
+Initial progress towards addressing this problem was made in [4], which introduced several code
+families whose random-access expectation is strictly below k. In particular, it was shown that T (k =
+2) ≤ 0.914 · 2, T (k = 3) ≤ 0.89 · 3 and for arbitrary k which is a multiple of 4, it holds that for large
+enough q: Tq(n = 2k, k) ≤ 0.95k. The authors of [4] also conjectured that their rate-1/2 codes have a random-access expectation that drops below 0.9456k as k → ∞. This conjecture was later re√solved in [19], and the precise asymptotic limit was established in [6], proving that limk→∞ k Tq(n=2k,k) ≤ 8 27 3π−18 . Moreover, [4] proved that for all positive integers a and k, it holds that ak T (ak) ≤ k T (k) , showing that the per-strand expectation does not increase when the message length is scaled. In addition, two lower bounds on Tq(n, k) were derived in [4]: Tq(n, k) ≥ n − n n(n−k) (Hn − Hn−k) and Tq(n, k) ≥ 2 k+1 .
+A significant challenge in the random access problem lies in the difficulty of directly computing Tmax(G). To address this, the authors of [18] provided a general formula for the expected number of reads required
+to recover the i-th information strand.
+
+Lemma
+
+1
+
+(see
+
+[18],
+
+Lemma
+
+1).
+
+For
+
+G
+
+∈
+
+Fk×n,
+q
+
+let
+
+αis(G) = |{S ⊆ [n] : |S| = s, ei ∈ ⟨gj : j ∈ S⟩},
+
+where gj represents the j-th column of G. Then, for every i ∈ [k], the expected value of τi(G) is given by:
+
+n−1 s
+αi (G)
+
+E[τi(G)] = nHn −
+
+n−1 .
+
+(2)
+
+s=1 s
+
+Using this result, it was derived that for various families of codes, e.g. Hamming, simplex, systematic MDS, Golay, Reed-Muller, the random access expectation is k. Then, in [19], by looking at the random access problem from a geometric point of view, the authors proposed a construction for the case of k = 3. Using the above formula, they demonstrated that their construction achieves a maximal random-access expectation upper bounded by 0.8822 · 3, improving the result of [4]. Later, the authors of [6] computed the exact expectation of this geometric construction and, with optimal parameters, obtained a random access expectation of about 0.881542 · 3.
+Despite these valuable contributions, the fundamental limits of the random access coverage depth problem are still not well understood. Even for the case of k = 2, the values of Tq(k) and T (k) had not been determined previously. In this work, we seek to deepen and extend the knowledge of the random access problem and provide new insights into the values of Tmax(G), Tq(n, k), Tq(k) and T (k).
+
+3 Optimal Random Access Expectation for Two Information Strands
+
+In this section, we determine the exact values of Tq(2) and T (2). To this end, we begin by analyzing the structure of the full-rank matrices that minimize Tq(2), and in the process, we adopt the following notation.
+
+Notation
+
+1.
+
+In
+
+this
+
+section,
+
+unless
+
+specified
+
+otherwise,
+
+G
+
+∈
+
+F2×n
+q
+
+is
+
+a
+
+matrix
+
+of
+
+full
+
+rank,
+
+and
+
+we
+
+let
+
+x1(G)
+
+and x2(G) denote the number of columns in G that are equal to e1 = (1, 0)T and e2 = (0, 1)T , respectively
+
+(recall that these vectors correspond to the information strands). Moreover, over Fq, there are exactly q − 1
+
+vectors
+
+in
+
+F2
+q
+
+that
+
+are
+
+distinct
+
+from
+
+the
+
+information
+
+strands
+
+and
+
+mutually
+
+non-collinear.
+
+Due
+
+to
+
+Remark
+
+1,
+
+we only need to consider such non-collinear columns for G. Denoting by β ∈ Fq \ {0} a primitive element of Fq, the q − 1 non-collinear vectors can be expressed as (1, βi)T for 0 ≤ i ≤ q − 2. For 0 ≤ i ≤ q − 2
+
+5
+
+let ai(G) denote the number of columns in G of the form (1, βi)T . The total number of columns in G is then given by x(G) ≜ x1(G) + x2(G) + i=0 q−2 ai(G). When the matrix G is clear from context, we omit specifying G in our notation and simply write x, x1, x2 and ai instead of x(G), x1(G), x2(G) and ai(G).
+
+In the next claim we express the expectations of τ1(G) and τ2(G) in terms of x1(G), x2(G) and the ai(G)’s for 0 ≤ i ≤ q − 2.
+
+Claim
+
+1.
+
+For
+
+a
+
+matrix
+
+G
+
+∈
+
+F2×n,
+q
+
+it
+
+holds
+
+that:
+
+x2 q−2 ai E[τ1(G)] = 1 + x − x2 i=0 + x − ai , (3)
+x1 q−2 ai E[τ2(G)] = 1 + x − x1 i=0 + x − ai . (4)
+
+Proof. We condition on the first draw. If the first draw yields a column of the form (0, 1)T , then, upon
+subsequently drawing a column of a different form, the first column can be recovered. Consequently, given that the first sample was (0, 1)T , τ1(G) has a geometric distribution with success probability (x − x2)/x. Analogous reasoning applies if the first draw corresponds to a column of the form (1, βi)T . Therefore, the
+expected waiting time E[τ1(G)] is given by
+
+x1 x2 x q−2 ai x E[τ1(G)] = x + x (1 + x − x2 i=0 ) + x (1 + x − ai )
+
+x2 q−2 ai
+
+=1+
+
++
+
+.
+
+x − x2 i=0 x − ai
+
+E[τ2(G)] can be computed in an analogous way.
+
+The following lemma shows that, in order to determine the value of Tq(2), one can assume x1 = x2.
+
+Lemma
+
+2.
+
+If
+
+G
+
+∈
+
+F2×n
+q
+
+is
+
+a
+
+matrix
+
+with
+
+x1(G)
+
+>
+
+x2(G),
+
+then
+
+there
+
+exists
+
+a
+
+matrix
+
+G′
+
+∈
+
+F2×2n
+q
+
+with
+
+Tmax(G′) < Tmax(G) and x1(G′) = x2(G′).
+
+Proof. Denote x1 = x1(G), x2 = x2(G), x = x(G), ai = ai(G) for 0 ≤ i ≤ q − 2, and assume that x1 > x2. From Equation (3), we have
+
+x1 q−2 ai Tmax(G) = E[τ2(G)] = 1 + x − x1 i=0 + x − ai .
+
+Now,
+
+consider
+
+the
+
+concatenated
+
+matrix
+
+G′
+
+=
+
+G
+
+◦
+
+G
+
+∈
+
+F2×2n,
+q
+
+where
+
+G
+
+is
+
+a
+
+modified
+
+version
+
+of
+
+G,
+
+in
+
+which
+
+each column of the form (1, 0)T is replaced by (0, 1)T , and vice versa.
+
+First, it is clear from the construction of G′, that x1(G′) = x2(G′). In addition, we have that:
+
+Tmax(G′) = 1 + x1 + x2 q−2 + 2ai 2x − x1 − x2 i=0 2x − 2ai
+
+x1 + x2
+
+q−2 ai
+
+=1+
+
++
+
+.
+
+2x − x1 − x2 i=0 x − ai
+
+Since x1 > x2, it follows that and thus Tmax(G′) < Tmax(G).
+
+x1 + x2 < x1 , 2x − x1 − x2 x − x1
+
+6
+
+The next Lemma is the analogs of Lemma 2 for the a′is.
+
+Lemma
+
+3.
+
+If
+
+G
+
+∈
+
+F2×n
+q
+
+is
+
+a
+
+matrix
+
+with
+
+ai
+
+<
+
+aj
+
+for
+
+some
+
+i, j
+
+∈
+
+{0, 1, . . . , q
+
+− 2},
+
+then
+
+there
+
+exists
+
+a
+
+matrix
+
+G′
+
+∈
+
+F2×2n
+q
+
+with
+
+Tmax(G′)
+
+<
+
+Tmax(G).
+
+Proof.
+
+Similarly
+
+to
+
+the
+
+proof
+
+of
+
+Lemma
+
+2,
+
+define
+
+the
+
+matrix
+
+G′
+
+=
+
+G
+
+◦
+
+G
+
+∈
+
+F2×2n,
+q
+
+where
+
+G
+
+is
+
+a
+
+modified
+
+version of G, in which each column of the form (1, αi)T is replaced by (1, αj)T , and vice versa. Then we
+
+have
+
+Tmax(G′) − Tmax(G) = 2ai + 2aj − ai − aj = x(−ai2 − aj2 + 2aiaj). 2x − ai − aj x − ai x − aj
+
+Thus, since ai̸ = aj, we have that Tmax(G′) − Tmax(G) < 0.
+
+Note that, both Lemma 2 and Lemma 3 reduce not only the maximum random-access expectation but also the average. Specifically, in both lemmas it holds that 2 E[τ1(G′)+E[τ2(G′)]] ≤ 2 E[τ1(G)+E[τ2(G)]] .
+Now, by Lemmas 2 and 3, to determine the value of Tq(2), it is sufficient to consider matrices G, for
+which x1 = x2 and ai = aj for all i, j ∈ {0, . . . , q − 2}. Writing x1 = x2, a := ai, and x = 2x1 + (q − 1)a,
+Equation (3) simplifies to
+
+Tmax(G) = E[τ1(G)] = 1 + x1 + (q − 1)a . (5) x1 + (q − 1)a 2x1 + (q − 2)a
+
+The next theorem leverages this formula to determine the exact value of Tq(2). Theorem 1. We have that Tq(2) = 1 + 2q2−q( 2 √√2+1)−2+√√2 .
+q (1+ 2)−q(2+ 2)
+
+Proof. We begin by finding the optimal value of a as a function of x1. Taking the derivative of Equation (5) with respect to a and setting the derivative to zero yields the condition
+
+x1(q − 1)
+
+(q − 1)(2x1 + (q − 2)a) − (q − 1)(q − 2)a
+
+−
+
+2+
+
+2
+
+= 0.
+
+(6)
+
+(x1 + (q − 1)a)
+
+(2x1 + (q − 2)a)
+
+Solving Equation (6),we find that the optimal value of a is given by √
+a∗ = q22q − 2 − 2 x1. (7)
+
+This choice indeed minimizes the expression in Equation (5), since the the derivative is negative immediately before a∗ and positive immediately after it. Although a∗ is not generally an integer, its continuous dependence on x1, allows us to select x1 so that a∗ can be made arbitrarily close to an integer.
+Substituting a∗ from Equation (7) into Equation (5) yields
+
+q2 − 2
+
+q−1
+
+Tq(2) = 1 + 2
+
+√
+
++ 2(q2−2)
+
+q − 2 + (q − 1)( 2q − 2) √ + q − 2
+
+√ 2q−2 √
+2
+
+q2 − 2
+
+2q − q(2 + 2) + 2
+
+=1+
+
+√
+
+√+
+
+√
+
+√
+
+q2(1 + 2) − q(2 + 2) q2(2 + 2) − q(2 + 2 2)
+
+q2 − 2
+
+q2 − q(√2 + 1) + √2
+
+=1+
+
+√
+
+√+ √
+
+√
+
+q2(1 + 2) − q(2 + 2) q2( 2 + 1) − q( 2 + 2)
+
+2q2 − q(√2 + 1) − 2 + √2
+
+=1+
+
+√
+
+√.
+
+q2(1 + 2) − q(2 + 2)
+
+We include a plot (see Figure 1) to show what the random access expectation from Theorem 1 is for various values of q. Letting q → ∞ gives the following corollary, which confirms the optimality of the construction in [4, Theorem 12].
+
+Corollary
+
+1.
+
+It
+
+holds
+
+that
+
+T (2)
+
+=
+
+lim infq→∞ Tq(2)
+
+=
+
+1+
+
+√2 2+1
+
+≈
+
+0.914 · 2.
+
+7
+
+0.96 0.95
+
+Tq (2)/2
+
+0.94
+
+0.93
+
+0.92
+
+0.91
+
+2
+
+20
+
+40
+
+60
+
+80
+
+100
+
+120
+
+140 157
+
+q
+
+Figure 1: Normalized (by k = 2) random access expectation Tq(2) from Theorem 1 and various prime powers q.
+
+4 Record-Low Random-Access Expectation
+
+In this section, we will construct a rank-k matrix, which we will denote by Gk, with a random access expectation that improves upon all previously known results for all k ≥ 4. This construction is a
+generalization of the construction presented in [19], which was specifically given for k = 3. In the
+construction, all columns of the matrix Gk are of weight 1 or 2. Accordingly, the columns of Gk can be naturally interpreted as representing the vertices and edges
+of Kk, the complete graph on k vertices in the following way: If we denote by Vi, i ∈ [k] the vertices of Kk, then, for i ∈ [k], the set of columns of weight 1 with support i correspond to the vertex Vi, and for i, j ∈ [k] with i̸ = j, the set of columns of weight 2 with support i, j correspond to the edge between Vi and Vj. This perspective will prove useful in Section 4.2, where we analyze the random access expectation of the proposed construction.
+In Section 4.1, we present the formal construction of Gk, but first we introduce an additional notation and definition. For i, j ∈ [k], i̸ = j, let Ei,j denote the set of columns of weight 2 with support {i, j} in Gk. Our objective is to ensure that Gk satisfies a property we call recovery completeness, which we formally define below.
+
+Definition
+
+1.
+
+A
+
+rank-k
+
+matrix
+
+G
+
+∈
+
+Fk×n
+q
+
+is
+
+called
+
+recovery
+
+complete
+
+if
+
+the
+
+following
+
+conditions
+
+hold:
+
+1. For any i, j ∈ [k], given two distinct columns g, g′ ∈ Ei,j, it is possible to recover the basis vectors ei and ej, i.e., {ei, ej} ⊆ ⟨g, g′⟩.
+
+2. Suppose we collect one column each from Ej1,j2, Ej2,j3, . . . , Ejm,j1 so all the ji’s are different and the edges {j1, j2}, . . . , {jm, j1} form a cycle in Kk of length m ≤ k . Then, it is possible to recover the basis vectors corresponding to the indices j1, . . . , jm.
+
+As we will show later in Secion 4.2, recovery complete matrices have a good random access expectation. But first, we construct such matrices in the next section.
+
+4.1 Construction of Recovery Complete Matrices
+We begin by revisiting the case where k = 3. While a construction for this case, based on a geometric viewpoint, was presented in [19], the approach taken here is designed so that it can be applied to a more general framework. Our matrices for the case where k = 3 will have the following form:
+
+8
+
+
+
+1 0 0 1 1 ··· 1 1
+
+1 ··· 1
+
+0
+
+ G3(x) =  0
+
+1
+
+0
+
+βi1
+
+βi2
+
+···
+
+βix
+
+0
+
+0 ··· 0
+
+1
+
+ 0 ··· 0
+ 1 · · · 1  (8)
+
+0 0 1 0 0 · · · 0 βix+1 βix+2 · · · βi2x βi2x+1 βi2x+2 · · · βi3x
+
+E1,2
+
+E1,3
+
+E2,3
+
+where G3(x) ∈ Fq3×(3+3x), β is a primitive element of Fq and all the ij’s are different. Our objective is to show that for large enough q, we can find {i1, . . . , i3x} ⊆ {0, . . . , q − 2} such that
+G3(x) is recovery complete, with each Ei,j containing x columns. To simplify, we assume Fq is a field of characteristic 2, allowing us to disregard signs.
+
+Claim 2. Let {i1, . . . , i3x} ⊆ {0, . . . , q − 2} be a set of distinct integers such that for all distinct s, r, ℓ ∈ {i1, . . . , i3x}, we have
+s̸ ≡ r + ℓ mod (q − 1).
+Then, the matrix G3(x), as described in (8), is recovery complete.
+
+Proof. To verify the first recovery completeness property, we check that any two columns in Ei,j are linearly independent. For any two columns retrieved from Ei,j, the corresponding submatrix formed by their non-zero rows has the form:
+
+11 βr βℓ
+
+for some r, ℓ ∈ {i1, . . . , i3x}. Since the determinant of this matrix is non-zero whenever r̸ ≡ ℓ mod (q − 1), and we assumed that all the powers of β showing up in G3(x) are different and in {0, . . . , q − 2}, the first property of recovery completeness trivially follows.
+
+For the second property of recovery completeness, consider a matrix formed by selecting one column
+
+each from E1,2, E1,3, and E2,3. Note that such a matrix has the following form (up to permutation on the indices):
+
+
+
+
+
+101
+
+r
+
+
+
+β 1 0  .
+
+0 βℓ βs
+
+The determinant of this matrix is βs + βr+ℓ, therefore, to ensure this determinant is non-zero, it suffices to ensure that βs̸ = βr+ℓ or equivalently (as Fq is a field of characteristic 2) that
+
+s̸ ≡ r + ℓ mod (q − 1).
+
+(9)
+
+By the assumptions in the claim, the condition in (9) holds.
+
+The requirement in (9) is identical to the construction of sum-free sets [13, 17]; A sum-free set S is
+
+a set for which there are no solutions to the equation r + ℓ = s with r, ℓ, s ∈ S. For the setup where
+
+the sum-free set is defined over an abelian group of order n (in our case n = q − 1), it is known that if
+
+n̸ ≡ 0 mod 2 (as is the case here, since q is assumed to be a power of 2), then there exists a sum-free set
+
+of size at least n(1/3 − 13n ).
+
+Let S ⊆ {0, . . . , q − 2} be a sum-free set of size 3x. Setting the powers of β in E1,2, E1,3, and E2,3 to
+
+be
+
+equal
+
+to
+
+the
+
+elements
+
+of
+
+S,
+
+yields
+
+the
+
+desired
+
+result.
+
+Although
+
+the
+
+requirement
+
+x
+
+≤
+
+q−1 2
+
+in
+
+[19],
+
+which
+
+is optimal, is superior to ours, our construction still ensures q = O(x), and can be naturally extended to
+
+larger values of k > 3, as demonstrated in Construction 1.
+
+9
+
+Construction
+
+1.
+
+Let
+
+S
+
+be
+
+a
+
+set
+
+of
+
+size
+
+at
+
+least
+
+x
+
+k 2
+
+with the following property: for any k′ ≤ k distinct
+
+elements i1, i2, . . . , ik′ ∈ S (i.e., ij̸ = ij′ for j̸ = j′), the following holds:
+
+ℓ1i1 + ℓ2i2 + · · · + ℓk′ik′̸ ≡ 0 mod (q − 1),
+
+(10)
+
+where ℓi ∈ {−1, 1} for all i ∈ [k′], with at least one ℓi positive and another negative. The generator matrix for our code is then given by:
+
+Gk(x) = Ik E1,2 E1,3 · · · E1,k E2,3 · · · E2,k · · · Ek−1,k
+
+(11)
+
+where there are
+
+k 2
+
+sub-matrices Ei,j
+
+∈
+
+Fk×x,
+q
+
+each
+
+corresponding
+
+to
+
+some
+
+i, j
+
+∈ [k] with i̸ = j.
+
+Each
+
+submatrix Ei,j has the following properties:
+
+1. |Ei,j| = x,
+
+2. the support of each column in Ei,j is {i, j},
+
+3. the leading coefficient of each column in Ei,j is 1,
+
+4. the second coefficient in each column of Ei,j is a power of a fixed primitive element β, where the powers of β in E1,2 are the first x elements of S, the powers of β in E1,3 are the next x elements of S, and so on.
+
+Construction 1 relies on the existence of so-called Bk−1 sequences over Zq−1, which are sequences satisfying the properties given in the following theorem. Note that we restate the theorem in the language
+of this paper.
+
+Theorem 2 (see [7, Theorem 2]). Let q = 2tk for some t ≥ 1. Then, there exist 2t + 1 integers j0 = 0, j1 = 1, j2, . . . , j2t+1 ≤ q − 2 such that the sums
+
+ji1 + · · · + jik−1 (0 ≤ i1 ≤ · · · ≤ ik−1 ≤ 2t)
+
+are all different mod q − 1.
+
+Lemma
+
+4.
+
+Let
+
+q
+
+=
+
+2tk ,
+
+where
+
+t
+
+=
+
+⌈log2(x
+
+k 2
+
+− 1)⌉.
+
+Then, there exists a set S as described in
+
+Construction 1, and the generator matrix Gk(x) in (11) is recovery complete.
+
+Proof. We begin by constructing a set S as described in Construction 1. Let t be the smallest integer
+
+such
+
+that
+
+x
+
+k 2
+
+≤ 2t + 1. From Theorem 2 there exists a Bk−1 sequence over Zq−1 of size 2t + 1 whenever
+
+q
+
+=
+
+2tk .
+
+We
+
+can
+
+then
+
+choose
+
+a
+
+subset
+
+S
+
+of
+
+this
+
+sequence
+
+of
+
+size
+
+x
+
+k 2
+
+with 0 ∈ S.
+
+Assume toward contradiction, that there exist k′ different elements {i1, . . . , ik′} ∈ S for which
+
+Equation (10) holds with equality. We can then split the sum among the terms corresponding to positive
+
+ℓi’s, and negative ℓi’s, respectively, resulting in two different sums of (at most) k − 1 terms which are equal
+
+mod q − 1. As 0 ∈ S, we can pad both sums with zeroes to reach exactly k − 1 terms. This contradicts
+
+the assumption that S is a Bk−1 sequence over Zq−1. We now show that Gk(x) is recovery complete. The fact that two distinct columns from Ei,j are
+
+linearly independent follows from the same reasoning as in the case of k = 3.
+
+To prove the second condition of recovery completeness, consider the scenario where we draw one
+
+column each from Ei1,i2, Ei2,i3, . . . , Eim,i1, and where {i1, i2}, {i2, i3}, . . ., {im, i1} is a cycle of length
+
+m ≤ k. To satisfy the second property, we have to show that the matrix made of the corresponding
+
+columns of Gk(x) is full rank, i.e., has rank m. In order to do so, note that we can delete all 0-rows, and
+
+permute rows in a suitable way, so that we end up with a matrix of the following form:
+
+10
+
+ 1 0 0 ··· 0 1 
+
+βi1 
+
+ai2
+
+0
+
+···
+
+0
+
+0
+
+ 
+
+ 0 bi2 ai3 · · · 0 0 
+
+ 0 0 bi3 · · · 0
+
+0 ,
+
+(12)
+
+
+
+
+
+
+
+..
+
+
+
+
+
+.
+
+
+
+
+
+
+
+ 0 0 0 · · · aim−1 0 
+
+0 0 0 · · · bim−1 βim
+
+where in every column 1 < j < m, {aij , bij } = {1, βij }, i.e., one of the non-zero entries is 1 and the other is a power of β of the form βij , where ij ∈ S. Since our underlying field has characteristic 2, the
+determinant of this matrix is given by:
+
+m−1
+
+m−1
+
+βim
+
+aij + βi1
+
+bij .
+
+j=2
+
+j=2
+
+Let T ⊆ {2, 3, . . . , m − 1} denote the subset such that aij = 1 for every j ∈ T , and aij = βij for every j ∈/ T . Then the determinant becomes:
+
+βim+ j∈/T ij + βi1+ j∈T ij .
+
+To ensure that this expression is nonzero, it suffices to require:
+
+im + ij̸ ≡ i1 + ij mod (q − 1),
+
+j∈/T
+
+j∈T
+
+where all ij are distinct. This condition follows directly from equation (10), which is satisfied by the set S. Therefore, the matrix in (12) has full rank, completing the proof that the generator matrix Gk(x) from (11) is recovery complete.
+
+In the construction described thus far, each information strand (i.e., column of weight 1) appears
+exactly once in Gk(x). However, by repeating these columns multiple times, we can reduce the random access expectation. Importantly, such repetition does not affect the recovery completeness of the matrix.
+Henceforth, let Gk(x, y) denote the matrix obtained from Gk(x) by appending y − 1 copies of the identity matrix Ik to Gk(x), resulting in a matrix with y copies of each column of weight 1.
+In the next section, we will evaluate the asymptotic random access expectation of Gk(x, y) as x, y → ∞, which will enable us to derive an upper bound on T (k).
+
+4.2 The Random Access Expectation of the Construction
+Before analyzing the random access expectation of Gk(x, y), we will find it useful to interpret the recovery process as one that is performed over the complete graph Kk (see the beginning of Section 4) rather than over the columns of the matrix Gk(x, y). More precisely, for each collected column g from Gk(x, y), one of the following corresponding events occurs in Kk:
+1. If the column g has weight 1 with support j, then we have collected the vertex labeled Vj in the graph Kk.
+2. If the column g has weight 2 with support {j1, j2}, then we have collected the edge Ej1,j2 in Kk.
+For shorthand, we denote by T the multiset of collected vertices and edges from Kk.
+
+11
+
+E1,2 𝑥
+V2 𝑦
+
+V1 𝑦
+E2,3 𝑥
+
+E1,3 𝑥
+V3 𝑦
+
+E1,2 𝑥
+V2 𝑦
+
+V1 𝑦
+E2,3 𝑥
+
+E1,3 𝑥
+V3 𝑦
+
+E1,2 𝑥
+V2 𝑦
+
+V1 𝑦
+E2,3 𝑥
+
+E1,3 𝑥
+V3 𝑦
+
+E1,2 𝑥
+V2 𝑦
+
+V1 𝑦
+E2,3 𝑥
+
+E1,3 𝑥
+V3 𝑦
+
+E1,2 𝑥
+V2 𝑦
+
+V1 𝑦
+E2,3 𝑥
+
+E1,3 𝑥
+V3 𝑦
+
+E1,2 𝑥
+V2 𝑦
+
+V1 𝑦
+E2,3 𝑥
+
+E1,3 𝑥
+V3 𝑦
+
+Figure 2: Recovery sets over K3 for information strand 1.
+Example 2. For the case of k = 3, the top-left graph in Figure 2 illustrates the scenario where a column with a single 1 in the first coordinate is collected, corresponding to T = {V1}. The bottom-left graph represents the event where three columns are collected: one with support {1, 2}, another with support {2, 3}, and the third with support {1, 3}, resulting in T = {E1,2, E2,3, E1,3}.
+For convenience, we will refer to the scenario where a vertex is collected (i.e., where Vj ∈ T ) as a cycle of length 1, and when an edge is collected twice (when the two columns representing this edge are not collinear) as a cycle of length 2. Using this interpretation, we can now state precise conditions under which any information strand in Gk(x, y), or equivalently, any vertex of Kk, can be recovered.
+Claim 3. The information strand corresponding to the vertex Vi ∈ Kk can be recovered if and only if Vi belongs to a connected component in T that contains a cycle.
+Proof. Assume we want to recover the vertex Vi. By the recovery-completeness property, every vertex on the cycle is recoverable. Let P be a path in T from Vi to the cycle, and let u be the last vertex of P that lies on the cycle. Using u and the edge of P incident to u, we can recover the preceding vertex on P . Repeating this backtracking step recovers each earlier vertex along P until we recover Vi.
+Conversely, if Vi does not belong to a connected component of T that contains a cycle, then it cannot be recovered.
+Note that in the previous claim, we say that Vi and Vj belong to the same connected component if there exists a path from Vi to Vj that traverses only edges contained in the multiset T . It is straightforward to verify that for each of the 6 scenarios depicted in Figure 2, V1 belongs to a connected component with at least one cycle and similarly for Figure 3. Note that the scenarios in Figure 3 are not all of the possibilities for recovering V1 in K4.
+For general values of k, x, and y, explicitly computing Tmax(Gk(x, y)) is quite challenging. However, in [19], the authors managed to derive an upper bound on limx→∞ Tmax(G3(x, x)), which at the time gave the best upper bound on T (3). Subsequently, [6] determined the exact limit of limx→∞ Tmax(G3(x, αx)), therefore improving the result of [19]. As [6] was published after the first draft of this paper appeared online, we include in the next subsection our own improved upper bound on limx→∞ Tmax(G3(x, αx)) (which sharpened [19]) and, for completeness, we also summarize the results of [6].
+12
+
+V1 𝑦
+E1,4 𝑥
+
+E1,2 𝑥
+
+E1,3 𝑥
+
+E2,4 𝑥
+
+V4 𝑦
+V1 𝑦
+E1,4 𝑥
+
+E3,4 𝑥
+
+E1,2 𝑥
+
+E1,3 𝑥
+
+E2,4 𝑥
+
+V4
+
+𝑦
+
+E3,4
+
+𝑥
+
+V2 𝑦
+E2,3 𝑥
+V3 𝑦
+V2 𝑦
+E2,3 𝑥
+V3 𝑦
+
+V1 𝑦
+E1,4 𝑥
+
+E1,2 𝑥
+
+E1,3 𝑥
+
+E2,4 𝑥
+
+V4
+
+𝑦
+
+E3,4
+
+𝑥
+
+V1 𝑦
+E1,4 𝑥
+
+E1,2 𝑥
+
+E1,3 𝑥
+
+E2,4 𝑥
+
+V4
+
+𝑦
+
+E3,4
+
+𝑥
+
+V2 𝑦
+E2,3 𝑥
+V3 𝑦
+V2 𝑦
+E2,3 𝑥
+V3 𝑦
+
+V1 𝑦
+E1,4 𝑥
+
+E1,2 𝑥
+
+E1,3 𝑥
+
+E2,4 𝑥
+
+V2 𝑦
+E2,3 𝑥
+
+V4
+
+V3
+
+𝑦
+
+E3,4
+
+𝑦
+
+𝑥
+
+V1 𝑦
+E1,4 𝑥
+
+E1,2 𝑥
+
+E1,3 𝑥
+
+E2,4 𝑥
+
+V2 𝑦
+E2,3 𝑥
+
+V4
+
+V3
+
+𝑦
+
+E3,4
+
+𝑦
+
+𝑥
+
+Figure 3: Recovery sets over K4 for information strand 1.
+
+4.2.1 Three Information Strands
+
+In [19], the authors presented a construction of G3(x, y) based on a geometric approach. They analyzed the asymptotic behavior of the random access expectation for the case in which the multiplicity of the information strands equals that of the strands per edge, (i.e., y = x). In this setting, they established an upper bound of 0.8822 · 3 on the random access expectation. However, by allowing the multiplicity to scale proportionally with x, i.e., y = αx, a strictly smaller expectation can be achieved. Our analysis, which follow the same steps as in [19], shows this improvement and is proven in Appendix A.
+Lemma 5. It holds that limx→∞ Tmax(G3(x, αx)) ≤ 3 − 3+3α α − 9(1+α)2 2+10α+5α2 + 9(1+α)2(2+α) (1+2α)2(1+2α) + 9(1+α)2(3+2α)2 2α2(9+7α) .
+A numerical optimization shows that the minimum of this expression is attained at approximately α = 0.834. Substituting this value into Theorem 5 yields the following corollary, which slightly improves the result from [19].
+
+Corollary 2. Tmax(G3(x, 0.834x)) ≤ 2.645 = 0.88166 · 3.
+
+In a recent paper [6], the authors managed to evaluate the exact expression of the expectation and proved that
+
+153 + 543α + 805α2 + 611α3 + 234α4 + 36α5
+
+lim Tmax(G3(x, αx)) =
+
+2
+
+2
+
+.
+
+x→∞
+
+3(1 + α) (2 + α)(3 + 2α)
+
+Their numerical optimization showed that the optimal value of α is α∗ ≈ 0.833968 and for that value limx→∞ Tmax(G3(x, α∗x)) ≈ 0.881542 · 3.
+
+4.2.2 Four Information Strands
+In this subsection, we obtain a closed form expression to the value of Tmax(G4(x, y)) using Lemma 1. To apply Lemma 1, we first compute the values of αis(G4(x, y)) for all s ∈ [6x + 4y − 1] and i ∈ [k], as established in the next lemma.
+Lemma 6. For all i ∈ [k] we have
+(i) αi1(G4(x, y)) = y;
+
+13
+
+(ii)
+
+α
+
+2 i
+
+(
+
+G4
+
+(
+
+x,
+
+y
+
+))
+
+=
+
+3(
+
+x 2
+
++ x · y) +
+
+y 2
+
++ y(6x + 3y);
+
+(iii) αi3(G4(x, y)) = 3 3y) + 3y ;
+
+3 3x+2y − 3 x+2y − 2x 2y
+
+− 3( x3 + x2 y + x y2 ) + 3x(xy + x2 ) + y 6x+3y 2 + y2 (6x +
+
+s
+
+6x+4y
+
+3x+3y
+
+x+2y
+
+2y
+
+2y
+
+(iv) αi (G4(x, y)) = s − s − 3x s−1 − 3x s−2 −6x s−2
+
+for 4 ≤ s ≤ 3x + 3y;
+
+(v) αis(G4(x, y)) = 6x+4y s for 3x + 3y + 1 ≤ s ≤ 6x + 4y − 1.
+
+Proof. Suppose we want to recover e1. Recall that Ei,j denotes all the columns that lie in ⟨ei, ej⟩ \ {ei, ej}.
+
+(i) is easy to see.
+
+In order to prove (ii), we count the number of 2-sets that contain e1 in their span. If neither of the
+
+two columns is e1, then in order to recover e1, the 2-set must span an edge of the form E1,j, and there are
+
+3( 2x
+
++ x · y) such 2-sets. Moreover, there are a total of
+
+y 2
+
++ y(6x + 3y) 2-sets that contain e1.
+
+For (iii), we start by counting the 3-sets that do not contain e1. Consider a 3-set which lies in the span
+
+of ⟨e1, ej, ej′⟩ for some j, j′ ∈ {2, 3, 4}. The only such 3-sets that do not recover e1 are: a) those where all
+
+columns lie in Ej,j′, there are
+
+x+2y 3
+
+such 3-sets, and b) those where one column lies in E1,j and there are
+
+two
+
+copies
+
+of
+
+ej′ ,
+
+there
+
+are
+
+2x
+
+y 2
+
+such 3-sets. Note that in this way, every such 3-set which lies in ⟨e1, ej⟩
+
+was counted twice. For example if j = 2, then the 3-sets contained in E1,2 ∪ {e2} were counted as part of
+
+the 3-sets in ⟨e1, e2, e3⟩ but also as part of the 3-sets in ⟨e1, e2, e4⟩. There are
+
+x 3
+
++
+
+2x y + x 2y
+
+such sets.
+
+The remaining 3-sets that recover e1 but do not contain e1 are the sets where one column lies in Ei,i′
+
+for i, i′̸ = 1, and the other two columns lie in ⟨e1, ej⟩ \ {e1}, for j̸ = i, i′, there are 3x(xy +
+
+x 2
+
+) such 3-sets.
+
+Finally,
+
+we
+
+add
+
+the
+
+number
+
+of
+
+3-sets
+
+which
+
+contain
+
+e1,
+
+which
+
+is
+
+y
+
+6x+3y 2
+
++
+
+y 2
+
+(6x + 3y) +
+
+3y .
+
+(iv) We count the number of s-sets that do not recover e1. If the first coordinate in all the columns
+
+of the s-set is 0, then it does not recover e1. There are
+
+3x+3y s
+
+such sets. The other cases are: a) when
+
+there is one column from E1,i for some i ∈ {2, 3, 4}, and the other s − 1 columns must be contained in
+
+ej
+
+∪ ej′
+
+∪ Ej,j′
+
+where
+
+j, j′
+
+∈/
+
+{1, i},
+
+there
+
+are
+
+3x
+
+x+2y s−1
+
+such sets, b) when there is one column from E1,i,
+
+another
+
+column
+
+from
+
+E1,i′
+
+(i
+
+̸=
+
+i′)
+
+and
+
+s−2
+
+copies
+
+of
+
+ej
+
+(j
+
+̸=
+
+i, i′),
+
+there
+
+are
+
+3x2
+
+y s−2
+
+such s-sets, and the
+
+last one c) then there is one column from E1,i, another column from Ei, i′ and s − 2 copies of ei′′, there
+
+are 6x2 y s−2 such s-sets.
+
+From the analysis of (iv), it is easy to verify that any s-set for s ≥ 3x + 3y + 1 will recover e1.
+
+All of the previous computations did not depend on e1, and thus we conclude that they are the same
+
+for all ei, i ∈ [k].
+
+Although we have closed-form expressions for αis(G4(x, y)) for all s ∈ [6x + 4y − 1] and i ∈ [k], and therefore an explicit expression for Tmax(G4(x, y)) (see Lemma 1), computing its exact value remains challenging. Nevertheless, using the computer algebra system magma, we obtain the plot shown in Figure 4,
+along with the result presented in Proposition 1.
+
+Proposition 1. We have T (4) ≤ 0.863814 · 4.
+
+Thus far, we have studied the random access expectation of our construction for k = 3 and k = 4, in the next subsection, we extend the analysis to general k, using the complete graph setup.
+
+4.2.3 The Asymptotic Expectation for General k
+As observed in Lemma 6, explicitly calculating the α’s can be very challenging, especially when k increases. Therefore, in this section, we derive a closed-form expression for the asymptotic random access expectation of Construction 1 (i.e., when the number of columns goes to infinity), for every k. To achieve this, we look at the problem from a graph viewpoint and apply Claim 3 to evaluate the random access expectation.
+
+14
+
+x=5
+
+x = 10
+
+0.92
+
+x = 100
+
+x = 1000
+
+0.9
+
+0.88
+
+0.86
+
+0
+
+0.2 0.4 0.6 0.8
+
+1
+
+1.2 1.4 1.6 1.8
+
+2
+
+Ratio α = y/x
+
+Figure 4: Normalized (by k = 4) random access expectation Tmax(G4(x, y)) for various x and ratios α = y/x.
+
+Assume we collect either edges or vertices from the graph Kk. Each edge is collected with probability
+
+p=
+
+x
+k
+
+, and each vertex with probability P =
+
+y
+k
+
+. The random access expectation of the first
+
+ky+(2)x
+
+ky+(2)x
+
+strand is then:
+
+∞
+
+E[τ1] = 1 + (1 − P ) + Pr (τ1 > r) .
+
+(13)
+
+r=2
+
+The key assumption that allows us to compute the asymptotic expectation is the following observation.
+
+Observation 1. As we are interested in the asymptotic behavior of the random access expectation, we can assume that the same copy of an edge cannot be collected twice. This assumption is justified because, by taking x to infinity, we can make the probability of collecting the same copy twice arbitrarily small.
+
+Next, we decompose the last term in Equation (13) into disjoint cases. For that purpose, let Hr denote the multi-set of components from Kk collected at round r. Then, vertex 1 (or information strand 1) cannot be recovered at round r ≥ 2 only if one of the following conditions holds: (i) Hr does not contain any components that involve vertex 1, or (ii) Vertex 1 belongs to a tree containing ℓ + 1 ≤ k vertices.
+In the next lemma, we calculate the expectation of each of the cases.
+
+Theorem 3. Under the assumption that the same copy of an edge cannot be collected twice, we have:
+
+(1 − (k − 1)p − P )2 E ( Case i ) = (k − 1)p + P ,
+v(2 − v) k−1 E ( Case ii ) = (k − 1)p (1 − v) ℓ=2 2 +
+
+k−1 ℓ
+
+(ℓ + 1)ℓ−1ℓ!pℓ
+
+1 ℓ+1 ,
+
+(1 − u)
+
+where v =
+
+k−2 2
+
+p + (k − 2)P
+
+and
+
+u=
+
+k−ℓ−1 2 p + (k − ℓ − 1)P .
+
+15
+
+In particular, it holds that:
+
+T (k) ≤ min 1 + (1 − P ) + E ( Case i ) + E ( Case ii ) .
+
+(14)
+
+p,P :
+
+kP +(k2)p=1
+
+Proof. We start with the first event:
+
+∞
+E ( Case i ) = (1 − (k − 1)p − P )r
+
+r=2
+
+(1 − (k − 1)p − P )2
+
+=
+
+.
+
+(k − 1)p + P
+
+For every r ≥ 2, this represents the probability that we don’t collect the first vertex and that no edges which are collected are adjacent to the first vertex. Since there are k − 1 edges that are adjacent to vertex 1 in the graph Kk, the result follows.
+For the second term:
+
+∞ min{k−1,r} E ( Case ii ) = k − 1 (ℓ + 1)ℓ−1 ℓ! r pℓ k − ℓ − 1 r−ℓ p + (k − ℓ − 1)P , (15)
+
+r=2 ℓ=1 ℓ
+
+ℓ
+
+2
+
+this addresses the scenario where vertex 1 has not been collected and where vertex 1 belongs to a tree
+
+containing ℓ + 1 ≤ k vertices, which means that the tree has at most ℓ ≤ k − 1 edges. Since the number of
+
+draws is r, we must also have that ℓ ≤ r. In the expression, we partition the collected components in Hr
+
+into two disjoint multi-sets:
+
+(a) The first multi-set contains the vertex 1 and, by assumption, forms a tree on ℓ + 1 vertices.
+
+(b) The second multi-set contains components which are not connected to the tree in the first set.
+
+We begin by analyzing the number of ways to select the first multiset. There are
+
+k−1 ℓ
+
+ways to choose
+
+ℓ additional vertices from the remaining k − 1 (excluding vertex 1), to form a group of ℓ + 1 vertices
+
+containing vertex 1. By Cayley’s formula, there are (ℓ + 1)ℓ−1 distinct trees that can be generated given
+
+ℓ + 1 vertices. Each of these trees has ℓ edges, which may be collected in (ℓ)! different orders. Since each
+
+edge is collected independently with probability p, this gives the contribution of the pℓ term.
+
+For the second multiset, consider the k − ℓ − 1 not included in the first tree. Among these, there are
+
+k−ℓ−1 2
+
+possible edges, and each vertex can also be collected independently. Therefore, the contribution
+
+from these components over the remaining r − ℓ rounds is: 2 k−ℓ−1 p + (k − ℓ − 1)P r−ℓ. Note that when
+
+ℓ = k − 1, this term vanishes, as there are no remaining vertices.
+
+Next, we get rid of the infinite sum in equation (15). For shorthand let
+
+. k−ℓ−1
+
+u=
+
+p + (k − ℓ − 1)P,
+
+2
+
+. k−2
+
+v=
+
+p + (k − 2)P .
+
+2
+
+Clearly, |u|, |v| < 1. Then, by reorganizing terms, we have
+
+∞ min{k−1,r} E ( Case ii ) = k − 1 (ℓ + 1)ℓ−1 ℓ! r pℓ r=2 ℓ=1 ℓ ℓ
+
+k − ℓ − 1 r−ℓ p + (k − ℓ − 1)P
+2
+
+∞
+= (k − 1)rp
+r=2
+
+k − 2 r−1 ∞ min{k−1,r} p + (k − 2)P + k − 1 (ℓ + 1)ℓ−1 ℓ! r pℓur−ℓ 2 r=2 ℓ=2 ℓ ℓ
+
+16
+
+as desired.
+
+v(2 − v) ∞ min{k−1,r} k − 1
+
+ℓ−1 r ℓ r−ℓ
+
+= (k − 1)p
+
+2+
+
+(ℓ + 1) ℓ! p u
+
+(1 − v) r=2 ℓ=2
+
+ℓ
+
+ℓ
+
+v(2 − v) k−1 k − 1
+
+∞ ℓ−1 ℓ
+
+= (k − 1)p
+
+2+
+
+(ℓ + 1) ℓ!p
+
+r ur−ℓ
+
+(1 − v) ℓ=2 ℓ
+
+r=ℓ ℓ
+
+v(2 − v) k−1 = (k − 1)p (1 − v) ℓ=2 2 +
+
+k−1 ℓ
+
+(ℓ + 1)ℓ−1ℓ!pℓ
+
+1 ℓ+1 ,
+
+(1 − u)
+
+Setting k = 4 and α = 0.95 (the value of α = y/x that we used in Proposition 1) in Theorem 3 gives the upper bound T (4) ≤ 0.86375 · 4. This bound is slightly stronger than the bound in Proposition 1, as expected, since Theorem 3 assumes that the same copy of an edge cannot be collected more than once. Nonetheless, as x → ∞, the probability of resampling the same copy of an edge more than once tends to zero, and thus the two bounds converge.
+
+0.82
+
+k = 100
+
+k = 500
+
+k = 1000
+
+k = 5000
+
+0.81
+
+0.8
+
+0.79
+
+1
+
+20
+
+40
+
+60
+
+80
+
+100
+
+Ratio α = y/x
+
+Figure 5: Normalized (by k) upper bound on the random access expectation T (k) for different values for k and ratios α = y/x from Theorem 3.
+
+Now, by substituting different values of p and P in Theorem 3, we can derive an upper bound on T (k), and consequently on lim infk→∞ k T (k) . Computations in Magma suggest that the optimum of the expression in equation 14, is achieved when p̸ = P (as can be seen in Figure 5). Unfortunately, such
+asymmetric choices make the analysis cumbersome. To keep the calculations tractable, we adopt the symmetric choice p = P = 1 k+(k = 2) k22+k . With this choice the forthcoming corollary yields the best upper bounds currently known for both T (k) and lim infk→∞ k T (k) .
+
+Corollary 3. It holds that:
+
+2
+
+(k − 1)2
+
+T (k) ≤ 1 + 1 − k2 + k + 2(k + 1)
+
+2 k2 − 3k + 2 k2 + 5k − 2 + (k − 1) k2 + k · 4k − 2 · 4k − 2
+
+17
+
+k−1
++
+ℓ=2
+
+k−1 ℓ
+
+1
+
+2ℓk(k + 1)
+
+(ℓ + 1)2 ℓ! (2k − ℓ)ℓ+1 .
+
+Moreover:
+
+T (k) π2
+
+lim inf
+
+≤ ≈ 0.822467.
+
+k→∞ k
+
+12
+
+Proof. For p = P = 1 k+(k = 2) k22+k we have by Lemma 3:
+
+2 T (k) ≤ 1 + 1 − k2 + k + E ( Case i ) + E ( Case ii ) .
+
+We now evaluate the expectation of both cases when p = P = k2+k 2 . We start with the first case.
+
+(1 − kp)2 ( k−1 k+1 )2 (k − 1)2
+
+E ( Case i ) =
+
+=2=
+
+.
+
+kp
+
+k+1 2(k + 1)
+
+Which goes to k/2 when k → ∞. We now move on to case ii, we have:
+
+k−2
+
+k−3
+
+(k − 2)(k − 1)
+
+v=
+
+p + (k − 2)P = (k − 2)p(
+
++ 1) =
+
+.
+
+2
+
+2
+
+k(k + 1)
+
+Thus, the first term of E ( Case ii ) when p = P equals to
+
+v(2 − v)
+
+2 k2 − 3k + 2 k2 + 5k − 2 (k2 + k)2
+
+(k − 1)p (1 − v)2 = (k − 1) k2 + k · k2 + k · k2 + k · (4k − 2)2
+
+2 k2 − 3k + 2 k2 + 5k − 2 = (k − 1) k2 + k · 4k − 2 · 4k − 2 ,
+
+which goes to 18 k when k → ∞. In addition, similar to v, we have that
+
+(k − ℓ − 1)(k − ℓ)
+
+u=
+
+,
+
+k(k + 1)
+
+2k + 2ℓk − ℓ2 − ℓ
+
+1−u=
+
+k2 + k .
+
+Hence, the second term of E ( Case ii ) when p = P , equals to:
+
+k−1
+ℓ=2 k−1
+=
+ℓ=2 k−1
+=
+ℓ=2
+
+k−1 ℓ
+k−1 ℓ
+k−1 ℓ
+
+(ℓ + 1)ℓ−1ℓ!pℓ
+
+1
+ℓ+1
+
+(1 − u)
+
+(ℓ + 1)ℓ−1ℓ! 2ℓ
+
+kℓ+1(k + 1)ℓ+1
+
+ℓ
+
+ℓ
+
+ℓ+1
+
+k (k + 1) ((ℓ + 1)(2k − ℓ))
+
+1
+
+2ℓk(k + 1)
+
+(ℓ + 1)2 ℓ! (2k − ℓ)ℓ+1 .
+
+Together with what we did earlier, this gives us the required bound on T (k). To obtain the bound on lim infk→∞ k T (k) , we analyze the asymptotic behavior of the normalized above expression when k → ∞.
+
+1 k−1 lim k→∞ k ℓ=2
+
+k−1 ℓ
+
+1
+
+2ℓk(k + 1)
+
+(ℓ + 1)2 ℓ! (2k − ℓ)ℓ+1 =
+
+k−1 1
+
+(k + 1)!2ℓ
+
+lim
+
+2 ℓ+1 .
+
+k→∞ ℓ=2 k (k − 1 − ℓ)!(ℓ + 1) (2k − ℓ)
+
+18
+
+To evaluate the above expression, we aim to interchange the limit and the summation. To justify this step, we use the Dominated Convergence Theorem. Let ak,ℓ denote the summand, defined as
+
+1
+
+(k + 1)!2ℓ
+
+ak,ℓ = k (k − 1 − ℓ)!(ℓ + 1)2(2k − ℓ)ℓ+1 .
+
+Our goal is to show that
+
+k−1
+
+∞
+
+lim ak,ℓ = lim ak,ℓ.
+
+k→∞ ℓ=2
+
+ℓ=2 k→∞
+
+To that end, we begin by analyzing the asymptotic behavior of ak,ℓ as k → ∞. Using standard approximations, we observe that
+
+(k + 1)! ∼ kℓ+2, and (2k − ℓ)ℓ+1 ∼ (2k)ℓ+1. (k − 1 − ℓ)!
+
+Therefore,
+
+2ℓkℓ+2
+
+1
+
+lim ak,ℓ = lim
+
+2 ℓ+1 =
+
+2.
+
+(16)
+
+k→∞
+
+k→∞ (ℓ + 1) k(2k)
+
+2(ℓ + 1)
+
+Next, we aim to find a summable sequence Mℓ such that |ak,ℓ| ≤ Mℓ for all k. From the approximation in16, we have
+
+1 ak,ℓ ∼ 2(ℓ + 1)2 ,
+
+which decays rapidly as ℓ → ∞. Moreover, for fixed ℓ, the sequence ak,ℓ is eventually decreasing in k. Hence, there exists a constant C (independent of k) such that
+
+C |ak,ℓ| ≤ (ℓ + 1)2 .
+
+Since
+
+∞ ℓ=2
+
+1 (ℓ+1)2
+
+<
+
+∞,
+
+we
+
+conclude
+
+that
+
+{ak,ℓ}
+
+is
+
+dominated
+
+by
+
+a
+
+summable
+
+sequence.
+
+Thus, by the Dominated Convergence Theorem, we can interchange the limit and the summation:
+
+k−1
+
+∞
+
+∞1
+
+lim
+k→∞
+
+ak,ℓ =
+
+lim ak,ℓ =
+k→∞
+
+2(ℓ + 1)2
+
+ℓ=2
+
+ℓ=2
+
+ℓ=2
+
+1∞ 1 1
+
+1 ∞1
+
+= 2 m=3 m2 = 2 (−1 − 4 m=1 + m2 )
+
+1 π2 5 π2 5 = ( − )= − .
+2 6 4 12 8
+
+Together with all the previous expressions, we obtain
+
+T (k) 1 1 π2 5 π2
+
+lim inf
+
+≤ + + − = ≈ 0.822467.
+
+k→∞ k
+
+2 8 12 8 12
+
+Figure 6 displays the normalized upper bound on T (k) provided by Corollary 3.
+
+19
+
+0.88
+
+0.87
+
+0.86
+
+0.85
+
+0.84
+
+0.83
+
+0.82
+
+0.81
+
+0.8
+
+20
+
+40
+
+60
+
+80 100 120 140 160 180 200
+
+Dimension k
+
+Figure 6: Normalized (by k) upper bound on the random access expectation T (k) for different values for k from Corollary 3.
+
+5 Conclusion and Future Research
+In this paper, we addressed the random access problem in DNA storage. We determined the exact values of Tq(2) and T (2) and we extended the construction presented in [19]. Our analysis demonstrated that this generalization achieves the best-known results to date. Despite these advancements, several intriguing questions remain open, which we aim to explore in future work. A few of these directions are the following:
+1. From [4], we know that for positive integers a and k, it holds that ak T (ak) ≤ k T (k) , and we wonder whether it holds that k+1 T (k+1) ≤ k T (k) for all k? If that is true, what is the limit of k T (k) as k tends to infinity?
+2. In all existing constructions that achieve a small random-access expectation, including those in the present work, the number of columns of weight m is the same for every set of m coordinates. In other words, the marginal distribution of vectors of weight m is uniform. However, it had not been formally proven that this uniformity is the optimal structure for minimizing Tmax(G). For k = 2, we have shown that the optimal matrix adheres to this uniform structure, but is this true for general k? Even when we restrict ourselves to matrices whose columns have weight at most two (as we did in Construction 1), it is still unknown whether the symmetric pattern is truly best. We conjecture that it is, and establishing this rigorously is an important direction for future work.
+3. The best lower bounds on Tq(n, k) to date were obtained in the seminal work [4]: Tq(n, k) ≥ n − n n(n−k) (Hn − Hn−k) and Tq(n, k) ≥ 2 k+1 . Despite their significance, these bounds remain well below the best upper bounds currently known. Sharpening them—or closing the gap from the upper-bound side—constitutes an important avenue for future research.
+4. In this work, we analyzed only the substitution of p = P in Theorem 3. A natural direction for future research is to optimize p and P given k, in order to minimize the expression in Theorem 3 and obtain a better upper bound on T (k).
+
+20
+
+A Appendix
+
+For the reader’s convenience, we restate the statement of the lemma before presenting the corresponding proof.
+Lemma 5. It holds that limx→∞ Tmax(G3(x, αx)) ≤ 3 − 3+3α α − 9(1+α)2 2+10α+5α2 + 9(1+α)2(2+α) (1+2α)2(1+2α) + 9(1+α)2(3+2α)2 2α2(9+7α) .
+
+Proof. By Corollary 4.8 in [19] we have:
+
+2
+
+αx − 1
+
+2(αx2 +
+
+x 2
+
+) + αx(3x + 2αx) +
+
+1 2
+
+αx(αx
+
+−
+
+1)
+
+Tmax(G3(x, αx)) = 3 +
+
+−
+
+−
+
+3x(1+α)−1
+
+3x(1 + α) − 2 3x(1 + α) − 1
+
+2
+
+x+2αx s−1
++
+
+x + 2αx − i
+
+αx+1 2x s−1 αx
+
++
+
+.
+
+s=3 i=0 3x(1 + α) − i − 1
+
+3x(1+α)−1
+
+s=3
+
+s
+
+We are going to evaluate each term separately. First:
+
+2
+
+lim
+
+= 0.
+
+x→∞ 3x(1 + α) − 2
+
+Second:
+
+αx − 1
+
+α
+
+lim
+
+=
+
+.
+
+x→∞ 3x(1 + α) − 1 3 + 3α
+
+Third:
+
+2(αx2 +
+
+x 2
+
+) + αx(3x + 2αx) +
+
+1 2
+
+αx(αx
+
+−
+
+1)
+
+2αx2 + x2 − x + 3αx2 + 2α2x2 + 12 α2x2 − 12 αx
+
+3x(1+α)−1
+
+= 1 (3x(1 + α) − 1)(3x(1 + α) − 2)
+
+2
+
+2
+
+(1 + 5α + 2.5α2)x2 − (1 + 0.5α)x 2 = 1 (3x(1 + α) − 1)(3x(1 + α) − 2) ,
+
+which goes to 2+10α+5 9(1+α)2α2 when x goes to infinity. Next, we have
+
+x+2αx s−1 x + 2αx − i
+
+x+2αx x + 2αx
+
+x + 2αx − 1 s−1 x + 2αx − i
+
+=
+
+·
+
+s=3 i=0 3x(1 + α) − i − 1 s=3 3x(1 + α) − 1 3x(1 + α) − 2 i=2 3x(1 + α) − i − 1
+
+Since
+
+for
+
+i
+
+≥
+
+2
+
+we
+
+have
+
+that
+
+x+2αx−i 3x(1+α)−i−1
+
+≤
+
+3+3α 1+2α ,
+
+we
+
+obtain
+
+that
+
+x+2αx s−1 x + 2αx − i ≤ x + 2αx · x + 2αx − 1 x+2αx( 1 + 2α )s−2. s=3 i=0 3x(1 + α) − i − 1 3x(1 + α) − 1 3x(1 + α) − 2 s=3 3 + 3α
+
+Now we are going to evaluate x+2αx s=3 ( 1+2α 3+3α )s−2. It holds that
+
+x+2αx( 1 + 2α )s−2 x+2αx−2 = ( 1 + 2α )s x+2αx−2 = ( 1 + 2α )s − 1
+
+s=3 3 + 3α
+
+s=1 3 + 3α
+
+s=0 3 + 3α
+
+( 1+2α 3+3α )x+2αx−1 − 1
+
+( 1+2α 3+3α )x+2αx−1 − 1
+
+=
+
+1+2α
+
+−1=
+
+−2−α
+
+− 1.
+
+3+3α − 1
+
+3+3α
+
+21
+
+Combining all of the above, we obtain that
+
+x+2αx s−1 x + 2αx − i lim x→∞ s=3 i=0 3x(1 + α) − i − 1
+
+≤ lim
+x→∞
+
+x + 2αx
+
+x + 2αx − 1 ( 1+2α 3+3α )x+2αx−1 − 1
+
+·
+
+(
+
+−2−α
+
+− 1)
+
+3x(1 + α) − 1 3x(1 + α) − 2
+
+3+3α
+
+1 + 2α 1 + 2α 3 + 3α
+
+(1 + 2α)2 1 + 2α
+
+= 3(1 + α) · 3(1 + α) · ( 2 + α − 1) = 9(1 + α)2 · ( 2 + α ).
+
+And we are left with the last term.
+
+αx+1 s=3
+
+2x s−1 αx
+3x(1+α)−1 s
+
+αx+1 s αx+1
+
+=(a) 2x
+
+αx+1 s 3x(1+α)−1
+
+s=3
+
+s
+
+=(b) αx+1 2x s s=3 αx + 1
+
+3x(1+α)−1−s αx+1−s
+3x(1+α)−1 αx+1
+
+2x 3x(1 + α) − 1 −1 αx+1 3x(1 + α) − 1 − s
+
+=
+
+s
+
+,
+
+αx + 1 αx + 1
+
+s=3
+
+αx + 1 − s
+
+Where (a) holds because
+
+αx s−1
+
+= αx+1 s s αx+1
+
+and (b) is due to
+
+αx + 1 s
+
+3x(1 + α) − 1
+
+3x(1 + α) − 1 − s
+
+=
+
+αx + 1
+
+αx + 1 − s
+
+3x(1 + α) − 1 .
+s
+
+Now we are going to evaluate the term: αs=x+3 1 s 3x(1+α)−1−s αx+1−s , by placing T = αx + 1 − s we have that:
+
+αx+1 3x(1 + α) − 1 − s
+
+s
+
+s=3
+
+αx + 1 − s
+
+αx−2
+
+3x(1 + α) − 1 + T − αx − 1
+
+= (αx + 1 − T )
+
+T =0 T
+
+αx−2
+
+3x + 2αx − 2 + T
+
+= (αx + 1)
+
+T =0 T
+
+αx−2 3x + 2αx − 2 + T
+
+−T
+
+.
+
+T =0 T
+
+Now, by applying Pascal’s triangle recursively on
+
+3x+3αx−3 αx−2
+
+we have that
+
+αx−2 3x + 2αx − 2 + T
+
+3x + 3αx − 3
+
+=
+
+T =0 T
+
+αx − 2
+
+and hence we obtain:
+
+αx−2
+
+3x + 2αx − 2 + T
+
+(αx + 1)
+
+T =0 T
+
+3x + 3αx − 3 = (αx + 1)
+αx − 2
+
+3x + 3αx − 3 αx − 1
+
+= (αx + 1)
+
+.
+
+αx − 1 3x + 2αx − 1
+
+In addition, we have:
+
+3x + 2αx − 2 + T T
+T
+
+(3x + 2αx − 2 + T )! =T
+(T !)(3x + 2αx − 2)!
+
+(3x + 2αx − 2 + T )! = (3x + 2αx − 1)
+(T − 1)!(3x + 2αx − 1)!
+
+3x + 2αx − 2 + T
+
+= (3x + 2αx − 1)
+
+.
+
+T −1
+
+22
+
+Hence we can rewrite:
+
+αx−2
+T
+T =0
+
+3x + 2αx − 2 + T T
+
+αx−2
+= (3x + 2αx − 1)
+T =1 αx−3
+= (3x + 2αx − 1)
+T =0
+
+3x + 2αx − 2 + T T −1
+3x + 2αx − 1 + T T
+
+3x + 3αx − 3 = (3x + 2αx − 1)
+αx − 3
+
+(αx − 2)(αx − 1) 3x + 3αx − 3
+
+=
+
+.
+
+3x + 2αx
+
+αx − 1
+
+Combining all of the above we obtain
+
+αx+1 2x s−1 αx
+
+2x 3x(1 + α) − 1 −1 (αx + 1)(αx − 1) 3(x + αx − 1)
+
+3x(1+α)−1 = αx + 1
+
+αx + 1
+
+3x + 2αx − 1
+
+αx − 1
+
+s=3
+
+s
+
+(αx − 2)(αx − 1) 3(x + αx − 1)
+
+−
+
+3x + 2αx
+
+αx − 1
+
+2x(αx − 1) 3x(1 + α) − 1 −1 3(x + αx − 1)
+
+=
+
+αx + 1
+
+αx + 1
+
+αx − 1
+
+αx + 1
+
+αx − 2
+
+−
+
+3x + 2αx − 1 3x + 2αx
+
+2x(αx − 1)
+
+(αx + 1)αx
+
+9x + 7αx − 2
+
+=
+
+αx + 1 (3x + 3αx − 1)(3x + 3αx − 2) (3x + 2αx − 1)(3x + 2αx)
+
+which goes to 9(1+α2)(3+2α)2 2α2(9+7α) when x goes to infinity.
+
+23
+
+References
+[1] H. Abraham, R. Gabrys, and E. Yaakobi, "Covering all bases: The next inning in DNA sequencing efficiency," in IEEE International Symposium on Information Theory (ISIT), pp. 464–469, IEEE, 2024.
+[2] L. Anavy, I. Vaknin, O. Atar, R. Amit, and Z. Yakhini, "Data storage in DNA with fewer synthesis cycles using composite DNA letters," Nature biotechnology, vol. 37, no. 10, pp. 1229–1236, 2019.
+[3] D. Bar-Lev, I. Orr, O. Sabary, T. Etzion, and E. Yaakobi, "Deep DNA storage: Scalable and robust DNA storage via coding theory and deep learning," Nature Machine Intelligence, vol. 7, pp. 639–649, 2025.
+[4] D. Bar-Lev, O. Sabary, R. Gabrys, and E. Yaakobi, "Cover your bases: How to minimize the sequencing coverage in DNA storage systems,"IEEE Transactions on Information Theory, vol. 71, no. 1, pp. 192–218, Jan. 2024.
+[5] M. Bertuzzo, A. Ravagnani, and E. Yaakobi, "The Coverage Depth Problem in DNA Storage Over Small Alphabets," arXiv, preprint arXiv:2507.20639 2025.
+[6] Ş. Bodur, S. Lia, H.H. López, R. Ludhani, A. Ravagnani, and L. Seccia, "The random variables of the DNA coverage depth problem," arXiv, preprint arXiv:2507.20645, 2025.
+[7] R. C. Bose, and S. Chowla, "Theorems in the additive theory of numbers," North Carolina State University. Dept. of Statistics, 1960.
+[8] M. Blawat, K. Gaedke, I. Huetter, X. M. Chen, B. Turczyk, S. Inverso, B. W. Pruitt, and G. M. Church, "Forward error correction for DNA data storage," Procedia Computer Science, vol. 80, pp. 1011–1022, 2016
+[9] J. Bornholt, R. Lopez, D. M. Carmean, L. Ceze, G. Seelig, and K. Strauss, "A DNA-based archival storage system," in Proceedings of the Twenty-First International Conference on Architectural Support for Programming Languages and Operating Systems, pp. 637–649, 2016.
+[10] S. Chandak, K. Tatwawadi, B. Lau, J. Mardia, M. Kubit, J. Neu, P. Griffin, M. Wootters, T. Weissman, and H. Ji, "Improved read/write cost tradeoff in DNA-based data storage using LDPC codes," in 2019 57th Annual Allerton Conference on Communication, Control, and Computing (Allerton), pp. 147–156, IEEE, 2019.
+[11] T. Cohen, and E. Yaakobi, "Optimizing the decoding probability and coverage ratio of composite DNA," in 2024 IEEE International Symposium on Information Theory (ISIT), pp. 1949–1954, IEEE, 2024.
+[12] DNA Data Storage Alliance, “Preserving our digital legacy: an introduction to DNA data storage,” 2021.
+[13] P. H. Diananda, and H.P. Yap, "Maximal sum-free sets of elements of finite groups," Proceedings of the Japan Academy, 45(1), pp.1-5, 1969.
+[14] P. Erdős and A. Rényi, "On a classical problem of probability theory," A Magyar Tudományos Akadémia Matematikai Kutató Intézetének Közleményei, vol. 6, no. 1, pp. 215–220, 1961.
+[15] W. Feller, "An introduction to probability theory and its applications", Wiley & Sons, 1957.
+[16] P. Flajolet, D. Gardy, and L. Thimonier, "Birthday paradox, coupon collectors, caching algorithms and self-organizing search," Discrete Applied Mathematics, vol. 39, no. 3, pp. 207–229, 1992.
+24
+
+[17] B. Green, and I. Z. Ruzsa, "Sum-free sets in abelian groups", Israel Journal of Mathematics, 147(1), pp.157-188, 2005.
+[18] A. Gruica, D. Bar-Lev, A. Ravagnani, and E. Yaakobi, "A combinatorial perspective on random access efficiency for DNA storage," in IEEE International Symposium on Information Theory (ISIT), pp. 675-680, 2024.
+[19] A. Gruica, M. Montanucci, and F. Zullo, "The Geometry of Codes for Random Access in DNA Storage,"arXiv preprint arXiv:2411.08924 2024.
+[20] R. Heckel, G. Mikutis, and R. N. Grass, "A Characterization of the DNA data storage channel," Scientific Reports, vol. 9, no. 9663, 2019.
+[21] S. Lee, "Results on Sidon and Bh sequences," Doctoral dissertation, Emory University, 2012. [22] D. Markowitz, "Biology is all you need," The International Conference for High Performance Com-
+puting, Networking, Storage, and Analysis, 2023. [23] D. J. Newman, "The double dixie cup problem," The American Mathematical Monthly, vol. 67, no. 1,
+pp. 58– 61, 1960. [24] L. Organick, S. D. Ang, Y.J. Chen, R. Lopez, S. Yekhanin, K. Makarychev, M. Z. Racz, G. Kamath,
+P. Gopalan, B. Nguyen, et al., "Random access in large-scale DNA data storage," Nature biotechnology, vol. 36, no. 3, pp. 242–248, 2018. [25] I. Preuss, B. Galili, Z. Yakhini, and L. Anavy, "Sequencing coverage analysis for combinatorial DNAbased storage systems," IEEE Transactions on Molecular, Biological, and Multi-Scale Communications, 2024. [26] I. Preuss, M. Rosenberg, Z. Yakhini, and L. Anavy, "Efficient DNA-based data storage using shortmer combinatorial encoding," bioRxiv, pp. 2021–08, 2021. [27] J. Rydning. "Worldwide IDC Global DataSphere Forecast, 2022–2026: Enterprise Organizations Driving Most of the Data Growth," International Data Corporation (IDC), 2022. [28] R. Sokolovskii, P. Agarwal, L. A. Croquevielle, Z. Zhou, and T. Heinis, "Coding over coupon collector channels for combinatorial motif-based DNA storage," arXiv preprint, arXiv:2406.04141, 2024. [29] S. H. T. Yazdi, R. Gabrys, and O. Milenkovic, "Portable and error-free DNA-based data storage," Scientific reports, vol. 7, no. 1, p. 5011, 2017. [30] S. Tabatabaei Yazdi, Y. Yuan, J. Ma, H. Zhao, and O. Milenkovic, "A rewritable, random-access DNA-based storage system," Scientific reports, vol. 5, no. 1, pp. 1–10, 2015.
+25
+
+

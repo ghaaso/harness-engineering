@@ -1,0 +1,4 @@
+const fs=require('fs');let s=fs.readFileSync('report-texts.mjs','utf8');
+s=s.replace("Since 8 December the tree reader of part B moved five texts to read in part; they were already counted read by the index check, which saw index B.","The five tree texts that the part-B reader read in part were already counted read by the index check (its lines 23-26).");
+s=s.replace("are parts of six partly read books and long papers (the reinforcement-learning book ${fmt(435646)} tokens, the convex-optimisation book, the immune-system book, the queueing book, the sleep review, a long agent paper); they hold","are parts of ${new Set(big.flatMap(p=>p.texts.map(x=>x.key))).size} partly read long texts (${[...new Set(big.flatMap(p=>p.texts.map(x=>x.id+' '+x.key)))].join('; ')}); they hold");
+fs.writeFileSync('report-texts.mjs',s);
