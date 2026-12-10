@@ -1,0 +1,2 @@
+# ts-P4 hand-back
+Built from build 9c43d43d, commit 5febf6aa. Landed. Wasm pair changed (picture_bg.wasm rebuilt, picture.js identical); picture.stamp renewed; stamp test 6 of 6 pass. Program: C:/rust-work/ts-P4-program/ (session-tool, server, reader, harness-hooks .exe), plain release workspace build, 4 m 50 s (cold folder, plus 56 s for the Wasm). Not started; port 7463 untouched. Refusals: none. Tokens 0.44 M.

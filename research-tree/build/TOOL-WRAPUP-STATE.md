@@ -314,3 +314,29 @@ Counted 23:50 UTC: D9 12.02 + W1 0.69 + W2 1.48 + W3 6.80 + 0.86 + 0.86 + 0.87 +
 **Next:** ts-P4 once (row `rust-plan/ts-P4.json`, its `needs` now met; copy at 9c43d43d; build, Sonnet, limit 3 M,
 step 6.1, target-ts-S0, the skills line R and N with wasm-note.md in the prompt, or the migration gate refuses it);
 then the line to "main" "ts-P4 stands at <commit>: start it on 7463". ts-L2 and ts-S24 wait for the owner (ruling 23:37).
+
+### The top session, 00:02 to 00:08 UTC on 10 December (clock read): the program runs for him; where the wrap-up stands
+
+- **ts-P4 landed as e82ee016** (u/ts-P4 5febf6aa; started by the top session 23:5x UTC after D9 stopped at its 12 M;
+  0.44 M, limit 3). The Wasm pair changed, the stamp was renewed, stamp test 6 of 6. A lander was started by the top
+  session at 23:5x (D9's had ended on a ready file removed under it).
+- **The program runs for him:** `C:/rust-work/ts-P4-program/session-tool.exe --port 7463`, process 24812, started
+  00:02:16 UTC, working folder this repository; no older copy ran. The root answered 200 after about 2 s; `/data.json`
+  answered 503 at that moment (the first read was not finished) and the page drew its data 18 s later.
+- **One look in a browser (the app's own, his real store), 00:03 UTC:** the Tokens screen opened by its head button
+  and the same address after a reload read the same: 2,910 characters, 3 "not known", both times
+  (`#page=now&level=0&screen=tokens`). So a screen opened by its link draws its data (ts-W1), seen for this one
+  screen. Not looked at: the other screens by link, the tree at 1870 px (ts-W2), the fields of pictures 02 and 06
+  (ts-W4). One line on that screen read "the fullest is at 6555 % of its cap": not looked into.
+- **Counted:** coordinator and helpers 41.18 M (D9's last sum) + ts-P4 0.44 M = 41.6 M of 47; the gate read 55.4 M of
+  59 M for the whole at ts-P4's start, about 58.5 M now with the top session's calls since. The top session ran to
+  about 16 M against the 12 M it had reckoned for itself.
+- **Not done, each waiting for his word:** ts-S24, the one closing run (the whole suite on the joined head; every
+  screen by link and by control at 1870 and 1000 px beside the pictures): the cap will not carry its 8 M. ts-L2, the
+  level run: needs his copy closed for about 20 minutes. The records of this round in the journal (his two words on
+  the cap, the four units' results, the three rulings on out-of-date tests): not written, for want of room under
+  the cap; this file and the hand backs hold all of it. The line `build` (head e82ee016, local, never pushed) is not
+  joined into `bilal/build`.
+- **Not repaired, for him:** at a window 240 px wide the line "Under it: 2 asking you" wraps onto two lines.
+- Unchanged from the brief's last section: the picture for the Hooks place, the swap of the installed program, a live
+  trial of answer and stop, the assistant study's two model parts.
