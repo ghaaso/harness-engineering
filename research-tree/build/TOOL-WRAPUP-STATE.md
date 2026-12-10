@@ -407,3 +407,40 @@ message). Nothing more starts under this cap.
 differences above; ts-L2 (his copy closed about 20 minutes; attach.test.mjs needs its program built again first);
 joining `build` (e82ee016, local) into `bilal/build`; the picture for the Hooks place; the swap of the installed
 program; a live trial of answer and stop; the assistant study's two model parts.
+
+### The top session, 07:09 to 07:2x UTC on 10 December (clock read): the tree's two lines, found: neither is a fault
+
+**His word, unedited (2026-12-10, typed to the top session, answering "cap: add 4 M tokens to find why the tree's two
+new lines did not show and repair it?"): "Yes, add 4 M".** The whole line is 73 M (69 + 4).
+
+Cap 73 M tokens
+
+No helper was started; the top session read the code, his running copy and the test data itself. Nothing was changed
+in the code; nothing was repaired, because nothing was found broken.
+
+- **The last-record time is drawn.** The page writes it as the time beside a box's word and in the panel, with no
+  label (`glue/js/screen-tree.js`, `timeOf`; picture crate `screens/tree.rs`: "Mon 23:24" and "Mon 23:24, 3 h 34 min
+  ago"), as picture 02 does. Seen on his copy on 7463, tree of 2b55d274 opened by its link, fresh load: "working ·
+  Thu 12:10" on the box and "working · Thu 12:10, 0 min ago" in the panel. The closing run searched its texts for the
+  words "last record", which the screen never writes.
+- **The side-chat line is drawn where there is a side chat, or where that is not known** (`sideLine`; hidden for
+  "No side chat"). Seen on his copy: the tree of e3838c4f reads "? Its side chats: not known". His copy's data: 41
+  entries, `lastRecord` recorded on every one, `sideChats` empty on every one.
+- **Why none shows on his store today:** 46 fork records in his store; two are on sessions on show (2b55d274 from
+  e3838c4f, 1b7426f3 from 89f78c7f), and both are rewinds inside one app session (the app's record lists the earlier
+  ids under `priorCliSessionIds` and the pair under `rewindEdges`). The reader joins them as one session, which is
+  right; no side chat follows.
+- **Why none showed on the test data's tree:** `C:/rust-work/fixtures/20261208-screens` holds 13 fork pairs; 10 are
+  inside one app session; 3 are true forks (the app's record carries `forkedFromSessionId`), all three under 4630c627
+  (archived), none under the tree the run opened (4823c588). The picture's "1 side chat, archived" under its second
+  child is the approved design; this test data has no such child there.
+- **Not seen on a real screen by anyone:** the form "N side chats, archived". It rests on the unit's own tests on
+  planted data. Where it can be seen: the tree of 4630c627 on the test data (three forks). Not done: the cap.
+- **Seen in passing, not looked into:** a tree's address is `screen=tree&s=<id>`; in one try a change of the address
+  by script inside an open page did not draw the tree within 6 s (a fresh load does). The Older list holds e3838c4f as
+  a row of its own though its file is an earlier part of a session on show (a second, older copy of the app's record
+  still names it), and its tree reads "not known" throughout.
+
+**Counted:** this stage about 3 M (estimated: 15 messages of the top session at about 0.2 M each, not counted from the
+transcript); the whole about 72.3 M of 73 M. One record added through the journal tool with this section's commit.
+What is left is the list above, unchanged, less "finding why the tree's two lines were not seen".
