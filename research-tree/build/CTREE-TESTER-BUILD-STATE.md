@@ -236,3 +236,4 @@ Next, in order:
 - Tokens counted at 05:53: cc6a87db 12.3 + helpers 23.0, 70ac3e6d 14.5 + helpers 38.4, trial sessions 6.7, this session 3.1:
   about 98 M; about 99 M with the page. No helper started by this session (the cap left no room).
 - STAGE-0-RESULT.md written (DONE); records r58-0121 to r58-0123; one private page for him. Stage 0 is finished.
+- 06:00 page for him published (private): https://claude.ai/artifact/63Xczr5U2yfapjTLgoDxSK. Stage 0 closed; nothing running.
