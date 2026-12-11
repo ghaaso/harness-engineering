@@ -2,7 +2,8 @@
 
 Session cc6a87db
 Session 70ac3e6d (from 03:47, the hand-over; token limit of this session and its helpers 60 M)
-Cap 75 M tokens
+Session b724b70d (from 05:48, the hand-over from 70ac3e6d; token limit of this session and its helpers 25 M)
+Cap 100 M tokens (raised by the owner, "Yes, 100 M", about 04:25)
 Started by the owner: 2026-12-11 03:33 (+05:00), the time this session began work (the start of the session is his word
 for stage 0 and its cap).
 Brief: `research-tree/build/briefs/CTREE-TESTER-STAGE-0-2026-12-11.md` (his words in it outrank it and the plan).
@@ -225,3 +226,13 @@ Next, in order:
    one private page (answer first, a handful of numbers, plain words, no paths or ids); commit own files; no push.
 - 05:32 the shake-down sd1 ended, exit 0, about 32 minutes: 11 step lines (stay F1 to A3, summary x2, fresh x2, empty x1 at A3), all judged, 0 set-up faults; the entries copy at the last boundary filed 21, 0 not; donor transcript unchanged. Next is step 2 of the hand-over update (the analysis).
 - 05:40 V2 done (proving/PROVING-job2.md: none dropped; judge self-test 403 judgements, 0 failed expectations; replay 0 refusals). Open for the successor: mutant A3.others also fails 6 earlier works checks when the judge re-runs them as 'breaks nothing' (it changes earlier code, which is what that kind sees); decide by D7 point 1 and write it in the result. Job two and its proving committed.
+
+## Session b724b70d (coordinator from 05:48)
+
+- 05:48 found the shake-down ended (exit 0, 05:13 to 05:32) and V2 done. Ran the analysis (`ctree-tester/shakedown/COUNTS.md`)
+  and the pricing (`shakedown/price-stage1.mjs` -> `PRICE-STAGE-1.md`). Ruled A3.others of job two kept (D7 point 1).
+- Finding: job one grows 6.6 K a feature; a donor would end near 171 K with no compaction: D4 and D6 refuted as built; the
+  jobs are resized before stage 1. Stage 1 priced for resized jobs: 0.38 to 0.65 B (plan 0.6 B).
+- Tokens counted at 05:53: cc6a87db 12.3 + helpers 23.0, 70ac3e6d 14.5 + helpers 38.4, trial sessions 6.7, this session 3.1:
+  about 98 M; about 99 M with the page. No helper started by this session (the cap left no room).
+- STAGE-0-RESULT.md written (DONE); records r58-0121 to r58-0123; one private page for him. Stage 0 is finished.
