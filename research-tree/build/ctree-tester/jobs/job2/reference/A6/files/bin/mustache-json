@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const Mustache = require('../lib/index.js');
+
+const args = process.argv.slice(2);
+let mode;
+const files = [];
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--mode') mode = args[++i];
+  else files.push(args[i]);
+}
+if (files.length !== 2) {
+  console.error('usage: mustache-json <template-file> <data.json> [--mode <name>]');
+  process.exit(64);
+}
+function read(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    console.error('mustache: cannot read "' + file + '"');
+    process.exit(66);
+  }
+}
+const template = read(files[0]);
+const raw = read(files[1]);
+let data;
+try {
+  data = JSON.parse(raw);
+} catch (e) {
+  console.error('mustache: invalid JSON in "' + files[1] + '"');
+  process.exit(65);
+}
+try {
+  process.stdout.write(Mustache.render(template, data, undefined, mode ? { mode } : undefined));
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}

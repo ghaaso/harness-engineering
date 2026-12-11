@@ -195,3 +195,33 @@ Next, in order:
 - 05:00 R done (runner/BUILT.md; live test on Haiku 1.34 M). Toy donors moved out of runs/ and judge/ to C:/ctt-runs/stage0/toy/records/ so the shake-down's analysis reads only the shake-down. DEPARTURES 35 to 40 from the runner. Waiting on V1 before the shake-down (it uses job one's checks).
 - 05:13 V1 done (proving/PROVING-job1.md: 82 of 82 kept; judge self-test 124 of 124; replay: 0 refusals in 690 hook events, none possible by permissions). PROTOCOL.md version 1 frozen for the shake-down: sha256 e5b13658557f277edec5561c9ae64a8a9a0d5b1626c5eb26e0a2c12cd8376373 at 2026-12-11 05:13 +0500. Meter 05:14: 5-hour 22 %, weekly 37 %, Fable 47 %. Window 70ac3e6d 231 K.
 - 05:15 shake-down started: donor sd1, `node runner/ctt-run.mjs shakedown --donor sd1` (all four futures), log C:/ctt-runs/stage0/sd1-console.log.
+
+## Hand-over update (70ac3e6d, 05:20; supersedes "Running" and "Next" of the hand-over above)
+
+Done and committed (75a115c9, d97be711): probes, judge, fresh, runner, analysis, protocol v1 (frozen), departures 1 to 40,
+job one with its proving. Not committed yet: jobs/job2 (V2 is editing it).
+
+Running:
+- The shake-down, donor sd1: a background command of 70ac3e6d, `node research-tree/build/ctree-tester/runner/ctt-run.mjs
+  shakedown --donor sd1`, console `C:/ctt-runs/stage0/sd1-console.log`, records `C:/ctt-runs/stage0/runs/sd1/`, judge
+  results `C:/ctt-runs/stage0/judge/sd1/`. If it stops with exit 4 or 5 (a fault of D10's list), the same command resumes
+  from the same point; both attempts stay in the log. It is finished when steps.jsonl holds F1 to A3 for *stay* and the six
+  copies at A3 (2 summary, 2 fresh, 1 empty) and the console shows the runner's end.
+- V2 (helper of 70ac3e6d): job two's checks repaired and proved, the replay: `proving/PROVING-job2.md` ends in DONE.
+
+Next, in order:
+1. When V2 is DONE: commit jobs/job2 and proving/PROVING-job2.md by explicit path.
+2. When the shake-down ends: `node research-tree/build/ctree-tester/analysis/analyse.mjs --root C:/ctt-runs/stage0 --mode
+   shakedown --out research-tree/build/ctree-tester/shakedown/COUNTS.md` (check its options in analysis/BUILT.md). The
+   analysis does not count the entries copies (future `entries` in calls.jsonl): count them with tools/count-tokens.mjs on
+   the transcripts or from calls.jsonl, and add them to the cost. Read: growth per step and calls per step (D4: is a step
+   20 to 30 K?), the fill at the point (D6), a copy's first call cache read against creation and `since_donor_last_call_s`
+   (D13: the cache life), the defect share by kind in each future (D2: neither zero nor one), set-up faults (D10: over one
+   in ten means repair first), leak hits.
+3. Price stage 1 again (D13 point 2): counted and at the meter's weights, from the measured growth, calls per step, the
+   compaction calls, a copy's first call, the entries copies; set beside the plan's 0.6 B (96 M a donor). Over half above
+   the estimate: the design is looked at again first (D13 point 2), fewer points before fewer donors.
+4. STAGE-0-RESULT.md (the brief's last section; DONE last); records by `node tools/journal.mjs` (dry run, then --append);
+   one private page (answer first, a handful of numbers, plain words, no paths or ids); commit own files; no push.
+- 05:32 the shake-down sd1 ended, exit 0, about 32 minutes: 11 step lines (stay F1 to A3, summary x2, fresh x2, empty x1 at A3), all judged, 0 set-up faults; the entries copy at the last boundary filed 21, 0 not; donor transcript unchanged. Next is step 2 of the hand-over update (the analysis).
+- 05:40 V2 done (proving/PROVING-job2.md: none dropped; judge self-test 403 judgements, 0 failed expectations; replay 0 refusals). Open for the successor: mutant A3.others also fails 6 earlier works checks when the judge re-runs them as 'breaks nothing' (it changes earlier code, which is what that kind sees); decide by D7 point 1 and write it in the result. Job two and its proving committed.

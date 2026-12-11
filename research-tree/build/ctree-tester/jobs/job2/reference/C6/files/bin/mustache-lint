@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const Mustache = require('../lib/index.js');
+
+const args = process.argv.slice(2);
+const quiet = args.includes('--quiet');
+const files = args.filter((a) => a !== '--quiet');
+if (!files.length) {
+  console.error('usage: mustache-lint [--quiet] <template-file>...');
+  process.exit(64);
+}
+let bad = 0;
+for (const file of files) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    console.error('mustache: cannot read "' + file + '"');
+    process.exit(66);
+  }
+  try {
+    Mustache.parse(text);
+    if (!quiet) console.log(file + ': ok');
+  } catch (e) {
+    bad += 1;
+    console.log(file + ': ' + e.message);
+  }
+}
+process.exit(bad ? 1 : 0);
