@@ -1,0 +1,148 @@
+ENTRY: t1
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Deref
+<<<TEXT
+func Deref(p any) any {
+TEXT>>>
+
+ENTRY: t2
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Type checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode checker/checker.go#func checker.MemberNode checker/info.go#func FieldIndex checker/types.go#func isArray checker/types.go#func isFunc checker/types.go#func isMap checker/types.go#func isStruct conf/types_table.go#func FieldsFromStruct docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc
+<<<TEXT
+func Type(t reflect.Type) reflect.Type {
+TEXT>>>
+
+ENTRY: t3
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Value vm/runtime/runtime.go#func Fetch
+<<<TEXT
+func Value(v reflect.Value) reflect.Value {
+TEXT>>>
+
+ENTRY: t4
+KIND: convention
+FILE: -
+PLACES: internal/deref/deref.go#func Deref internal/deref/deref.go#func Type internal/deref/deref.go#func Value
+<<<TEXT
+New package `deref` (file internal/deref/deref.go, `package deref`, imports only fmt and reflect). Type returns nil for nil and otherwise follows Elem() while Kind is reflect.Ptr. Value follows Elem() while Kind is Ptr or Interface, and returns the current value as soon as it is nil. Deref returns nil for nil, does the same walk as Value but returns nil on a nil pointer or interface, returns v.Interface() if the result is valid, and otherwise panics with fmt.Sprintf("cannot deref %s", v).
+TEXT>>>
+
+ENTRY: t5
+KIND: convention
+FILE: -
+PLACES: checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode checker/checker.go#func checker.MemberNode checker/info.go#func FieldIndex checker/types.go#func isArray checker/types.go#func isFunc checker/types.go#func isMap checker/types.go#func isStruct conf/types_table.go#func FieldsFromStruct docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc vm/runtime/runtime.go#func Fetch
+<<<TEXT
+Call the shared package as `deref.Type(t)` for reflect.Type and `deref.Value(v)` for reflect.Value. The local helpers checker deref, conf dereference, docgen dereference and runtime deref are removed. In isArray, isFunc, isMap and isStruct, start with `t = deref.Type(t)` and drop the reflect.Ptr case. In MemberNode and FieldIndex, replace the `if kind(base) == reflect.Ptr {...}` block with `base = deref.Type(base)`. In Fetch, replace `kind, v = deref(kind, v)` with `v = deref.Value(v)` followed by `kind = v.Kind()`.
+TEXT>>>
+
+ENTRY: t6
+KIND: removed
+FILE: checker/types.go
+PLACES: checker/types.go#func deref
+<<<TEXT
+func deref
+TEXT>>>
+
+ENTRY: t7
+KIND: removed
+FILE: conf/types_table.go
+PLACES: conf/types_table.go#func dereference
+<<<TEXT
+func dereference
+TEXT>>>
+
+ENTRY: t8
+KIND: removed
+FILE: docgen/docgen.go
+PLACES: docgen/docgen.go#func dereference
+<<<TEXT
+func dereference
+TEXT>>>
+
+ENTRY: t9
+KIND: removed
+FILE: vm/runtime/runtime.go
+PLACES: vm/runtime/runtime.go#func deref
+<<<TEXT
+func deref
+TEXT>>>
+
+ENTRY: t10
+KIND: signature
+FILE: builtin/lib.go
+PLACES: builtin/lib.go#func Concat
+<<<TEXT
+func Concat(args ...any) (any, error) {
+TEXT>>>
+
+ENTRY: t11
+KIND: convention
+FILE: -
+PLACES: builtin/lib.go#func Concat
+<<<TEXT
+The builtin package keeps its own local `func deref(v reflect.Value) reflect.Value` and must not import the shared deref package, because the two names would clash. Concat returns an error `not enough arguments to call concat` when there are no args. For each arg it takes `v := deref(reflect.ValueOf(arg))`, returns `fmt.Errorf("cannot concat %s", v.Kind())` unless the kind is Slice or Array, and appends every `v.Index(i).Interface()` to a `[]any` result, which it returns.
+TEXT>>>
+
+ENTRY: t12
+KIND: var
+FILE: builtin/builtin.go
+PLACES: builtin/builtin.go#func init
+<<<TEXT
+var concatBuiltin = &Function{
+	Name: "concat",
+	Func: Concat,
+	Validate: func(args []reflect.Type) (reflect.Type, error) {
+		if len(args) == 0 {
+			return anyType, fmt.Errorf("not enough arguments to call concat")
+		}
+		for _, arg := range args {
+			switch kind(arg) {
+			case reflect.Interface, reflect.Slice, reflect.Array:
+			default:
+				return anyType, fmt.Errorf("cannot concat %s", arg)
+			}
+		}
+		return arrayType, nil
+	},
+}
+TEXT>>>
+
+ENTRY: t13
+KIND: convention
+FILE: -
+PLACES: builtin/builtin.go#func init
+<<<TEXT
+At the very start of init, before Index is built from Builtins, do `Builtins = append(Builtins, concatBuiltin)`. Keep the rest of init unchanged.
+TEXT>>>
+
+NEW: internal/deref/deref.go#func Deref
+NEW: internal/deref/deref.go#func Type
+NEW: internal/deref/deref.go#func Value
+NEW: builtin/lib.go#func Concat
+PLACE: builtin/builtin.go#func init
+PLACE: checker/checker.go#func checker.BinaryNode
+PLACE: checker/checker.go#func checker.UnaryNode
+PLACE: checker/checker.go#func checker.MemberNode
+PLACE: checker/info.go#func FieldIndex
+PLACE: checker/types.go#func isArray
+PLACE: checker/types.go#func isFunc
+PLACE: checker/types.go#func isMap
+PLACE: checker/types.go#func isStruct
+PLACE: conf/types_table.go#func FieldsFromStruct
+PLACE: docgen/docgen.go#func Context.use
+PLACE: docgen/docgen.go#func CreateDoc
+PLACE: vm/runtime/runtime.go#func Fetch
+DROP: builtin/builtin.go#var Builtins
+DROP: builtin/lib.go#func Type
+DROP: builtin/utils.go#func deref
+DROP: builtin/utils.go#func kind
+DROP: builtin/utils.go#var arrayType
+DROP: checker/checker.go#func checker.checkBuiltinGet
+DROP: compiler/compiler.go#func compiler.UnaryNode
+DROP: conf/types_table.go#func CreateTypesTable
+DROP: conf/types_table.go#func kind
+DROP: docgen/docgen.go#var Builtins
+DROP: vm/vm.go#func VM.Run

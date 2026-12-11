@@ -1,0 +1,159 @@
+ENTRY: t1
+KIND: type
+FILE: unstable/ast.go
+PLACES: unstable/ast.go#func Node.Next unstable/ast.go#func Node.Child unstable/ast.go#func Node.Key unstable/ast.go#func Node.Children unstable/ast.go#func Iterator.Next unstable/ast.go#func Iterator.IsLast unstable/ast.go#func Iterator.Node unstable/builder.go#func builder.Push unstable/builder.go#func builder.PushAndChain unstable/builder.go#func builder.Chain unstable/builder.go#func builder.AttachChild unstable/builder.go#func root.Iterator
+<<<TEXT
+type Node struct {
+	Kind Kind
+	Raw  Range  // Raw bytes from the input.
+	Data []byte // Node value (either allocated or referencing the input).
+
+	// References to other nodes, as absolute indices into the backing
+	// nodes slice.
+	next  int // -1 if last element
+	child int // -1 if no child
+
+	// Backing slice holding this node. nil for a node that was not
+	// pushed by the builder.
+	nodes *[]Node
+}
+TEXT>>>
+
+ENTRY: t2
+KIND: type
+FILE: unstable/ast.go
+PLACES: unstable/ast.go#func Iterator.Next unstable/ast.go#func Iterator.IsLast unstable/ast.go#func Iterator.Node unstable/ast.go#func Node.Key unstable/ast.go#func Node.Children unstable/builder.go#func root.Iterator
+<<<TEXT
+type Iterator struct {
+	nodes   *[]Node
+	idx     int
+	started bool
+}
+TEXT>>>
+
+ENTRY: t3
+KIND: convention
+FILE: -
+PLACES: unstable/builder.go#func builder.Push unstable/builder.go#func builder.PushAndChain unstable/builder.go#func builder.Chain unstable/builder.go#func builder.AttachChild unstable/ast.go#func Node.Next unstable/ast.go#func Node.Child
+<<<TEXT
+Node.next and Node.child are absolute indices into b.tree.nodes, and -1 means none. builder.Push and builder.PushAndChain set n.nodes = &b.tree.nodes, n.next = -1 and n.child = -1 on the node before appending it; PushAndChain then sets the previous node's next to newIdx, Chain sets nodes[from].next = int(to), and AttachChild sets nodes[parent].child = int(child). Node.Next and Node.Child return nil when n.nodes == nil or the index is < 0, else &(*n.nodes)[index]; root.at and builder.NodeAt stay as they are.
+TEXT>>>
+
+ENTRY: t4
+KIND: convention
+FILE: -
+PLACES: unstable/ast.go#func Iterator.Next unstable/ast.go#func Iterator.IsLast unstable/ast.go#func Iterator.Node unstable/ast.go#func Node.Key unstable/ast.go#func Node.Children unstable/builder.go#func root.Iterator
+<<<TEXT
+Iterator.idx is the absolute index of the current node; the iterator has a node only when nodes != nil && idx >= 0 && idx < len(*nodes), otherwise Node() returns nil and Next() returns false. The first Next() only sets started; later calls move idx to the current node's next. IsLast is true when the current node's next is < 0. Build iterators as Iterator{nodes: n.nodes, idx: n.child} in Children and in Key for Table/ArrayTable, as Iterator{nodes: n.nodes, idx: value.next} in Key for KeyValue (value is n.Child()), and in root.Iterator with nodes: &r.nodes and idx 0, or -1 when r.nodes is empty.
+TEXT>>>
+
+ENTRY: t5
+KIND: signature
+FILE: errors.go
+PLACES: errors.go#func subsliceOffset errors.go#func wrapDecodeError strict.go#func keyLocation
+<<<TEXT
+func subsliceOffset(data []byte, subslice []byte) int {
+TEXT>>>
+
+ENTRY: t6
+KIND: signature
+FILE: unstable/parser.go
+PLACES: unstable/parser.go#func subsliceOffset unstable/parser.go#func Parser.Range unstable/parser.go#func Parser.position
+<<<TEXT
+func subsliceOffset(data []byte, subslice []byte) int {
+TEXT>>>
+
+ENTRY: t7
+KIND: convention
+FILE: -
+PLACES: errors.go#func subsliceOffset unstable/parser.go#func subsliceOffset errors.go#func wrapDecodeError strict.go#func keyLocation unstable/parser.go#func Parser.Range unstable/parser.go#func Parser.position unstable/ast.go#func Node.Next unstable/ast.go#func Node.Child unmarshaler.go#func structFieldPath
+<<<TEXT
+No code may import unsafe or internal/danger. subsliceOffset replaces danger.SubsliceOffset in each package: it returns the offset of subslice in data by subtracting reflect.ValueOf(data).Pointer() from reflect.ValueOf(subslice).Pointer(), and panics with the same fmt.Errorf messages as before when subslice starts before data or starts or ends past len(data). keyLocation computes l = subsliceOffset(start[:cap(start)], end) + len(end), raises l to len(start) if it is smaller, and returns start[:l].
+TEXT>>>
+
+ENTRY: t8
+KIND: var
+FILE: unmarshaler.go
+PLACES: unmarshaler.go#func structFieldPath
+<<<TEXT
+var globalFieldPathsCache atomic.Value // map[reflect.Type]fieldPathsMap
+TEXT>>>
+
+ENTRY: t9
+KIND: convention
+FILE: -
+PLACES: unmarshaler.go#func structFieldPath
+<<<TEXT
+globalFieldPathsCache holds a map[reflect.Type]fieldPathsMap, keyed by the reflect.Type itself (t, not a type id).
+TEXT>>>
+
+ENTRY: t10
+KIND: removed
+FILE: internal/danger/danger.go
+PLACES: errors.go#func wrapDecodeError unstable/parser.go#func Parser.Range unstable/parser.go#func Parser.position
+<<<TEXT
+func SubsliceOffset
+TEXT>>>
+
+ENTRY: t11
+KIND: removed
+FILE: internal/danger/danger.go
+PLACES: strict.go#func keyLocation
+<<<TEXT
+func BytesRange
+TEXT>>>
+
+ENTRY: t12
+KIND: removed
+FILE: internal/danger/danger.go
+PLACES: unstable/ast.go#func Node.Next unstable/ast.go#func Node.Child
+<<<TEXT
+func Stride
+TEXT>>>
+
+ENTRY: t13
+KIND: removed
+FILE: internal/danger/danger.go
+PLACES: errors.go#func wrapDecodeError
+<<<TEXT
+const maxInt
+TEXT>>>
+
+ENTRY: t14
+KIND: removed
+FILE: internal/danger/typeid.go
+PLACES: unmarshaler.go#func structFieldPath
+<<<TEXT
+func MakeTypeID
+TEXT>>>
+
+ENTRY: t15
+KIND: removed
+FILE: internal/danger/typeid.go
+PLACES: unmarshaler.go#func structFieldPath
+<<<TEXT
+type TypeID
+TEXT>>>
+
+PLACE: errors.go#func wrapDecodeError
+PLACE: strict.go#func keyLocation
+PLACE: unmarshaler.go#func structFieldPath
+PLACE: unstable/ast.go#func Iterator.IsLast
+PLACE: unstable/ast.go#func Iterator.Next
+PLACE: unstable/ast.go#func Iterator.Node
+PLACE: unstable/ast.go#func Node.Child
+PLACE: unstable/ast.go#func Node.Children
+PLACE: unstable/ast.go#func Node.Key
+PLACE: unstable/ast.go#func Node.Next
+PLACE: unstable/builder.go#func builder.Push
+PLACE: unstable/builder.go#func builder.PushAndChain
+PLACE: unstable/builder.go#func builder.Chain
+PLACE: unstable/builder.go#func builder.AttachChild
+PLACE: unstable/builder.go#func root.Iterator
+PLACE: unstable/parser.go#func Parser.Range
+PLACE: unstable/parser.go#func Parser.position
+NEW: errors.go#func subsliceOffset
+NEW: unstable/parser.go#func subsliceOffset
+DROP: unstable/builder.go#func builder.NodeAt
+DROP: unstable/builder.go#func root.at
+DROP: unstable/parser.go#func Parser.Shape

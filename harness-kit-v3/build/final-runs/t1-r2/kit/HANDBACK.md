@@ -1,0 +1,80 @@
+# Hand-back: job t1 (run jsm2-r1)
+
+Printed by the program from `facts.jsonl` and `row.json`; every line below is a kept fact.
+
+- Whole check: **passed on exactly the handed-back result**.
+- This codebase has no tests in the job's copy: no look by tests could be bought (D124; section 14, point 7). Only the build and the model look checked the places.
+- Places accepted: 63. Generations: 1. Waves: 1.
+- The model look caught 38 of 38 planted faults; it counted as a look in this job.
+
+## Places written
+
+- `errors.go#func wrapDecodeError` (func changed)
+- `internal/danger/danger.go#func SubsliceOffset` (func changed)
+- `internal/danger/typeid.go#func MakeTypeID` (func changed)
+- `internal/tracker/key.go#func KeyTracker.Pop` (method changed)
+- `internal/tracker/key.go#func KeyTracker.Push` (method changed)
+- `internal/tracker/key.go#func KeyTracker.UpdateArrayTable` (method changed)
+- `internal/tracker/key.go#func KeyTracker.UpdateTable` (method changed)
+- `internal/tracker/seen.go#func SeenTracker.CheckExpression` (method changed)
+- `internal/tracker/seen.go#func SeenTracker.checkArray` (method changed)
+- `internal/tracker/seen.go#func SeenTracker.checkArrayTable` (method changed)
+- `internal/tracker/seen.go#func SeenTracker.checkInlineTable` (method changed)
+- `internal/tracker/seen.go#func SeenTracker.checkKeyValue` (method changed)
+- `internal/tracker/seen.go#func SeenTracker.checkTable` (method changed)
+- `strict.go#func keyLocation` (func changed)
+- `strict.go#func strict.EnterArrayTable` (method changed)
+- `strict.go#func strict.EnterKeyValue` (method changed)
+- `strict.go#func strict.EnterTable` (method changed)
+- `strict.go#func strict.ExitKeyValue` (method changed)
+- `strict.go#func strict.MissingField` (method changed)
+- `strict.go#func strict.MissingTable` (method changed)
+- `unmarshaler.go#func decoder.expr` (method changed)
+- `unmarshaler.go#func decoder.handleKeyPart` (method changed)
+- `unmarshaler.go#func decoder.handleKeyValue` (method changed)
+- `unmarshaler.go#func decoder.handleKeyValueInner` (method changed)
+- `unmarshaler.go#func decoder.handleKeyValuePart` (method changed)
+- `unmarshaler.go#func decoder.handleRootExpression` (method changed)
+- `unmarshaler.go#func decoder.handleTable` (method changed)
+- `unmarshaler.go#func decoder.handleValue` (method changed)
+- `unmarshaler.go#func decoder.tryTextUnmarshaler` (method changed)
+- `unmarshaler.go#func decoder.unmarshalArray` (method changed)
+- `unmarshaler.go#func decoder.unmarshalBool` (method changed)
+- `unmarshaler.go#func decoder.unmarshalDateTime` (method changed)
+- `unmarshaler.go#func decoder.unmarshalFloat` (method changed)
+- `unmarshaler.go#func decoder.unmarshalInlineTable` (method changed)
+- `unmarshaler.go#func decoder.unmarshalInteger` (method changed)
+- `unmarshaler.go#func decoder.unmarshalLocalDate` (method changed)
+- `unmarshaler.go#func decoder.unmarshalLocalDateTime` (method changed)
+- `unmarshaler.go#func decoder.unmarshalLocalTime` (method changed)
+- `unmarshaler.go#func decoder.unmarshalString` (method changed)
+- `unmarshaler.go#func structFieldPath` (func changed)
+- `unstable/ast.go#func Node.Child` (method changed)
+- `unstable/ast.go#func Node.Next` (method changed)
+- `unstable/ast.go#func Node.Valid` (method changed)
+- `unstable/ast.go#func Node.Value` (method changed)
+- `unstable/builder.go#func builder.AttachChild` (method changed)
+- `unstable/builder.go#func builder.Chain` (method changed)
+- `unstable/builder.go#func builder.Push` (method changed)
+- `unstable/builder.go#func builder.PushAndChain` (method changed)
+- `unstable/parser.go#func Parser.Expression` (method changed)
+- `unstable/parser.go#func Parser.Range` (method changed)
+- `unstable/parser.go#func Parser.Shape` (method changed)
+- `unstable/parser.go#func Parser.parseArrayTable` (method changed)
+- `unstable/parser.go#func Parser.parseComment` (method changed)
+- `unstable/parser.go#func Parser.parseInlineTable` (method changed)
+- `unstable/parser.go#func Parser.parseIntOrFloatOrDateTime` (method changed)
+- `unstable/parser.go#func Parser.parseKey` (method changed)
+- `unstable/parser.go#func Parser.parseKeyval` (method changed)
+- `unstable/parser.go#func Parser.parseStdTable` (method changed)
+- `unstable/parser.go#func Parser.parseVal` (method changed)
+- `unstable/parser.go#func Parser.parseValArray` (method changed)
+- `unstable/parser.go#func Parser.position` (method changed)
+- `unstable/parser.go#func Parser.scanDateTime` (method changed)
+- `unstable/parser.go#func Parser.scanIntOrFloat` (method changed)
+
+## Cost against the floors (D122)
+
+- Tokens: {"cache_read":3614608,"cache_write":348225,"input":902,"output":101843,"sum":4065578}
+- Charge (weekly-meter points, design weights): 0.1685
+- Floors: {"U_tokens":2937,"W_tokens":13514,"charge_floor_writing":0.0043244799999999995,"depth":1,"fresh_floor":43479,"looks_tokens":27028,"places":63,"time_floor_ms":20000,"time_floor_note":"depth x one request (20 s assumed until measured) + one whole check over 1 module(s), not counted here"}

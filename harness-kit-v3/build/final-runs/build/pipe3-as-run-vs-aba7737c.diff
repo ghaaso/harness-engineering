@@ -1,0 +1,16 @@
+--- pipe3.rs as run (kit3-pair14, built 17:28:24)
++++ pipe3.rs at aba7737c
+@@ -1515,7 +1515,12 @@
+         // line, a callee) does not count.
+         let built = c.run.steps.last().is_some_and(|s| !s.name.starts_with("build"));
+         let unwritten: BTreeSet<String> = places_of(run, t).into_iter().map(|p| p.id).filter(|id| !chosen.contains_key(id)).collect();
+-        let open: Vec<String> = all.into_iter().filter(|id| !chosen.contains_key(id) && !id.split('#').next().unwrap_or_default().ends_with("_test.go") && (!built || unwritten.contains(id))).collect();
++        // After a build that passed, a failing test names itself, so only an unwritten place outside test files counts.
++        // When the build failed, the error line is in the named item's own text, test files included (item 52).
++        let open: Vec<String> = all
++            .into_iter()
++            .filter(|id| !chosen.contains_key(id) && (!built || (unwritten.contains(id) && !id.split('#').next().unwrap_or_default().ends_with("_test.go"))))
++            .collect();
+         if faulty.is_empty() && !open.is_empty() {
+             run.fact("open place", json!({"gen": gn, "check": checks, "places": open}));
+             return Ok((false, json!(record), why(open), dir, chosen));

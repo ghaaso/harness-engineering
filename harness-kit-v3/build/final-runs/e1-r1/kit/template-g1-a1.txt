@@ -1,0 +1,129 @@
+ENTRY: t1
+KIND: convention
+FILE: -
+PLACES: internal/deref/deref.go#func Deref internal/deref/deref.go#func Type internal/deref/deref.go#func Value builtin/builtin.go#var Builtins builtin/lib.go#func Type checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode conf/types_table.go#func FieldsFromStruct docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc vm/runtime/runtime.go#func Fetch vm/vm.go#func VM.Run
+<<<TEXT
+There is a new shared package `deref` in the directory internal/deref (import path: the module path + "/internal/deref"), exporting exactly deref.Deref, deref.Type and deref.Value. The local helpers `deref` (builtin, checker, vm/runtime) and `dereference` (conf, docgen) are deleted, so every former call must be written package-qualified as deref.Type(...), deref.Value(...) or deref.Deref(...); never declare a local identifier named `deref`.
+TEXT>>>
+
+ENTRY: t2
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Deref vm/vm.go#func VM.Run builtin/builtin.go#var Builtins
+<<<TEXT
+func Deref(p any) any {
+TEXT>>>
+
+ENTRY: t3
+KIND: convention
+FILE: -
+PLACES: internal/deref/deref.go#func Deref vm/vm.go#func VM.Run builtin/builtin.go#var Builtins
+<<<TEXT
+deref.Deref(p) returns nil for nil p; otherwise it takes reflect.ValueOf(p) and unwraps while the kind is reflect.Ptr or reflect.Interface, returning nil as soon as a nil pointer/interface is met, then returns v.Interface(); if the final value is not valid it panics with fmt.Sprintf("cannot dereference %v", p). In VM.Run the OpDeref case calls deref.Deref(a) instead of runtime.Deref(a).
+TEXT>>>
+
+ENTRY: t4
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Type checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode conf/types_table.go#func FieldsFromStruct docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc builtin/builtin.go#var Builtins
+<<<TEXT
+func Type(t reflect.Type) reflect.Type {
+TEXT>>>
+
+ENTRY: t5
+KIND: convention
+FILE: -
+PLACES: internal/deref/deref.go#func Type checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode conf/types_table.go#func FieldsFromStruct docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc
+<<<TEXT
+deref.Type(t) returns nil for nil t; otherwise it loops `for t.Kind() == reflect.Ptr { t = t.Elem() }` and returns t (all pointer levels removed, interfaces left as they are). It replaces checker's `deref(t)` and the `dereference(t)` helpers of conf and docgen one for one.
+TEXT>>>
+
+ENTRY: t6
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Value builtin/builtin.go#var Builtins builtin/lib.go#func Type vm/runtime/runtime.go#func Fetch
+<<<TEXT
+func Value(v reflect.Value) reflect.Value {
+TEXT>>>
+
+ENTRY: t7
+KIND: convention
+FILE: -
+PLACES: internal/deref/deref.go#func Value builtin/builtin.go#var Builtins builtin/lib.go#func Type vm/runtime/runtime.go#func Fetch
+<<<TEXT
+deref.Value(v) loops while v.Kind() is reflect.Ptr or reflect.Interface: if v.IsNil() it returns v as is, else v = v.Elem(); then it returns v, and it never panics. It replaces builtin's `deref(v)` and the pointer/interface loop in builtin Type; in runtime.Fetch write `v = deref.Value(v)` and then switch on `v.Kind()` in place of the old `kind, v = deref(kind, v)`.
+TEXT>>>
+
+ENTRY: t8
+KIND: convention
+FILE: -
+PLACES: builtin/builtin.go#var Builtins
+<<<TEXT
+Add one entry Name: "concat" to builtin.Builtins and keep all existing entries. Its Safe func(args ...any) (any, uint, error) errors with "invalid number of arguments (expected at least 1, got 0)" on no args, requires reflect.ValueOf(deref.Deref(arg)) to be Slice or Array for each arg (else error "cannot concat %s" with the kind), and appends every element's Interface() to a []any, returning it with the total element count as the uint. Its Validate gives the same error on zero args, accepts only kind(deref.Type(arg)) of Interface, Slice or Array (else anyType and "cannot concat %s" with the type), and returns reflect.TypeOf([]any{}) written inline, with no new package variable.
+TEXT>>>
+
+ENTRY: t9
+KIND: removed
+FILE: builtin/utils.go
+PLACES: builtin/builtin.go#var Builtins
+<<<TEXT
+func deref
+TEXT>>>
+
+ENTRY: t10
+KIND: removed
+FILE: checker/types.go
+PLACES: checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode
+<<<TEXT
+func deref
+TEXT>>>
+
+ENTRY: t11
+KIND: removed
+FILE: conf/types_table.go
+PLACES: conf/types_table.go#func FieldsFromStruct
+<<<TEXT
+func dereference
+TEXT>>>
+
+ENTRY: t12
+KIND: removed
+FILE: docgen/docgen.go
+PLACES: docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc
+<<<TEXT
+func dereference
+TEXT>>>
+
+ENTRY: t13
+KIND: removed
+FILE: vm/runtime/runtime.go
+PLACES: vm/runtime/runtime.go#func Fetch
+<<<TEXT
+func deref
+TEXT>>>
+
+NEW: internal/deref/deref.go#func Deref
+NEW: internal/deref/deref.go#func Type
+NEW: internal/deref/deref.go#func Value
+PLACE: builtin/builtin.go#var Builtins
+PLACE: builtin/lib.go#func Type
+PLACE: checker/checker.go#func checker.BinaryNode
+PLACE: checker/checker.go#func checker.UnaryNode
+PLACE: conf/types_table.go#func FieldsFromStruct
+PLACE: docgen/docgen.go#func Context.use
+PLACE: docgen/docgen.go#func CreateDoc
+PLACE: vm/runtime/runtime.go#func Fetch
+PLACE: vm/vm.go#func VM.Run
+DROP: builtin/utils.go#var anyType
+DROP: checker/checker.go#func checker.MemberNode
+DROP: checker/checker.go#func checker.SliceNode
+DROP: checker/checker.go#func checker.checkBuiltinGet
+DROP: checker/info.go#func FieldIndex
+DROP: checker/types.go#func isArray
+DROP: checker/types.go#func isFunc
+DROP: checker/types.go#func isMap
+DROP: checker/types.go#func isStruct
+DROP: compiler/compiler.go#func compiler.UnaryNode
+DROP: conf/types_table.go#func kind
+DROP: docgen/docgen.go#var Builtins
+DROP: expr.go#func Function

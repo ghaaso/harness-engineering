@@ -1,0 +1,67 @@
+ENTRY: t1
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Type checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode checker/checker.go#func checker.MemberNode checker/info.go#func FieldIndex checker/types.go#func isArray checker/types.go#func isFunc checker/types.go#func isMap checker/types.go#func isStruct conf/types_table.go#func FieldsFromStruct docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc
+<<<TEXT
+func Type(t reflect.Type) reflect.Type {
+TEXT>>>
+
+ENTRY: t2
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Value vm/runtime/runtime.go#func Fetch
+<<<TEXT
+func Value(v reflect.Value) reflect.Value {
+TEXT>>>
+
+ENTRY: t3
+KIND: convention
+FILE: -
+PLACES: internal/deref/deref.go#func Type internal/deref/deref.go#func Value checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode checker/checker.go#func checker.MemberNode checker/info.go#func FieldIndex checker/types.go#func isArray checker/types.go#func isFunc checker/types.go#func isMap checker/types.go#func isStruct conf/types_table.go#func FieldsFromStruct docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc vm/runtime/runtime.go#func Fetch
+<<<TEXT
+The new package `deref` (directory internal/deref, package name deref) is called as `deref.Type(t)` and `deref.Value(v)`. deref.Type returns nil for nil and otherwise strips every pointer level (never interfaces); deref.Value strips every pointer and interface level, returning the value as is when it meets a nil pointer or nil interface. The old local helpers (checker `deref`, conf `dereference`, docgen `dereference`, vm/runtime `deref(kind, value)`) are removed, so callers must call the package instead; after `v = deref.Value(v)` take the kind with `v.Kind()` (in Fetch: `v = deref.Value(v)` then `kind = v.Kind()`).
+TEXT>>>
+
+ENTRY: t4
+KIND: convention
+FILE: -
+PLACES: builtin/builtin.go#var Builtins
+<<<TEXT
+Package builtin keeps its own local `deref(v reflect.Value) reflect.Value` and `kind(t reflect.Type) reflect.Kind` helpers and `anyType`; code in package builtin uses those and must NOT import internal/deref. The concat builtin is written inline as a new `{Name: "concat", ...}` element of the Builtins slice literal (no helper function, no init-time registration), all other elements kept unchanged: its Func needs at least one argument (else error "invalid number of arguments (expected at least 1, got 0)"), each argument after deref(reflect.ValueOf(arg)) must be a slice or array (else error "cannot concat %s" with the kind), and it returns a []any holding all elements (v.Index(i).Interface()) in order; its Validate gives the same count error, accepts argument kinds Interface, Slice, Array (else "cannot concat %s" with the type, returning anyType), and returns reflect.TypeOf([]any{}).
+TEXT>>>
+
+ENTRY: t7
+KIND: removed
+FILE: checker/types.go
+PLACES: checker/types.go#func deref checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode
+<<<TEXT
+func deref
+TEXT>>>
+
+ENTRY: t8
+KIND: removed
+FILE: conf/types_table.go
+PLACES: conf/types_table.go#func dereference conf/types_table.go#func FieldsFromStruct
+<<<TEXT
+func dereference
+TEXT>>>
+
+ENTRY: t9
+KIND: removed
+FILE: docgen/docgen.go
+PLACES: docgen/docgen.go#func dereference docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc
+<<<TEXT
+func dereference
+TEXT>>>
+
+ENTRY: t10
+KIND: removed
+FILE: vm/runtime/runtime.go
+PLACES: vm/runtime/runtime.go#func deref vm/runtime/runtime.go#func Fetch
+<<<TEXT
+func deref
+TEXT>>>
+
+PLACE: builtin/builtin.go#var Builtins
+PLACE: checker/types.go#func isFunc
+PLACE: vm/runtime/runtime.go#func Fetch

@@ -1,0 +1,129 @@
+ENTRY: t1
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Deref vm/vm.go#func VM.Run builtin/builtin.go#var Builtins
+<<<TEXT
+func Deref(p any) any {
+TEXT>>>
+
+ENTRY: t2
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Type checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode checker/checker.go#func checker.MemberNode checker/info.go#func FieldIndex checker/types.go#func isArray checker/types.go#func isFunc checker/types.go#func isMap checker/types.go#func isStruct conf/types_table.go#func CreateTypesTable conf/types_table.go#func FieldsFromStruct docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc builtin/builtin.go#var Builtins
+<<<TEXT
+func Type(t reflect.Type) reflect.Type {
+TEXT>>>
+
+ENTRY: t3
+KIND: signature
+FILE: internal/deref/deref.go
+PLACES: internal/deref/deref.go#func Value builtin/builtin.go#var Builtins builtin/lib.go#func Type vm/runtime/runtime.go#func Fetch
+<<<TEXT
+func Value(v reflect.Value) reflect.Value {
+TEXT>>>
+
+ENTRY: t4
+KIND: convention
+FILE: -
+PLACES: internal/deref/deref.go#func Deref internal/deref/deref.go#func Type internal/deref/deref.go#func Value
+<<<TEXT
+The new package is `package deref` at import path github.com/expr-lang/expr/internal/deref. Its semantics are as follows. Type returns nil for nil and otherwise follows reflect.Ptr through Elem until the type is not a pointer. Value follows Ptr and Interface through Elem until neither applies, and returns the current value unchanged as soon as it hits a nil pointer or nil interface. Deref returns nil for nil; otherwise it applies the same Ptr/Interface unwrapping to reflect.ValueOf(p), returns nil if it hits a nil pointer or nil interface, and returns v.Interface() of the result when that is valid, else nil.
+TEXT>>>
+
+ENTRY: t5
+KIND: convention
+FILE: -
+PLACES: builtin/builtin.go#var Builtins builtin/lib.go#func Type checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode checker/checker.go#func checker.MemberNode checker/info.go#func FieldIndex checker/types.go#func isArray checker/types.go#func isFunc checker/types.go#func isMap checker/types.go#func isStruct conf/types_table.go#func CreateTypesTable conf/types_table.go#func FieldsFromStruct docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc vm/runtime/runtime.go#func Fetch vm/vm.go#func VM.Run
+<<<TEXT
+Every hand-written or package-local dereference is replaced by the shared package. Use deref.Type(t) for reflect.Type, deref.Value(v) for reflect.Value and deref.Deref(x) for any. Concrete call sites:
+- `l = deref.Type(l)` in BinaryNode, and the same in UnaryNode.
+- `base = deref.Type(base)` instead of the `if kind(base) == reflect.Ptr` block, in both MemberNode and FieldIndex.
+- In isArray, isFunc, isMap and isStruct: `t = deref.Type(t)` first, then switch on kind without the Ptr case.
+- `d := deref.Type(t)` in CreateTypesTable, and `deref.Type(...)` for each `dereference(...)` in conf and docgen.
+- `it := deref.Value(v.Index(i))` in sum, mean and median.
+- `v = deref.Value(v)` instead of the loop in builtin Type.
+- `v = deref.Value(v); kind = v.Kind()` in Fetch.
+- `vm.push(deref.Deref(a))` for OpDeref.
+TEXT>>>
+
+ENTRY: t6
+KIND: convention
+FILE: -
+PLACES: builtin/builtin.go#var Builtins docgen/docgen.go#var Builtins
+<<<TEXT
+Add a new builtin "concat" after "median" in builtin.Builtins, with both Func and Validate.
+- Func: return an error `not enough arguments to call concat` when given zero args. Otherwise, for each arg, take `v := reflect.ValueOf(deref.Deref(arg))`; if its kind is not Slice or Array, return `fmt.Errorf("cannot concat %s", v.Kind())`. Append every `v.Index(i).Interface()` into one `[]any` and return it.
+- Validate: return an error `not enough arguments to call concat` on zero args. For each arg, switch on `kind(deref.Type(arg))`: Interface, Slice and Array are accepted, anything else returns `fmt.Errorf("cannot concat %s", arg)`. Return arrayType.
+- In docgen's Builtins map, document it as `"concat": {Kind: "func", Arguments: []*Type{{Kind: "array", Type: &Type{Kind: "any"}}, {Kind: "array", Type: &Type{Kind: "any"}}}, Return: &Type{Kind: "array", Type: &Type{Kind: "any"}}}`.
+TEXT>>>
+
+ENTRY: t7
+KIND: removed
+FILE: builtin/utils.go
+PLACES: builtin/utils.go#func deref builtin/builtin.go#var Builtins
+<<<TEXT
+func deref
+TEXT>>>
+
+ENTRY: t8
+KIND: removed
+FILE: checker/types.go
+PLACES: checker/types.go#func deref checker/checker.go#func checker.BinaryNode checker/checker.go#func checker.UnaryNode
+<<<TEXT
+func deref
+TEXT>>>
+
+ENTRY: t9
+KIND: removed
+FILE: conf/types_table.go
+PLACES: conf/types_table.go#func dereference conf/types_table.go#func FieldsFromStruct
+<<<TEXT
+func dereference
+TEXT>>>
+
+ENTRY: t10
+KIND: removed
+FILE: docgen/docgen.go
+PLACES: docgen/docgen.go#func dereference docgen/docgen.go#func Context.use docgen/docgen.go#func CreateDoc
+<<<TEXT
+func dereference
+TEXT>>>
+
+ENTRY: t11
+KIND: removed
+FILE: vm/runtime/runtime.go
+PLACES: vm/runtime/runtime.go#func deref vm/runtime/runtime.go#func Fetch
+<<<TEXT
+func deref
+TEXT>>>
+
+NEW: internal/deref/deref.go#func Deref
+NEW: internal/deref/deref.go#func Type
+NEW: internal/deref/deref.go#func Value
+PLACE: builtin/builtin.go#var Builtins
+PLACE: builtin/lib.go#func Type
+PLACE: builtin/utils.go#func deref
+PLACE: checker/checker.go#func checker.BinaryNode
+PLACE: checker/checker.go#func checker.MemberNode
+PLACE: checker/checker.go#func checker.UnaryNode
+PLACE: checker/info.go#func FieldIndex
+PLACE: checker/types.go#func deref
+PLACE: checker/types.go#func isArray
+PLACE: checker/types.go#func isFunc
+PLACE: checker/types.go#func isMap
+PLACE: checker/types.go#func isStruct
+PLACE: conf/types_table.go#func CreateTypesTable
+PLACE: conf/types_table.go#func FieldsFromStruct
+PLACE: conf/types_table.go#func dereference
+PLACE: docgen/docgen.go#func Context.use
+PLACE: docgen/docgen.go#func CreateDoc
+PLACE: docgen/docgen.go#func dereference
+PLACE: docgen/docgen.go#var Builtins
+PLACE: vm/runtime/runtime.go#func Fetch
+PLACE: vm/runtime/runtime.go#func deref
+PLACE: vm/vm.go#func VM.Run
+DROP: builtin/utils.go#func kind
+DROP: builtin/utils.go#var arrayType
+DROP: checker/checker.go#func checker.checkBuiltinGet
+DROP: compiler/compiler.go#func compiler.UnaryNode
+DROP: conf/types_table.go#func kind

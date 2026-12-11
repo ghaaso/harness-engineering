@@ -1,0 +1,155 @@
+ENTRY: t1
+KIND: type
+FILE: unstable/ast.go
+PLACES: unstable/ast.go#func Node.Next unstable/ast.go#func Node.Child unstable/builder.go#func builder.Push unstable/builder.go#func builder.PushAndChain unstable/builder.go#func builder.AttachChild unstable/builder.go#func builder.Chain
+<<<TEXT
+type Node struct {
+	Kind Kind
+	Raw  Range  // Raw bytes from the input.
+	Data []byte // Node value (either allocated or referencing the input).
+
+	// References to other nodes, as absolute indices in the backing
+	// nodes slice. Index 0 is never the target of a reference (a child
+	// or a chained node is always pushed after another node), so 0
+	// means no reference.
+	next  int // 0 if last element
+	child int // 0 if no child
+
+	// Backing nodes slice the indices above refer to.
+	nodes *[]Node
+}
+TEXT>>>
+
+ENTRY: t2
+KIND: convention
+FILE: -
+PLACES: unstable/ast.go#func Node.Next unstable/ast.go#func Node.Child unstable/builder.go#func builder.Push unstable/builder.go#func builder.PushAndChain unstable/builder.go#func builder.AttachChild unstable/builder.go#func builder.Chain
+<<<TEXT
+Navigation is index-based. Push and PushAndChain set `n.nodes = &b.tree.nodes` before appending. PushAndChain sets `.next = newIdx`, AttachChild sets `.child = int(child)`, and Chain sets `.next = int(to)`, with no differences between indices. Node.Next and Node.Child return nil when the field is 0, and `&(*n.nodes)[n.next]` / `&(*n.nodes)[n.child]` otherwise. Iterator and its methods stay unchanged, because they navigate through Node.Next and Node.Child.
+TEXT>>>
+
+ENTRY: t3
+KIND: convention
+FILE: -
+PLACES: unstable/parser.go#func Parser.Range errors.go#func wrapDecodeError strict.go#func keyLocation
+<<<TEXT
+Code that used to rely on unsafe now takes the byte offset of a subslice taken by plain slicing from data as `cap(data) - cap(subslice)`. For example, wrapDecodeError uses `offset := cap(document) - cap(de.Highlight)`, and Parser.Range uses `Offset: uint32(cap(p.data) - cap(b))`. Nothing may import internal/danger or unsafe.
+TEXT>>>
+
+ENTRY: t4
+KIND: convention
+FILE: -
+PLACES: strict.go#func keyLocation
+<<<TEXT
+keyLocation replaces danger.BytesRange(start, end) with the same logic done safely. Set `l := len(start)` and `endLen := cap(start) - cap(end) + len(end)`. If endLen > l, set l = endLen. If l > cap(start), panic("range length is larger than capacity"). Return start[:l].
+TEXT>>>
+
+ENTRY: t5
+KIND: signature
+FILE: unstable/parser.go
+PLACES: unstable/parser.go#func Parser.position unstable/parser.go#func Parser.Shape
+<<<TEXT
+func (p *Parser) position(offset int) Position {
+TEXT>>>
+
+ENTRY: t6
+KIND: convention
+FILE: -
+PLACES: unstable/parser.go#func Parser.position unstable/parser.go#func Parser.Shape
+<<<TEXT
+position takes the byte offset into p.data directly and computes `lead := p.data[:offset]` from it. Shape calls `p.position(int(r.Offset))` for Start and `p.position(int(r.Offset + r.Length))` for End.
+TEXT>>>
+
+ENTRY: t7
+KIND: var
+FILE: unmarshaler.go
+PLACES: unmarshaler.go#func structFieldPath
+<<<TEXT
+var globalFieldPathsCache atomic.Value // map[reflect.Type]fieldPathsMap
+TEXT>>>
+
+ENTRY: t8
+KIND: convention
+FILE: -
+PLACES: unmarshaler.go#func structFieldPath
+<<<TEXT
+The field path cache is a `map[reflect.Type]fieldPathsMap` keyed directly by `t` (the reflect.Type). It replaces danger.TypeID and danger.MakeTypeID.
+TEXT>>>
+
+ENTRY: t9
+KIND: removed
+FILE: internal/danger/danger.go
+PLACES: errors.go#func wrapDecodeError unstable/parser.go#func Parser.Range unstable/parser.go#func Parser.position
+<<<TEXT
+func SubsliceOffset
+TEXT>>>
+
+ENTRY: t10
+KIND: removed
+FILE: internal/danger/danger.go
+PLACES: strict.go#func keyLocation
+<<<TEXT
+func BytesRange
+TEXT>>>
+
+ENTRY: t11
+KIND: removed
+FILE: internal/danger/danger.go
+PLACES: unstable/ast.go#func Node.Next unstable/ast.go#func Node.Child
+<<<TEXT
+func Stride
+TEXT>>>
+
+ENTRY: t12
+KIND: removed
+FILE: internal/danger/danger.go
+PLACES: errors.go#func wrapDecodeError
+<<<TEXT
+const maxInt
+TEXT>>>
+
+ENTRY: t13
+KIND: removed
+FILE: internal/danger/typeid.go
+PLACES: unmarshaler.go#func structFieldPath
+<<<TEXT
+func MakeTypeID
+TEXT>>>
+
+ENTRY: t14
+KIND: removed
+FILE: internal/danger/typeid.go
+PLACES: unmarshaler.go#func structFieldPath
+<<<TEXT
+type TypeID
+TEXT>>>
+
+ENTRY: t15
+KIND: convention
+FILE: -
+PLACES: errors.go#func wrapDecodeError strict.go#func keyLocation unmarshaler.go#func structFieldPath unstable/ast.go#func Node.Next unstable/ast.go#func Node.Child unstable/parser.go#func Parser.Range unstable/parser.go#func Parser.position
+<<<TEXT
+The whole internal/danger directory is deleted, including its test files. No file may reference package danger, and no file may import unsafe.
+TEXT>>>
+
+PLACE: errors.go#func wrapDecodeError
+PLACE: strict.go#func keyLocation
+PLACE: unmarshaler.go#func structFieldPath
+PLACE: unstable/ast.go#func Node.Next
+PLACE: unstable/ast.go#func Node.Child
+PLACE: unstable/builder.go#func builder.Push
+PLACE: unstable/builder.go#func builder.PushAndChain
+PLACE: unstable/builder.go#func builder.AttachChild
+PLACE: unstable/builder.go#func builder.Chain
+PLACE: unstable/parser.go#func Parser.Range
+PLACE: unstable/parser.go#func Parser.position
+PLACE: unstable/parser.go#func Parser.Shape
+DROP: unstable/ast.go#func Iterator.IsLast
+DROP: unstable/ast.go#func Iterator.Next
+DROP: unstable/ast.go#func Iterator.Node
+DROP: unstable/ast.go#func Node.Children
+DROP: unstable/ast.go#func Node.Key
+DROP: unstable/ast.go#type Iterator
+DROP: unstable/builder.go#func builder.NodeAt
+DROP: unstable/builder.go#func root.Iterator
+DROP: unstable/builder.go#func root.at

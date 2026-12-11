@@ -1,0 +1,356 @@
+{
+  "about": "Harness kit v3 build (harness-kit-v3/ARCHITECTURE.md, Bilal's commit d4da5c21). Every value the design leaves open is a decision below, marked as Claude's recommendation applied on the user's instruction, never as the owner's.",
+  "repo": "/Users/eash/Repos/harness-engineering-kit-v3",
+  "commit": "d4da5c21914419b9958750454605178c3814b539",
+  "crate": "kit3",
+  "work": "/Users/eash/kit3-work",
+  "claude": "/opt/homebrew/bin/claude",
+  "setting_sources": "project",
+  "probe_models": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ],
+  "minimal_system": "You are one worker of a program. You have no tools. Answer exactly in the form the request asks for, and nothing else.",
+  "prefix_list": "/Users/eash/kit3-work/lists/f1-pricing-area.txt",
+  "prefix_workers": 4,
+  "widths": [
+    1,
+    2,
+    4,
+    8,
+    16,
+    32
+  ],
+  "lease_min": 15,
+  "cap_probe": 3000000,
+  "meter_line": 0.85,
+  "decisions": [
+    {
+      "id": "3-order",
+      "value": "The build follows D123 and section 11: platform facts first, by how much hangs on each; then the unit; then the template; then paired jobs. No outer part is built over an inner one that has not held.",
+      "source": "the design (D123, section 11)"
+    },
+    {
+      "id": "3-go",
+      "value": "Building starts on Bilal's word in commit d4da5c21 (\"commit and push to github so my teammate can start building it make it v3\") and the user's word of 9 Dec (\"NGGA I TOLD YOU TO START ON V3\"). Section 11 says each step needs his word; his word to build is read as covering the probes of section 11 inside the caps below (reading).",
+      "source": "Rec (Claude, reading), applied on the user's instruction of 9 Dec"
+    },
+    {
+      "id": "3-cap-P",
+      "value": "cap_probe 3,000,000 tokens (all four kinds summed, once per message id) for stage 3-P (facts 1, 2, 4, 5). The expected spend is below 1.5 M: about 50 requests with a 25,000-token list, most of it read from the cache, and about 70 one-word requests.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec"
+    },
+    {
+      "id": "3-worker-form",
+      "value": "A worker is `claude -p` started by the program with no tools (`--tools \"\"`), no MCP server, project settings only, no session saved, in an empty folder outside every repository, the prompt on standard input. `--bare` would be leaner but needs an API key, which this account does not use; the CLI is the platform the kit runs on, so its start-up is part of the fixed load.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec"
+    },
+    {
+      "id": "3-fact2-forms",
+      "value": "Fact 2 (the leanest worker's fixed load) is read on two forms: the CLI's default system prompt, and a minimal system prompt (`minimal_system`), each on the cheapest model and the middle model, twice in a row (the second shows the cached load). The load is the first call's input, cache write and cache read for a one-word answer.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec"
+    },
+    {
+      "id": "3-fact1-forms",
+      "value": "Fact 1 (a shared list read from the cache at the first request) is read on five forms, each with a fresh run tag so no earlier form's cache serves it: (a) the list in the system prompt, the place in the message, later workers held until the first worker's answer has begun (D112's hold, done by the program); (b) as (a), all workers at once; (c) the list at the start of the message, one text block, held; (d) the list and the place as two text blocks of one message (stream-json input), held; (e) a fork of a session that read the list (`--resume --fork-session`). The workflow-agent form is reached only through the app's Workflow tool, which needs the user's explicit opt-in; it is not tried. A later worker counts as reading the list when its first call writes less than a tenth of what the first worker's first call wrote.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec"
+    },
+    {
+      "id": "3-fact1-list",
+      "value": "The shared list for fact 1 is real text: four Go files of the pricing area of Fomi at eee0fef63 (the parent of job f1, d9486934c), about 89 KB, read with git show; fomi-backend is not changed.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec"
+    },
+    {
+      "id": "3-fact4-widths",
+      "value": "Fact 4 (how many one-request workers start at once, and what refuses them): widths 1, 2, 4, 8, 16, 32 of one-word requests on the cheapest model, started at the same moment; a refusal is a limit window not `allowed`, an API retry on 429 or 529, a non-zero exit or no answer. A width with a refusal ends the series. Start time is spawn to first streamed line; answer time is spawn to the result line.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec"
+    },
+    {
+      "id": "3-fact5",
+      "value": "Fact 5 (whether a program can read the meter, and how late): every request's stream is read for `rate_limit_event`, and each reading is kept with its time. How late the reading is needs a known workload alone, so it is read in stage 3-P3 with fact 3, not here.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec"
+    },
+    {
+      "id": "3-prefix-form",
+      "value": "The shared prefix (fixed form, conventions, template, the area's list) goes in the system prompt, after the minimal one, and later workers of an area start once the first one's answer has begun. Fact 1: that form read the list from the cache in 3 of 3 later workers on Haiku and Sonnet; the list at the start of the message: 0 of 3. A fork also reads it (4 of 4) but needs a loader session, which section 12 lists as gone.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-meter-line",
+      "value": "Nothing new starts while the weekly reading is at or above 0.85 or the five-hour reading at or above 0.90 (`meter_line`, `meter_line_5h`); the program waits, reading the meter every five minutes. Optional spending (second starts, variants) stops at the set point: the line less 0.01 (readings come in hundredths) less the largest rise seen between two readings (D120's set-back). The five-hour line is added because two other sessions share the account overnight.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-weights",
+      "value": "Charge in weekly-meter points per million tokens, from section 3's one-week fit: fresh (input, cache write, output) Fable 1.48, Opus 0.43, Sonnet 0.16, Haiku 0.35; a cached re-read 0.0046. Output is not weighed apart: fact 3 was not measured (BLOCKERS.md B1).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-answer-form",
+      "value": "The worker answers in plain markers (`ANSWER: change` with the text between `<<<TEXT` and `TEXT>>>`; `ANSWER: need` with names; `ANSWER: template` with what is missing), not json: Go code in json strings broke the form in kit2's runs.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-check-slots",
+      "value": "4 check slots (kit v1 measured four heavy runs at once at 3.67 of a perfect 4 on this machine; section 3).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-U-places",
+      "value": "The unit's places are the functions and methods each job's reference commit changed or added (types, constants and variables are template matters, D113). Each is set back to the parent's text (taken out when new) in a copy of the reference tree; an answer is graded by the reference's own build (`go vet`) and tests of its package, with failures the reference itself has set aside.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-U-template",
+      "value": "For the unit only, the template is cut by a program from the reference change: new and changed function headers, changed types, constants and variables whole, removed items. So the unit is measured apart from the head (D123: the unit before the template).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-U-arms",
+      "value": "One request on Haiku, Sonnet and Opus (the cascade's candidates, D122), each with one remake after a failed look and one widening after a need (D116's two tries; sentence 10). Against a short session on Sonnet with read-only tools (Read, Grep, Glob) in a copy where the commit's test files are at the parent's text, up to three proposals with each failure sent back (kit2's sorter, the shipped design's unit).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-cap-U",
+      "value": "30,000,000 tokens for stage 3-U (all four kinds, every row).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-R-reading",
+      "value": "The code-structure reading (build/codestruct/D113-D114-JUDGMENT.md) judged D113 and D114 to hold, each with named changes. ARCHITECTURE.md is unchanged. Applied where they cost nothing and change no decision: the licence key covers the whole licence (D114 d; it already did); the scan's 'what else?' repeats until a pass names nothing new (D114 b); names the map cannot resolve count every place of that name (D113 b; the map already resolves by name and over-reports). Not applied, for Bilal: growth by matched calls and returns without a distance cut-off (D114 a; the build grows one step along who-uses-what and history, as the design's text says), and staging a changed name through an alias (D113 d, marked optional by the reader). Corrected 10 Dec: the ring change (D113 a, 'places that need what each other writes are made one place before the round') was listed above as applied, but the build had no levels at all until 10 Dec (`3-levels`); it now puts a ring's places in one level, side by side, and counts them; they are not merged into one place. The ring change stays with the other unapplied changes, for Bilal.",
+      "source": "Rec (Claude), reading, applied on the user's instruction of 9 Dec"
+    },
+    {
+      "id": "3-U-control",
+      "value": "Each place's check base is also looked at with no answer in it. A place whose set-back text already passes cannot tell a right answer from a wrong one; the report shows landed shares among the places the checks can tell ('told') beside all places.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-cap-job",
+      "value": "A hard cap of 60,000,000 tokens per pipeline run of one job, shared live by every request of the run (one API call over at most per running request). Raised from 15,000,000 on 10 Dec 12:40, before j8: f2's template has 306 places, and one round of first tries with D117's variants is about 612 requests of about 28,000 tokens each (most of them read from the cache), about 17 M, so the old cap stopped v3 inside its first round in j7 (224 requests refused) and measured the cap, not the design. The vendor's session gets the same cap (3-stock), so neither arm has more room (NOTES.md item 39).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-scan",
+      "value": "The scan's candidates: places that share the request's words (40 seeds), grown one hop along uses and users and by what changed together in the history up to the parent, at most 150. One request each on the cheapest model by section 3's weights (Sonnet 0.16 points per fresh million against Haiku 0.35; `models.scan`), at most 32 at once, the first one alone so the rest read the shared list from the cache. 'What else?' runs again on the names a yes-answer gives, until a pass adds nothing, three passes at most. The scanner is told: when unsure, say yes (reading of D114 and 3-R's change (b)). Corrected 10 Dec: the first form named Haiku by its size; by the design's own weights Sonnet is the cheapest (NOTES.md item 24). j1 and j2 ran Haiku.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\") (reading)"
+    },
+    {
+      "id": "3-small",
+      "value": "(reading) D124's small job is a scan that finds at most 3 places, all in one package. It runs through the same parts; the row and the hand-back say it was one.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-head-tries",
+      "value": "The head gets three tries to write a template that passes the program's check (names resolve; signatures build as stubs against their users). A third failure stops the run with the reason.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-cascade",
+      "value": "(reading of D122's cascade) A place's model is the cheapest whose first-try share, among places the checks can tell (3-U-control), on that kind of place in the unit test is within 0.05 of the best measured model's, with at least 3 places measured; Sonnet when nothing is measured. D116's remake: the second try on the same model with the failure in its tail, the third on the strongest model.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-variants",
+      "value": "D117's count: M = ceil(ln 0.1 / ln(1 - q)) from the unit test's share q for the kind and model, at most 3, only while the meter is slack; variants differ by model. Passing losers are kept as spares; among passers the one with the fewest changed lines is taken.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-lap",
+      "value": "D115's lap: three times the median of this run's own request times on that model, at least 30 s, once three are known; before that, no second start. A second start fires only while the meter is slack.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-looks",
+      "value": "D116's row: the program looks at the place (syntax, format and import fixes, build) and the tests that reach it (from its licence), with failures that already fail at the snapshot set aside; then one Opus look that sees the request, the template and the place before and after. Planted faults (plant3: comparison, number, boolean, dropped error check, sign) go into 30 % of the passing changes of each wave, at least one. The model look counts, so a 'fault' verdict throws a change away, only once it has caught at least one planted fault in this job; before that its verdicts are kept and not acted on.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-whole-checks",
+      "value": "At most 6 whole checks per generation, splits included. A failure is traced to places by the check's output; when nothing is traced, the set is split in halves; a spare is swapped in before the next generation remakes a place.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-silent",
+      "value": "(reading of D113) A worker's change whose header differs from the parent's and is not a template signature, or that adds items the template does not list, comes back as 'the template is silent here' and goes to the head at the round's end.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-handback",
+      "value": "The person's files in the test are a fresh copy of the job's user-template (history up to the parent). They are written once, after the whole check passes on exactly that result; the earlier state is copied beside them. HANDBACK.md is printed by the program from facts.jsonl and row.json.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-stock",
+      "value": "The vendor's session as shipped (section 11 no. 10: 'paired whole jobs against the vendor's session'): v2's stock arm unchanged (4-OD7, checked by v2's 4-S0 sandbox probe): the CLI with its own tools and default model, its sandbox on (writes only in its folder, no network), personal configuration left out, the tools that reach past this machine taken away, its own copy of the job's Go build cache. It is given the request word for word in a fresh copy of the job's user's code (history up to the parent), and one hour. A hard cap of 60,000,000 tokens per stock run, the same as v3's (3-cap-job; 12,000,000 until j7). The cap reads the session's own stream; the work of its subagents is counted after the run from their transcripts (NOTES.md item 21), so the cap binds the main session only.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-J-runs",
+      "value": "(reading of section 11 no. 10, 'each at least twice') Each job runs twice per arm (v3 pipeline, stock), in a seeded order that alternates arms. Both arms are judged the same way: the whole check on the result and the commit's own held-out tests (v2's 4-heldout and 4-heldout-count), which neither arm ever sees.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-verdict-rule",
+      "value": "Written 9 Dec before any paired run (stage 3-J), from section 11's 'What ends it', each line counted as follows. After 6 (3-U): 'the unit does not pay' when, on the places the checks can tell, one request's charge per landed place is above the short session's on every model, or its landed share is below the short session's by more than a quarter on every model. After 7 and 9: 'most places send the template back' when more than half the places written in the paired v3 runs come back as a template need; 'generations do not settle within three' when most v3 runs end at their third generation without a passing whole check. After 8: 'model looks miss nearly everything programs do not test' when the model look misses 90 % or more of the planted faults over all v3 runs. After 9: 's above a half on most jobs' when the serial share of time (scan, head, whole checks, hand-back over the run's whole time) is above 0.5 on most jobs (median of the job's runs). After 10: 'more faults after the hand-back than the vendor's session' when v3's faults, summed over all runs it handed back, exceed the stock arm's over all its runs. A fault is a whole check that fails on the handed-back result, or a held-out test function (4-heldout-count: added or changed by the commit, passing at the reference) that fails on it. A held-out package that does not build on a result is a build fault, reported apart and not counted, as v2's 4-heldout-count. v2's two model reviewers are not run (time); the report says so. A run v3 does not hand back has no fault after the hand-back and is reported as not done.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-scan-prefix",
+      "value": "(reading of D112's prefix tree: form, conventions, request; the area's list) The scan's system prompt holds the scan form, the codebase's conventions, the request, and the list of the pass's places, one line each with its exact id and header. Found by the f3 smoke run: with the form and the request alone the shared part was too short for the cache, and no scanner read it (0 of 180), while a longer system prompt is read by every later request (a direct probe, 1,919 and 18,532 tokens read on Haiku). The model look's system prompt also gets the conventions.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-cap-M",
+      "value": "Stage 3-M: per job, up to 12 places of the unit test, each with its control (the reference text) and up to 2 planted faults of different kinds (plant3). Each goes through the program looks and the package's tests in the session's base, then the Opus model look. A hard cap of 3,000,000 tokens. The joint table of several attempts (D117) comes from the unit test's first tries on the three models.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-levels",
+      "value": "Reading of D113 ('Only \"B needs what A writes\" orders places into levels'). The head's ORDER lines (a -> b: b needs the body a writes) put each place of a generation in a level: the longest chain of such needs before it. Levels run one after another; within a level every place runs at once against the generation's frozen snapshot, and a place gets, word for word, the accepted text of the places it needs from earlier levels. Places that need each other (a ring) share one level and are counted (fact `levels`), not merged. Remakes and widenings: four waves at most per level. The floors' depth is the number of levels. Found missing on 10 Dec, after the paired runs began (f2's second template had 39 ORDER lines, run all at once); the paired runs were restarted on the fixed kit as `j2`.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\") (reading)"
+    },
+    {
+      "id": "3-cwd",
+      "value": "Every model request runs in `req_cwd` and every stock session's copy sits under `stock_root`, both outside the home folder; the kit refuses a folder that has CLAUDE.md, .claude/CLAUDE.md, .claude/rules or AGENTS.md above it. Found 10 Dec: the CLI reads those files in every folder above its working folder, so a folder under the home folder brought in the person's own ~/.claude/CLAUDE.md and rules (about 1,800 tokens) even with --setting-sources project, against 4-OD7 ('personal configuration left out'). In f2's stock run it made the vendor's session stop and ask which skill to use. Every request of 3-P, 3-U, 3-M, the smoke and pair set j1 carried it (both arms of each comparison alike); pair set j1 was stopped and the pairs restarted as `j2`. A project's own instruction files (t1's AGENTS.md) still reach the stock session, as shipped.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-head-cache",
+      "value": "The head's request text and the touched places' text go in its system prompt, the one part a later request reads from the cache (fact 1); the message holds only what changes per try: the last template and the needs, or the program's error. A system prompt over 100 kB goes by `--system-prompt-file` (the 1 MB argument limit). From j3 on (NOTES.md item 23).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-module-aside",
+      "value": "Part 9's baseline also covers building: a module the job does not own that fails to build and type in a check, and also fails at the parent (here: its dependencies are not in the offline module cache, e1's `debug` and `repl`), is set aside whole, with its tests; the fact is made once per job and kept (`builds-at-parent-<module>.json`). From j3 on; j2's judgements of e1 were made again with it (NOTES.md item 26).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-no-tests-arms",
+      "value": "A job whose test files were taken out (`4-no-tests`, t1) is the same for both arms and the judge: the vendor's session gets the person's files without them, as the v3 arm reads the fixed folder, and the judge takes them out of a copy of each result before it checks. From j3 on; j2's judgements of t1 were made again with the judge's part (NOTES.md item 25).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-J-sets",
+      "value": "One kit per pair set. j1 was stopped (levels, instruction leak); j2 was stopped at 09:56 on 10 Dec after 4 of 10 pairs (items 20 to 26: the head's cache, the scan's model, the module set aside, the no-tests job), both kept as evidence and not results. j3 runs all ten pairs on the fixed kit (`kit3-pair4`). j3 was stopped at 10:42 on 10 Dec after 3 of 10 pairs: the template's stub build did not fix imports, so f2's template failed three times on an unused import (NOTES.md item 29). j4 runs all ten pairs on `kit3-pair5`. j4 was stopped at 11:17 on 10 Dec after 2 of 10 pairs: the template check read no file or line from `go vet`'s type errors, which Go 1.27 starts with `vet: `, so errors inside places the generation writes again were sent to the head as template faults and f2's template failed three times (NOTES.md item 31). j5 runs all ten pairs on `kit3-pair6`. j5 was stopped at 11:34 on 10 Dec after 2 of 10 pairs (t1, f3): each generation's frozen snapshot did not get the import fix, so in t1 every place's first and second tries failed the program look on imports the template left unused in `internal/danger`, files no place writes (NOTES.md item 34). j6 runs all ten pairs on `kit3-pair7`. j6 was stopped at 11:57 on 10 Dec after 1 of 10 pairs (t1): when the template removes a name that many places of a round still use, the round's snapshot does not build until every one of them lands, so every place's program look failed on its neighbours' errors and the whole first generation was spent for nothing (NOTES.md item 36). j7 runs all ten pairs on `kit3-pair8`. j7 was stopped at 12:33 on 10 Dec during its first pair (f2): v3 reached the 15 M cap inside its first round, a stub left imports that `gopls imports` would not add back, and the template check missed a fault behind `go vet`'s first error (NOTES.md items 38, 39). j8 runs all ten pairs on `kit3-pair9`. j8 was stopped at 13:10 on 10 Dec after 1 of 10 pairs (e1): a folder only one side has was not given as its files, so the import fix never reached a new package and the hand-back would not have added a new package or removed a deleted one; and the snapshot's build passed `go vet`'s flags to `go build`, which refused them on e1 (NOTES.md item 40). j9 runs all ten pairs on `kit3-pair10`. j9 stopped in its first pair (f1) on four faults: two in the generation loop, a new place never named to its writer, and a hand-back that could hold a stub (NOTES.md items 42 to 45); j10 runs all ten pairs on `kit3-pair11`. j10 stopped after its first pair (f3) on six faults a fresh review found in the later rounds (NOTES.md item 46); j11 runs all ten pairs on `kit3-pair12`. j11 stopped in its third pair (f1) when a place left with its old text broke the build and the split would have blamed the whole accepted set (NOTES.md item 48); j12 runs all ten pairs on `kit3-pair13`. j12 stopped at 17:20 in its first pair (f2, round 1): the shared look cache grew 17 GB (item 50). j13 runs all ten pairs on `kit3-pair14`.",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-stub-tidy",
+      "value": "The template's stub build gets the same format and import fix as every place and the assembled result (gofmt -w, then the import fixer, on every Go file the entries change), because the head is told that a program fixes imports (§4.7 \"format and automatic fixes\"). An entry may give `-` or `none` for PLACES. From j4 on (NOTES.md items 28 and 29). From j6 on, each generation's frozen snapshot (the parent, the template's entries and the changes accepted before) gets the same fix before any place is checked against it (NOTES.md item 34).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-located-vet",
+      "value": "A Go tool's error line is read as `file:line[:col]: message` with an optional leading `vet: ` (Go 1.27's `go vet` writes it before type errors; the compiler does not). Only then can the template check set aside an error inside a place the generation writes again (D113). Checked offline by `kit3 job … recheck`, which parses and checks kept templates with no request: of f2's three j4 templates, the second now passes and the other two fail only on a real fault (a removed type still named by a test's struct, which the head writes). From j5 on (NOTES.md item 31).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-snap-stubs",
+      "value": "(reading of D113's \"the template built as stubs\" and of 3-looks' \"failures that already fail at the snapshot set aside\") Each round's snapshot is made to build before any place is written: each package holding a place of the round is built (`go build -gcflags=-e`, then `go vet` for the tests), and a place of the round whose old text no longer builds against the template is put in the snapshot as its stub (its header over a body that panics); repeated until the package builds or no place is left to stub. A place's program look then meets its own faults, not its neighbours'; tests that reach a stub fail at the snapshot too and are set aside. The assembled result is built from the real changes, never from these stubs. Checked offline by `recheck`: t1's j6 first-round template builds with 8 places stubbed (5.6 s), f2's j4 template with 1 (36 s). From j7 on (NOTES.md item 36). From j8 on, the template check stubs the same way before it reports (so `go vet`'s first error is never a place's, hiding a fault outside every place), and a place's look gets the parent file's imports back before the import fix prunes them (a stub can leave an import unused, and `gopls imports` adds nothing when any one missing name cannot be resolved) (NOTES.md item 38).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-open-stub",
+      "value": "(reading of sentence 9 and D118, \"a fault there is traced to its place by splitting\") When the whole check's output shows a stub's own panic (`panic: kit3: stub`), the result still holds a place not yet written (held for the template, or left); that failure is the open place's, so nothing is traced to the accepted places, nothing is split and no spare is swapped in. The open places run again in the next generation. The whole check still runs on every generation (D118: never skipped); a real fault elsewhere in the same check is met by the next generation's check. From j10 on (NOTES.md item 42). A result whose changed Go files still hold a stub has not passed even when the whole check passed (no test reached it): nothing is handed back and the open places run again (NOTES.md item 45).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-touched",
+      "value": "(reading of sentence 10, \"the next generation, in which only the places it touches run again\") The next generation's places are those the amendment touches: the head's PLACE and NEW lines; the places each entry it added, rewrote or took out names; for such an entry that is code, every user of its item and, for a signature, the item itself (whether or not its new text still differs from the parent); then, as before, the places left unwritten and those the whole check found at fault. A place that answered \"the template\" counts as left, so it runs again even when the amendment does not name it. Places accepted before keep their change. From j10 on (NOTES.md item 43). From j11 on: places left are carried from the places that ran (not from the previous template); an accepted place whose text names an item the amendment changed runs again even when the map does not list it as a user; a place the amended template drops loses its accepted change; spares of a place that runs again are cleared; a spare swapped in at assembly stays the place's text; the loop ends only when no place is open (NOTES.md item 46).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-split-snap",
+      "value": "(reading of D118, \"splitting names a piece only when one fails alone\") Each half of a split is put on the generation's snapshot, which builds with every open place a stub, so the other half's absence breaks nothing; a half whose tests only reach a stub's panic has not failed. From j11 on (NOTES.md item 46).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-open-place",
+      "value": "(reading of sentences 9 and 10 and D118) When the whole check's trace names no accepted place but names code that no accepted change wrote (a place left with its old text, or one the template missed; test files aside), the failure is that code's: no split, and it goes back to the head as a need. A split whose two halves both pass names nothing unless the set is two places (D118: 'where each place passes alone and the pair fails, the two are made one place'). A whole-check failure that names no place still goes to the head as a need. When the template check fails inside a type, constant or variable, its message says that no worker writes it and that its whole new declaration must be an entry. From j12 on (NOTES.md items 47, 48). From j12 on, an unaccepted item counts as open only when it is a place of the template or the build itself failed; a split first checks the bare snapshot and names nothing when it fails without any change (NOTES.md item 49).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    },
+    {
+      "id": "3-shared-cache",
+      "value": "Every program look of a pipeline run builds with the run's one Go build cache copy instead of its own copy, and the run's scratch is under `runs.noindex` (Spotlight skips it). Go's build cache is safe for builds at once and tests run with `-count=1`, so results are unchanged; a copy per look loaded the machine for the user's other work (NOTES.md item 49). From j12 on. From j13 on, the shared cache is made again from the job's own every 24 looks, when no look runs: each look adds about 85 MB of compiled packages and Go trims its cache only after days, so f2's first round in j12 wrote 17 GB and the disk fell toward full (NOTES.md item 50).",
+      "source": "Rec (Claude), applied on the user's instruction of 9 Dec (\"complete harness v3 and test it\")"
+    }
+  ],
+  "jobs_config": "jobs/config.json",
+  "check_slots": 4,
+  "import_fix": "/Users/eash/go/bin/gopls",
+  "meter_line_5h": 0.9,
+  "models": {
+    "scan": "claude-sonnet-5-5",
+    "write": "claude-sonnet-5-5",
+    "head": "claude-fable-5-2",
+    "look": "claude-opus-5-5",
+    "strong": "claude-fable-5-2"
+  },
+  "weights": {
+    "fable": 1.48,
+    "opus": 0.43,
+    "sonnet": 0.16,
+    "haiku": 0.35,
+    "cached": 0.0046
+  },
+  "cap_unit": 30000000,
+  "unit": {
+    "models": [
+      "claude-haiku-5-5",
+      "claude-sonnet-5-5",
+      "claude-opus-5-5"
+    ],
+    "session_model": "claude-sonnet-5-5",
+    "session_attempts": 3,
+    "width": 16,
+    "session_width": 6,
+    "around_bound": 25
+  },
+  "cap_job": 60000000,
+  "seed": 20261209,
+  "width": 16,
+  "generations": 3,
+  "whole_checks_max": 6,
+  "scan": {
+    "seeds": 40,
+    "max": 150,
+    "width": 32,
+    "small_max": 3
+  },
+  "looks": {
+    "plant_rate": 0.3
+  },
+  "stock_permission_mode": "acceptEdits",
+  "stock_settings": {
+    "sandbox": {
+      "enabled": true,
+      "autoAllowBashIfSandboxed": true,
+      "allowUnsandboxedCommands": false,
+      "failIfUnavailable": true
+    }
+  },
+  "stock_disallowed_tools": [
+    "WebFetch",
+    "WebSearch",
+    "RemoteTrigger",
+    "PushNotification",
+    "DesignSync",
+    "SendMessage",
+    "ListAgents"
+  ],
+  "stock_env": {
+    "GOCACHE": "{cache}",
+    "GOPROXY": "off",
+    "GOTOOLCHAIN": "local"
+  },
+  "stock_allow_write": [
+    "{cache}"
+  ],
+  "cap_stock": 60000000,
+  "stock_limit_min": 60,
+  "runs_per_arm": 2,
+  "cap_looks": 3000000,
+  "req_cwd": "/Users/Shared/kit3/req-cwd",
+  "stock_root": "/Users/Shared/kit3/stock"
+}
