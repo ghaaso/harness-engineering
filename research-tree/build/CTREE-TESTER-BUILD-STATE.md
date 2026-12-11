@@ -237,3 +237,15 @@ Next, in order:
   about 98 M; about 99 M with the page. No helper started by this session (the cap left no room).
 - STAGE-0-RESULT.md written (DONE); records r58-0121 to r58-0123; one private page for him. Stage 0 is finished.
 - 06:00 page for him published (private): https://claude.ai/artifact/63Xczr5U2yfapjTLgoDxSK. Stage 0 closed; nothing running.
+
+## The next piece: resize, repair, one donor to its first compaction (priced 2026-12-11, b724b70d)
+
+His "go" (typed in session ccfa6728, relayed by it; it answered a report that named this piece; no size named). Priced
+from stage 0's counted figures before anything is spent; nothing started until he answers "cap:".
+- Resize both jobs to about 35 K a step by real work (D4, D6) and prove the new checks: measured stage 0 units, job one
+  J1 5.6 + V1 8.2 = 13.8 M, job two J2 13.4 + V2 9.9 = 23.3 M: about 37 M.
+- The runner's entry for steps with no place on the map (build-invariant, Opus, small): about 3 M.
+- One resized donor, job one, to its first compaction (about 10 steps at 35 K), entries copies each step, one set of
+  copies at A6: 25 / 33 / 41 M at 8 / 12 / 16 calls a step (the model of shakedown/price-stage1.mjs).
+- This coordinator: about 6 M.
+- Expected about 80 M; asked cap 100 M (jobs at 1.25x, 16 calls a step, coordinator 8 M).
