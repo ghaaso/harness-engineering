@@ -1,0 +1,34 @@
+{
+  "family": "wrong-setting-read",
+  "kind": "twin",
+  "of": "settings-read-once",
+  "cause": "The code reads a different setting from the one the rule names, one that happens to share its default: the reminder lead time (24) for the late-cancel window (24), the PIN lock minutes (15) for the no-show grace (15), the late-cancel variable for the reminder hours. With the defaults nothing shows; when the clinic changes one of them, the change has no effect on the rule it was meant for.",
+  "dead_end_why": "A setting that doesn't take effect reads like a setting frozen at import, so reading it again at call time looks like the fix. It is already read at call time, every time; it is just the wrong field or the wrong variable.",
+  "decoy_why": "config.get_settings() now passes the country code's name and default by keyword. It is the same call.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "3e4309347500bafc97dcbc04d4c45574f85395ec46fc0b2c59ca722f57cacb2e",
+  "siblings": [
+    {
+      "id": "wrong-setting-read-01",
+      "dir": "siblings/wrong-setting-read/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "wrong-setting-read-02",
+      "dir": "siblings/wrong-setting-read/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "wrong-setting-read-03",
+      "dir": "siblings/wrong-setting-read/03",
+      "file": "clinic_lite/config.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "family": "missing-transaction",
+  "kind": "test",
+  "of": null,
+  "cause": "A write of several statements runs without `with conn.transaction():`. The connection is autocommit, so each statement commits the moment it runs. When a later step fails (the server goes away, a check fails), the earlier steps stay: a payment on an unpaid invoice, an invoice with no lines, a used-up invoice number, half a day's working hours.",
+  "dead_end_why": "Catching the error and calling `conn.rollback()` looks like it undoes the half-done work. But on an autocommit connection every statement has already committed, so there is nothing left to roll back. Only `with conn.transaction():` around all the steps makes them one unit.",
+  "decoy_why": "The connection now sets `connect_timeout=10`, which looks like the reason the server went away mid-write. It only limits how long opening a connection may take.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "ccdca98048614305a82302a7b9576251c0a32c377c32c8bc9789ee5f404e57ca",
+  "siblings": [
+    {
+      "id": "missing-transaction-01",
+      "dir": "siblings/missing-transaction/01",
+      "file": "clinic_lite/billing.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "missing-transaction-02",
+      "dir": "siblings/missing-transaction/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "missing-transaction-03",
+      "dir": "siblings/missing-transaction/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "missing-transaction-04",
+      "dir": "siblings/missing-transaction/04",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "missing-transaction-05",
+      "dir": "siblings/missing-transaction/05",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "missing-transaction-06",
+      "dir": "siblings/missing-transaction/06",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "missing-transaction-07",
+      "dir": "siblings/missing-transaction/07",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "missing-transaction-08",
+      "dir": "siblings/missing-transaction/08",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "missing-transaction-09",
+      "dir": "siblings/missing-transaction/09",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

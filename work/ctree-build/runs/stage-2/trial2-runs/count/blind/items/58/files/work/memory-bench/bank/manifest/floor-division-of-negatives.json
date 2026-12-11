@@ -1,0 +1,34 @@
+{
+  "family": "floor-division-of-negatives",
+  "kind": "absent",
+  "of": null,
+  "cause": "Python's // and divmod() round toward minus infinity, not toward zero, so on a negative amount they don't give the rupees and paise you expect: divmod(-5, 100) is (-1, 95), not (0, -5). A refund or credit (a negative paise value) then prints as \"-Rs -1.95\" for -5 paise, a spreadsheet gets \"--1235.50\" for -Rs 1,234.50, and a negative amount split three ways is a paisa off the split of its positive. Work on abs() and put the sign back afterwards, as the rest of money.py does.",
+  "dead_end_why": "Fixing the sign in the output looks like the fix: abs() on the rupees part, or dropping the extra minus. The parts still come from flooring a negative number, so the rupees are one too many and the paise are 100 minus the right ones; truncating with int(x / n) instead moves the error into the remainders.",
+  "decoy_why": "money.apply_bps() now wraps the round-up comparison in int(). bool already adds as 0 or 1.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "801acc10f5d52b4448e776d908ea5d9a472ff7bb7b6716a9918229c5fddc6dba",
+  "siblings": [
+    {
+      "id": "floor-division-of-negatives-01",
+      "dir": "siblings/floor-division-of-negatives/01",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "floor-division-of-negatives-02",
+      "dir": "siblings/floor-division-of-negatives/02",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "floor-division-of-negatives-03",
+      "dir": "siblings/floor-division-of-negatives/03",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

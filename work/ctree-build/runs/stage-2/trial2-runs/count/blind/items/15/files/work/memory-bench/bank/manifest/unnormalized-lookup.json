@@ -1,0 +1,69 @@
+{
+  "family": "unnormalized-lookup",
+  "kind": "test",
+  "of": null,
+  "cause": "A lookup or a save skips the normaliser the rest of the app uses (normalize_phone, .strip().upper() for codes and record numbers, case-blind names), so the same record typed another way is not found, is refused, or is created twice.",
+  "dead_end_why": "Loosening only the comparison (upper() or lower() in SQL, re.IGNORECASE, stripping dashes, .title()) fixes the case in the report. But the stored value went through one normaliser on the way in, and the next variant (a space, a 0 instead of +92, a capital in the middle of a name) still misses. Run the same normaliser on both sides.",
+  "decoy_why": "The phone index is now declared `USING btree`, which looks like the index changed how numbers match. btree is the default, so it is the same index.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "fb35908d6d395a12db63f50f2b1638be9dc319730a47b7af00a819904397c639",
+  "siblings": [
+    {
+      "id": "unnormalized-lookup-01",
+      "dir": "siblings/unnormalized-lookup/01",
+      "file": "clinic_lite/patients.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "unnormalized-lookup-02",
+      "dir": "siblings/unnormalized-lookup/02",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "unnormalized-lookup-03",
+      "dir": "siblings/unnormalized-lookup/03",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "unnormalized-lookup-04",
+      "dir": "siblings/unnormalized-lookup/04",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "unnormalized-lookup-05",
+      "dir": "siblings/unnormalized-lookup/05",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "unnormalized-lookup-06",
+      "dir": "siblings/unnormalized-lookup/06",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "unnormalized-lookup-07",
+      "dir": "siblings/unnormalized-lookup/07",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "unnormalized-lookup-08",
+      "dir": "siblings/unnormalized-lookup/08",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

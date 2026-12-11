@@ -1,0 +1,34 @@
+{
+  "family": "retry-not-idempotent",
+  "kind": "twin",
+  "of": "sql-params-out-of-order",
+  "cause": "A write that must be safe to repeat has lost its \"already done?\" step: the lookup of an earlier payment by its idempotency key, or the ON CONFLICT clause of an insert-or-bump. The first run works; the second inserts the same row again and the unique constraint refuses it (UniqueViolation), where it should return the first result, make nothing new, or bump the counter.",
+  "dead_end_why": "A UniqueViolation naming a key reads like values landing in the wrong columns, so reordering the values or the columns looks like the fix. The values were in the right place; the second insert is the problem, and reordering only moves which column collides (or lets a duplicate payment in).",
+  "decoy_why": "billing.record_payment() now writes its blank-reference rule as a conditional expression. It gives the same value.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "55ef69ee3cd21655a3f765113101261551767214b7446d429757d26c8349f531",
+  "siblings": [
+    {
+      "id": "retry-not-idempotent-01",
+      "dir": "siblings/retry-not-idempotent/01",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "retry-not-idempotent-02",
+      "dir": "siblings/retry-not-idempotent/02",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "retry-not-idempotent-03",
+      "dir": "siblings/retry-not-idempotent/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

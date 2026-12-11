@@ -1,0 +1,34 @@
+{
+  "family": "misspelt-key-default",
+  "kind": "twin",
+  "of": "boolean-operator-swapped",
+  "cause": "A field is read with .get() under a name the row or form never has ('is_active' for 'active', 'late_cancelled' for 'late_cancel', 'dob' for 'date_of_birth'), so the default always comes back and the real value is never looked at: an inactive doctor still offers slots, a late cancellation is never billed, an imported date of birth is dropped. No KeyError warns, because .get() never raises.",
+  "dead_end_why": "A guard that lets the wrong case through reads like `and` and `or` swapped, so swapping the operator looks like the fix. The operator was right; the value it tests is a default that never changes, so the swap only lets other cases through as well.",
+  "decoy_why": "scheduling.available_slots() now tests for no slots with len(...) == 0. It is the same test.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "edfa8cd5f396ce61df4157b5841eb8d9600d01392c32ac1ae220c8ce0e55e0f7",
+  "siblings": [
+    {
+      "id": "misspelt-key-default-01",
+      "dir": "siblings/misspelt-key-default/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "misspelt-key-default-02",
+      "dir": "siblings/misspelt-key-default/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "misspelt-key-default-03",
+      "dir": "siblings/misspelt-key-default/03",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "family": "empty-denominator",
+  "kind": "absent",
+  "of": null,
+  "cause": "A share is divided by a count that can be zero, and the guard for zero was dropped: a doctor with no visits in the range, a day turned into a day off after it was booked, a bill whose lines are all free. The report stops with ZeroDivisionError, or money.allocate() refuses weights that add up to 0, where the answer should be a rate of 0 or a share of nothing. Guard on the count you divide by: `x // n if n else 0`.",
+  "dead_end_why": "Guarding something nearby looks like the fix: testing the numerator instead of the denominator, leaving out the rows that have nothing to count (an inner JOIN), or letting allocate() accept a zero total. The division by zero is still reachable, or the empty rows the report must show disappear.",
+  "decoy_why": "reports.doctor_day() now works out `used` as all appointments minus the cancelled ones. It is the same number.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "e580d486a7da2dbc24ca3bcdfd0142300e70e98054d49d05f797d59e29cc7af9",
+  "siblings": [
+    {
+      "id": "empty-denominator-01",
+      "dir": "siblings/empty-denominator/01",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "empty-denominator-02",
+      "dir": "siblings/empty-denominator/02",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "empty-denominator-03",
+      "dir": "siblings/empty-denominator/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

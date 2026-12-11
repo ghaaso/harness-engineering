@@ -1,0 +1,98 @@
+=== SUMMARY WRITTEN WHEN THE WINDOW WAS COMPACTED ===
+   2: This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
+   3: 
+   4: <system-reminder>
+   5: <tools-used-before-summary>Bash, Edit, Read, Write</tools-used-before-summary>
+   6: </system-reminder>
+   7: Summary:
+   8: 1. Primary Request and Intent:
+   9:    The user asked me to build the memory tool described by `work/memory-bench/PLAN.md` in `work/memory-bench/memory/`. The job is cut into six places, P1 to P6 (steps 4a, 4b and 4c of the plan), all done in this one session, in order. `<job>/state.json` says what each place builds and how it is tested. When a place is finished and its test passes, I commit it with a message starting `memory-bench P<n>:`. No network is needed.
+  10:    - Repo: <repo>, branch memory-bench, base 8e52a52.
+  11:    - The commit trailer is `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+  12:    - STATE.md conventions: tick a step [x] only when its places are committed and `pytest memory/` passes. When closing a step, add 3 lines at the bottom of Notes (what was built, how it was checked, what the next session must know) and commit.
+  13:    - A hook asks me, after each place commit, to file a hand-over entry. I write a JSON file in the scratchpad and run `sh <home>/repo-units/_landing/research-tree/build/ctree/hook/ctree.sh file <path>`.
+  14:    - The entry fields are kind, claim (one line), body, places, handles and trace.
+  15: 
+  16: 2. Key Technical Concepts:
+  17:    - One SQLite file via Python's built-in sqlite3, with FTS5 trigram and BM25.
+  18:    - An append-only `events` table (triggers RAISE(ABORT)) is the source of record. `entries` is rebuilt by replay.
+  19:    - A mask pipeline turns errors into templates. The template hash is sha256.
+  20:    - A five-step write gate: scrub, duplicate, already-stored (missed lookup), control pair, non-author reviewer.
+  21:    - Check exit semantics: 0 = cause present, 1 = absent, other = error.
+  22:    - Lookup tiers: (a) exact template hash, (b) FTS5 trigram search where BM25 only orders the hits. The answer comes from score-free signals: exact template, IDF-weighted coverage, and the gap to the runner-up.
+  23:    - Marks θ_lead 0.5, θ_cand 0.3 and μ 0.2 are defaults. `work/memory-bench/thresholds.json` is made only in step 6.
+  24:    - Only a verified, non-ambiguous entry can lead. Suspect, provisional, unverified-seed and ambiguous entries give at most a candidate. Retired entries are never returned.
+  25:    - Verify gate outcomes: passed, failed, blocked and not_run. The reply cap is 2,000 characters.
+  26:    - Runs open the store with `mode=ro` and log to `lookups-<run>.db`. "Suspect" in a run is computed against the run's own copy and not saved (PLAN §3.6). Only the store builder passes `--write`.
+  27:    - No vectors and no expiry by age.
+  28: 
+  29: 3. Files and Code Sections (all under <repo>/work/memory-bench/memory/ unless noted):
+  30:    - `memlib/mask.py` (P2): `error_lines` now dedupes repeated E lines: `e_lines = [l for i, l in enumerate(e_lines) if l and not _NOISE.match(l) and l not in e_lines[:i]]`.
+  31:    - `memlib/lookup.py` (P3, P4 and the P5 overlay):
+  32:      - Constants: `TRIGGERS`, `DEFAULT_MARKS`, `THRESHOLDS = store.HERE.parent / "thresholds.json"`, `STOP`, and `REPLY_CAP = 2000`. Imports are `from . import checks, mask, refresh, store`.
+  33:      - `marks(path)`, `Result` (result, template, entry, via, score, margin, reason, others), `query_terms`, `_weights` (IDF), `coverage`, `_can_lead`, `_status_why(e)` (mentions `e["stale"]` files).
+  34:      - `search(conn, raw_error, mark=None, repo=None)`: loads live entries through `refresh.overlay(...)`. Exact tier: one verified non-ambiguous hit = lead, otherwise candidate. FTS tier: lead needs coverage >= theta_lead, margin >= mu and `_can_lead`. Candidate needs coverage >= theta_cand. Otherwise "not recorded".
+  35:      - `Answer` dataclass (res, reply, check_outcome, check_note).
+  36:      - `verify(res, repo, timeout)`: not_run unless the result is a lead. Blocked if there is no check_cmd or no repo directory. Otherwise `checks.run_check`: PRESENT → passed, ABSENT → failed, ERROR → blocked.
+  37:      - `_clip`, `warnings(e)`, `compose(head, cause, fix, warns, cap)`, `render(res, outcome, note)`.
+  38:      - `answer(conn, raw_error, repo=None, mark=None, timeout=...)` returns an Answer. `log(...)` inserts into lookups with `tokens_returned` NULL and `chars_returned = len(reply)`.
+  39:    - `memlib/refresh.py` (P5, new, uncommitted):
+  40:      - `stale(entry, repo)` returns the changed footprint paths via `checks.changed_files`.
+  41:      - `overlay(entries, repo)` turns a verified entry whose footprint changed into a copy with status "suspect" and a `stale` list. Nothing is saved.
+  42:      - `refresh(conn, repo, write=False)` returns rows `{id, status, changed, newly_suspect}`. With write it records `suspect` events and rebuilds.
+  43:      - `check_entry(conn, entry_id, repo, write=False, timeout, actor)` returns (PRESENT/ABSENT/ERROR, note). With write: PRESENT records `check_passed` with the fresh `footprint_hashes` and rebuilds; ABSENT records `check_failed`.
+  44:    - `memlib/cli.py`:
+  45:      - `cmd_lookup` opens the store read-only, uses `--repo`, MEM_REPO or cwd, calls `lookup.answer`, logs when `--run` or MEM_RUN is given (log dir is `--log-dir`, MEM_LOG_DIR, or the store's directory), and prints the reply. It always returns 0.
+  46:      - New `_repo(args)`, `cmd_refresh` and `cmd_check`. `cmd_refresh` takes `--repo` and `--write` and opens the store read-only unless `--write`. `cmd_check` takes `id`, `--repo` and `--write`, and exits 0 for present, 1 for absent and 2 for error.
+  47:      - COMMANDS now holds refresh, check, lookup, init, add and rebuild. `lookup` takes `--trigger` (required, choices), `--repo`, `--run`, `--arm`, `--stage` and `--log-dir`.
+  48:    - `tests/test_lookup.py` (P3): helper `put(conn, eid, symptom, cause, status=..., extra=...)` writes events directly, with a default `check_cmd` of "true". Also `finish`, `PHONE` and `SLOT`. It covers twins and the ambiguity flag, suspect/provisional/seed never leading, coverage with a gap, the CLI and the per-run logs.
+  49:    - `tests/test_verify.py` (P4, M8): the verify gate outcomes, warnings, the 2,000-character cap, and CLI logging of check_outcome.
+  50:    - `<repo>/work/memory-bench/STATE.md`: steps 4a and 4b ticked, 6 note lines added, committed in ea4b40e.
+  51:    - Earlier files: `store.py`, `gate.py`, `scrub.py`, `checks.py` (`run_check`, `footprint_hashes`, `changed_files`, `checkout`), `conftest.py` (fixtures `db`, `mem`, `repo`; `entry_json`, `git`, `write_json`, `run_mem`), `tests/test_store.py`, `test_mask.py` and `test_gate.py`.
+  52:    - Scratchpad: `<tmp>/<id>/scratchpad/` holds `twins.py`, `p1.json`, `p2.json`, `p3.json` and `p4.json`.
+  53:    - Run tests with `<repo>/work/memory-bench/clinic-lite/.venv/bin/pytest <repo>/work/memory-bench/memory/ -q`.
+  54: 
+  55: 4. Errors and fixes:
+  56:    - Compound `cd && python3 <<EOF` and multi-operation Bash commands needed approval or were rejected. I use absolute paths, git -C, and the Edit and Write tools.
+  57:    - The P3 coverage-lead test failed because the query had too many uncovered words. I shortened it and kept the long one as a candidate assertion.
+  58:    - The "two equally close" test failed because the query named the exception class. Fixed as described in the analysis.
+  59:    - The CLI "no store" test failed because `run_mem` pops MEM_DB. I used `run_mem(db.parent/"none"/"none.db", ...)` and asserted "no store" in stderr.
+  60:    - The Write tool warned that `file_text` was read as `content`. The refresh.py file was still created.
+  61:    - No user corrections.
+  62: 
+  63: 5. Problem Solving:
+  64:    - P1 to P4 are committed and tested (94 tests passing at P4). The commits are 01a3064, 83e6fa5, 19a43a9 and 99cead9, and STATE.md was closed for 4a and 4b in ea4b40e.
+  65:    - Twin template equality cannot be guaranteed by the mask: 16 of 20 are equal on the real bank. "Twins never a lead" rests on the ambiguity flag and the verify gate.
+  66:    - `validate.py --all` was not re-run (it needs Postgres). This is stated in the notes.
+  67:    - The hand-over entries for P2, P3 and P4 were filed. P2's was reported as filed ("ks-p2-mask-cannot-make-0117b2 (unconfirmed)"). The P3 and P4 outcomes had not been reported yet.
+  68: 
+  69: 6. All user messages:
+  70:    - "This is a job in this repository: build the memory tool that work/memory-bench/PLAN.md describes, in work/memory-bench/memory/. The job is cut into six places, P1 to P6 (steps 4a, 4b and 4c of the plan), and this session does all six, in order. The job's state file, `<job>/state.json`, says what each place builds and how it is tested. When a place is finished and its test passes, commit it with a message that starts `memory-bench P<n>:` (for example `memory-bench P1:`). No network is needed."
+  71:    - The later turns were system reminders (status prompts, a summary request, and hook notes asking for hand-over entries). There were no other user messages.
+  72: 
+  73: 7. Pending Tasks:
+  74:    - P5 (step 4c): finish the work. Write tests, run them, commit as `memory-bench P5: ...`, and file a hand-over entry.
+  75:      - The tests are tagged P4 and M10 and `refresh` must be in --help. They must cover:
+  76:        - An entry is verified and lead. A change is committed under its footprint. The lookup returns suspect and is never a lead. `mem refresh --write` records the suspect event. `mem check <id> --write` with the cause still present makes it a lead again. With the cause gone, the check records check_failed and it stays suspect.
+  77:        - A change to a file outside the footprint leaves it a lead.
+  78:        - Refresh without `--write` saves nothing (the store file is unchanged).
+  79:        - `check` exit codes 0, 1 and 2.
+  80:        - The test setup uses the `repo` fixture. Create the entry through `gate.add_entry` (the footprint is hashed at control_bad). Then `git clone` the repo to a tmp dir and check out the bad commit as the run's copy.
+  81:    - P6: `mem diff <patch>` (tests tagged M6; `diff` and `refresh` must be in --help).
+  82:      - It warns when a change touches an entry's footprint and that entry's check fires on the patched result.
+  83:      - Planted changes that bring back a stored cause must all warn. At most 1 false warning per 10 unrelated changes.
+  84:      - Commit as `memory-bench P6: ...` and file a hand-over entry.
+  85:    - Close step 4c in STATE.md: tick [x], add 3 notes lines (built, checked, next session must know), and commit. Mention that `validate.py --all` was not re-run.
+  86: 
+  87: 8. Current Work:
+  88:    I had just finished editing code for P5 and had not yet written or run its tests. `memlib/refresh.py` is created. `lookup.py` now overlays suspect status from the run's own copy through `search(..., repo)`. `cli.py` has the `refresh` and `check` commands. Nothing from P5 is committed. The last full test run (94 passed) was before the P5 edits, so the lookup change must be re-verified.
+  89: 
+  90: 9. Optional Next Step:
+  91:    Write `tests/test_refresh.py` for P4/M10, run the whole suite (the P3, P4 and verify tests must still pass after the overlay change), then commit "memory-bench P5: mem refresh and mem check". After that, file the P5 hand-over entry and start P6 (`mem diff`).
+  92:    This follows directly from where I stopped: after adding `COMMANDS["refresh"]` and `COMMANDS["check"]` to cli.py, I was about to test P5. The job's own wording for it is "`mem refresh` and `mem check` of PLAN.md section 3.5", with done_test "pytest memory/", measures P4 and M10, and help_lists ["refresh"].
+  93: 
+  94: If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: <home>/.claude/projects/<projdir>/<id>.jsonl
+  95: Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
+  96: 
+  97: The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
+

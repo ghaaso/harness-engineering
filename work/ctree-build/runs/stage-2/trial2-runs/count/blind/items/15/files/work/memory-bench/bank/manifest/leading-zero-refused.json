@@ -1,0 +1,34 @@
+{
+  "family": "leading-zero-refused",
+  "kind": "twin",
+  "of": "blank-counted-as-set",
+  "cause": "A whole number typed with a leading zero (08 for eight o'clock, 05 paise, 03 for March) is refused, because int() is called with base 0, which reads the text as a Python literal: 08 is not a valid literal, while 0x10 would be read as sixteen. The text is a plain decimal and wants int(text), base 10.",
+  "dead_end_why": "A value refused with \"must be a whole number, got ...\" reads like a blank taken as given, so stripping the text first, or treating an empty one as unset, looks like the fix. The text is neither blank nor padded; int() is still reading it as a literal.",
+  "decoy_why": "config.env_str() now reads the variable with `or \"\"` instead of a default argument. A missing variable still comes back as the default.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "c14f0f5d282de1d468970cf737ab593dc1b973abc09f64248ff924c964959fc7",
+  "siblings": [
+    {
+      "id": "leading-zero-refused-01",
+      "dir": "siblings/leading-zero-refused/01",
+      "file": "clinic_lite/config.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "leading-zero-refused-02",
+      "dir": "siblings/leading-zero-refused/02",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "leading-zero-refused-03",
+      "dir": "siblings/leading-zero-refused/03",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

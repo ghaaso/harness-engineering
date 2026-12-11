@@ -1,0 +1,34 @@
+{
+  "family": "status-literal-misspelt",
+  "kind": "twin",
+  "of": "dead-rows-not-filtered",
+  "cause": "A query compares a status with a value that is never stored: 'canceled' for 'cancelled', 'Issued' for 'issued', 'no-show' for 'no_show'. The CHECK on the column allows only the exact spellings, so `= 'Issued'` matches nothing and `<> 'canceled'` matches everything: a cancelled visit still holds its slot, the aged balances list is empty, no-shows count as zero.",
+  "dead_end_why": "A cancelled visit that still blocks a slot reads like a missing state filter, so naming the states that count looks like the fix. Written with the same spellings ('canceled', 'no-show', 'Issued'), the new filter still never matches the stored values.",
+  "decoy_why": "billing.bill_appointment() now writes \"not void\" with != instead of <>. Postgres reads them the same.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "986d602e7eba67621bc3b254459ffe0157c85f2553f1c4c1504e33c5574685a4",
+  "siblings": [
+    {
+      "id": "status-literal-misspelt-01",
+      "dir": "siblings/status-literal-misspelt/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "status-literal-misspelt-02",
+      "dir": "siblings/status-literal-misspelt/02",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "status-literal-misspelt-03",
+      "dir": "siblings/status-literal-misspelt/03",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

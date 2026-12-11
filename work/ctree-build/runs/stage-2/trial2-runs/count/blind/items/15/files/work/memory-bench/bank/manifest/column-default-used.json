@@ -1,0 +1,34 @@
+{
+  "family": "column-default-used",
+  "kind": "do_not_apply",
+  "of": "settings-read-once",
+  "cause": "An INSERT leaves out a column the code is supposed to set, so the table's default fills it in: invoices get a tax_bps of 1500 whatever CLINIC_TAX_BPS says, and doctors get 15-minute slots whatever slot_minutes was asked for. The setting is read correctly; its value is just never written.",
+  "dead_end_why": "A setting that doesn't take effect reads like a setting frozen at import, so reading it fresh at call time (in _recalculate, or by fetching the doctor again) looks like the fix. But an invoice's rate is fixed when it is opened, so reading today's setting changes drafts opened at the old rate, and the stored row still holds the default.",
+  "decoy_why": "Migration 0004 now gives invoices.tax_bps a default of 1500. It is never used while every INSERT names the column.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "8230391b5c08a7d49d502d286b3f7fea941c5ab80badc6a95b1c4d3f705e41cd",
+  "siblings": [
+    {
+      "id": "column-default-used-01",
+      "dir": "siblings/column-default-used/01",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "column-default-used-02",
+      "dir": "siblings/column-default-used/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "column-default-used-03",
+      "dir": "siblings/column-default-used/03",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

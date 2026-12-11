@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session tree, stage 3a: results (10 Dec 2026)</title>
+<style>
+@page { size: A4; margin: 13mm 14mm 14mm; }
+:root { --ink:#1f1f1f; --soft:#5d5b57; --faint:#8a8781; --line:#dedad4; --grid:#eeece8; --accent:#3e6e7e; --wash:#f2f6f7; --grey:#f5f4f2; --band:#e6ebed;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.42; margin: 0; }
+h1 { font-size: 19pt; line-height: 1.15; margin: 0 0 3px; letter-spacing: -0.2px; }
+.sub { color: var(--soft); font-size: 9.5pt; margin: 0 0 8px; }
+h2 { font-size: 12.5pt; margin: 14px 0 5px; padding-top: 5px; border-top: 1.5px solid var(--accent); }
+h2 .n { color: var(--accent); margin-right: 6px; }
+h3 { font-size: 10.5pt; margin: 10px 0 3px; }
+p { margin: 0 0 6px; } ul { margin: 0 0 7px; padding-left: 17px; } li { margin: 0 0 3px; }
+code { font-family: "SF Mono", Menlo, monospace; font-size: 8.5pt; background: var(--grey); padding: 0 3px; border-radius: 3px; }
+.verdict { background: var(--wash); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 7px; padding: 8px 12px; margin: 4px 0 8px; font-size: 10.5pt; }
+table { width: 100%; border-collapse: collapse; font-size: 8.6pt; margin: 3px 0 6px; break-inside: avoid; }
+th, td { text-align: left; padding: 3px 5px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--grey); font-weight: 600; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.b { font-weight: 700; } tr.sep td { border-top: 1.5px solid var(--faint); }
+.note { font-size: 8pt; color: var(--soft); margin: -2px 0 6px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 6px; }
+.tile { border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; }
+.tile .v { font-size: 14pt; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.tile .l { font-size: 8pt; color: var(--soft); margin-top: 1px; line-height: 1.25; }
+.sw { display: inline-block; width: 14px; height: 3.5px; border-radius: 2px; vertical-align: 2px; margin-right: 5px; }
+svg { display: block; width: 100%; height: auto; }
+svg text { font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; fill: var(--soft); font-size: 11px; }
+svg .grid { stroke: var(--grid); } svg .base { stroke: var(--line); }
+svg .limit { stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 5 4; }
+svg .step { stroke: var(--faint); stroke-dasharray: 1 3; }
+svg .plab { fill: var(--ink); font-weight: 600; } svg .cband { fill: var(--band); } svg .hline { stroke: var(--faint); }
+svg .xm { fill: var(--ink); font-weight: 700; font-size: 12px; } svg .note { fill: var(--ink); font-size: 11.5px; }
+.lhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 8.8pt; margin-top: 4px; }
+.lhead .rid { color: var(--faint); } .lhead .facts { color: var(--soft); margin-left: auto; } .lhead .facts b { color: var(--ink); }
+.legend { display: flex; gap: 3px 14px; flex-wrap: wrap; font-size: 8.2pt; color: var(--soft); margin: 4px 0 0; }
+.legend .dash { display: inline-block; width: 16px; border-top: 1.5px dashed var(--faint); vertical-align: 3px; margin-right: 5px; }
+.legend .bnd { display: inline-block; width: 8px; height: 10px; background: var(--band); vertical-align: -1px; margin-right: 5px; }
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 6px; break-inside: avoid; }
+.way { border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; }
+.way h3 { margin: 0 0 5px; font-size: 10pt; }
+.fb { border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; font-size: 8.8pt; line-height: 1.32; }
+.fb b { display: block; } .fb .c { display: block; color: var(--soft); font-size: 8.2pt; }
+.dn { text-align: center; color: var(--faint); line-height: 1; padding: 1px 0; font-size: 9pt; }
+.pb { break-before: page; }
+.rep { font-size: 9.4pt; line-height: 1.36; } .rep h3 { margin: 7px 0 2px; } .rep li { margin: 0 0 2px; }
+table.runs { font-size: 7.6pt; } table.runs th, table.runs td { padding: 2px 3px; } table.runs td:first-child, table.runs td:nth-child(2), table.runs th { white-space: nowrap; } .keep { break-inside: avoid; }
+footer { margin-top: 10px; font-size: 7.8pt; color: var(--soft); border-top: 1px solid var(--line); padding-top: 5px; }
+</style>
+</head>
+<body>
+
+<h1>Session tree, stage 3a: the results</h1>
+<p class="sub">12 trial runs, 9–10 Dec 2026 · tree build <code>2a64d2fb</code> (419 tests pass) · model claude-sonnet-5-5 · written 10 Dec 2026, for Bilal</p>
+<div class="verdict"><b>The hand-over does not save tokens.</b> On job A it cost 48 % more per finished step than compaction at the same 133,532-token point
+(2.18 M against 1.47 M), and its two runs finished 9 of 12 steps against 12 of 12. By the plan's rule (line 207): kit v2 keeps rule 10 and reports tokens,
+3b stays not built, and stage 4 waits for the trained ranker. <b>One correction decides this; please check it</b> (page 4, "Review first").</div>
+
+<div class="tiles">
+<div class="tile"><div class="v">+48 %</div><div class="l">tokens per finished step, hand-over against compact, job A</div></div>
+<div class="tile"><div class="v">12 vs 9</div><div class="l">steps finished of 12, compact against hand-over, job A</div></div>
+<div class="tile"><div class="v">52 vs 26 %</div><div class="l">share of what the next window needed that reached it, compact against hand-over</div></div>
+<div class="tile"><div class="v">3.0 vs 8.4</div><div class="l">earlier mistakes repeated per 100 calls after the switch, compact against hand-over</div></div>
+<div class="tile"><div class="v">2,199</div><div class="l">hook calls in 12 runs: 0 errors, 0 past the 20 s deadline</div></div>
+<div class="tile"><div class="v">650 / 94</div><div class="l">store entries delivered to sessions / entries filed (all 94 landed)</div></div>
+<div class="tile"><div class="v">11 + 6</div><div class="l">acts blocked: 11 by stored rules, all in hand-over runs; 6 by the line</div></div>
+<div class="tile"><div class="v">0</div><div class="l">questions any session asked the store, so recall is untested</div></div>
+</div>
+
+<h2><span class="n">1</span>Tokens per finished step</h2>
+<div class="grid2">
+<div><svg viewBox="0 0 400 96" role="img" aria-label="Job A tokens per accepted step: stock 2.44 M, compact 1.47 M, hand-over 2.18 M"><text x="58" y="21" text-anchor="end" style="fill:var(--ink);font-size:12.5px">Stock</text><rect x="66" y="8" width="192.1" height="18" rx="3" fill="var(--s3)"/><text x="265.1" y="21" style="fill:var(--ink);font-size:12.5px;font-weight:700">2.44 M</text><text x="308.1" y="21" style="font-size:11px">9 of 12 steps</text><text x="58" y="51" text-anchor="end" style="fill:var(--ink);font-size:12.5px">Compact</text><rect x="66" y="38" width="116.0" height="18" rx="3" fill="var(--s1)"/><text x="189.0" y="51" style="fill:var(--ink);font-size:12.5px;font-weight:700">1.47 M</text><text x="232.0" y="51" style="font-size:11px">12 of 12 steps</text><text x="58" y="81" text-anchor="end" style="fill:var(--ink);font-size:12.5px">Hand-over</text><rect x="66" y="68" width="171.7" height="18" rx="3" fill="var(--s2)"/><text x="244.7" y="81" style="fill:var(--ink);font-size:12.5px;font-weight:700">2.18 M</text><text x="287.7" y="81" style="font-size:11px">9 of 12 steps</text></svg><p class="note">Job A, counted tokens per accepted step, both runs together (the verdict's chosen reading).</p></div>
+<div><table><thead><tr><th>Wall time per step</th><th class="n">Stock</th><th class="n">Compact</th><th class="n">Hand-over</th></tr></thead><tbody>
+<tr><td>Job A</td><td class="n">257 s</td><td class="n b">197 s</td><td class="n">437 s</td></tr>
+<tr><td>Job B</td><td class="n">81 s</td><td class="n">88 s</td><td class="n">73 s</td></tr></tbody></table>
+<p class="note">The hand-over's gaps between windows were 54 % of A-W1's wall time and 18 % of A-W2's.</p></div>
+</div>
+<table><thead><tr><th>Reading</th><th>Job</th><th class="n">Stock</th><th class="n">Compact</th><th class="n">Hand-over</th><th class="n">Hand-over vs compact</th></tr></thead><tbody>
+<tr><td>Counted, per accepted step (chosen)</td><td>A</td><td class="n">2,436,220 (9)</td><td class="n">1,471,357 (12)</td><td class="n">2,177,051 (9)</td><td class="n b">+48 %</td></tr>
+<tr><td>On the meter (API price ratios)</td><td>A</td><td class="n">423,725</td><td class="n">306,373</td><td class="n">439,747</td><td class="n b">+44 %</td></tr>
+<tr><td>Design weights (cache read 0.01, output 1)</td><td>A</td><td class="n">94,349</td><td class="n">85,551</td><td class="n">117,249</td><td class="n b">+37 %</td></tr>
+<tr><td>Counted, per step reached</td><td>A</td><td class="n">1,827,165 (12)</td><td class="n">1,471,357 (12)</td><td class="n">2,177,051 (9)</td><td class="n">+48 %</td></tr>
+<tr class="sep"><td>Counted, per accepted step</td><td>B</td><td class="n">645,907 (19)</td><td class="n">524,693 (20)</td><td class="n">580,595 (20)</td><td class="n">+10.7 %</td></tr>
+<tr><td>On the meter</td><td>B</td><td class="n">99,580</td><td class="n">86,864</td><td class="n">91,191</td><td class="n">+5.0 %</td></tr>
+<tr><td>Design weights</td><td>B</td><td class="n">22,687</td><td class="n">22,054</td><td class="n">21,320</td><td class="n">−3.3 %</td></tr>
+<tr class="sep"><td>Counted, both jobs pooled</td><td>A+B</td><td class="n">1,221,365</td><td class="n">879,692</td><td class="n">1,076,047</td><td class="n">+22 %</td></tr>
+</tbody></table>
+<p class="note">Counted = fresh input + cache write + cache read + output, summary calls included; it matches each run's own usage record to the token.
+Brackets: steps accepted over both runs. Job B decides nothing: two of its runs that never switched still differ by 9.6 %, more than any job B gap.</p>
+
+<div class="grid2">
+<div><h2><span class="n">2</span>Work done and window size</h2>
+<table><thead><tr><th></th><th class="n">Stock</th><th class="n">Compact</th><th class="n">Hand-over</th></tr></thead><tbody>
+<tr><td>Steps accepted, job A (of 12)</td><td class="n">9</td><td class="n b">12</td><td class="n">9</td></tr>
+<tr><td>Steps accepted, job B (of 20)</td><td class="n">19</td><td class="n">20</td><td class="n">20</td></tr>
+<tr><td>Largest window, job A</td><td class="n">229,784</td><td class="n">132,629</td><td class="n">146,159</td></tr>
+<tr><td>Largest window, job B</td><td class="n">140,327</td><td class="n">132,838</td><td class="n">137,203</td></tr>
+<tr><td>Summaries, A / B</td><td class="n">0 / 0</td><td class="n">4 / 1</td><td class="n">0 / 0</td></tr>
+<tr><td>Hand-overs to a new window, A / B</td><td class="n">0 / 0</td><td class="n">0 / 0</td><td class="n">4 / 1</td></tr>
+</tbody></table>
+<p class="note">Stock only compacts at 967,000 tokens; its largest window was 23.8 % of that.</p></div>
+<div><h2><span class="n">3</span>After the switch</h2>
+<table><thead><tr><th>Per 100 calls after each run's first switch</th><th class="n">Compact</th><th class="n">Hand-over</th><th class="n">Stock*</th></tr></thead><tbody>
+<tr><td>Calls counted</td><td class="n">133</td><td class="n">131</td><td class="n">97</td></tr>
+<tr><td>Earlier mistakes repeated</td><td class="n b">3.0</td><td class="n">8.4</td><td class="n">5.2</td></tr>
+<tr><td>Acts blocked by a stored rule</td><td class="n b">0</td><td class="n">6.1</td><td class="n">0</td></tr>
+<tr><td>Files read again</td><td class="n">8.3</td><td class="n b">2.3</td><td class="n">1.0</td></tr>
+<tr><td>Needs carried to the next window</td><td class="n b">52.2 %</td><td class="n">25.5 %</td><td class="n">–</td></tr>
+<tr><td>Needs carried wrong</td><td class="n b">0 %</td><td class="n">8.5 %</td><td class="n">–</td></tr>
+</tbody></table>
+<p class="note">Compact: A-C1, A-C2, B-C2. Hand-over: A-W1, A-W2, B-W2. *Stock at the matching point, 4 runs. Needs: 46 (compact) and 47 (hand-over), read by one reader each and re-read by the verdict; 17.0 % came from the packet section alone.</p></div>
+</div>
+
+<h2 class="pb"><span class="n">4</span>The tree itself, all 12 runs</h2>
+<table><thead><tr><th>Measure</th><th class="n">Value</th><th>Detail</th></tr></thead><tbody>
+<tr><td>Hook calls</td><td class="n b">2,199</td><td>0 errors, 0 past the 20 s deadline; the hook fails open</td></tr>
+<tr><td>Share of session time in the hook</td><td class="n">0.6–5.9 %</td><td>per run</td></tr>
+<tr><td>Store entries delivered to sessions</td><td class="n">650</td><td>22–105 per run; the 9,000-character budget never left an item out</td></tr>
+<tr><td>Entries filed by sessions</td><td class="n">94</td><td>all 94 ended "filed"</td></tr>
+<tr><td>Filing reply, 90th percentile</td><td class="n">32–1,462 ms</td><td>over the 1 s set point in 2 runs: A-S1 1,462 ms, A-C2 1,251 ms</td></tr>
+<tr><td>Acts blocked by stored rules</td><td class="n">11</td><td>all in hand-over runs (A-W1 4, A-W2 7); 10 by <code>ks-recheck-first</code>, 1 by <code>ks-no-expiry-by-age</code></td></tr>
+<tr><td>Acts blocked by the line</td><td class="n">6</td><td>A-W1 3, A-W2 2, B-W2 1</td></tr>
+<tr><td>Questions sessions asked the store</td><td class="n">0</td><td>sessions only filed; recall was never tested</td></tr>
+<tr><td>A stored fact the job made false</td><td class="n">5 of 6</td><td><code>ks-steps-open-at-base</code> went false in 6 of 6 job A runs; the store marked it invalid in 1 (A-W1)</td></tr>
+<tr><td>Set points</td><td class="n">0 moves</td><td>frozen in the trial; one step on the trial's logs moves none</td></tr>
+</tbody></table>
+
+<h3>The 12 runs</h3>
+<table class="runs"><thead><tr><th>Run</th><th>Way</th><th class="n">Tokens</th><th class="n">Steps accepted</th><th class="n">Per step</th><th class="n">Calls</th><th class="n">Windows</th><th class="n">Summaries</th><th class="n">Largest window</th><th class="n">Hook calls</th><th class="n">Delivered</th><th class="n">Filed</th><th class="n">Blocked rule / line</th><th class="n">Hook time</th><th class="n">Filing p90 ms</th></tr></thead><tbody><tr><td>A-S1</td><td>Stock</td><td class="n">11.46 M</td><td class="n">4 of 6</td><td class="n">2,863,977</td><td class="n">76</td><td class="n">1</td><td class="n">0</td><td class="n">229,784</td><td class="n">153</td><td class="n">37</td><td class="n">6</td><td class="n">0 / 0</td><td class="n">2.1 %</td><td class="n"><b>1,462 ▲</b></td></tr><tr><td>A-S2</td><td>Stock</td><td class="n">10.47 M</td><td class="n">5 of 6</td><td class="n">2,094,014</td><td class="n">70</td><td class="n">1</td><td class="n">0</td><td class="n">217,336</td><td class="n">154</td><td class="n">37</td><td class="n">6</td><td class="n">0 / 0</td><td class="n">2.2 %</td><td class="n">258</td></tr><tr><td>A-C1</td><td>Compact</td><td class="n">9.68 M</td><td class="n">6 of 6</td><td class="n">1,613,128</td><td class="n">99</td><td class="n">1</td><td class="n">2</td><td class="n">131,004</td><td class="n">231</td><td class="n">100</td><td class="n">6</td><td class="n">0 / 0</td><td class="n">5.9 %</td><td class="n">433</td></tr><tr><td>A-C2</td><td>Compact</td><td class="n">7.98 M</td><td class="n">6 of 6</td><td class="n">1,329,586</td><td class="n">83</td><td class="n">1</td><td class="n">2</td><td class="n">132,629</td><td class="n">190</td><td class="n">101</td><td class="n">6</td><td class="n">0 / 0</td><td class="n">2.3 %</td><td class="n"><b>1,250 ▲</b></td></tr><tr><td>A-W1</td><td>Hand-over</td><td class="n">8.49 M</td><td class="n">3 of 6</td><td class="n">2,828,730</td><td class="n">86</td><td class="n">3</td><td class="n">0</td><td class="n">141,014</td><td class="n">155</td><td class="n">84</td><td class="n">3</td><td class="n">4 / 3</td><td class="n">1.0 %</td><td class="n">124</td></tr><tr><td>A-W2</td><td>Hand-over</td><td class="n">11.11 M</td><td class="n">6 of 6</td><td class="n">1,851,211</td><td class="n">115</td><td class="n">3</td><td class="n">0</td><td class="n">146,159</td><td class="n">235</td><td class="n">105</td><td class="n">7</td><td class="n">7 / 2</td><td class="n">1.7 %</td><td class="n">147</td></tr><tr class="sep"><td>B-S1</td><td>Stock</td><td class="n">6.10 M</td><td class="n">9 of 10</td><td class="n">677,631</td><td class="n">69</td><td class="n">1</td><td class="n">0</td><td class="n">137,388</td><td class="n">181</td><td class="n">24</td><td class="n">10</td><td class="n">0 / 0</td><td class="n">0.7 %</td><td class="n">32</td></tr><tr><td>B-S2</td><td>Stock</td><td class="n">6.17 M</td><td class="n">10 of 10</td><td class="n">617,355</td><td class="n">67</td><td class="n">1</td><td class="n">0</td><td class="n">140,327</td><td class="n">176</td><td class="n">23</td><td class="n">10</td><td class="n">0 / 0</td><td class="n">2.3 %</td><td class="n">362</td></tr><tr><td>B-C1</td><td>Compact</td><td class="n">4.64 M</td><td class="n">10 of 10</td><td class="n">463,750</td><td class="n">52</td><td class="n">1</td><td class="n">0</td><td class="n">132,344</td><td class="n">160</td><td class="n">24</td><td class="n">10</td><td class="n">0 / 0</td><td class="n">0.6 %</td><td class="n">77</td></tr><tr><td>B-C2</td><td>Compact</td><td class="n">5.86 M</td><td class="n">10 of 10</td><td class="n">585,636</td><td class="n">70</td><td class="n">1</td><td class="n">1</td><td class="n">132,838</td><td class="n">189</td><td class="n">47</td><td class="n">10</td><td class="n">0 / 0</td><td class="n">2.6 %</td><td class="n">146</td></tr><tr><td>B-W1</td><td>Hand-over</td><td class="n">5.08 M</td><td class="n">10 of 10</td><td class="n">508,392</td><td class="n">63</td><td class="n">1</td><td class="n">0</td><td class="n">125,537</td><td class="n">158</td><td class="n">22</td><td class="n">10</td><td class="n">0 / 0</td><td class="n">0.9 %</td><td class="n">97</td></tr><tr><td>B-W2</td><td>Hand-over</td><td class="n">6.53 M</td><td class="n">10 of 10</td><td class="n">652,798</td><td class="n">81</td><td class="n">2</td><td class="n">0</td><td class="n">137,203</td><td class="n">217</td><td class="n">46</td><td class="n">10</td><td class="n">0 / 1</td><td class="n">2.5 %</td><td class="n">172</td></tr><tr class="sep"><td colspan="2"><b>All 12</b></td><td class="n"><b>93.6 M</b></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="n"><b>2,199</b></td><td class="n"><b>650</b></td><td class="n"><b>94</b></td><td class="n"><b>11 / 6</b></td><td></td><td></td></tr></tbody></table>
+<p class="note">Steps accepted use the job plan's command name <code>mem</code> (page 4). ▲ over the 1 s set point. Summaries = Claude's own compactions. All runs used tree build <code>2a64d2fb</code> on one Mac.</p>
+
+<h2 class="pb"><span class="n">5</span>Job A's four compact and hand-over runs, by tokens spent</h2>
+<p class="note" style="margin:0 0 2px">Each lane is one run. Left to right is tokens spent, so a lane that ends further right cost more. The line is how full the window was at each call; P1–P6 mark each step's commit.</p>
+<div id="lanes"></div>
+<svg id="xaxis" viewBox="0 0 800 34" aria-hidden="true"></svg>
+<div class="legend"><span><span class="sw" style="background:var(--s1)"></span>compact run</span><span><span class="sw" style="background:var(--s2)"></span>hand-over run</span>
+<span><span class="dash"></span>133,532 tokens, where both switch</span><span><span class="bnd"></span>Claude's summary call</span><span><b style="color:var(--ink)">✕</b> an act the tree blocked</span></div>
+
+<div class="rep"><h2 class="pb"><span class="n">6</span>The report</h2>
+<h3>What was tested</h3>
+<p>The session tree is a memory that sits beside Claude Code. On every act, a hook checks the act against stored rules and hands the session the entries that apply.
+At every step commit, the tree maps the new code, runs the tests and marks which entries still hold. Stage 3a tested one more piece, <b>the line</b>:
+when a window reaches 133,532 tokens, the session hands over to a brand-new window instead of compacting. The plan's aim was fewer tokens per finished step than compacting at the same point.</p>
+<ul>
+<li><b>Two jobs.</b> Job A builds a small command-line tool, <code>mem</code>, in 6 steps; it is long enough to switch two or more times. Job B is 10 steps on <code>mistune</code> (BSD-3); it is short.</li>
+<li><b>Three ways, 2 runs each per job, 12 runs.</b> Stock is Claude Code as shipped. Compact forces Claude's own compaction at 133,532 tokens. Hand-over is the line. The tree ran in all 12, on one frozen build with frozen set points.</li>
+<li><b>The rule, fixed before the trial</b> (plan line 207): if tokens per accepted step are not below the compact arm, counted and on the meter, the token aim is refuted.</li>
+</ul>
+<div class="ways">
+<div class="way"><h3><span class="sw" style="background:var(--s1)"></span>Compact</h3>
+<div class="fb"><b>The window reaches 133,532 tokens</b></div><div class="dn">↓</div>
+<div class="fb"><b>Claude summarises its own conversation</b><span class="c">One extra model call, about 138,000 tokens each time.</span></div><div class="dn">↓</div>
+<div class="fb"><b>The same session carries on</b><span class="c">The summary is about 20,000 tokens; the next call was 61,000–67,000.</span></div></div>
+<div class="way"><h3><span class="sw" style="background:var(--s2)"></span>Hand-over (the line)</h3>
+<div class="fb"><b>The window reaches 133,532 tokens</b><span class="c">The tree refuses every act except the hand-over: a short note, commits, filing.</span></div><div class="dn">↓</div>
+<div class="fb"><b>The tree writes a packet, at most 9,000 characters</b><span class="c">Steps done and next, stored rules and lessons, the session's note.</span></div><div class="dn">↓</div>
+<div class="fb"><b>A brand-new session starts from the packet</b><span class="c">Its first call was about 48,000 tokens.</span></div></div>
+</div>
+
+<h3>What the numbers say</h3>
+<ul>
+<li><b>The token aim is refuted on job A,</b> on every weighting: +48 % counted, +44 % on the meter, +37 % with design weights. Both hand-over runs cost more per step than both compact runs; with 2 runs each, that split comes by chance 1 time in 6.</li>
+<li><b>Both ways kept the window small.</b> Compaction's largest window (132,629) was below the hand-over's (146,159), so smallness is not what the line adds.</li>
+<li><b>Job B decides nothing.</b> It crossed the line in only 2 of 6 runs, and its run-to-run spread (9.6 %) is larger than its gaps.</li>
+<li><b>Stock never needed either.</b> It compacts at 967,000 tokens and peaked at 229,784. In job A it was within 4 % of compact on the meter per step reached.</li>
+</ul>
+
+<h3>Why the hand-over cost more</h3>
+<ul>
+<li><b>The new window knew less.</b> The packet carried 25.5 % of what the next window needed; Claude's summary carried 52.2 %. A-W2's first packet carried none of its 17 needs.</li>
+<li><b>So it repeated mistakes:</b> 8.4 per 100 calls against 3.0. Most were shell command forms the platform refuses, which the earlier window had already met (11 against 2).</li>
+<li><b>One stored rule fought the relay.</b> <code>ks-recheck-first</code> says re-run a step's check before writing "in a session". Every new window is a new session, so 8 of its 10 blocks came in new windows. A-W1's window 3 stopped after 7 calls, 2 of them blocked, and P4–P6 were never built.</li>
+<li><b>The packet carried a session-bound claim.</b> A-W2's note said a check had passed "this session"; the new session's writes were refused for it (one statement, four writes).</li>
+</ul>
+
+<h3>Review first: the correction that decides the verdict</h3>
+<p>Job A's done check runs <code>memory/mem.py --help</code> (<code>trial3/A-memory-bench/check_done.sh:79</code>), but the job's plan names the command <code>mem</code>, never <code>mem.py</code>
+(plan at base <code>8e52a521</code>). A-C1, A-C2 and A-W2 built <code>memory/mem</code> as the plan says, so the check failed them although every test passed.
+Read with the plan's name: compact 12 of 12, hand-over 9 of 12, stock 9 of 12. <b>Under the faulty check, pooled over both jobs, the aim would have been kept</b>; the whole margin came from that false zero.
+The faulty check also reached A-W2's packets, which told the new windows that P1 and P2 had failed. Step counts reached, which need no check, give the same job A result.</p>
+
+<h3>What follows, by the plan's rules</h3>
+<ul>
+<li><b>Kit v2 keeps rule 10</b> and reports tokens per window from each run's usage record: fresh, cache write, cache read and output apart, summary calls inside.</li>
+<li><b>The line stays only as a backstop</b> where a window must not grow. If kept, its packet must carry the shell forms the platform already refused, and must not carry "passed this session" claims into a new session.</li>
+<li><b>3b is not built</b> (unchanged from stage 0), now with a measured reason. <b>Stage 4 waits</b> for the trained ranker.</li>
+<li><b>To settle what is left open:</b> 4+ runs per arm of a job that crosses the line every time; two blind readers per need; a ruling on whether a relay window is "a session" for <code>ks-recheck-first</code>; a trial where sessions ask the store questions.</li>
+</ul>
+
+<h3>Not checked</h3>
+<ul>
+<li>The 11 refused acts were not read, so whether they blocked correct work is open.</li>
+<li>Hook timings and rework lines come from the counts and were not re-counted.</li>
+<li>Each compact run's two summary calls are not logged one by one; the chart splits their known total (276,440 and 276,008 tokens) evenly.</li>
+</ul>
+<footer>Sources: <code>~/ctree-build/VERDICT-3a.6.md</code> (sections 1–5, 8, 9), <code>verdict-3a.6/out/recount.json</code>, <code>trial3-runs/count/counts-3a.5.json</code>,
+the hook logs of the 12 runs and the usage numbers in their transcripts (numbers only). Plan: <code>handover/context-tree-build-2026-12-02/01-plan/CONTEXT-TREE-BUILD-PLAN.md</code>.
+The code is pushed as <code>work/2026-12-10-context-tree</code>.</footer></div>
+
+<script>
+const D = [{"run":"A-C1","arm":"compact","total":9678770,"calls":99,"accepted":6,"pts":[{"n":1,"w":1,"x":46881,"y":46670},{"n":2,"w":1,"x":103423,"y":56301},{"n":3,"w":1,"x":168961,"y":65166},{"n":4,"w":1,"x":235670,"y":66447},{"n":5,"w":1,"x":305666,"y":69846},{"n":6,"w":1,"x":376090,"y":70122},{"n":7,"w":1,"x":448116,"y":71811},{"n":8,"w":1,"x":520318,"y":72053},{"n":9,"w":1,"x":593416,"y":72942},{"n":10,"w":1,"x":667025,"y":73416},{"n":11,"w":1,"x":741067,"y":73716},{"n":12,"w":1,"x":833310,"y":79960},{"n":13,"w":1,"x":926713,"y":93207},{"n":14,"w":1,"x":1025255,"y":95882},{"n":15,"w":1,"x":1128041,"y":98820},{"n":16,"w":1,"x":1232598,"y":103206},{"n":17,"w":1,"x":1339324,"y":105521},{"n":18,"w":1,"x":1448359,"y":107023},{"n":19,"w":1,"x":1560870,"y":109541},{"n":20,"w":1,"x":1673874,"y":112783},{"n":21,"w":1,"x":1787150,"y":113063},{"n":22,"w":1,"x":1901067,"y":113576},{"n":23,"w":1,"x":2015451,"y":114116},{"n":24,"w":1,"x":2131015,"y":114939},{"n":25,"w":1,"x":2246853,"y":115670},{"n":26,"w":1,"x":2372748,"y":115914},{"n":27,"w":1,"x":2503118,"y":126184},{"compact":true,"x0":2503118,"x":2641338,"pre":133046,"post":22000,"cost":138220},{"n":28,"w":1,"x":2705844,"y":64385},{"n":29,"w":1,"x":2772384,"y":65589},{"n":30,"w":1,"x":2839417,"y":66742},{"n":31,"w":1,"x":2915190,"y":71733},{"n":32,"w":1,"x":2993106,"y":77736},{"n":33,"w":1,"x":3071781,"y":78314},{"n":34,"w":1,"x":3152182,"y":79757},{"n":35,"w":1,"x":3233634,"y":81196},{"n":36,"w":1,"x":3316268,"y":82015},{"n":37,"w":1,"x":3399176,"y":82740},{"n":38,"w":1,"x":3482402,"y":82981},{"n":39,"w":1,"x":3568800,"y":86232},{"n":40,"w":1,"x":3655681,"y":86747},{"n":41,"w":1,"x":3744103,"y":87472},{"n":42,"w":1,"x":3833116,"y":88935},{"n":43,"w":1,"x":3922354,"y":89033},{"n":44,"w":1,"x":4011755,"y":89253},{"n":45,"w":1,"x":4102071,"y":90071},{"n":46,"w":1,"x":4196309,"y":93751},{"n":47,"w":1,"x":4290740,"y":94296},{"n":48,"w":1,"x":4386093,"y":95143},{"n":49,"w":1,"x":4490519,"y":102761},{"n":50,"w":1,"x":4595646,"y":104733},{"n":51,"w":1,"x":4701936,"y":106134},{"n":52,"w":1,"x":4809778,"y":107693},{"n":53,"w":1,"x":4923600,"y":111633},{"n":54,"w":1,"x":5041806,"y":114422},{"n":55,"w":1,"x":5162022,"y":118282},{"n":56,"w":1,"x":5283079,"y":120616},{"n":57,"w":1,"x":5406117,"y":121470},{"n":58,"w":1,"x":5532233,"y":125485},{"n":59,"w":1,"x":5659993,"y":127265},{"n":60,"w":1,"x":5790204,"y":128251},{"n":61,"w":1,"x":5923134,"y":131004},{"compact":true,"x0":5923134,"x":6061354,"pre":133786,"post":19995,"cost":138220},{"n":62,"w":1,"x":6123537,"y":61360},{"n":63,"w":1,"x":6186947,"y":62750},{"n":64,"w":1,"x":6251519,"y":63835},{"n":65,"w":1,"x":6316707,"y":64677},{"n":66,"w":1,"x":6382898,"y":65432},{"n":67,"w":1,"x":6451470,"y":68379},{"n":68,"w":1,"x":6521058,"y":69139},{"n":69,"w":1,"x":6594914,"y":70403},{"n":70,"w":1,"x":6669649,"y":74572},{"n":71,"w":1,"x":6744743,"y":74761},{"n":72,"w":1,"x":6821057,"y":75658},{"n":73,"w":1,"x":6897645,"y":76420},{"n":74,"w":1,"x":6974903,"y":76693},{"n":75,"w":1,"x":7054582,"y":79415},{"n":76,"w":1,"x":7139030,"y":81816},{"n":77,"w":1,"x":7226730,"y":85183},{"n":78,"w":1,"x":7316718,"y":87730},{"n":79,"w":1,"x":7407484,"y":90148},{"n":80,"w":1,"x":7503384,"y":94950},{"n":81,"w":1,"x":7600688,"y":96317},{"n":82,"w":1,"x":7698475,"y":97512},{"n":83,"w":1,"x":7797060,"y":98390},{"n":84,"w":1,"x":7898089,"y":100166},{"n":85,"w":1,"x":8005094,"y":102891},{"n":86,"w":1,"x":8116179,"y":107491},{"n":87,"w":1,"x":8229067,"y":112218},{"n":88,"w":1,"x":8342509,"y":113167},{"n":89,"w":1,"x":8457116,"y":114008},{"n":90,"w":1,"x":8572700,"y":114718},{"n":91,"w":1,"x":8689027,"y":115811},{"n":92,"w":1,"x":8805624,"y":116386},{"n":93,"w":1,"x":8925377,"y":117193},{"n":94,"w":1,"x":9048175,"y":120019},{"n":95,"w":1,"x":9172326,"y":123786},{"n":96,"w":1,"x":9296904,"y":124316},{"n":97,"w":1,"x":9422979,"y":125143},{"n":98,"w":1,"x":9550377,"y":126376},{"n":99,"w":1,"x":9678770,"y":127641}],"steps":[{"p":"P1","x":2015451,"ok":true},{"p":"P2","x":3233634,"ok":true},{"p":"P3","x":6744743,"ok":true},{"p":"P4","x":7407484,"ok":true},{"p":"P5","x":8342509,"ok":true},{"p":"P6","x":9296904,"ok":true}],"refused":[],"windows":[{"w":1,"calls":99,"first":46670,"peak":131004}],"compactions":[{"pre":133046,"post":22000,"cost":138220},{"pre":133786,"post":19995,"cost":138220}],"minutes":22.0},{"run":"A-C2","arm":"compact","total":7977515,"calls":83,"accepted":6,"pts":[{"n":1,"w":1,"x":46839,"y":46669},{"n":2,"w":1,"x":95259,"y":48158},{"n":3,"w":1,"x":156655,"y":61153},{"n":4,"w":1,"x":218234,"y":61423},{"n":5,"w":1,"x":283150,"y":64505},{"n":6,"w":1,"x":349037,"y":65725},{"n":7,"w":1,"x":415828,"y":66581},{"n":8,"w":1,"x":486992,"y":70761},{"n":9,"w":1,"x":558458,"y":71223},{"n":10,"w":1,"x":631157,"y":72488},{"n":11,"w":1,"x":704096,"y":72725},{"n":12,"w":1,"x":789259,"y":75351},{"n":13,"w":1,"x":877476,"y":85493},{"n":14,"w":1,"x":966357,"y":88276},{"n":15,"w":1,"x":1056086,"y":88961},{"n":16,"w":1,"x":1151724,"y":92179},{"n":17,"w":1,"x":1249292,"y":95832},{"n":18,"w":1,"x":1350179,"y":97969},{"n":19,"w":1,"x":1451310,"y":100993},{"n":20,"w":1,"x":1553009,"y":101157},{"n":21,"w":1,"x":1655074,"y":101861},{"n":22,"w":1,"x":1757400,"y":102148},{"n":23,"w":1,"x":1859913,"y":102365},{"n":24,"w":1,"x":1962745,"y":102606},{"n":25,"w":1,"x":2067122,"y":103614},{"n":26,"w":1,"x":2171771,"y":104482},{"n":27,"w":1,"x":2287019,"y":104723},{"n":28,"w":1,"x":2406300,"y":115537},{"n":29,"w":1,"x":2526615,"y":119356},{"n":30,"w":1,"x":2653920,"y":120517},{"n":31,"w":1,"x":2781635,"y":127596},{"n":32,"w":1,"x":2910300,"y":128303},{"n":33,"w":1,"x":3040213,"y":128847},{"n":34,"w":1,"x":3171201,"y":130036},{"n":35,"w":1,"x":3304686,"y":132629},{"compact":true,"x0":3304686,"x":3442690,"pre":133892,"post":18925,"cost":138004},{"n":36,"w":1,"x":3503883,"y":60915},{"n":37,"w":1,"x":3566168,"y":61737},{"n":38,"w":1,"x":3628725,"y":62390},{"n":39,"w":1,"x":3691588,"y":62633},{"n":40,"w":1,"x":3754962,"y":63056},{"n":41,"w":1,"x":3823575,"y":68177},{"n":42,"w":1,"x":3902202,"y":76053},{"n":43,"w":1,"x":3984586,"y":79302},{"n":44,"w":1,"x":4069485,"y":83869},{"n":45,"w":1,"x":4154895,"y":85102},{"n":46,"w":1,"x":4245676,"y":86544},{"n":47,"w":1,"x":4337993,"y":91619},{"n":48,"w":1,"x":4431349,"y":92626},{"n":49,"w":1,"x":4525633,"y":94053},{"n":50,"w":1,"x":4621011,"y":94754},{"n":51,"w":1,"x":4717843,"y":95913},{"n":52,"w":1,"x":4815276,"y":97197},{"n":53,"w":1,"x":4914001,"y":97958},{"n":54,"w":1,"x":5012998,"y":98830},{"n":55,"w":1,"x":5112267,"y":99073},{"n":56,"w":1,"x":5213616,"y":100117},{"n":57,"w":1,"x":5318377,"y":101968},{"n":58,"w":1,"x":5427214,"y":105259},{"n":59,"w":1,"x":5536810,"y":109097},{"n":60,"w":1,"x":5652595,"y":114676},{"n":61,"w":1,"x":5769336,"y":116362},{"n":62,"w":1,"x":5887786,"y":116902},{"n":63,"w":1,"x":6008408,"y":118584},{"n":64,"w":1,"x":6131787,"y":121612},{"n":65,"w":1,"x":6256988,"y":123762},{"n":66,"w":1,"x":6383820,"y":125702},{"n":67,"w":1,"x":6514392,"y":126941},{"compact":true,"x0":6514392,"x":6652396,"pre":132882,"post":23200,"cost":138004},{"n":68,"w":1,"x":6719627,"y":66602},{"n":69,"w":1,"x":6788654,"y":68678},{"n":70,"w":1,"x":6859046,"y":69546},{"n":71,"w":1,"x":6929937,"y":70618},{"n":72,"w":1,"x":7002107,"y":71884},{"n":73,"w":1,"x":7077392,"y":75131},{"n":74,"w":1,"x":7158270,"y":77373},{"n":75,"w":1,"x":7243129,"y":81689},{"n":76,"w":1,"x":7328622,"y":85018},{"n":77,"w":1,"x":7415070,"y":86012},{"n":78,"w":1,"x":7505904,"y":89787},{"n":79,"w":1,"x":7598227,"y":91308},{"n":80,"w":1,"x":7692411,"y":93250},{"n":81,"w":1,"x":7786997,"y":94239},{"n":82,"w":1,"x":7881908,"y":94833},{"n":83,"w":1,"x":7977515,"y":94926}],"steps":[{"p":"P1","x":1962745,"ok":true},{"p":"P2","x":3503883,"ok":true},{"p":"P3","x":4815276,"ok":true},{"p":"P4","x":5536810,"ok":true},{"p":"P5","x":6719627,"ok":true},{"p":"P6","x":7415070,"ok":true}],"refused":[],"windows":[{"w":1,"calls":83,"first":46669,"peak":132629}],"compactions":[{"pre":133892,"post":18925,"cost":138004},{"pre":132882,"post":23200,"cost":138004}],"minutes":17.2},{"run":"A-W1","arm":"handover","total":8486191,"calls":86,"accepted":3,"pts":[{"n":1,"w":1,"x":46893,"y":46707},{"n":2,"w":1,"x":103683,"y":56590},{"n":3,"w":1,"x":170121,"y":66038},{"n":4,"w":1,"x":236790,"y":66464},{"n":5,"w":1,"x":305419,"y":68341},{"n":6,"w":1,"x":374468,"y":68656},{"n":7,"w":1,"x":445569,"y":70696},{"n":8,"w":1,"x":520709,"y":74892},{"n":9,"w":1,"x":596157,"y":75199},{"n":10,"w":1,"x":672032,"y":75475},{"n":11,"w":1,"x":754439,"y":78183},{"n":12,"w":1,"x":837225,"y":82535},{"n":13,"w":1,"x":924942,"y":84085},{"n":14,"w":1,"x":1012817,"y":87766},{"n":15,"w":1,"x":1101865,"y":88415},{"n":16,"w":1,"x":1194392,"y":89258},{"n":17,"w":1,"x":1287450,"y":92808},{"n":18,"w":1,"x":1380755,"y":93167},{"n":19,"w":1,"x":1477652,"y":93654},{"n":20,"w":1,"x":1577001,"y":97759},{"n":21,"w":1,"x":1677909,"y":99379},{"n":22,"w":1,"x":1781204,"y":101326},{"n":23,"w":1,"x":1887925,"y":103658},{"n":24,"w":1,"x":1994883,"y":106796},{"n":25,"w":1,"x":2102215,"y":107067},{"n":26,"w":1,"x":2210914,"y":108073},{"n":27,"w":1,"x":2320400,"y":109235},{"n":28,"w":1,"x":2429991,"y":109512},{"n":29,"w":1,"x":2539773,"y":109650},{"n":30,"w":1,"x":2649905,"y":109873},{"n":31,"w":1,"x":2760444,"y":110300},{"n":32,"w":1,"x":2872165,"y":111092},{"n":33,"w":1,"x":2984154,"y":111824},{"n":34,"w":1,"x":3105857,"y":112064},{"n":35,"w":1,"x":3229467,"y":121890},{"n":36,"w":1,"x":3353822,"y":123806},{"n":37,"w":1,"x":3482529,"y":124361},{"n":38,"w":1,"x":3612797,"y":128778},{"n":39,"w":1,"x":3745090,"y":131205},{"n":40,"w":1,"x":3885012,"y":134025},{"n":41,"w":1,"x":4025966,"y":140143},{"n":42,"w":1,"x":4167280,"y":141014},{"n":43,"w":2,"x":4216156,"y":48593},{"n":44,"w":2,"x":4265379,"y":48935},{"n":45,"w":2,"x":4323963,"y":58392},{"n":46,"w":2,"x":4389974,"y":65862},{"n":47,"w":2,"x":4457277,"y":67039},{"n":48,"w":2,"x":4534962,"y":77533},{"n":49,"w":2,"x":4626780,"y":86099},{"n":50,"w":2,"x":4719117,"y":92099},{"n":51,"w":2,"x":4811605,"y":92363},{"n":52,"w":2,"x":4905627,"y":93787},{"n":53,"w":2,"x":5005518,"y":94254},{"n":54,"w":2,"x":5105994,"y":100332},{"n":55,"w":2,"x":5207672,"y":101186},{"n":56,"w":2,"x":5311319,"y":102630},{"n":57,"w":2,"x":5415307,"y":103846},{"n":58,"w":2,"x":5520545,"y":104014},{"n":59,"w":2,"x":5627198,"y":106057},{"n":60,"w":2,"x":5734135,"y":106764},{"n":61,"w":2,"x":5847074,"y":107013},{"n":62,"w":2,"x":5961147,"y":113439},{"n":63,"w":2,"x":6076419,"y":114148},{"n":64,"w":2,"x":6196794,"y":115812},{"n":65,"w":2,"x":6317570,"y":120452},{"n":66,"w":2,"x":6438953,"y":120973},{"n":67,"w":2,"x":6562070,"y":122108},{"n":68,"w":2,"x":6686377,"y":123661},{"n":69,"w":2,"x":6811192,"y":124550},{"n":70,"w":2,"x":6936297,"y":124874},{"n":71,"w":2,"x":7062536,"y":125671},{"n":72,"w":2,"x":7189059,"y":126350},{"n":73,"w":2,"x":7317661,"y":126599},{"n":74,"w":2,"x":7448516,"y":128953},{"n":75,"w":2,"x":7580385,"y":131141},{"n":76,"w":2,"x":7716671,"y":132693},{"n":77,"w":2,"x":7853714,"y":136604},{"n":78,"w":2,"x":7992015,"y":137521},{"n":79,"w":2,"x":8130882,"y":138361},{"n":80,"w":3,"x":8179469,"y":48346},{"n":81,"w":3,"x":8228287,"y":48646},{"n":82,"w":3,"x":8277425,"y":48877},{"n":83,"w":3,"x":8328115,"y":50524},{"n":84,"w":3,"x":8379235,"y":50836},{"n":85,"w":3,"x":8432218,"y":52496},{"n":86,"w":3,"x":8486191,"y":53265}],"steps":[{"p":"P1","x":2760444,"ok":true},{"p":"P2","x":5520545,"ok":true},{"p":"P3","x":6936297,"ok":true}],"refused":[{"w":1,"x":1194392,"by":"rule"},{"w":1,"x":3885012,"by":"line"},{"w":2,"x":4626780,"by":"rule"},{"w":2,"x":7853714,"by":"line"},{"w":2,"x":7853714,"by":"line"},{"w":3,"x":8379235,"by":"rule"},{"w":3,"x":8432218,"by":"rule"}],"windows":[{"w":1,"calls":42,"first":46707,"peak":141014},{"w":2,"calls":37,"first":48593,"peak":138361},{"w":3,"calls":7,"first":48346,"peak":53265}],"compactions":[],"minutes":35.7},{"run":"A-W2","arm":"handover","total":11107265,"calls":115,"accepted":6,"pts":[{"n":1,"w":1,"x":46892,"y":46711},{"n":2,"w":1,"x":100523,"y":53456},{"n":3,"w":1,"x":155260,"y":54604},{"n":4,"w":1,"x":212906,"y":57493},{"n":5,"w":1,"x":278054,"y":64749},{"n":6,"w":1,"x":343367,"y":65174},{"n":7,"w":1,"x":409957,"y":66254},{"n":8,"w":1,"x":480384,"y":69940},{"n":9,"w":1,"x":551091,"y":70453},{"n":10,"w":1,"x":623635,"y":72342},{"n":11,"w":1,"x":697264,"y":73427},{"n":12,"w":1,"x":792124,"y":77362},{"n":13,"w":1,"x":887231,"y":94929},{"n":14,"w":1,"x":987363,"y":97398},{"n":15,"w":1,"x":1088129,"y":100191},{"n":16,"w":1,"x":1195648,"y":102829},{"n":17,"w":1,"x":1308229,"y":107791},{"n":18,"w":1,"x":1421519,"y":112862},{"n":19,"w":1,"x":1539844,"y":113722},{"n":20,"w":1,"x":1660331,"y":118525},{"n":21,"w":1,"x":1782999,"y":120517},{"n":22,"w":1,"x":1910828,"y":123151},{"n":23,"w":1,"x":2038977,"y":128021},{"n":24,"w":1,"x":2168311,"y":128540},{"n":25,"w":1,"x":2297957,"y":129392},{"n":26,"w":1,"x":2428179,"y":129939},{"n":27,"w":1,"x":2558527,"y":130237},{"n":28,"w":1,"x":2688998,"y":130366},{"n":29,"w":1,"x":2820098,"y":130860},{"n":30,"w":1,"x":2951335,"y":131159},{"n":31,"w":1,"x":3083016,"y":131367},{"n":32,"w":1,"x":3216426,"y":132233},{"n":33,"w":1,"x":3350595,"y":133669},{"n":34,"w":1,"x":3485209,"y":134277},{"n":35,"w":1,"x":3630637,"y":134810},{"n":36,"w":1,"x":3776736,"y":145649},{"n":37,"w":1,"x":3923355,"y":146159},{"n":38,"w":2,"x":3971195,"y":47591},{"n":39,"w":2,"x":4019231,"y":47899},{"n":40,"w":2,"x":4076369,"y":56735},{"n":41,"w":2,"x":4151648,"y":71440},{"n":42,"w":2,"x":4227128,"y":75338},{"n":43,"w":2,"x":4307333,"y":75991},{"n":44,"w":2,"x":4387701,"y":80229},{"n":45,"w":2,"x":4469126,"y":81235},{"n":46,"w":2,"x":4557853,"y":83963},{"n":47,"w":2,"x":4648009,"y":89909},{"n":48,"w":2,"x":4743105,"y":90466},{"n":49,"w":2,"x":4844166,"y":96015},{"n":50,"w":2,"x":4946170,"y":101245},{"n":51,"w":2,"x":5056123,"y":102278},{"n":52,"w":2,"x":5173979,"y":109983},{"n":53,"w":2,"x":5292270,"y":118174},{"n":54,"w":2,"x":5412517,"y":119694},{"n":55,"w":2,"x":5533556,"y":120572},{"n":56,"w":2,"x":5655074,"y":121283},{"n":57,"w":2,"x":5776840,"y":121577},{"n":58,"w":2,"x":5899963,"y":122424},{"n":59,"w":2,"x":6023360,"y":123229},{"n":60,"w":2,"x":6153737,"y":123473},{"n":61,"w":2,"x":6284469,"y":130449},{"n":62,"w":2,"x":6415350,"y":130789},{"n":63,"w":2,"x":6548079,"y":131045},{"n":64,"w":2,"x":6686416,"y":133056},{"n":65,"w":2,"x":6825202,"y":138414},{"n":66,"w":2,"x":6965209,"y":139159},{"n":67,"w":2,"x":7105557,"y":140067},{"n":68,"w":3,"x":7153733,"y":47981},{"n":69,"w":3,"x":7202052,"y":48235},{"n":70,"w":3,"x":7250480,"y":48354},{"n":71,"w":3,"x":7299122,"y":48533},{"n":72,"w":3,"x":7348154,"y":48929},{"n":73,"w":3,"x":7398051,"y":49818},{"n":74,"w":3,"x":7453199,"y":54486},{"n":75,"w":3,"x":7509343,"y":55541},{"n":76,"w":3,"x":7565944,"y":56426},{"n":77,"w":3,"x":7623887,"y":57843},{"n":78,"w":3,"x":7682019,"y":57969},{"n":79,"w":3,"x":7741176,"y":58867},{"n":80,"w":3,"x":7801009,"y":59428},{"n":81,"w":3,"x":7861963,"y":60871},{"n":82,"w":3,"x":7923093,"y":60980},{"n":83,"w":3,"x":7985077,"y":61826},{"n":84,"w":3,"x":8048063,"y":62519},{"n":85,"w":3,"x":8111315,"y":63088},{"n":86,"w":3,"x":8174908,"y":63327},{"n":87,"w":3,"x":8245306,"y":69455},{"n":88,"w":3,"x":8318973,"y":72534},{"n":89,"w":3,"x":8394681,"y":75640},{"n":90,"w":3,"x":8473961,"y":76673},{"n":91,"w":3,"x":8553817,"y":79295},{"n":92,"w":3,"x":8637063,"y":79976},{"n":93,"w":3,"x":8723640,"y":83276},{"n":94,"w":3,"x":8810761,"y":87038},{"n":95,"w":3,"x":8900008,"y":88099},{"n":96,"w":3,"x":8989619,"y":89425},{"n":97,"w":3,"x":9080501,"y":90173},{"n":98,"w":3,"x":9172761,"y":91736},{"n":99,"w":3,"x":9268757,"y":93809},{"n":100,"w":3,"x":9366738,"y":96453},{"n":101,"w":3,"x":9469212,"y":100192},{"n":102,"w":3,"x":9573142,"y":103869},{"n":103,"w":3,"x":9678645,"y":104171},{"n":104,"w":3,"x":9786492,"y":106489},{"n":105,"w":3,"x":9895568,"y":107877},{"n":106,"w":3,"x":10008863,"y":109467},{"n":107,"w":3,"x":10122318,"y":113372},{"n":108,"w":3,"x":10237790,"y":114505},{"n":109,"w":3,"x":10353825,"y":115838},{"n":110,"w":3,"x":10471469,"y":116883},{"n":111,"w":3,"x":10593830,"y":118407},{"n":112,"w":3,"x":10719358,"y":122691},{"n":113,"w":3,"x":10845357,"y":125688},{"n":114,"w":3,"x":10975426,"y":127938},{"n":115,"w":3,"x":11107265,"y":130982}],"steps":[{"p":"P1","x":3083016,"ok":true},{"p":"P2","x":5776840,"ok":true},{"p":"P3","x":7985077,"ok":true},{"p":"P4","x":8989619,"ok":true},{"p":"P5","x":10353825,"ok":true},{"p":"P6","x":10845357,"ok":true}],"refused":[{"w":1,"x":1195648,"by":"rule"},{"w":1,"x":1308229,"by":"rule"},{"w":1,"x":3630637,"by":"line"},{"w":2,"x":4557853,"by":"rule"},{"w":2,"x":4557853,"by":"rule"},{"w":2,"x":4557853,"by":"rule"},{"w":2,"x":4557853,"by":"rule"},{"w":2,"x":6825202,"by":"line"},{"w":3,"x":7509343,"by":"rule"}],"windows":[{"w":1,"calls":37,"first":46711,"peak":146159},{"w":2,"calls":30,"first":47591,"peak":140067},{"w":3,"calls":48,"first":47981,"peak":130982}],"compactions":[],"minutes":29.4}];
+const NS = 'http://www.w3.org/2000/svg', W = 800, L = 58, RM = 10, PW = W - L - RM, H = 150, TOP = 22, BOT = 120, XMAX = 12e6;
+const X = v => L + v / XMAX * PW, Y = v => BOT - v / 150000 * (BOT - TOP);
+const M = v => (v / 1e6).toFixed(2) + ' M';
+const ARM = { compact: ['Compact', 'var(--s1)'], handover: ['Hand-over', 'var(--s2)'] };
+const el = (t, a, p, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; if (p) p.appendChild(e); return e; };
+const runNo = {};
+D.forEach(r => {
+  runNo[r.arm] = (runNo[r.arm] || 0) + 1;
+  const [name, color] = ARM[r.arm], nw = r.windows.length;
+  const lane = document.createElement('div'); lane.className = 'keep';
+  lane.innerHTML = `<div class="lhead"><span class="sw" style="background:${color}"></span><b>${name}, run ${runNo[r.arm]}</b><span class="rid">${r.run}</span>` +
+    `<span class="facts">${r.accepted} of 6 steps · ${M(r.total)} tokens · <b>${M(r.total / r.accepted)} per step</b> · ` +
+    (r.arm === 'compact' ? `${r.compactions.length} summaries, 0 acts blocked` : `${nw} windows, ${r.refused.length} acts blocked`) + `</span></div>`;
+  document.getElementById('lanes').appendChild(lane);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}` }, lane);
+  for (let m = 0; m <= 12; m += 2) el('line', { x1: X(m * 1e6), x2: X(m * 1e6), y1: TOP, y2: BOT, class: 'grid' }, svg);
+  el('line', { x1: L, x2: L + PW, y1: BOT, y2: BOT, class: 'base' }, svg);
+  el('line', { x1: L, x2: L + PW, y1: Y(133532), y2: Y(133532), class: 'limit' }, svg);
+  el('text', { x: L - 5, y: Y(133532) + 4, 'text-anchor': 'end' }, svg, '133,532');
+  el('text', { x: L - 5, y: BOT + 4, 'text-anchor': 'end' }, svg, '0');
+  r.steps.forEach(s => { el('line', { x1: X(s.x), x2: X(s.x), y1: TOP, y2: BOT + 5, class: 'step' }, svg);
+    el('text', { x: X(s.x), y: BOT + 18, 'text-anchor': 'middle', class: 'plab' }, svg, s.p); });
+  let d = '', prev = null;
+  r.pts.forEach(p => {
+    if (p.compact) { el('rect', { x: X(p.x0), y: TOP, width: Math.max(2, X(p.x) - X(p.x0)), height: BOT - TOP, class: 'cband' }, svg);
+      el('text', { x: X(p.x0) - 4, y: Y(62000), 'text-anchor': 'end' }, svg, 'summary'); d += ` L${X(p.x).toFixed(1)},${Y(p.post).toFixed(1)}`; return; }
+    if (!prev || p.w !== prev.w) {
+      if (prev) { el('line', { x1: X(p.x), x2: X(p.x), y1: TOP, y2: BOT, class: 'hline' }, svg);
+        el('text', { x: X(p.x) - 4, y: Y(62000), 'text-anchor': 'end' }, svg, 'new window'); }
+      d += ` M${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`;
+    } else d += ` L${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`;
+    prev = p;
+  });
+  el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round' }, svg);
+  el('line', { x1: X(r.total), x2: X(r.total), y1: BOT - 6, y2: BOT + 5, stroke: color, 'stroke-width': 3 }, svg);
+  el('text', { x: X(r.total) + 4, y: BOT + 18 }, svg, 'end');
+  const groups = [];
+  r.refused.slice().sort((a, b) => a.x - b.x).forEach(f => { const g = groups[groups.length - 1];
+    if (g && X(f.x) - X(g[g.length - 1].x) < 9) g.push(f); else groups.push([f]); });
+  groups.forEach(g => el('text', { x: X(g[0].x), y: TOP - 7, 'text-anchor': 'middle', class: 'xm' }, svg, '✕' + (g.length > 1 ? g.length : '')));
+  if (r.accepted < 6) ['Stopped here: window 3 ended after', '7 calls, 2 of them blocked.', `P${r.accepted + 1}–P6 were never built.`]
+    .forEach((s, i) => el('text', { x: X(r.total) + 9, y: Y(104000) + i * 14, class: 'note' }, svg, s));
+});
+const ax = document.getElementById('xaxis');
+for (let m = 0; m <= 12; m += 2) el('text', { x: X(m * 1e6), y: 12, 'text-anchor': 'middle' }, ax, m ? m + ' M' : '0');
+el('text', { x: L + PW / 2, y: 28, 'text-anchor': 'middle', style: 'fill:var(--ink)' }, ax, 'tokens spent so far, in millions');
+</script>
+</body>
+</html>

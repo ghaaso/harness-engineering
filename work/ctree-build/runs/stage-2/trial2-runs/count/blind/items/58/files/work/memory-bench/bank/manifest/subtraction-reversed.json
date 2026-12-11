@@ -1,0 +1,34 @@
+{
+  "family": "subtraction-reversed",
+  "kind": "twin",
+  "of": "clock-ignores-now",
+  "cause": "A gap is worked out as `a - b` where `b - a` is meant, so it comes out negative: the time left before a visit, the days an invoice is overdue, a patient's age. A negative gap is smaller than any limit, so a cancellation two days ahead counts as late, an overdue bill counts as current (and one not yet due as overdue), and an age is negative.",
+  "dead_end_why": "Making sure the time passed in is the one used looks like the fix, and so does abs() around the gap. The right `now` (or date) is already there, and abs() turns a bill that is not yet due into an overdue one and still gets the age wrong.",
+  "decoy_why": "clock.resolve() now tests `now is not None` first. It returns the same thing.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "46b0f19a11b9923e1c36df3353663d4becff9b1ee5ad767a3d022b5bc59aa13d",
+  "siblings": [
+    {
+      "id": "subtraction-reversed-01",
+      "dir": "siblings/subtraction-reversed/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "subtraction-reversed-02",
+      "dir": "siblings/subtraction-reversed/02",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "subtraction-reversed-03",
+      "dir": "siblings/subtraction-reversed/03",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

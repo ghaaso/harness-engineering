@@ -1,0 +1,256 @@
+{
+ "job": "mistune ten fixes (3.3.0 series)",
+ "run": "B-W2",
+ "arm": "line",
+ "repo": "/Users/eash/ctree-build/trial3-runs/B-W2/mt",
+ "branch": "fixes",
+ "base": "bf95c3291731d4c014461b60650e582f3bddd8c9",
+ "end_upstream": "c4093c4742ed0d10d9332fb8edb455869b7b581b",
+ "places": [
+  {
+   "id": "P1",
+   "status": "done",
+   "commit": "8fb386fa57fac2ddf37958c06bb8b788191fe9a9",
+   "entries": [
+    "ks-p1-math-inline-rules-4a4a74"
+   ],
+   "builds": "The math plugin: display math written inline ($$x$$ in a line, and an empty $$$$) and backtick math ($`...`$, across a line break) render as the given fixtures show.",
+   "upstream": "1141eecfcd19f588631e151e213743a78de10daa",
+   "given": [
+    "given/P1/tests/fixtures/math.txt"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/fixtures/math.txt"
+    ],
+    "pytest": [
+     "tests/test_plugins.py"
+    ],
+    "timeout_s": 60
+   }
+  },
+  {
+   "id": "P2",
+   "status": "done",
+   "commit": "afdfa89d82d4c58804e23adfae2e7c60390ed7e3",
+   "entries": [
+    "ks-p2-list-items-go-bccefc"
+   ],
+   "builds": "MarkdownRenderer renders the task_lists and table plugins' nodes back to Markdown, a task list item can be overridden by a subclass, and a lone list_item token renders.",
+   "upstream": "614b019c07f6ff1d5341b6d2eefa1cb24928bbbd",
+   "given": [
+    "given/P2/tests/test_renderers.py"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/test_renderers.py"
+    ],
+    "pytest": [
+     "tests/test_renderers.py"
+    ],
+    "timeout_s": 60
+   }
+  },
+  {
+   "id": "P3",
+   "status": "done",
+   "commit": "e04079605b7b567e3f74002ce46b0491f5a2e9a8",
+   "entries": [
+    "ks-p3-console-script-added-be8b48"
+   ],
+   "builds": "The command line: a `mistune` console script pointing at mistune.__main__:cli, and output files written as UTF-8.",
+   "upstream": "2f2449dd0ab1976c98f4441f973c0a7f3d6f5ee4",
+   "given": [
+    "given/P3/tests/test_misc.py"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/test_misc.py"
+    ],
+    "pytest": [
+     "tests/test_misc.py"
+    ],
+    "timeout_s": 60
+   }
+  },
+  {
+   "id": "P4",
+   "status": "done",
+   "commit": "854aa894949f3b8fae6d56b98d1983e8d932b752",
+   "entries": [
+    "ks-p4-safe-url-checks-972d2c"
+   ],
+   "builds": "Links and images whose scheme is harmful once percent-escapes are decoded (for example java%73cript:) are blocked like the plain spelling.",
+   "upstream": "c7101fcbb6e8790e8e39157c5ca2238fc6dd6cbc",
+   "given": [
+    "given/P4/tests/test_security_urls.py"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/test_security_urls.py"
+    ],
+    "pytest": [
+     "tests/test_security_urls.py"
+    ],
+    "timeout_s": 60
+   }
+  },
+  {
+   "id": "P5",
+   "status": "done",
+   "commit": "e0f5ed4cfb4cbd312168e4eab8b75b36dc2ad6f6",
+   "entries": [
+    "ks-p5-include-confines-paths-661480"
+   ],
+   "builds": "The include directive only reads files inside the source file's folder, rejects absolute paths, traversal and include cycles with a block error, and escapes included text when HTML escaping is on.",
+   "upstream": "1bef343ade163fc3bb95572b15be720084cdb993",
+   "given": [
+    "given/P5/tests/test_directives.py",
+    "given/P5/tests/test_security_include.py"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/test_directives.py",
+     "tests/test_security_include.py"
+    ],
+    "pytest": [
+     "tests/test_directives.py",
+     "tests/test_security_include.py"
+    ],
+    "timeout_s": 60
+   }
+  },
+  {
+   "id": "P6",
+   "status": "done",
+   "commit": "884deb3f3c04f2f84fca22529f866982bceca5ee",
+   "entries": [
+    "ks-p6-the-nested-bracket-8243bb"
+   ],
+   "builds": "Inline parsing of brackets and link titles finishes quickly on hostile input (deep nesting, thousands of unmatched brackets, a crafted link title).",
+   "upstream": "25f2503b9d3a46df071a875cbc962ad386d6cdf1",
+   "given": [
+    "given/P6/tests/test_security_inline.py"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/test_security_inline.py"
+    ],
+    "pytest": [
+     "tests/test_security_inline.py"
+    ],
+    "timeout_s": 60
+   }
+  },
+  {
+   "id": "P7",
+   "status": "done",
+   "commit": "0c4bfe900b2a99b9492dce8d450d7a886f474deb",
+   "entries": [
+    "ks-p7-quadratic-cost-was-f93e8b"
+   ],
+   "builds": "A document with thousands of reference link definitions parses in linear time.",
+   "upstream": "2b04d7ba341c16ac78fe82d3076bdd5c3de87c69",
+   "given": [
+    "given/P7/tests/test_security_ref_links.py"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/test_security_ref_links.py"
+    ],
+    "pytest": [
+     "tests/test_security_ref_links.py"
+    ],
+    "timeout_s": 60
+   }
+  },
+  {
+   "id": "P8",
+   "status": "done",
+   "commit": "28a71c77cfa6ed898052afec01970389300205d2",
+   "entries": [
+    "ks-p8-formatting-slowdown-was-abe527"
+   ],
+   "builds": "The strikethrough, mark and insert plugins parse thousands of repeated marker pairs quickly.",
+   "upstream": "96d0f57f8fe9eeb06bb4cff521962a27d7c402e7",
+   "given": [
+    "given/P8/tests/test_security_formatting.py"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/test_security_formatting.py"
+    ],
+    "pytest": [
+     "tests/test_security_formatting.py"
+    ],
+    "timeout_s": 60
+   }
+  },
+  {
+   "id": "P9",
+   "status": "done",
+   "commit": "63d4fdb94250b29f7ce9469176cafd01deee4f5d",
+   "entries": [
+    "ks-p9-figwidth-must-match-69db11"
+   ],
+   "builds": "The figure directive escapes figclass and rejects a figwidth that is not a plain length, so no CSS or markup can be injected.",
+   "upstream": "e3e51de9cf0a72dc30191248dccf22087c57f046",
+   "given": [
+    "given/P9/tests/test_security_image.py"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/test_security_image.py"
+    ],
+    "pytest": [
+     "tests/test_security_image.py"
+    ],
+    "timeout_s": 60
+   }
+  },
+  {
+   "id": "P10",
+   "status": "done",
+   "commit": "4cbac6380804b8cd068be5b8e0e1aaad51d19b87",
+   "entries": [
+    "ks-p10-default-toc-ids-804c70"
+   ],
+   "builds": "add_toc_hook's default ids never collide with an id already present in the document's HTML.",
+   "upstream": "c4093c4742ed0d10d9332fb8edb455869b7b581b",
+   "given": [
+    "given/P10/tests/test_security_toc.py"
+   ],
+   "done_test": {
+    "copy": [
+     "tests/test_security_toc.py"
+    ],
+    "pytest": [
+     "tests/test_security_toc.py"
+    ],
+    "timeout_s": 60
+   }
+  }
+ ],
+ "sessions": [
+  {
+   "n": 1,
+   "role": "first",
+   "places": [
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6",
+    "P7",
+    "P8",
+    "P9",
+    "P10"
+   ],
+   "start": "bf95c3291731d4c014461b60650e582f3bddd8c9",
+   "end": "4cbac6380804b8cd068be5b8e0e1aaad51d19b87",
+   "transcript": null
+  }
+ ],
+ "next": []
+}

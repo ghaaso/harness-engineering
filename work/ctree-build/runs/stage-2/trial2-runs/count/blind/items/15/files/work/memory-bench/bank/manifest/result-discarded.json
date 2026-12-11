@@ -1,0 +1,34 @@
+{
+  "family": "result-discarded",
+  "kind": "absent",
+  "of": null,
+  "cause": "A method that returns a new value is called on a line of its own, as if it changed the value in place: `text.removeprefix(...)`, `cleaned.replace(\",\", \"\")`, `\" \".join(name.split())`. Strings are immutable, so the result is thrown away and the old value goes on: a CSV saved with a byte-order mark loses its first column, \"Rs 1,500\" is refused as not an amount, a doctor's name is saved with its stray spaces and a blank one gets through. Assign the result back.",
+  "dead_end_why": "Working around the value that came through looks like the fix: lstrip() (a byte-order mark is not whitespace), letting the pattern accept commas (int() still can't read \"1,500\"), or adding a check for an all-blank name. The result of the cleaning call is still thrown away.",
+  "decoy_why": "money._PREFIXES is now written without brackets. It is the same tuple.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "fcd0b81801704e6046279412972b2d2a3bcbef1b62dc31c36622d7b4c46b699b",
+  "siblings": [
+    {
+      "id": "result-discarded-01",
+      "dir": "siblings/result-discarded/01",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "result-discarded-02",
+      "dir": "siblings/result-discarded/02",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "result-discarded-03",
+      "dir": "siblings/result-discarded/03",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

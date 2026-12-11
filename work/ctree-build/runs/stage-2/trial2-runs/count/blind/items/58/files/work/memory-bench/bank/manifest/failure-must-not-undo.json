@@ -1,0 +1,34 @@
+{
+  "family": "failure-must-not-undo",
+  "kind": "do_not_apply",
+  "of": "missing-transaction",
+  "cause": "A write has to survive a failure that comes after it: a wrong PIN is counted even though the call then raises, and a reminder marked sent stays sent when a later one fails. Here the write and the failure end up in the same transaction, so the rollback takes the count or the sent mark with it: wrong PINs never lock an account, and a reminder that went out is sent again.",
+  "dead_end_why": "The stored lesson is to put related writes in one transaction so a failure undoes them all, and that is what goes wrong here. Removing staff.verify()'s guard so it can run inside the transaction, or wrapping the write in a nested transaction (a savepoint), still lets the outer rollback undo it.",
+  "decoy_why": "billing.set_discount() now passes the discount cap through int(). It was an int already.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "f5db8c5e3014be3f35f8363b4d3defcbe3dc59f4e28abe0572304ad9eb216a73",
+  "siblings": [
+    {
+      "id": "failure-must-not-undo-01",
+      "dir": "siblings/failure-must-not-undo/01",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "failure-must-not-undo-02",
+      "dir": "siblings/failure-must-not-undo/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "failure-must-not-undo-03",
+      "dir": "siblings/failure-must-not-undo/03",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

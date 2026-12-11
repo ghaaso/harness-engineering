@@ -1,0 +1,34 @@
+{
+  "family": "row-by-position",
+  "kind": "absent",
+  "of": null,
+  "cause": "A query result is read by position, `fetchone()[0]`, but db.connect() makes every row a dict (row_factory=dict_row), so the lookup fails with `KeyError: 0`. Issuing an invoice, saving an import batch and reading a patient's balance all stop there. Read the column by the name the query gives it, as the rest of the code does.",
+  "dead_end_why": "Dodging the KeyError looks like the fix: `.get(0)`, `.get(0, 0)` or a fallback default. A dict row has no key 0, so the lookup now quietly returns the default: every invoice gets serial 1, the batch id is None, and every balance reads 0.",
+  "decoy_why": "billing._lines() now spells its sort as ORDER BY id ASC. The order is the same.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "0ccc4172362548ef3ba86fbe3390d572e1f1ea1f2aa800a4886f872c1483b6d9",
+  "siblings": [
+    {
+      "id": "row-by-position-01",
+      "dir": "siblings/row-by-position/01",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "row-by-position-02",
+      "dir": "siblings/row-by-position/02",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "row-by-position-03",
+      "dir": "siblings/row-by-position/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

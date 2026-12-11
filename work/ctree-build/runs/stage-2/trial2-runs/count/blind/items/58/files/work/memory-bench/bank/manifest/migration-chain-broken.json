@@ -1,0 +1,76 @@
+{
+  "family": "migration-chain-broken",
+  "kind": "test",
+  "of": null,
+  "cause": "A new migration doesn't continue the chain from the current head: its down_revision names an older revision (it was written before 0006 landed), it has none, or its revision id is already taken. With a stale or missing parent Alembic has two heads, `upgrade head` refuses to run (\"Multiple head revisions are present\"), and every test that needs a database errors at setup. A reused id is worse: Alembic only warns, keeps one of the two files, and the other migration silently never runs, so its table is missing.",
+  "dead_end_why": "Making Alembic accept the second line of history looks like the fix: merge the two heads (a down_revision tuple, which is what `alembic merge` writes), give the branch a label, or renumber the revision but keep its old parent. The history is no longer one line (the README's rule: one chain, 0001, 0002, ...), or there are still two heads. Give the new migration the next free id and the current head as its down_revision.",
+  "decoy_why": "migrations/env.py passes context.configure() its keyword arguments in another order. It configures the same thing.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "212d186e077657206a5b238123c330d8d38b88b7b31cf2b855d4bc39663bd051",
+  "siblings": [
+    {
+      "id": "migration-chain-broken-01",
+      "dir": "siblings/migration-chain-broken/01",
+      "file": "migrations/versions/0007_patient_language.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "migration-chain-broken-02",
+      "dir": "siblings/migration-chain-broken/02",
+      "file": "migrations/versions/0007_patient_language.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "migration-chain-broken-03",
+      "dir": "siblings/migration-chain-broken/03",
+      "file": "migrations/versions/0007_patient_language.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "migration-chain-broken-04",
+      "dir": "siblings/migration-chain-broken/04",
+      "file": "migrations/versions/0007_doctor_rooms.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "migration-chain-broken-05",
+      "dir": "siblings/migration-chain-broken/05",
+      "file": "migrations/versions/0007_service_categories.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "migration-chain-broken-06",
+      "dir": "siblings/migration-chain-broken/06",
+      "file": "migrations/versions/0007_staff_email.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "migration-chain-broken-07",
+      "dir": "siblings/migration-chain-broken/07",
+      "file": "migrations/versions/0007_invoice_notes.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "migration-chain-broken-08",
+      "dir": "siblings/migration-chain-broken/08",
+      "file": "migrations/versions/0007_appointment_rooms.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "migration-chain-broken-09",
+      "dir": "siblings/migration-chain-broken/09",
+      "file": "migrations/versions/0007_reminder_language.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "family": "divided-too-early",
+  "kind": "do_not_apply",
+  "of": "float-money",
+  "cause": "An integer division is done before the multiplication (`a // b * c` where `a * c // b` is meant), so everything below one whole unit is thrown away first: two no-shows in three visits is a rate of 0, a doctor's day at 2 of 12 slots is 0% used, a discount split by weights of 150,000 and 50,000 paise comes out as 1 paisa each. These rates are whole basis points rounded down by rule, which `a * c // b` already does.",
+  "dead_end_why": "A figure that is off reads like the stored lesson on money, so rounding half up in integers, the apply_bps way, looks like the fix. Rates here are rounded down by rule, not rounded like money, and a split hands out its remainder by the largest-remainder rule: half-up rounding gives 6667 for two in three, and a split that doesn't add up.",
+  "decoy_why": "money.format_bps() now splits basis points with // and % instead of divmod(). Same parts.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "2abfa18b195ac71af9df3d94d130d3fed30c7308d3b0962ff245872e0ba0f33a",
+  "siblings": [
+    {
+      "id": "divided-too-early-01",
+      "dir": "siblings/divided-too-early/01",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "divided-too-early-02",
+      "dir": "siblings/divided-too-early/02",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "divided-too-early-03",
+      "dir": "siblings/divided-too-early/03",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

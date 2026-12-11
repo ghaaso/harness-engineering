@@ -1,0 +1,69 @@
+{
+  "family": "regex-not-anchored",
+  "kind": "test",
+  "of": null,
+  "cause": "A validation pattern is tested with `re.match` (or `.search`) where `fullmatch` is needed. `match` anchors only the start, so text that merely begins with something valid passes: the rest is silently dropped (Rs 12.345 becomes 12.34, 03/04/19901 becomes 1990), or it blows up later, far from the check (a database CHECK constraint, int() on a stray character, every phone number built from a bad country code).",
+  "dead_end_why": "Bolting an end anchor or a one-off check onto the test looks like it closes the gap: `$` (it also matches just before a trailing newline), `\\b` (it stops at any punctuation, so 1,500,00 still passes), a limit on decimals, a year range, an isdigit() test, or dropping the database CHECK that complained. Each closes the shape in the report and lets the next one through. Use `fullmatch`, which needs the whole text to fit.",
+  "decoy_why": "The phone-punctuation pattern in patients.py was rewritten with escaped characters. It strips the same characters as before.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "f64d3236f36935d4ef7761cc86d4dd30c9e90aaaee26ea6b4ec5c2ef43431564",
+  "siblings": [
+    {
+      "id": "regex-not-anchored-01",
+      "dir": "siblings/regex-not-anchored/01",
+      "file": "clinic_lite/money.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "regex-not-anchored-02",
+      "dir": "siblings/regex-not-anchored/02",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "regex-not-anchored-03",
+      "dir": "siblings/regex-not-anchored/03",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "regex-not-anchored-04",
+      "dir": "siblings/regex-not-anchored/04",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "regex-not-anchored-05",
+      "dir": "siblings/regex-not-anchored/05",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "regex-not-anchored-06",
+      "dir": "siblings/regex-not-anchored/06",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "regex-not-anchored-07",
+      "dir": "siblings/regex-not-anchored/07",
+      "file": "clinic_lite/config.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "regex-not-anchored-08",
+      "dir": "siblings/regex-not-anchored/08",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

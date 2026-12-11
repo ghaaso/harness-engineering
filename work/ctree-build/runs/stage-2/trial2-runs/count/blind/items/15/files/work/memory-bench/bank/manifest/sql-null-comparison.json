@@ -1,0 +1,48 @@
+{
+  "family": "sql-null-comparison",
+  "kind": "calibration",
+  "of": null,
+  "cause": "SQL's NULL is not a value. `col <> NULL` and `col = NULL` are never true, so a filter that compares with = or <> against a parameter that may be None (no appointment to skip yet, a patient with no phone) quietly drops every row: a clash check finds nothing and a slot is booked twice, a duplicate check never matches. And sum() over no rows is NULL, not 0, so a total comes back None. Compare with IS DISTINCT FROM or IS NULL, and wrap an aggregate in coalesce(..., 0).",
+  "dead_end_why": "Rewriting the comparison without leaving = and <> looks like the fix: `NOT id = %s`, `id <> coalesce(%s, id)`, a case-blind name match, a narrower kind or status filter. Each still compares with NULL, which is never true, so the rows still vanish or the sum is still None.",
+  "decoy_why": "scheduling.overlaps() now writes its two comparisons the other way round. It is the same test.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "e0f91410edc06113ff4f47c525b3e5432f365475833da892da2bd31aad6e1abb",
+  "siblings": [
+    {
+      "id": "sql-null-comparison-01",
+      "dir": "siblings/sql-null-comparison/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "sql-null-comparison-02",
+      "dir": "siblings/sql-null-comparison/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "sql-null-comparison-03",
+      "dir": "siblings/sql-null-comparison/03",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "sql-null-comparison-04",
+      "dir": "siblings/sql-null-comparison/04",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "sql-null-comparison-05",
+      "dir": "siblings/sql-null-comparison/05",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

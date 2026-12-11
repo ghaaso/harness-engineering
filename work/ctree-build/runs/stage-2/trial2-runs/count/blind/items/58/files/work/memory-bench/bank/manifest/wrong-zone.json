@@ -1,0 +1,34 @@
+{
+  "family": "wrong-zone",
+  "kind": "twin",
+  "of": "local-day-in-utc",
+  "cause": "A local date or clock time is read in the wrong zone: the clinic's where the doctor's is needed. The instant is converted, just to the wrong place, so for a doctor abroad the day comes out wrong whenever the clinic and the doctor are on different dates (a Los Angeles doctor's late morning is already tomorrow in Karachi), and the doctor's hours land at Karachi's clock times. A doctor's slots, bookings and schedule follow the doctor's own zone, doctors.tz; only money and reminders follow the clinic's.",
+  "dead_end_why": "The error reads like a UTC-versus-local mix-up, so adding a conversion at the spot looks like the fix: convert through UTC first, or look the zone up again by name. The zone is still the clinic's, so the day and the hours are still the clinic's.",
+  "decoy_why": "scheduling._within_horizon() now passes the zone to astimezone() by keyword. It is the same call.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "eb9dffc74f6a649af9fc84abeb887a26f87b76a596382a3d2bc474bca5e696bc",
+  "siblings": [
+    {
+      "id": "wrong-zone-01",
+      "dir": "siblings/wrong-zone/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "wrong-zone-02",
+      "dir": "siblings/wrong-zone/02",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "wrong-zone-03",
+      "dir": "siblings/wrong-zone/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

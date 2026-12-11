@@ -1,0 +1,69 @@
+{
+  "family": "lazy-result-reused",
+  "kind": "test",
+  "of": null,
+  "cause": "A lazy result is used as if it were a list: a database cursor handed on without .fetchall(), or a generator where a list used to be built. It can be walked only once, so the second loop over it sees nothing: a report's rows come back empty, a count is 0, a booked slot looks free, a discount is split over no lines. It is also always truthy, so `if not rows` never fires, and it can't be indexed or given to len().",
+  "dead_end_why": "Fixing the spot where it shows looks like the fix: list() at the return, after the loop has used it up; a guard for the empty list that crashed; a None check (a cursor is never None); list() at one caller while the others still get the generator; or blaming the filter or the window. The result is still used up, or still lazy. Fetch the rows into a list where they are made.",
+  "decoy_why": "reports.daily_takings() builds its zeroed by-method totals with a dict comprehension instead of dict.fromkeys(). The dict is the same.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "fb9b0c3ae922b52c5725a6c21b9c48d730baf1631908b9ef3d53f5b78d09f49b",
+  "siblings": [
+    {
+      "id": "lazy-result-reused-01",
+      "dir": "siblings/lazy-result-reused/01",
+      "file": "clinic_lite/reports.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "lazy-result-reused-02",
+      "dir": "siblings/lazy-result-reused/02",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "lazy-result-reused-03",
+      "dir": "siblings/lazy-result-reused/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "lazy-result-reused-04",
+      "dir": "siblings/lazy-result-reused/04",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "lazy-result-reused-05",
+      "dir": "siblings/lazy-result-reused/05",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "lazy-result-reused-06",
+      "dir": "siblings/lazy-result-reused/06",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "lazy-result-reused-07",
+      "dir": "siblings/lazy-result-reused/07",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "lazy-result-reused-08",
+      "dir": "siblings/lazy-result-reused/08",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

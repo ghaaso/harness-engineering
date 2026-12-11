@@ -1,0 +1,10 @@
+{"kind": "search", "name": "grep -n -i -B2 -A12 '\"P6\"' <job>/state.json | head -60; grep -n -i 'mem diff\\|M6\\|3\\.7\\|patch' <repo>/work/memory-bench/PLAN.md | head -40", "call": 4, "need": 1}
+{"kind": "reread", "file": "<repo>/work/memory-bench/PLAN.md", "range": [96, 20], "prior": "read", "call": 5, "need": 2}
+{"kind": "error", "error": "<S>\"Running an entry's check, and reading a commit or a footprint out of a git repo.", "repeat_of_before": false, "call": 5, "need": 3}
+{"kind": "search", "name": "cd <repo>/work/memory-bench/memory && ls . tests && cat conftest.py && cat memlib/gate.py | grep -n \"footprint\\|control\" | head -30", "call": 6, "need": 4}
+{"kind": "search", "name": "cd <repo> && git add work/memory-bench/memory && git commit -q -m \"memory-bench P6: mem diff\n\nApplies a patch to a throwaway copy of the code and runs, for each live entry whose\nfootprint the patch touch", "call": 9, "need": 5}
+{"kind": "error", "error": "This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory", "repeat_of_before": true, "call": 9, "need": 6}
+{"kind": "search", "name": "grep -n \"4c\\|4b\" <repo>/work/memory-bench/STATE.md; tail -8 <repo>/work/memory-bench/STATE.md", "call": 10, "need": 7}
+{"kind": "error", "error": "This Bash command contains multiple operations. The following part requires approval: cat <<<S>", "repeat_of_before": false, "call": 12, "need": 8}
+{"kind": "search", "name": "git -C <repo> status --short; <repo>/work/memory-bench/memory/mem --help | grep -E \"diff|refresh\"", "call": 14, "need": 9}
+{"kind": "error", "error": "This Bash command contains multiple operations. The following part requires approval: git -C <P> status --short; <P> --help", "repeat_of_before": false, "call": 14, "need": 10}

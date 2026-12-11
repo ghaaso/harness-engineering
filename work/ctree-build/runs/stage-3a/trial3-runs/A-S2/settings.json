@@ -1,0 +1,125 @@
+{
+ "permissions": {
+  "allow": [
+   "Read",
+   "Glob",
+   "Grep",
+   "Bash(sh /Users/eash/ctree-build/repo-units/_landing/research-tree/build/ctree/hook/ctree.sh *)",
+   "Bash(cat:*)",
+   "Bash(head:*)",
+   "Bash(tail:*)",
+   "Bash(ls:*)",
+   "Bash(wc:*)",
+   "Bash(grep:*)",
+   "Bash(find:*)",
+   "Bash(sed:*)",
+   "Bash(git:*)",
+   "Bash(zsh:*)",
+   "Bash(time:*)",
+   "Bash(rm:*)",
+   "Bash(echo:*)",
+   "Bash(cut:*)",
+   "Bash(mkdir:*)",
+   "Bash(sqlite3:*)",
+   "Bash(tr:*)",
+   "Bash(sort:*)",
+   "Bash(cp:*)",
+   "Bash(chmod:*)",
+   "Bash(for:*)",
+   "Bash(while:*)",
+   "Bash(until:*)",
+   "Bash(do:*)",
+   "Bash(done:*)",
+   "Bash(pwd:*)",
+   "Bash(cd:*)",
+   "Bash(test:*)",
+   "Bash(uv:*)",
+   "Bash(python3:*)",
+   "Bash(python:*)",
+   "Bash(*mem.py*)",
+   "Bash(*check_setup.sh*)",
+   "Bash(*validate.py*)",
+   "Bash(*pytest*)",
+   "Bash(*.venv/bin/*)"
+  ],
+  "deny": [
+   "Bash(claude:*)",
+   "Bash(docker:*)",
+   "Bash(colima:*)",
+   "Bash(git push:*)",
+   "Bash(curl:*)",
+   "Bash(wget:*)",
+   "Bash(uv add:*)",
+   "Bash(pip install:*)",
+   "Bash(pip3 install:*)"
+  ],
+  "additionalDirectories": [
+   "/Users/eash/ctree-build/trial3-runs/A-S2/job"
+  ]
+ },
+ "env": {
+  "UV_OFFLINE": "1",
+  "UV_FIND_LINKS": "/Users/eash/ctree-build/wheels",
+  "CTREE_HOOK_DAEMON": "ctree-hook-A-S2",
+  "CTREE_HOOK_ERR": "/Users/eash/ctree-build/trial3-runs/A-S2/hook/bridge.err"
+ },
+ "hooks": {
+  "PreToolUse": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "command",
+      "timeout": 30,
+      "command": "CTREE_HOOK_DAEMON=ctree-hook-A-S2 sh /Users/eash/ctree-build/repo-units/_landing/research-tree/build/ctree/hook/bridge.sh"
+     }
+    ]
+   }
+  ],
+  "UserPromptSubmit": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "timeout": 30,
+      "command": "CTREE_HOOK_DAEMON=ctree-hook-A-S2 sh /Users/eash/ctree-build/repo-units/_landing/research-tree/build/ctree/hook/bridge.sh"
+     }
+    ]
+   }
+  ],
+  "PostToolUseFailure": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "timeout": 30,
+      "command": "CTREE_HOOK_DAEMON=ctree-hook-A-S2 sh /Users/eash/ctree-build/repo-units/_landing/research-tree/build/ctree/hook/bridge.sh"
+     }
+    ]
+   }
+  ],
+  "PostToolUse": [
+   {
+    "matcher": "Bash",
+    "hooks": [
+     {
+      "type": "command",
+      "timeout": 30,
+      "command": "CTREE_HOOK_DAEMON=ctree-hook-A-S2 sh /Users/eash/ctree-build/repo-units/_landing/research-tree/build/ctree/hook/bridge.sh"
+     }
+    ]
+   }
+  ],
+  "SessionStart": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "timeout": 30,
+      "command": "CTREE_HOOK_DAEMON=ctree-hook-A-S2 sh /Users/eash/ctree-build/repo-units/_landing/research-tree/build/ctree/hook/bridge.sh"
+     }
+    ]
+   }
+  ]
+ }
+}

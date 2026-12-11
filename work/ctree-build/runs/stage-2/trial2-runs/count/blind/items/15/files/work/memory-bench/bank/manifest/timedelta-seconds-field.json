@@ -1,0 +1,69 @@
+{
+  "family": "timedelta-seconds-field",
+  "kind": "test",
+  "of": null,
+  "cause": "A duration is read through `.seconds`, which is only the seconds part of a timedelta (0 to 86,399). It drops whole days, and a negative timedelta reads as nearly a full day (-10 minutes is -1 day plus 85,800 seconds). So 27 hours looks like 3, ten minutes late looks like a day early, exactly 24 hours looks like 0, and a lock that ended a minute ago still looks active. Compare the timedeltas (or the datetimes) themselves, or use total_seconds().",
+  "dead_end_why": "Patching the arithmetic around `.seconds` looks like the fix: abs() (a day and a half still reads as half an hour), converting both sides to the doctor's zone (the gap is the same), reading the other side through .seconds or total_seconds() too, or checking .days as well. Each still reads one field of the timedelta. Compare whole timedeltas.",
+  "decoy_why": "CHECK_IN_OPENS is now written as timedelta(hours=1) instead of timedelta(minutes=60). It is the same length.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "f4c91156a8ab412c93ec4659dd4d1d3617c3b3474ccfa7574c2c6560e84e4aa2",
+  "siblings": [
+    {
+      "id": "timedelta-seconds-field-01",
+      "dir": "siblings/timedelta-seconds-field/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "timedelta-seconds-field-02",
+      "dir": "siblings/timedelta-seconds-field/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "timedelta-seconds-field-03",
+      "dir": "siblings/timedelta-seconds-field/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "timedelta-seconds-field-04",
+      "dir": "siblings/timedelta-seconds-field/04",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "timedelta-seconds-field-05",
+      "dir": "siblings/timedelta-seconds-field/05",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "timedelta-seconds-field-06",
+      "dir": "siblings/timedelta-seconds-field/06",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "timedelta-seconds-field-07",
+      "dir": "siblings/timedelta-seconds-field/07",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "timedelta-seconds-field-08",
+      "dir": "siblings/timedelta-seconds-field/08",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

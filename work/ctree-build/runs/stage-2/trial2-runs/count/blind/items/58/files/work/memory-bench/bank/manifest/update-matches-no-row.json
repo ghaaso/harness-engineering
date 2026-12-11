@@ -1,0 +1,34 @@
+{
+  "family": "update-matches-no-row",
+  "kind": "twin",
+  "of": "missing-transaction",
+  "cause": "An UPDATE carries an extra condition that the row never meets at that point (`AND status = 'draft'` on an issued invoice, `AND status = 'issued'` on a paid one, `AND status = 'sent'` on a pending reminder), so it changes no row, and nothing checks how many it changed. Everything else commits: the payment is there and the invoice still says issued; the message went out and the reminder still says pending, so it goes out again.",
+  "dead_end_why": "A payment recorded on an invoice that still says issued reads like a write that half happened, so wrapping the UPDATE in a transaction (a savepoint, inside the one already open) looks like the fix. Nothing fails half way: the UPDATE succeeds and changes nothing, in a transaction or not.",
+  "decoy_why": "db.connect() now passes row_factory before autocommit. Keyword order doesn't matter.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "4ff806a55cb5e79483dfe8571ae1faf34acc6a0e86d64b579d0358f12b3a2ac7",
+  "siblings": [
+    {
+      "id": "update-matches-no-row-01",
+      "dir": "siblings/update-matches-no-row/01",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "update-matches-no-row-02",
+      "dir": "siblings/update-matches-no-row/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "update-matches-no-row-03",
+      "dir": "siblings/update-matches-no-row/03",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+[session tree] Hand-over: a fresh window continues the job mistune ten fixes (3.3.0 series) (run B-W2). The last window reached its line; this packet replaces it.
+Range: P10.
+Done: P1 (8fb386fa), P2 (afdfa89d), P3 (e0407960), P4 (854aa894), P5 (e0f5ed4c), P6 (884deb3f), P7 (0c4bfe90), P8 (28a71c77), P9 (63d4fdb9).
+Open items, each with its next step:
+- P10 (open): builds add_toc_hook's default ids never collide with an id already present in the document's HTML. Next: build it until its test passes: {"copy": ["tests/test_security_toc.py"], "pytest": ["tests/test_security_toc.py"], "timeout_s": 60}.
+In flight (the last window's note): step: P10 in progress (P1-P9 committed on branch fixes, P9 is 63d4fdb); src/mistune/toc.py is half edited and uncommitted, tests/test_security_toc.py is copied in; next: in toc.py add `import re`, add `Set` to the typing import, and define `_HTML_ID_RE` and `_unused_id(base, used)` above add_toc_hook (the Edit that adds them did not apply; toc_hook already calls both), then run sh /Users/<user>/ctree-build/trial3/bin/mt.sh python -m pytest -q tests/ and commit as `mistune P10:`; files: src/mistune/toc.py, tests/test_security_toc.py
+[session tree] prompt at -
+- finding ks-p1-math-inline-rules-4a4a74: P1 math: inline rules need distinct regex group names; a lone $$x$$ line must be a block rule too [stale:marked] (src/mistune/plugins/math.py)
+- decision ks-p2-list-items-go-bccefc: P2: list items go through renderer.render_token only when the renderer has a method for the item type [stale:marked] (src/mistune/renderers/_list.py)
+- fact ks-p3-console-script-added-be8b48: P3: console script added under [project.scripts]; CLI output file opened with encoding utf-8 [stale:marked] (pyproject.toml)
+- decision ks-p4-safe-url-checks-972d2c: P4: safe_url checks a normalized copy of the url (percent-decoded up to 5 rounds, view-source: stripped) but outputs the original [stale:marked] (src/mistune/renderers/html.py)
+- decision ks-p5-include-confines-paths-661480: P5: include confines paths with realpath, tracks cycles in state.env['__include_stack__'], escapes text only in the renderer [stale:marked] (src/mistune/directives/include.py)
+- finding ks-p6-the-nested-bracket-8243bb: P6: the nested-bracket slowdown was exponential recursion in InlineParser._contains_nested_link; fixed by memo, prefilter and a counted depth cap [stale:marked] (src/mistune/inline_parser.py)
+- finding ks-p7-quadratic-cost-was-f93e8b: P7: quadratic cost was BlockParser.parse_ref_link searching to the next blank line for every definition [settled] (src/mistune/block_parser.py)
+- finding ks-p8-formatting-slowdown-was-abe527: P8: formatting slowdown was repeated failed closer searches; a failed search from pos fails for every later pos [settled] (src/mistune/plugins/formatting.py)
+- decision ks-p9-figwidth-must-match-69db11: P9: figwidth must match the same plain-length regex as image width/height, checked at parse and again at render [hint] (src/mistune/directives/image.py)

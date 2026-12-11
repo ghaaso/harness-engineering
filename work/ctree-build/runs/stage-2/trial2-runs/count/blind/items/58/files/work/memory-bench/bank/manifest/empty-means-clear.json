@@ -1,0 +1,34 @@
+{
+  "family": "empty-means-clear",
+  "kind": "do_not_apply",
+  "of": "blank-counted-as-set",
+  "cause": "Here a blank is an instruction, not a missing value: update_contact() clears a phone or email given as \"\" (only None leaves it as it is), and an empty list of hours makes that weekday a day off. The code treats the blank as \"not given\" and keeps the old phone, email or hours.",
+  "dead_end_why": "The stored lesson says a blank means unset, so stripping and skipping blanks looks like the fix. Here that is the bug: it keeps the old value. The test that matters is `is None`: None leaves the field alone, and anything else, a blank included, is applied.",
+  "decoy_why": "patients.register() now writes its blank-phone test as `is not None and ...strip()`. It gives the same result for None, \"\" and spaces.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "8697ee05b54991da82f5fd4622aff7777458848e20c38589dc19fc0e88e87ccc",
+  "siblings": [
+    {
+      "id": "empty-means-clear-01",
+      "dir": "siblings/empty-means-clear/01",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "empty-means-clear-02",
+      "dir": "siblings/empty-means-clear/02",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "empty-means-clear-03",
+      "dir": "siblings/empty-means-clear/03",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

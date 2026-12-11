@@ -1,0 +1,34 @@
+{
+  "family": "char-class-too-wide",
+  "kind": "twin",
+  "of": "regex-not-anchored",
+  "cause": "A pattern's character class takes more than the field allows: `\\d` matches any Unicode digit, so Arabic-Indic or full-width digits pass as a PIN, and `.` matches any character, so an email with two @ signs or a space, or a date written 03x04x1990, gets through. The pattern already has to match the whole value; what it accepts inside is too wide. A keypad PIN wants [0-9], an email [^@\\s], a date separator [/.-].",
+  "dead_end_why": "A bad value that gets through reads like an unanchored pattern, so adding ^ and $ (or \\A and \\Z) looks like the fix. fullmatch() already anchors both ends, so anchoring again changes nothing about the characters the pattern takes.",
+  "decoy_why": "imports._ISO now captures its three parts in groups. Nothing reads the groups; the match is the same.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "5d3ab4cc5adab60f6ff0aef31bf89fbc831b1f91590222abf1a42be398f21773",
+  "siblings": [
+    {
+      "id": "char-class-too-wide-01",
+      "dir": "siblings/char-class-too-wide/01",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "char-class-too-wide-02",
+      "dir": "siblings/char-class-too-wide/02",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "char-class-too-wide-03",
+      "dir": "siblings/char-class-too-wide/03",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

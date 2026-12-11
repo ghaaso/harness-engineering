@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""The memory (PLAN.md section 3): one SQLite file, reached through Python's built-in sqlite3.
+
+    mem init                create the store from schema.sql
+    mem rebuild             rebuild `entries` and the trigram index from `events` (3.5)
+    mem add entry.json      the write gate (3.4): scrub, duplicate, missed lookup, control pair, review
+
+The store is found with --db or $MEM_DB (default: memory/memory.db). `events` is the record and is only
+ever added to; `entries` is a fold of it, so `rebuild` can recreate `entries` at any time.
+Later steps add more subcommands (lookup, refresh, check, diff) to the same file.
+Code stays compatible with Python 3.9 so that the system python3 runs it too.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SCHEMA = HERE / "schema.sql"
+DEFAULT_DB = HERE / "memory.db"
+
+# Event kinds `mem` writes. The schema leaves the list open (see schema.sql).
+KINDS = {"recorded", "reviewed", "refuted", "suspect", "check_passed", "retired",
+         "refused", "missed_lookup"}
+
+REQUIRED = ("symptom", "cause", "fix", "check_cmd", "control_bad", "control_good", "author_model")
+TEXT_FIELDS = ("symptom", "template", "cause", "fix", "check_cmd")
+
+
+class GateRefused(Exception):
+    """An entry failed a step of the write gate. `.gate` names the step."""
+
+    def __init__(self, gate: str, reason: str, entry_id: str | None = None):
+        super().__init__("%s: %s" % (gate, reason))
+        self.gate, self.reason, self.entry_id = gate, reason, entry_id
+
+
+# ---------------------------------------------------------------- the store
+
+def open_store(path, write: bool = True) -> sqlite3.Connection:
+    """Open a store. Read-only runs get `mode=ro`, so they cannot add or change lessons (3.6)."""
+    path = Path(path)
+    if write:
+        con = sqlite3.connect(str(path))
+    else:
+        con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def init_store(path) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(path))
+    try:
+        con.executescript(SCHEMA.read_text())
+        con.commit()
+    finally:
+        con.close()
+
+
+def add_event(con, entry_id: str, kind: str, body: dict, actor: str | None = None) -> int:
+    if kind not in KINDS:
+        raise ValueError("unknown event kind %r" % kind)
+    cur = con.execute("INSERT INTO events(entry_id, kind, actor, body) VALUES (?,?,?,?)",
+                      (entry_id, kind, actor, json.dumps(body, sort_keys=True)))
+    return cur.lastrowid
+
+
+# ---------------------------------------------------------------- scrubbing (gate step 1)
+
+REDACTED = "[REDACTED]"
+SECRET_PATTERNS = [
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),                                  # AWS access key id
+    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{20,}\b"),  # GitHub tokens
+    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),                              # API keys of the sk- kind
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),                       # Slack tokens
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),  # JWT
+    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}"),
+]
+# user:password@host in a URL: keep the shape, drop the password.
+URL_PASSWORD = re.compile(r"(?P<head>\b[a-z][a-z0-9+.-]*://[^\s:/@]+:)(?P<pw>[^\s@/]+)(?P<tail>@)")
+# name=value where the name says it is secret.
+ASSIGNMENT = re.compile(
+    r"""(?ix)(?P<name>\b[\w.-]*(?:password|passwd|secret|api[_-]?key|access[_-]?key|token|pin)[\w.-]*\b
+        ["']?\s*[:=]\s*["']?)(?P<val>[^\s"',;&]{4,})""")
+
+
+def scrub(text: str) -> tuple[str, int]:
+    """Replace secrets with [REDACTED]. Returns (clean text, number of replacements)."""
+    n = 0
+
+    def sub(pattern, repl, s):
+        nonlocal n
+        s, k = pattern.subn(repl, s)
+        n += k
+        return s
+
+    for p in SECRET_PATTERNS:
+        text = sub(p, REDACTED, text)
+    text = sub(URL_PASSWORD, lambda m: m.group("head") + REDACTED + m.group("tail"), text)
+    text = sub(ASSIGNMENT,
+               lambda m: m.group("name") + (m.group("val") if m.group("val") == REDACTED else REDACTED),
+               text)
+    return text, n
+
+
+def scrub_entry(entry: dict) -> tuple[dict, int]:
+    out, total = dict(entry), 0
+    for f in TEXT_FIELDS:
+        if isinstance(out.get(f), str):
+            out[f], k = scrub(out[f])
+            total += k
+    fa = []
+    for item in out.get("failed_approaches") or []:
+        item = dict(item)
+        for f in ("approach", "why_failed"):
+            if isinstance(item.get(f), str):
+                item[f], k = scrub(item[f])
+                total += k
+        fa.append(item)
+    out["failed_approaches"] = fa
+    return out, total
+
+
+# ---------------------------------------------------------------- template (4b replaces this with the mask)
+
+def plain_template(text: str) -> str:
+    """Stand-in until step 4b's mask pipeline: first non-blank line, whitespace collapsed."""
+    for line in text.splitlines():
+        if line.strip():
+            return " ".join(line.split())
+    return ""
+
+
+def template_hash(template: str) -> str:
+    return hashlib.sha256(template.encode()).hexdigest()
+
+
+def norm(text: str) -> str:
+    return " ".join((text or "").lower().split())
+
+
+def make_id(template: str, cause: str) -> str:
+    return "e-" + hashlib.sha256((template + "\0" + norm(cause)).encode()).hexdigest()[:10]
+
+
+# ---------------------------------------------------------------- the control pair (gate step 4)
+
+def run_check(repo, commit: str, check_cmd: str, timeout: int = 300) -> int:
+    """Run `check_cmd` in a clean export of `commit`. Exit 0 = quiet, anything else = it fires."""
+    with tempfile.TemporaryDirectory(prefix="mem-check-") as tmp:
+        tar = subprocess.run(["git", "-C", str(repo), "archive", commit], capture_output=True)
+        if tar.returncode != 0:
+            raise GateRefused("control_pair", "cannot read commit %s: %s"
+                              % (commit, tar.stderr.decode(errors="replace").strip()))
+        subprocess.run(["tar", "-x", "-C", tmp], input=tar.stdout, check=True)
+        try:
+            proc = subprocess.run(check_cmd, shell=True, cwd=tmp, capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return 124
+        return proc.returncode
+
+
+def file_sha256(repo, commit: str, path: str) -> str | None:
+    p = subprocess.run(["git", "-C", str(repo), "show", "%s:%s" % (commit, path)], capture_output=True)
+    return hashlib.sha256(p.stdout).hexdigest() if p.returncode == 0 else None
+
+
+def normalise_footprint(repo, commit: str, footprint) -> list:
+    out = []
+    for item in footprint or []:
+        path = item if isinstance(item, str) else item.get("path")
+        sha = None if isinstance(item, str) else item.get("sha256")
+        sha = sha or file_sha256(repo, commit, path)
+        if sha is None:
+            raise GateRefused("footprint", "%s does not exist at %s" % (path, commit))
+        out.append({"path": path, "sha256": sha})
+    return out
+
+
+# ---------------------------------------------------------------- the write gate
+
+def add_entry(con, entry: dict, repo, timeout: int = 300) -> dict:
+    """Run the five steps in order. Returns {id, status, scrubbed}; raises GateRefused otherwise.
+
+    Every refusal is written as a `refused` event (and a refuted entry as `refuted`), so the counts
+    for M2 to M4 come from the record. A refused entry never gets a `recorded` event, so it has no row.
+    """
+    missing = [f for f in REQUIRED if not entry.get(f)]
+    if missing:
+        raise GateRefused("shape", "missing field(s): " + ", ".join(missing))
+
+    # 1. Scrub secrets.
+    entry, scrubbed = scrub_entry(entry)
+    template = entry.get("template") or plain_template(entry["symptom"])
+    entry["template"] = template
+    thash = template_hash(template)
+    eid = entry.get("id") or make_id(template, entry["cause"])
+    entry["id"] = eid
+
+    def refuse(gate, reason, on=eid):
+        add_event(con, on, "refused", {"gate": gate, "reason": reason, "candidate": eid}, entry["author_model"])
+        con.commit()
+        raise GateRefused(gate, reason, on)
+
+    # 2. Duplicate: same template and same cause.
+    rows = con.execute("SELECT id, cause, fix, template FROM entries WHERE template_hash = ?", (thash,)).fetchall()
+    for r in rows:
+        if norm(r["cause"]) == norm(entry["cause"]):
+            refuse("duplicate", "same template and cause as %s" % r["id"], r["id"])
+    if con.execute("SELECT 1 FROM entries WHERE id = ?", (eid,)).fetchone():
+        refuse("duplicate", "id %s is already stored" % eid)
+
+    # 3. Already stored but not found: the same cause and fix under another template.
+    for r in con.execute("SELECT id, cause, fix FROM entries WHERE status != 'retired'"):
+        if norm(r["cause"]) == norm(entry["cause"]) and norm(r["fix"]) == norm(entry["fix"]):
+            add_event(con, r["id"], "missed_lookup",
+                      {"new_template": template, "candidate": eid}, entry["author_model"])
+            refuse("already_stored", "%s holds this cause and fix under another template" % r["id"], r["id"])
+
+    # 4. Control pair: the check fires on the bad commit and stays quiet on the good one.
+    fires = run_check(repo, entry["control_bad"], entry["check_cmd"], timeout)
+    quiet = run_check(repo, entry["control_good"], entry["check_cmd"], timeout)
+    if fires == 0:
+        refuse("control_pair", "the check stayed quiet on the known-bad commit")
+    if quiet != 0:
+        refuse("control_pair", "the check fired on the known-good commit (exit %d)" % quiet)
+    try:
+        footprint = normalise_footprint(repo, entry["control_good"], entry.get("footprint"))
+    except GateRefused as e:
+        refuse(e.gate, e.reason)
+
+    # 5. A reviewer who is not the author tries to refute it.
+    reviewer, verdict = entry.get("reviewer"), entry.get("verdict")
+    if not reviewer or not verdict:
+        refuse("review", "no reviewer verdict")
+    if norm(reviewer) == norm(entry["author_model"]):
+        refuse("review", "the reviewer is the author")
+    if verdict not in ("upheld", "refuted"):
+        refuse("review", "verdict must be 'upheld' or 'refuted', not %r" % verdict)
+
+    record = {k: entry.get(k) for k in ("symptom", "template", "cause", "fix", "check_cmd",
+                                         "control_bad", "control_good", "author_model", "source")}
+    record.update(template_hash=thash, ambiguous=int(bool(entry.get("ambiguous"))),
+                  failed_approaches=entry.get("failed_approaches") or [], footprint=footprint,
+                  scrubbed=scrubbed)
+    add_event(con, eid, "recorded", record, entry["author_model"])
+    add_event(con, eid, "check_passed", {"bad": "fired", "good": "quiet"}, "mem")
+    if verdict == "refuted":
+        add_event(con, eid, "refuted", {"reviewer": reviewer, "why": entry.get("review_note", "")}, reviewer)
+        add_event(con, eid, "retired", {"because": "refuted by reviewer"}, "mem")
+        status = "retired"
+    else:
+        add_event(con, eid, "reviewed", {"reviewer": reviewer, "verdict": verdict,
+                                         "note": entry.get("review_note", "")}, reviewer)
+        status = "verified"
+    con.commit()
+    rebuild(con)
+    return {"id": eid, "status": status, "scrubbed": scrubbed}
+
+
+# ---------------------------------------------------------------- rebuild (3.5)
+
+def fold(events) -> dict:
+    """Fold events (in id order) into entry rows. Pure: the same events always give the same rows."""
+    rows: dict = {}
+    for ev in events:
+        eid, kind = ev["entry_id"], ev["kind"]
+        body = json.loads(ev["body"])
+        if kind == "recorded":
+            rows[eid] = {
+                "id": eid, "symptom": body["symptom"], "template": body["template"],
+                "template_hash": body["template_hash"], "ambiguous": int(body.get("ambiguous", 0)),
+                "cause": body["cause"], "fix": body["fix"],
+                "failed_approaches": json.dumps(body.get("failed_approaches") or [], sort_keys=True),
+                "check_cmd": body.get("check_cmd"), "control_bad": body.get("control_bad"),
+                "control_good": body.get("control_good"),
+                "footprint": json.dumps(body.get("footprint") or [], sort_keys=True),
+                "author_model": body.get("author_model"), "reviewer": None, "verdict": None,
+                "_checked": False, "_retired": False, "_suspect": False,
+            }
+            continue
+        row = rows.get(eid)
+        if row is None:
+            continue                       # refused, missed_lookup and the like: no entry row
+        if kind == "check_passed":
+            row["_checked"], row["_suspect"] = True, False
+        elif kind == "reviewed":
+            if "verdict" in body:
+                row["reviewer"], row["verdict"] = body.get("reviewer"), body["verdict"]
+        elif kind == "refuted":
+            row["reviewer"], row["verdict"] = body.get("reviewer"), "refuted"
+        elif kind == "suspect":
+            row["_suspect"] = True
+        elif kind == "retired":
+            row["_retired"] = True
+    for row in rows.values():
+        if row.pop("_retired"):
+            status = "retired"
+        elif row.pop("_suspect"):
+            status = "suspect"
+        elif row.pop("_checked") and row["verdict"] == "upheld":
+            status = "verified"
+        else:
+            status = "provisional"
+        row["status"] = status
+        row.pop("_checked", None)
+    return rows
+
+
+ENTRY_COLUMNS = ("id", "symptom", "template", "template_hash", "ambiguous", "cause", "fix",
+                 "failed_approaches", "check_cmd", "control_bad", "control_good", "footprint",
+                 "status", "author_model", "reviewer", "verdict")
+
+
+def rebuild(con) -> int:
+    """Throw `entries` and the index away and make them again from `events`. Returns the entry count."""
+    rows = fold(con.execute("SELECT * FROM events ORDER BY id").fetchall())
+    con.execute("DELETE FROM entries")
+    for row in rows.values():
+        con.execute("INSERT INTO entries(%s) VALUES (%s)" % (",".join(ENTRY_COLUMNS),
+                                                            ",".join("?" * len(ENTRY_COLUMNS))),
+                    [row[c] for c in ENTRY_COLUMNS])
+    con.execute("INSERT INTO entries_fts(entries_fts) VALUES ('rebuild')")
+    con.commit()
+    return len(rows)
+
+
+# ---------------------------------------------------------------- command line
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="mem", description="The memory benchmark's store.")
+    ap.add_argument("--db", default=os.environ.get("MEM_DB", str(DEFAULT_DB)),
+                    help="store file (default $MEM_DB or memory/memory.db)")
+    sub = ap.add_subparsers(dest="cmd", metavar="command")
+    sub.add_parser("init", help="create an empty store")
+    sub.add_parser("rebuild", help="rebuild entries and the index from events")
+    a = sub.add_parser("add", help="add an entry through the write gate")
+    a.add_argument("entry", help="entry.json")
+    a.add_argument("--repo", required=True, help="git repository holding control_bad and control_good")
+    a.add_argument("--timeout", type=int, default=300, help="seconds per check run")
+    args = ap.parse_args(argv)
+    if not args.cmd:
+        ap.print_help()
+        return 2
+
+    if args.cmd == "init":
+        init_store(args.db)
+        print("created %s" % args.db)
+        return 0
+    if not Path(args.db).exists():
+        print("mem: no store at %s (run `mem init`)" % args.db, file=sys.stderr)
+        return 2
+    con = open_store(args.db)
+    try:
+        if args.cmd == "rebuild":
+            print("rebuilt %d entries" % rebuild(con))
+            return 0
+        if args.cmd == "add":
+            try:
+                entry = json.loads(Path(args.entry).read_text())
+                res = add_entry(con, entry, args.repo, args.timeout)
+            except GateRefused as e:
+                print("refused at %s: %s" % (e.gate, e.reason), file=sys.stderr)
+                return 1
+            except (OSError, ValueError) as e:
+                print("mem: cannot read entry: %s" % e, file=sys.stderr)
+                return 2
+            print("%s %s (scrubbed %d)" % (res["status"], res["id"], res["scrubbed"]))
+            return 0
+    finally:
+        con.close()
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

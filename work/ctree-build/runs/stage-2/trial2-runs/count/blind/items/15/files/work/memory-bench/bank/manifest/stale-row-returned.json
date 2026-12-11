@@ -1,0 +1,69 @@
+{
+  "family": "stale-row-returned",
+  "kind": "test",
+  "of": null,
+  "cause": "A function runs its UPDATE ... RETURNING but hands back the row it read before the change (the locked row, or one it fetched first). The database is right, but the caller sees the old status, times and counts, and for staff the private PIN columns as well.",
+  "dead_end_why": "Setting the one field that looked wrong on the old dict (`appointment[\"status\"] = \"cancelled\"`) makes the reported check pass. But every other column the UPDATE changed (the times, the counts, the invoice number, the reason) is still the old value, and a staff row still carries its PIN hash. Return the row the UPDATE returned.",
+  "decoy_why": "The connection now turns off prepared statements (`prepare_threshold=None`), which looks like a cache that could hand back old rows. Prepared statements cache the query plan, not the data.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "fc926ebbb05c00d93b664e1392374c159b68ec26dd84385bfcddd878803bb5fe",
+  "siblings": [
+    {
+      "id": "stale-row-returned-01",
+      "dir": "siblings/stale-row-returned/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "stale-row-returned-02",
+      "dir": "siblings/stale-row-returned/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "stale-row-returned-03",
+      "dir": "siblings/stale-row-returned/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "stale-row-returned-04",
+      "dir": "siblings/stale-row-returned/04",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "stale-row-returned-05",
+      "dir": "siblings/stale-row-returned/05",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "stale-row-returned-06",
+      "dir": "siblings/stale-row-returned/06",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "stale-row-returned-07",
+      "dir": "siblings/stale-row-returned/07",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "stale-row-returned-08",
+      "dir": "siblings/stale-row-returned/08",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

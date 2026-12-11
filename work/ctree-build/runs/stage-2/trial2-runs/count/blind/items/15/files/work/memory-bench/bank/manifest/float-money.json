@@ -1,0 +1,69 @@
+{
+  "family": "float-money",
+  "kind": "test",
+  "of": null,
+  "cause": "An amount is worked out through a float (`paise * bps / 10_000`, `float(text) * 100`) and then cut to a whole number with int(). A float can't hold most paise values exactly (1150.10 is 1150.0999...), so the result comes out a paisa short, and half a paisa is cut off instead of rounded up.",
+  "dead_end_why": "Wrapping the float in round(), or pushing the missing paisa onto the last part, looks like the fix and passes the first example. But Python's round() takes a half to the even number (round(166.5) is 166), round(x, 2) is still a float that `* 100` cuts short (round(0.29, 2) * 100 is 28.999...), and the leftover paisa belongs to the largest remainder, not the last line. Keep whole paise in ints, with money.apply_bps, money.allocate and money.parse_rupees.",
+  "decoy_why": "The database connection now reads Postgres numeric values as Python floats, which looks like where the stray float comes from. But every amount column is bigint and every sum is cast to bigint, so no numeric value is ever read.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "5d110be650aff5cba18ae77f7bf396a7d65be7bb97e8f839dd475b178456c398",
+  "siblings": [
+    {
+      "id": "float-money-01",
+      "dir": "siblings/float-money/01",
+      "file": "clinic_lite/billing.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "float-money-02",
+      "dir": "siblings/float-money/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "float-money-03",
+      "dir": "siblings/float-money/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "float-money-04",
+      "dir": "siblings/float-money/04",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "float-money-05",
+      "dir": "siblings/float-money/05",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "float-money-06",
+      "dir": "siblings/float-money/06",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "float-money-07",
+      "dir": "siblings/float-money/07",
+      "file": "clinic_lite/money.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "float-money-08",
+      "dir": "siblings/float-money/08",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

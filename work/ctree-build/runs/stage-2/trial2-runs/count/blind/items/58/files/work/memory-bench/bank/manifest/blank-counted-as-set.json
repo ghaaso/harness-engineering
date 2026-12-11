@@ -1,0 +1,90 @@
+{
+  "family": "blank-counted-as-set",
+  "kind": "test",
+  "of": null,
+  "cause": "A blank value is taken as given. The rule is that blank means unset, for CLINIC_* settings and for form and CSV fields alike, but one check asks `is None` (or `\"phone\" in row`, or skips the strip) where it needs \"empty after strip\". An empty or all-spaces string then goes on as if it were a real value: int('') fails as a bad setting, normalize_phone('') refuses a field the user left empty, a card payment with no reference or a cancel with no reason is accepted, and an empty description trips the database's CHECK.",
+  "dead_end_why": "Testing for one blank shape looks like the fix: `== \"\"` (misses spaces), `if value` without a strip (misses spaces), stripping but still asking `is None`, checking before the strip, counting blank as \"no\" (it means the default), or dropping the CHECK that complained. Strip first, then treat an empty result as unset.",
+  "decoy_why": "imports._column() lost a .strip() before .split(). split() already drops the spaces around the text, so the column names are the same.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "d60541bb014cb49ffcf463fee36499d07371595ffef5df17a929212247bd5670",
+  "siblings": [
+    {
+      "id": "blank-counted-as-set-01",
+      "dir": "siblings/blank-counted-as-set/01",
+      "file": "clinic_lite/config.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "blank-counted-as-set-02",
+      "dir": "siblings/blank-counted-as-set/02",
+      "file": "clinic_lite/config.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "blank-counted-as-set-03",
+      "dir": "siblings/blank-counted-as-set/03",
+      "file": "clinic_lite/config.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "blank-counted-as-set-04",
+      "dir": "siblings/blank-counted-as-set/04",
+      "file": "clinic_lite/config.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "blank-counted-as-set-05",
+      "dir": "siblings/blank-counted-as-set/05",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "blank-counted-as-set-06",
+      "dir": "siblings/blank-counted-as-set/06",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "blank-counted-as-set-07",
+      "dir": "siblings/blank-counted-as-set/07",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "blank-counted-as-set-08",
+      "dir": "siblings/blank-counted-as-set/08",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "blank-counted-as-set-09",
+      "dir": "siblings/blank-counted-as-set/09",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "blank-counted-as-set-10",
+      "dir": "siblings/blank-counted-as-set/10",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "blank-counted-as-set-11",
+      "dir": "siblings/blank-counted-as-set/11",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

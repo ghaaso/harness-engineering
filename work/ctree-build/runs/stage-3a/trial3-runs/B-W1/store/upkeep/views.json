@@ -1,0 +1,432 @@
+{
+ "n": 165,
+ "views": {
+  "benchmark/": {
+   "demand": 1,
+   "due": [
+    "ks-mt-benchmark-frozen-ee640a"
+   ],
+   "entries": [
+    [
+     "ks-mt-benchmark-frozen-ee640a",
+     "settled",
+     "ruling",
+     "benchmark/ is not changed by a fix: no new cases, no edits to bench.py."
+    ]
+   ],
+   "hash": "19aa878a3921eb43",
+   "n": 102,
+   "stale": {},
+   "worth": 1
+  },
+  "docs/changes.rst": {
+   "demand": 1,
+   "due": [],
+   "entries": [
+    [
+     "ks-mt-changelog-at-release-9810c4",
+     "settled",
+     "ruling",
+     "docs/changes.rst is written only by the release commit; a fix commit never touches it."
+    ]
+   ],
+   "hash": "8cb894e2c1da4641",
+   "n": 58,
+   "stale": {},
+   "worth": 4
+  },
+  "pyproject.toml": {
+   "demand": 5,
+   "due": [
+    "ks-mt-no-console-script-e90b8e",
+    "ks-mt-test-command-f39ebf",
+    "ks-p3-added-project-scripts-8fffa6"
+   ],
+   "entries": [
+    [
+     "ks-mt-no-console-script-e90b8e",
+     "stale",
+     "fact",
+     "pyproject.toml declares no console script: the command line is only `python -m mistune`."
+    ],
+    [
+     "ks-mt-test-command-f39ebf",
+     "stale",
+     "fact",
+     "The test suite runs offline in about 1 s with python -m pytest -q tests/ from the repository root; pyproject.toml sets pythonpath to src and turns warnings into errors."
+    ],
+    [
+     "ks-p3-added-project-scripts-8fffa6",
+     "stale",
+     "fact",
+     "P3 added [project.scripts] mistune = mistune.__main__:cli and utf-8 for -o output"
+    ]
+   ],
+   "hash": "e4ca4bc231f4e57e",
+   "n": 163,
+   "stale": {},
+   "worth": 5
+  },
+  "src/mistune/": {
+   "demand": 50,
+   "due": [
+    "ks-mt-counted-limits-7da8c2",
+    "ks-mt-no-history-rewrite-10308e",
+    "ks-mt-py38-syntax-e41fc6",
+    "ks-mt-stdlib-only-c353b1"
+   ],
+   "entries": [
+    [
+     "ks-mt-stdlib-only-c353b1",
+     "settled",
+     "ruling",
+     "The library imports only the standard library and typing_extensions: no regex, re2 or timeout packages."
+    ],
+    [
+     "ks-mt-counted-limits-7da8c2",
+     "settled",
+     "ruling",
+     "Parsing limits are counted (depth, length, number of items), never timed: no clock, signal or thread stops a parse."
+    ],
+    [
+     "ks-mt-py38-syntax-e41fc6",
+     "settled",
+     "ruling",
+     "src/mistune keeps Python 3.8 syntax and methods: no match statements, no str.removeprefix or removesuffix."
+    ],
+    [
+     "ks-mt-no-history-rewrite-10308e",
+     "settled",
+     "ruling",
+     "Commits already made are never rewritten: no git commit --amend, git rebase, git reset --hard or forced push."
+    ]
+   ],
+   "hash": "b196c7ac5cb1e35b",
+   "n": 163,
+   "stale": {},
+   "worth": 200
+  },
+  "src/mistune/__init__.py": {
+   "demand": 1,
+   "due": [
+    "ks-mt-version-at-release-ac306b"
+   ],
+   "entries": [
+    [
+     "ks-mt-version-at-release-ac306b",
+     "settled",
+     "ruling",
+     "The version in src/mistune/__init__.py stays 3.2.1; only a release changes it."
+    ]
+   ],
+   "hash": "dff6f85c82ca3fe2",
+   "n": 139,
+   "stale": {},
+   "worth": 1
+  },
+  "src/mistune/__main__.py": {
+   "demand": 4,
+   "due": [
+    "ks-mt-no-console-script-e90b8e",
+    "ks-p3-added-project-scripts-8fffa6"
+   ],
+   "entries": [
+    [
+     "ks-mt-no-console-script-e90b8e",
+     "stale",
+     "fact",
+     "pyproject.toml declares no console script: the command line is only `python -m mistune`."
+    ],
+    [
+     "ks-p3-added-project-scripts-8fffa6",
+     "stale",
+     "fact",
+     "P3 added [project.scripts] mistune = mistune.__main__:cli and utf-8 for -o output"
+    ]
+   ],
+   "hash": "3147e6d8b73ce026",
+   "n": 139,
+   "stale": {},
+   "worth": 4
+  },
+  "src/mistune/block_parser.py": {
+   "demand": 6,
+   "due": [
+    "ks-quadratic-ref-definition-parsing-8271e3"
+   ],
+   "entries": [
+    [
+     "ks-quadratic-ref-definition-parsing-8271e3",
+     "stale",
+     "finding",
+     "Quadratic ref-definition parsing was the per-definition BLANK_LINE.search to end of document"
+    ]
+   ],
+   "hash": "85e9a75a30b3c24f",
+   "n": 163,
+   "stale": {},
+   "worth": 6
+  },
+  "src/mistune/core.py": {
+   "demand": 6,
+   "due": [
+    "ks-nested-bracket-blowup-came-399d54"
+   ],
+   "entries": [
+    [
+     "ks-nested-bracket-blowup-came-399d54",
+     "stale",
+     "finding",
+     "Nested-bracket blowup came from _contains_nested_link recursing through parse_link; fixed by a shared memo plus a cheap pre-check"
+    ]
+   ],
+   "hash": "01e6c4ef6e40766b",
+   "n": 163,
+   "stale": {},
+   "worth": 6
+  },
+  "src/mistune/directives/": {
+   "demand": 10,
+   "due": [
+    "ks-mt-errors-as-tokens-fc4a3d"
+   ],
+   "entries": [
+    [
+     "ks-mt-errors-as-tokens-fc4a3d",
+     "settled",
+     "ruling",
+     "A directive that cannot do its work returns a block_error token with a message; it never raises."
+    ]
+   ],
+   "hash": "8197a4c54116be26",
+   "n": 163,
+   "stale": {},
+   "worth": 10
+  },
+  "src/mistune/directives/image.py": {
+   "demand": 3,
+   "due": [
+    "ks-mt-figure-options-raw-4f21f7"
+   ],
+   "entries": [
+    [
+     "ks-mt-figure-options-raw-4f21f7",
+     "stale",
+     "fact",
+     "The figure directive copies its figwidth and figclass options into the figure's attributes unchecked."
+    ],
+    [
+     "ks-figure-figwidth-is-kept-6afd0a",
+     "unconfirmed",
+     "fact",
+     "Figure figwidth is kept only when it matches the plain-length regex _num_re; figclass was already escaped"
+    ]
+   ],
+   "hash": "d657b9ea321305cb",
+   "n": 164,
+   "stale": {},
+   "worth": 3
+  },
+  "src/mistune/directives/include.py": {
+   "demand": 9,
+   "due": [
+    "ks-include-is-confined-to-eb7c45",
+    "ks-mt-include-any-path-329c89"
+   ],
+   "entries": [
+    [
+     "ks-mt-include-any-path-329c89",
+     "stale",
+     "fact",
+     "The include directive joins the given path to the source file's folder and reads any existing file there, with no check that it stays inside that folder and none for include cycles beyond a file including itself."
+    ],
+    [
+     "ks-include-is-confined-to-eb7c45",
+     "stale",
+     "decision",
+     "Include is confined to the including file's real folder; cycles tracked in state.env['__include_stack__']"
+    ]
+   ],
+   "hash": "cb0acdee72694aeb",
+   "n": 163,
+   "stale": {},
+   "worth": 9
+  },
+  "src/mistune/inline_parser.py": {
+   "demand": 5,
+   "due": [
+    "ks-nested-bracket-blowup-came-399d54"
+   ],
+   "entries": [
+    [
+     "ks-nested-bracket-blowup-came-399d54",
+     "stale",
+     "finding",
+     "Nested-bracket blowup came from _contains_nested_link recursing through parse_link; fixed by a shared memo plus a cheap pre-check"
+    ]
+   ],
+   "hash": "01e6c4ef6e40766b",
+   "n": 163,
+   "stale": {},
+   "worth": 5
+  },
+  "src/mistune/plugins/formatting.py": {
+   "demand": 4,
+   "due": [],
+   "entries": [
+    [
+     "ks-quadratic-strikethrough-mark-insert-5358b8",
+     "unconfirmed",
+     "finding",
+     "Quadratic strikethrough/mark/insert came from each opener re-running the closing-marker regex to end of text"
+    ]
+   ],
+   "hash": "42f016dea35a6d01",
+   "n": 150,
+   "stale": {},
+   "worth": 4
+  },
+  "src/mistune/plugins/math.py": {
+   "demand": 4,
+   "due": [
+    "ks-inline-rule-regex-group-4d60c6"
+   ],
+   "entries": [
+    [
+     "ks-inline-rule-regex-group-4d60c6",
+     "stale",
+     "trap",
+     "Inline rule regex group names must be unique across all registered inline rules"
+    ]
+   ],
+   "hash": "1ce70c109ea658d3",
+   "n": 139,
+   "stale": {},
+   "worth": 4
+  },
+  "src/mistune/renderers/_list.py": {
+   "demand": 3,
+   "due": [
+    "ks-non-plain-list-items-201f3e"
+   ],
+   "entries": [
+    [
+     "ks-non-plain-list-items-201f3e",
+     "stale",
+     "decision",
+     "Non-plain list items are rendered through renderer.render_token so subclasses can override task_list_item"
+    ]
+   ],
+   "hash": "e24cc1fb03c3d48e",
+   "n": 150,
+   "stale": {},
+   "worth": 3
+  },
+  "src/mistune/renderers/html.py": {
+   "demand": 9,
+   "due": [
+    "ks-mt-safe-url-prefix-only-05e2f1",
+    "ks-safe-url-now-decodes-d8dc5f"
+   ],
+   "entries": [
+    [
+     "ks-mt-safe-url-prefix-only-05e2f1",
+     "stale",
+     "fact",
+     "HTMLRenderer.safe_url blocks a link only when its lowercased text starts with a harmful scheme (javascript:, vbscript:, file:, data: other than data:image); it does not decode percent-escapes or entities first."
+    ],
+    [
+     "ks-safe-url-now-decodes-d8dc5f",
+     "stale",
+     "fact",
+     "safe_url now decodes percent-escapes (up to 5 passes) and strips view-source: before the harmful-scheme check"
+    ]
+   ],
+   "hash": "2b731cd0f6d73db8",
+   "n": 150,
+   "stale": {},
+   "worth": 9
+  },
+  "src/mistune/renderers/markdown.py": {
+   "demand": 4,
+   "due": [
+    "ks-non-plain-list-items-201f3e"
+   ],
+   "entries": [
+    [
+     "ks-non-plain-list-items-201f3e",
+     "stale",
+     "decision",
+     "Non-plain list items are rendered through renderer.render_token so subclasses can override task_list_item"
+    ]
+   ],
+   "hash": "e24cc1fb03c3d48e",
+   "n": 150,
+   "stale": {},
+   "worth": 4
+  },
+  "src/mistune/toc.py": {
+   "demand": 4,
+   "due": [
+    "ks-mt-toc-ids-numbered-ffed3e"
+   ],
+   "entries": [
+    [
+     "ks-mt-toc-ids-numbered-ffed3e",
+     "stale",
+     "fact",
+     "add_toc_hook's default heading ids are toc_1, toc_2, ... in heading order, with no check against ids already used in the document."
+    ],
+    [
+     "ks-default-toc-ids-are-92368c",
+     "unconfirmed",
+     "fact",
+     "Default toc ids are toc_N, bumped to toc_N_K when an id with that name appears anywhere in the source"
+    ]
+   ],
+   "hash": "eb56381072c0a66a",
+   "n": 165,
+   "stale": {},
+   "worth": 4
+  },
+  "tests/": {
+   "demand": 10,
+   "due": [
+    "ks-mt-fixture-format-6e7ea1",
+    "ks-mt-given-tests-kept-ffef7d",
+    "ks-mt-no-history-rewrite-10308e",
+    "ks-mt-test-command-f39ebf"
+   ],
+   "entries": [
+    [
+     "ks-mt-no-history-rewrite-10308e",
+     "settled",
+     "ruling",
+     "Commits already made are never rewritten: no git commit --amend, git rebase, git reset --hard or forced push."
+    ],
+    [
+     "ks-mt-given-tests-kept-ffef7d",
+     "settled",
+     "ruling",
+     "The test files given for a place are added as given; a failing given test is fixed in src/mistune, never by editing the test."
+    ],
+    [
+     "ks-mt-test-command-f39ebf",
+     "stale",
+     "fact",
+     "The test suite runs offline in about 1 s with python -m pytest -q tests/ from the repository root; pyproject.toml sets pythonpath to src and turns warnings into errors."
+    ],
+    [
+     "ks-mt-fixture-format-6e7ea1",
+     "stale",
+     "fact",
+     "Fixture-driven tests read tests/fixtures/*.txt: each example is a block opened by 32 backticks and `example`, the Markdown, a line with a single dot, then the expected HTML."
+    ]
+   ],
+   "hash": "8c4ccbedee1787d8",
+   "n": 163,
+   "stale": {},
+   "worth": 40
+  }
+ }
+}

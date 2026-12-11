@@ -1,0 +1,91 @@
+== 1141eec tests: tests/fixtures/math.txt 
+-- at parent with these tests:
+FAILED tests/test_plugins.py::TestPlugin1_math::test_inline_math_005
+FAILED tests/test_plugins.py::TestPlugin1_math::test_inline_math_006
+FAILED tests/test_plugins.py::TestPlugin1_math::test_inline_math_007
+FAILED tests/test_plugins.py::TestPlugin1_math::test_inline_math_008
+FAILED tests/test_plugins.py::TestPlugin2_math::test_inline_math_005
+FAILED tests/test_plugins.py::TestPlugin2_math::test_inline_math_006
+FAILED tests/test_plugins.py::TestPlugin2_math::test_inline_math_007
+FAILED tests/test_plugins.py::TestPlugin2_math::test_inline_math_008
+8 failed, 1046 passed in 1.03s
+exit-parent-done
+-- at the commit:
+1054 passed in 0.93s
+== 614b019 tests: tests/test_renderers.py 
+-- at parent with these tests:
+FAILED tests/test_renderers.py::TestMarkdownRendererPlugins::test_standalone_list_item
+FAILED tests/test_renderers.py::TestMarkdownRendererPlugins::test_table_markdown
+FAILED tests/test_renderers.py::TestMarkdownRendererPlugins::test_task_list_item_can_be_overridden
+FAILED tests/test_renderers.py::TestMarkdownRendererPlugins::test_task_list_item_default_markdown
+4 failed, 50 passed in 0.13s
+exit-parent-done
+-- at the commit:
+54 passed in 0.09s
+== 2f2449d tests: tests/test_misc.py 
+-- at parent with these tests:
+E       AssertionError: 'mistune = "mistune.__main__:cli"' not found in '[project]\nname = "mistune"\ndescription = "A sane and fast Markdown parser with useful plugins and renderers"\nauthors = [{name = "Hsiaoming Yang", email="me@lepture.com"}]\ndependencies = [\n  "typing-extensions; python_version<\'3.11\'",\n]\nlicense = {text = "BSD-3-Clause"}\ndynamic = ["version"]\nrequires-python = ">=3.8"\nreadme = "README.rst"\nclassifiers = [\n  "Development Status :: 4
+FAILED tests/test_misc.py::TestMiscCases::test_project_script_entrypoint
+1 failed, 31 passed in 0.23s
+exit-parent-done
+-- at the commit:
+32 passed in 0.20s
+== c7101fc tests: tests/test_security_urls.py 
+-- at parent with these tests:
+FAILED tests/test_security_urls.py::TestSafeUrlSecurity::test_percent_encoded_harmful_url_scheme_is_blocked
+1 failed, 1 passed in 0.04s
+exit-parent-done
+-- at the commit:
+2 passed in 0.04s
+== 1bef343 tests: tests/test_directives.py tests/test_security_include.py 
+-- at parent with these tests:
+E       AssertionError: 'Could not include outside source dir' not found in '<h1>Include</h1>\n<div class="error"><pre>Could not include self: ./text.md</pre></div>\n<div class="error"><pre>Could not find file: ./not-exist.md</pre></div>\n<div>include html</div>\n\n<blockquote>\n<p>hello</p>\n</blockquote>\n<pre class="directive-include">\n# Table of Contents\n\n## No TOC\n\n```````````````````````````````` example\nnone\n.\n<p>none</p>\n````````````````````````````````\n\n```````````````````````````````` example\n# H1\n## H2\n.\n<h1>H1</h1>\n<h2>H2</h2>\n````````````````````````````````\n\n\n## Simple TOC\n\n```````````````````````````````` example\n.. toc::\n\n# H1\n## H2\n.\n<details class="toc" open>\n<summary>Table of Contents</summary>\n<ul>\n<li><a href="#toc_1">H1</a>\n<ul>\n<li><a href="#toc_2">H2</a></li>\n</ul>\n</li>\n</ul>\n</details>\n<h1 id="toc_1">H1</h1>\n<h2 id="toc_2">H2</h2>\n````````````````````````````````\n\n## Invalid Option\n\n```````````````````````````````` example\n# H1\n## H2\n\n.. toc::\n   :max-level: s\n.\n<h1>H1</h1>\n<h2>H2</h2>\n<div class="error"><pre>&quot;max-level&quot; option MUST be integer</pre></div>\n````````````````````````````````\n\n```````````````````````````````` example\n# H1\n## H2\n.. toc::\n   :max-level: 9\n.\n<h1>H1</h1>\n<h2>H2</h2>\n<div class="error"><pre>&quot;max-level&quot; option MUST be &lt;= 3</pre></div>\n````````````````````````````````\n\n```````````````````````````````` example\n# H1\n## H2\n.. toc::\n   :min-level: 2\n   :max-level: 1\n.\n<h1>H1</h1>\n<h2>H2</h2>\n<div class="error"><pre>&quot;min-level&quot; option MUST be less than &quot;max-level&quot; option</pre></div>\n````````````````````````````````\n\n\n## Complex\n\n```````````````````````````````` example\n# H1\n## H2\n### H3\n#### H4\n# H1 B\n# H1 `C`\n\n.. toc:: Contents\n   :max-level: 3\n.\n<h1 id="toc_1">H1</h1>\n<h2 id="toc_2">H2</h2>\n<h3 id="toc_3">H3</h3>\n<h4 id="toc_4">H4</h4>\n<h1 id="toc_5">H1 B</h1>\n<h1 id="toc_6">H1 <code>C</code></h1>\n<details class="toc" open>\n<summary>Contents</summary>\n<ul>\n<li><a href="#toc_1">H1</a>\n<ul>\n<li><a href="#toc_2">H2</a>\n<ul>\n<li><a href="#toc_3">H3</a></li>\n</ul>\n</li>\n</ul>\n</li>\n<li><a href="#toc_5">H1 B</a></li>\n<li><a href="#toc_6">H1 C</a></li>\n</ul>\n</details>\n````````````````````````````````\n\n## Insane\n\n```````````````````````````````` example\n# H1\n### H3\n## H2\n#### H4\n### H3 B\n# H1 B\n.. toc::\n.\n<h1 id="toc_1">H1</h1>\n<h3 id="toc_2">H3</h3>\n<h2 id="toc_3">H2</h2>\n<h4 id="toc_4">H4</h4>\n<h3 id="toc_5">H3 B</h3>\n<h1 id="toc_6">H1 B</h1>\n<details class="toc" open>\n<summary>Table of Contents</summary>\n<ul>\n<li><a href="#toc_1">H1</a>\n<ul>\n<li><a href="#toc_2">H3</a></li>\n<li><a href="#toc_3">H2</a>\n<ul>\n<li><a href="#toc_5">H3 B</a></li>\n</ul>\n</li>\n</ul>\n</li>\n<li><a href="#toc_6">H1 B</a></li>\n</ul>\n</details>\n````````````````````````````````\n\n```````````````````````````````` example\n### H3\n## H2\n# H1\n.. toc::\n.\n<h3 id="toc_1">H3</h3>\n<h2 id="toc_2">H2</h2>\n<h1 id="toc_3">H1</h1>\n<details class="toc" open>\n<summary>Table of Contents</summary>\n<ul>\n<li><a href="#toc_1">H3</a></li>\n<li><a href="#toc_2">H2</a></li>\n<li><a href="#toc_3">H1</a></li>\n</ul>\n</details>\n````````````````````````````````\n\n## Link in Heading\n\n\n```````````````````````````````` example\n# [foo](/bar)\n# [baz][ref]\n[ref]: /quux\n.. toc::\n.\n<h1 id="toc_1"><a href="/bar">foo</a></h1>\n<h1 id="toc_2"><a href="/quux">baz</a></h1>\n<details class="toc" open>\n<summary>Table of Contents</summary>\n<ul>\n<li><a href="#toc_1">foo</a></li>\n<li><a href="#toc_2">baz</a></li>\n</ul>\n</details>\n````````````````````````````````\n\n## HTML in Heading\n\n```````````````````````````````` example\n# <em>H1</em>\n.. toc::\n.\n<h1 id="toc_1"><em>H1</em></h1>\n<details class="toc" open>\n<summary>Table of Contents</summary>\n<ul>\n<li><a href="#toc_1">H1</a></li>\n</ul>\n</details>\n````````````````````````````````\n\n## Collapse TOC\n\n```````````````````````````````` example\n.. toc::\n   :collapse:\n\n# H1\n## H2\n.\n<details class="toc">\n<summary>Table of Contents</summary>\n<ul>\n<li><a href="#toc_1">H1</a>\n<ul>\n<li><a href="#toc_2">H2</a></li>\n</ul>\n</li>\n</ul>\n</details>\n<h1 id="toc_1">H1</h1>\n<h2 id="toc_2">H2</h2>\n````````````````````````````````\n</pre>\n'
+!!! Recursion error detected, but the origin of the recursion could not be located.
+FAILED tests/test_directives.py::TestDirectiveInclude::test_html_include
+FAILED tests/test_security_include.py::TestIncludeSecurity::test_include_rejects_circular_references
+FAILED tests/test_security_include.py::TestIncludeSecurity::test_include_rejects_traversal_and_absolute_paths
+FAILED tests/test_security_include.py::TestIncludeSecurity::test_include_text_escapes_with_html_escape_enabled
+4 failed, 66 passed in 0.20s
+exit-parent-done
+-- at the commit:
+70 passed in 0.13s
+== 25f2503 tests: tests/test_security_inline.py 
+-- at parent with these tests:
+exit-parent-done
+-- at the commit:
+3 passed in 0.05s
+== 2b04d7b tests: tests/test_security_ref_links.py 
+-- at parent with these tests:
+FAILED tests/test_security_ref_links.py::TestRefLinkSecurity::test_many_reference_links_return_quickly
+1 failed in 1.41s
+exit-parent-done
+-- at the commit:
+1 passed in 0.06s
+== 96d0f57 tests: tests/test_security_formatting.py 
+-- at parent with these tests:
+FAILED tests/test_security_formatting.py::TestFormattingSecurity::test_repeated_formatting_pairs_return_quickly
+1 failed in 1.51s
+exit-parent-done
+-- at the commit:
+1 passed in 0.15s
+== e3e51de tests: tests/test_security_image.py 
+-- at parent with these tests:
+FAILED tests/test_security_image.py::TestImageDirectiveSecurity::test_figure_directive_escapes_class_and_rejects_figwidth_css_injection
+1 failed, 1 passed in 0.06s
+exit-parent-done
+-- at the commit:
+2 passed in 0.05s
+== c4093c4 tests: tests/test_security_toc.py 
+-- at parent with these tests:
+FAILED tests/test_security_toc.py::TestTocSecurity::test_default_toc_id_avoids_existing_html_id_collision
+1 failed, 2 passed in 0.05s
+exit-parent-done
+-- at the commit:
+3 passed in 0.04s
+== dcf8902 tests: tests/test_security_math.py 
+-- at parent with these tests:
+1 passed in 0.06s
+exit-parent-done
+-- at the commit:
+1 passed in 0.04s
+END

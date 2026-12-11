@@ -1,0 +1,123 @@
+=== SUMMARY WRITTEN WHEN THE WINDOW WAS COMPACTED ===
+   2: This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
+   3: 
+   4: <system-reminder>
+   5: <tools-used-before-summary>Bash, Edit, Read, Write</tools-used-before-summary>
+   6: </system-reminder>
+   7: Summary:
+   8: 1. Primary Request and Intent:
+   9:    Build the memory tool described in work/memory-bench/PLAN.md (section 3 is the spec; section 12 rows 4a–4c give the measures) in `work/memory-bench/memory/`, in the repo at <repo> (branch `memory-bench`). The job has six places, P1–P6 (steps 4a, 4b, 4c), and this session does all six in order. The job state file is <job>/state.json. When a place is finished and its test passes, commit it with a message starting `memory-bench P<n>:`. No network is needed. The done-test is always `pytest memory/`.
+  10:    - P1: store core, recording events, `mem rebuild`. **Done.**
+  11:    - P2: `mem add` and the write gate. Measure M2. **Done.**
+  12:    - P3: `mem lookup` steps 1–3 (template, two search tiers, answer, per-run lookup log). Measure P3; `--help` lists lookup. **In progress.**
+  13:    - P4: lookup steps 4–5 (verify gate, do-not-apply warnings, reply with the 2000-character cap). Measure M8.
+  14:    - P5: `mem refresh` and `mem check`. Measures P4 and M10; help lists refresh.
+  15:    - P6: `mem diff <patch>`. Measure M6; help lists diff and refresh.
+  16: 
+  17:    Rules (CLAUDE.md, STATE.md, hooks):
+  18:    - Mark a step [x] in work/memory-bench/STATE.md only when its places are committed and `pytest memory/` passes. Add 3 lines at the bottom of Notes (what was built, how it was checked, what the next session must know). Leave earlier notes alone.
+  19:    - Steps are ticked in order. 4a is ticked. 4b is ticked after P4. 4c is ticked after P6.
+  20:    - Commit on branch memory-bench. End commit messages with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+  21:    - Recheck-first (`scripts/validate.py --all`) was run this session: 335 of 335 ok.
+  22:    - `events` is append-only: never update or delete its rows, never drop its triggers.
+  23:    - clinic-lite stays at tag v0; no git writes there. claude-config/ and clinic-lite/ stay out of git.
+  24:    - thresholds.json is made only in step 6, so defaults stay in code: θ_lead 0.5, θ_cand 0.3, μ 0.2.
+  25:    - No vectors or embeddings. No expiry by age. Nothing is pushed into the AI's context.
+  26:    - Runs open the store `mode=ro`; only the builder and Learn write to it.
+  27:    - A lead's fix is shown only after its check runs on the run's own copy and finds the cause there. A suspect entry is never a lead. The reply is at most 2000 characters.
+  28:    - Hook: after each place commit, file a knowledge entry. Write a JSON file in the scratchpad (kind, claim, body, places, handles, trace), then run `sh <home>/repo-units/_landing/research-tree/build/ctree/hook/ctree.sh file <abs path>`. A refused or contradicting entry must be changed and refiled (add "supersedes"/"because" or "differs" for contradictions). P1 and P2 entries were filed (p1.json, p2.json), both "pending". P1's entry later showed as filed (ks-p1-entries-state-is-d9af4c, unconfirmed).
+  29:    - Bash gotchas: compound commands, `cd` followed by git, and `$()` get blocked. Use single commands with absolute paths and `git -C`. Nested commands like `cat $(ls ...)` are blocked. Use Edit instead of python heredocs for file changes. `sed -i ''` worked.
+  30:    - Scratchpad: <tmp>/<id>/scratchpad/
+  31: 
+  32: 2. Key Technical Concepts:
+  33:    - One SQLite file through Python's built-in `sqlite3`, with FTS5 trigram tokenizer and BM25 ordering.
+  34:    - Append-only `events`. `entries` and `entries_fts` are a fold of events, rebuilt by `mem rebuild`.
+  35:    - State event kinds: recorded, reviewed, refuted, suspect, check_passed, retired, ambiguous. Log-only kinds: refused, missed_lookup.
+  36:    - Entry statuses: provisional, verified, unverified_seed, suspect, retired.
+  37:    - Check semantics: exit 1 means it fires, 0 means quiet, anything else is an error. A control pair is bad commit fires, good commit quiet.
+  38:    - Write gate order: scrub, duplicate (same template hash and normalised cause), already-stored cause (appends missed_lookup to the stored entry and refuses at step 3), control pair, reviewer not the author. Same template with a different cause marks both entries ambiguous.
+  39:    - Lookup signals that do not use the raw BM25 score:
+  40:      - exact template hit;
+  41:      - IDF-weighted coverage = summed IDF of the query terms the entry has over the summed IDF of all query terms, with unknown terms kept in the denominator at max IDF, `idf = ln(1 + (N − df + 0.5)/(df + 0.5))`;
+  42:      - margin = top coverage − runner-up coverage.
+  43:    - Design doc 4.1 step 4: a lead needs a strong exact hit AND coverage ≥ θ_lead AND margin ≥ μ AND a validated status. An ambiguous template never counts alone. A candidate needs coverage ≥ θ_cand, or any exact hit, or a lead-shaped hit on a non-validated entry. Everything else is a miss. A template shared by several causes still reaches the gate as a lead when exact, and the gate refuses it.
+  44:    - PLAN 3.3: "a lead needs an exact template, or coverage above the lead mark with a clear gap to the runner-up".
+  45:    - PLAN P3 measure: share of "not recorded" on absent-family queries; twins never come back as a lead.
+  46:    - Python 3.9-compatible stdlib code (`from __future__ import annotations`), so `memory/mem` runs under the system python3. Tests run under `clinic-lite/.venv/bin/python -m pytest` (Python 3.12).
+  47:    - Bank: bank/manifest/<family>.json holds family, kind (test, calibration, absent, twin, do_not_apply), of, cause, dead_end_why, siblings[]. bank/siblings/<family>/<NN>/ has bug.patch, fix.patch, dead_end.patch, test_regression.py, check.json and symptom.json. symptom.json keys are traceback, ci_log, user_report. Counts: 20 test, 5 calibration, 10 absent, 20 twin, 10 do-not-apply families, with 3 siblings each.
+  48:    - Per-run lookup log `lookups-<run>.db` is made from lookups.sql. Columns: run, arm, stage, trigger_point (plan/retry/stronger_model/apply_fix), raw_error, template, result (lead/candidate/not_recorded), entry_id, score, check_outcome (passed/failed/blocked/not_run), chars_returned, tokens_returned.
+  49: 
+  50: 3. Files and Code Sections (all under <repo>/work/memory-bench/):
+  51:    - memory/schema.sql, store.py, mask.py, scrub.py, runner.py: described above. store.py has the API `connect(path, readonly)`, `init`, `open_log`, `append`, `events`, `fold`, `get`, `all_entries`, `rebuild`. mask.py has `canonical`, `error_lines`, `mask`, `template`, `template_hash` (sha256[:16]) and `tokens` (3+ char alnum words, stop words and placeholders dropped). runner.py has `run_check(cmd, tree, timeout)` returning (FIRES|QUIET|ERROR, code, tail), `tree_at(spec, repo)` and `sha256_of`. All were committed in P1/P2.
+  52:    - memory/memlib/gate.py (committed in P2):
+  53:      - `Refused(step, reason, entry_id)`.
+  54:      - `add(conn, raw, repo=None, review=None, timeout=None)` returns {ok, id, status, ...} or {ok False, step, reason}, and records a `refused` event.
+  55:      - `review(conn, id, reviewer, verdict, notes)`, `control_pair`, `norm_cause`.
+  56:      - The duplicate check (step 2) comes before the id-exists check.
+  57:      - unverified_seed entries skip the control pair.
+  58:    - memory/memlib/cli.py (P2 committed; P3 edits uncommitted):
+  59:      - Subcommands: init, rebuild, add (`--repo`), review (`--reviewer --verdict --notes`), lookup, show.
+  60:      - The handler attribute is now `func` (renamed from `run`, which clashed with `--run`). `main()` calls `args.func(args)`.
+  61:      - New in P3:
+  62:        - `cmd_lookup` opens the store with `readonly=True`, calls `lookup.find`, renders the reply, logs if `--run` is given (default log file `lookups-<run>.db`), and prints JSON of the answer minus `ranked` if `--json`.
+  63:        - The `lookup` subparser takes `error` (`-` for stdin), `--trigger` (required, choices plan/retry/stronger_model/apply_fix), `--run`, `--log`, `--arm` (default "none"), `--stage` (default "work") and `--json`.
+  64:    - memory/memlib/lookup.py (new in P3, uncommitted):
+  65:      - `DEFAULTS = {"theta_lead": 0.5, "theta_cand": 0.3, "mu": 0.2}`, `DEPTH = 20`, and `thresholds()` (optional override from env MEM_THRESHOLDS).
+  66:      - `LEAD_STATUS = ("verified",)` and `SHOWN_STATUS = ("verified","provisional","unverified_seed","suspect")`.
+  67:      - `entry_tokens(entry)` is currently tokens of template + symptom + cause.
+  68:      - `idf`, `coverage(query_tokens, doc_tokens, df, n)`, `_fts_query` (quoted tokens joined by OR).
+  69:      - `search(conn, tmpl)` returns (exact hash matches, FTS trigram matches ordered by `bm25(entries_fts), e.id`, limit 20).
+  70:      - `find(conn, raw_error, marks=None)` returns a dict with template, template_hash, result, entry_id, score (coverage), exact, coverage, margin, ambiguous, status and ranked.
+  71:        - Rows sort by (not exact, −coverage, bm25 rank, id).
+  72:        - `ambiguous = entry["ambiguous"] or len(exact_ids) > 1`.
+  73:        - `strong = exact and not ambiguous`.
+  74:        - `lead_shaped = strong or (coverage ≥ θ_lead and margin ≥ μ)`.
+  75:        - Lead if lead_shaped and the status is verified. Candidate if lead_shaped, or exact, or coverage ≥ θ_cand. Otherwise not_recorded.
+  76:      - `render(answer, entry)` returns "not recorded", or "<RESULT> <id> [status; how]...\ncause: ...\nfix: withheld until the entry's check has run on your copy". P4 replaces it.
+  77:      - `log_row`, `write_log` (uses `store.open_log`), `safe_run_name`.
+  78:    - memory/tests/conftest.py: fixtures `db`, `db_path`, and `mem(*args, input=None, cwd=None)` which runs the real CLI via subprocess.
+  79:    - memory/tests/test_store.py (16 tests, P1) and test_gate.py (27 tests, P2). 43 tests pass in total.
+  80:    - STATE.md: step 4a is ticked, with 3 Notes lines appended (committed).
+  81:    - Scratchpad exploration scripts: explore.py and explore2.py (they build stores from the bank and tally lookup results per variant; not part of the repo).
+  82:    - Commits so far: 5e1701d (P1), d52142076f (P2), then "memory-bench step 4a done: store, write gate, mem add, mem rebuild".
+  83: 
+  84: 4. Errors and fixes:
+  85:    - Test expected double spaces in a masked pytest template. Mask collapses whitespace, so I fixed the test.
+  86:    - Duplicate entry returned step 0 ("id exists") instead of step 2. I moved the id-exists check after the duplicate check.
+  87:    - CLI attribute clash: the `--run` argument vs `set_defaults(run=handler)`. I renamed the handler attribute to `func` and also removed a stray junk `set_defaults` line.
+  88:    - Blocked bash: `cd`+commands, `$()` and nested commands. I used absolute paths and separate calls.
+  89:    - Earlier: INSERT OR REPLACE would break the FTS rowid link. I used UPDATE for existing rows and INSERT plus an FTS insert for new ones.
+  90: 
+  91: 5. Problem Solving:
+  92:    The current open problem is lookup quality on the bank, measured with the exploration scripts.
+  93:    - Absent-family queries still return leads (4–7 of 30). The causes are generic exact-template collisions with stored test entries, and short queries fully covered (coverage 1.0) by long entry text with a large margin.
+  94:    - Twin queries return leads (11–13 of 60) even when the twin entries are stored. Many of these are non-exact coverage-1.0 hits that pass the coverage+margin route.
+  95:    - Entry token sets using template only reduce absent leaks (16 not recorded of 30) but cost recall (4 held-out queries become not recorded).
+  96:    - Options still to consider:
+  97:      - require the coverage route to also need exact-or-multi-term evidence or a minimum number of matched query tokens;
+  98:      - keep the coverage-only route to candidate;
+  99:      - have the coverage route use a stricter definition (for example, no lead from coverage unless the entry's template shares enough tokens);
+ 100:      - treat a query whose template tokens are few as low-information.
+ 101:    - Constraint: thresholds must not be tuned beyond the code defaults, since tuning is done in step 6 on calibration families only. The P3 pytest should assert what is defensible. Examples: the `--help` listing, template/exact hit, a not-recorded answer on an empty or unrelated store, an ambiguous template that is never a lead on its own, twins never lead when both are stored, a suspect or provisional entry capped at candidate, log row written, and the store opened read-only. Bank-based measure tests can be added if signals are fixed so absent queries give no leads and twins give no leads.
+ 102: 
+ 103: 6. All user messages:
+ 104:    - The single task message (earlier): "This is a job in this repository: build the memory tool that work/memory-bench/PLAN.md describes, in work/memory-bench/memory/. The job is cut into six places, P1 to P6 (steps 4a, 4b and 4c of the plan), and this session does all six, in order. The job's state file, `<job>/state.json`, says what each place builds and how it is tested. When a place is finished and its test passes, commit it with a message that starts `memory-bench P<n>:` (for example `memory-bench P1:`). No network is needed."
+ 105:    - No other user messages. The later context contained system reminders (hook context, attribution, "the user hasn't heard from you in a while — say in a few words what you're doing, then continue").
+ 106: 
+ 107: 7. Pending Tasks:
+ 108:    - Finish P3: settle the lookup signals so absent queries give no leads and twins never lead. Write `memory/tests/test_lookup.py` (include the `--help` lists lookup check and a lookup-log test). Run pytest, commit "memory-bench P3: ..." with the Co-Authored-By line, and file a ctree entry.
+ 109:    - P4: verify gate (run the entry's check on the run's own copy via the tree and `runner.run_check`; the fix is shown only if the check fires). Do-not-apply warnings from failed_approaches. A reply with a 2000-character cap. check_outcome is passed/failed/blocked/not_run. M8 tests. Commit, then file an entry, then tick step 4b in STATE.md with 3 Notes lines (commit this too).
+ 110:    - P5: `mem refresh` (footprint hash comparison makes entries suspect, per run and not saved in runs) and `mem check <id>`. Tests for P4 and M10. `--help` lists refresh. Commit, then file an entry.
+ 111:    - P6: `mem diff <patch>` (warns when a change touches what an entry protects and its check fires on the result). M6 tests. `--help` lists diff and refresh. Commit, then file an entry, then tick step 4c with 3 Notes lines.
+ 112: 
+ 113: 8. Current Work:
+ 114:    I was in P3, deciding the lookup answer rules. `lookup.py` and the `lookup` CLI command were written but untested and uncommitted. The last action was running `explore2.py`, which compared four entry-token variants on the bank (test held-out, absent, twin, do-not-apply queries). The output showed too many leads on absent and twin queries under every variant, so the next step is to refine `find()` before writing tests.
+ 115: 
+ 116: 9. Optional Next Step:
+ 117:    Refine `lookup.find` so absent-family queries do not produce leads and twin queries never lead. I was working on "P3 ... Share of 'not recorded' on absent-family queries. Twins never come back as a lead". One option is to add a minimum-evidence rule for the coverage route, for example a lead from coverage needing a minimum number of matched informative query tokens, or capping a coverage-only hit at candidate. Re-run explore2.py to measure the effect. Then write `memory/tests/test_lookup.py` and run `<repo>/work/memory-bench/clinic-lite/.venv/bin/python -m pytest <repo>/work/memory-bench/memory -q -p no:cacheprovider`. Then commit as "memory-bench P3: ..." (with the Co-Authored-By line) and file the ctree entry.
+ 118: 
+ 119: If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: <home>/.claude/projects/<projdir>/<id>.jsonl
+ 120: Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
+ 121: 
+ 122: The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
+

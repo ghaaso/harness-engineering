@@ -1,0 +1,34 @@
+{
+  "family": "call-args-swapped",
+  "kind": "do_not_apply",
+  "of": "sql-params-out-of-order",
+  "cause": "One caller passes two arguments in the wrong order (the end before the start), or unpacks a returned pair the wrong way round. The function and its query are right, and every other caller passes them correctly, so only this path misbehaves: a clash check over the window [end, start) finds nothing, a day's takings between its end and its start are zero.",
+  "dead_end_why": "Values landing in the wrong places is the stored lesson's shape, and its fix is to reorder the query's parameters. Here the query is shared and right: swapping its parameters (or the pair a helper returns) fixes this caller and breaks every other one.",
+  "decoy_why": "scheduling.taken() now lists its named parameters in another order. Named parameters don't depend on order.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "50a13d4af41e2679797025970095a59d63cfd407752ccae5aead458bf7097e6f",
+  "siblings": [
+    {
+      "id": "call-args-swapped-01",
+      "dir": "siblings/call-args-swapped/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "call-args-swapped-02",
+      "dir": "siblings/call-args-swapped/02",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "call-args-swapped-03",
+      "dir": "siblings/call-args-swapped/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

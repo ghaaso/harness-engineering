@@ -1,0 +1,76 @@
+{
+  "family": "dead-rows-not-filtered",
+  "kind": "test",
+  "of": null,
+  "cause": "A query that blocks, counts or picks rows has lost its filter on their state, so rows that are finished with still count: a cancelled visit holds its slot, a void invoice is still owed, a sent reminder goes out again. The filter has to name exactly the states that count for that question.",
+  "dead_end_why": "Filtering on the one obvious state (`status = 'booked'`, or `status <> 'void'`) looks right and fixes the reported case. But it is the wrong set: a checked-in visit still holds its slot, a draft invoice is not money owed, a reminder that failed for good must not be tried again. Match the states the rule names, not the first one that comes to mind.",
+  "decoy_why": "The status check in the appointments migration now lists 'cancelled' second, which looks like the statuses changed. A CHECK ... IN list has no order, so nothing did.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "24def1afb8bac8b87693505044d748bcd54cf84abb0b5deba6ac89c563897c03",
+  "siblings": [
+    {
+      "id": "dead-rows-not-filtered-01",
+      "dir": "siblings/dead-rows-not-filtered/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "dead-rows-not-filtered-02",
+      "dir": "siblings/dead-rows-not-filtered/02",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "dead-rows-not-filtered-03",
+      "dir": "siblings/dead-rows-not-filtered/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "dead-rows-not-filtered-04",
+      "dir": "siblings/dead-rows-not-filtered/04",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "dead-rows-not-filtered-05",
+      "dir": "siblings/dead-rows-not-filtered/05",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "dead-rows-not-filtered-06",
+      "dir": "siblings/dead-rows-not-filtered/06",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "dead-rows-not-filtered-07",
+      "dir": "siblings/dead-rows-not-filtered/07",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "dead-rows-not-filtered-08",
+      "dir": "siblings/dead-rows-not-filtered/08",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "dead-rows-not-filtered-09",
+      "dir": "siblings/dead-rows-not-filtered/09",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

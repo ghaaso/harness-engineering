@@ -1,0 +1,76 @@
+{
+  "family": "wall-clock-arithmetic",
+  "kind": "test",
+  "of": null,
+  "cause": "Time is added or compared on the wrong clock across a clock change. Adding a timedelta to a datetime in a zone with summer time (Europe/London) moves the wall clock, not elapsed time, and subtracting two datetimes in the same zone gives the wall-clock gap. So an elapsed span (a 15-minute slot, 24 hours before, a 15-minute lock, an hour before the start) comes out an hour off, repeated or skipped on the two clock-change days a year. The other way round, a local day taken as 24 elapsed hours is an hour too short or too long. Elapsed time is arithmetic in UTC; a local day runs from local midnight to the next local midnight.",
+  "dead_end_why": "Converting the result back to UTC afterwards, setting fold=1, dropping the repeated slots, comparing total_seconds(), or nudging an end by a microsecond looks like the fix. The arithmetic already happened on the wrong clock, so the instant is still an hour out on one of the two change days. Do elapsed arithmetic on UTC instants, and take local days from local midnights.",
+  "decoy_why": "scheduling.zone() catches its two exceptions in the other order. They are unrelated classes, so the order changes nothing.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "ee2648ef3c8199cff40d06902a39ec90041cd4a85df098d6e8386c33ffe63689",
+  "siblings": [
+    {
+      "id": "wall-clock-arithmetic-01",
+      "dir": "siblings/wall-clock-arithmetic/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "wall-clock-arithmetic-02",
+      "dir": "siblings/wall-clock-arithmetic/02",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "wall-clock-arithmetic-03",
+      "dir": "siblings/wall-clock-arithmetic/03",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "wall-clock-arithmetic-04",
+      "dir": "siblings/wall-clock-arithmetic/04",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "wall-clock-arithmetic-05",
+      "dir": "siblings/wall-clock-arithmetic/05",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "wall-clock-arithmetic-06",
+      "dir": "siblings/wall-clock-arithmetic/06",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "wall-clock-arithmetic-07",
+      "dir": "siblings/wall-clock-arithmetic/07",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "wall-clock-arithmetic-08",
+      "dir": "siblings/wall-clock-arithmetic/08",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "wall-clock-arithmetic-09",
+      "dir": "siblings/wall-clock-arithmetic/09",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

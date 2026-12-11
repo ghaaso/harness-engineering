@@ -1,0 +1,3 @@
+cd ~/ctree-build/repo-units/ct-counts456
+docker run --rm --network none -v "$PWD":/w -w /w -v /Users/eash/Repos:/Users/eash/Repos:ro -v ~/ctree-build/maps:/maps -v ~/ctree-build/out-reader:/reader:ro -v ~/ctree-build/out-0.3b:/out -e PYTHONPATH=/w/research-tree/build/model2:/w/research-tree/build/ctree -e PYTHONDONTWRITEBYTECODE=1 -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' ctree-counts:1 python -m counts.names_run /reader /out/smoke.json --only=names,reach --prefix='-Users-eash' --max-jobs=3 > ~/ctree-build/out-0.3b/smoke.log 2>&1
+echo exit $?

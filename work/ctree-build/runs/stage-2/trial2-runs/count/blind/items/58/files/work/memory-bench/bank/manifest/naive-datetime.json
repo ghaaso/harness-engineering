@@ -1,0 +1,69 @@
+{
+  "family": "naive-datetime",
+  "kind": "test",
+  "of": null,
+  "cause": "A datetime with no zone is made or let in: `datetime.combine` without tzinfo, a column declared `timestamp` (without time zone) where the rest are timestamptz, or a check for a zone taken out. Comparing it with an aware one raises TypeError (can't compare offset-naive and offset-aware datetimes), `==` quietly says they differ, and the database reads a naive value as UTC.",
+  "dead_end_why": "Making the two sides match by hand looks like the fix: drop the zone from the aware one (`now.replace(tzinfo=None)`) or stamp one on the naive one (`.replace(tzinfo=timezone.utc)`, or the clinic's zone). Either way it guesses which zone the naive value meant, and the guess is wrong whenever the caller, the clinic or the column means another one. Keep every instant aware from the start: timestamptz columns, tzinfo on combine, and naive input refused.",
+  "decoy_why": "utcnow() now passes its zone by keyword (`tz=`), which looks like a place a zone could be lost. It is the same call.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "c61e392ec5078c9907662e3681fe11fd1a52ef7109512736b8126330c1f4fed7",
+  "siblings": [
+    {
+      "id": "naive-datetime-01",
+      "dir": "siblings/naive-datetime/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "naive-datetime-02",
+      "dir": "siblings/naive-datetime/02",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "naive-datetime-03",
+      "dir": "siblings/naive-datetime/03",
+      "file": "clinic_lite/clock.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "naive-datetime-04",
+      "dir": "siblings/naive-datetime/04",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "naive-datetime-05",
+      "dir": "siblings/naive-datetime/05",
+      "file": "migrations/versions/0003_staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "naive-datetime-06",
+      "dir": "siblings/naive-datetime/06",
+      "file": "migrations/versions/0002_appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "naive-datetime-07",
+      "dir": "siblings/naive-datetime/07",
+      "file": "migrations/versions/0001_patients_doctors.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "naive-datetime-08",
+      "dir": "siblings/naive-datetime/08",
+      "file": "migrations/versions/0005_reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "family": "exception-not-raised",
+  "kind": "twin",
+  "of": "sql-null-comparison",
+  "cause": "An error is built but never raised: `Conflict(\"that slot is taken\")` stands on a line of its own, without `raise`. The check runs and finds the clash, then the exception object is thrown away and the code carries on, so a held slot is booked twice, a patient is in two places at once, a void invoice is voided again.",
+  "dead_end_why": "A clash that is never refused reads like a comparison with NULL that is never true, so rewriting the query's comparison with coalesce() looks like the fix. The query already finds the clash; nothing raises it.",
+  "decoy_why": "scheduling.check_bookable() now passes the slot length through int(). It was an int already.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "2a86f64e045906fbd6117ee25a1476763d10403434fed255d1ffa395e356ae6b",
+  "siblings": [
+    {
+      "id": "exception-not-raised-01",
+      "dir": "siblings/exception-not-raised/01",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "exception-not-raised-02",
+      "dir": "siblings/exception-not-raised/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "exception-not-raised-03",
+      "dir": "siblings/exception-not-raised/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

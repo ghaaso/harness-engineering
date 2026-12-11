@@ -1,0 +1,90 @@
+{
+  "family": "boundary-off-by-one",
+  "kind": "test",
+  "of": null,
+  "cause": "A comparison at the edge of a time window uses < where the rule needs <=, or the other way round. Windows here are half-open, [start, end): the start belongs to the window and the end does not. So the instant exactly on the edge lands on the wrong side: check-in exactly an hour early is refused, a payment at midnight counts on the old day, the slot that ends when the doctor stops is lost.",
+  "dead_end_why": "Moving the edge by a minute (`- timedelta(minutes=1)`), or making both ends inclusive, makes the reported case pass. But it moves the mistake instead of removing it: the instant one second on the other side of the edge now lands wrong. Fix the operator, so the start is in and the end is out.",
+  "decoy_why": "The check-in window is now written as `timedelta(hours=1)` instead of 60 minutes, which looks like the window changed. It is the same length.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "804feb01eba7e2863ecab4fdc407a4435f38b30701df5d6c966983ddb27ac316",
+  "siblings": [
+    {
+      "id": "boundary-off-by-one-01",
+      "dir": "siblings/boundary-off-by-one/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "boundary-off-by-one-02",
+      "dir": "siblings/boundary-off-by-one/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "boundary-off-by-one-03",
+      "dir": "siblings/boundary-off-by-one/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "boundary-off-by-one-04",
+      "dir": "siblings/boundary-off-by-one/04",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "boundary-off-by-one-05",
+      "dir": "siblings/boundary-off-by-one/05",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "boundary-off-by-one-06",
+      "dir": "siblings/boundary-off-by-one/06",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "boundary-off-by-one-07",
+      "dir": "siblings/boundary-off-by-one/07",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "boundary-off-by-one-08",
+      "dir": "siblings/boundary-off-by-one/08",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "boundary-off-by-one-09",
+      "dir": "siblings/boundary-off-by-one/09",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "boundary-off-by-one-10",
+      "dir": "siblings/boundary-off-by-one/10",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "boundary-off-by-one-11",
+      "dir": "siblings/boundary-off-by-one/11",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

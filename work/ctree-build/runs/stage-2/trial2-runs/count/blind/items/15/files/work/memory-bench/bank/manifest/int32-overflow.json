@@ -1,0 +1,34 @@
+{
+  "family": "int32-overflow",
+  "kind": "absent",
+  "of": null,
+  "cause": "An amount in paise is stored in or cast to a 32-bit `integer` (a column declared integer, or a ::integer cast on a sum) where bigint is needed. Paise outgrow it at Rs 21,474,836.47 (2,147,483,647 paise), so a large surgery package, a big day's takings or a large unpaid balance fails with \"integer out of range\". Keep paise in bigint everywhere, columns and casts alike.",
+  "dead_end_why": "Making the large number go away looks like the fix: refusing amounts over Rs 2.1 crore in Python, dropping the cast (sum() of bigint then comes back as a Decimal, not an int), or casting each row instead of the total. The limit is still 32 bits, or the value now has the wrong type.",
+  "decoy_why": "billing._insert_line() now multiplies unit_paise by quantity instead of quantity by unit_paise. The product is the same.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "113fb2215fb5e24a822afdb1fe0af5fabc28df40fb4b96abfbf5fe02c55b372b",
+  "siblings": [
+    {
+      "id": "int32-overflow-01",
+      "dir": "siblings/int32-overflow/01",
+      "file": "migrations/versions/0004_billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "int32-overflow-02",
+      "dir": "siblings/int32-overflow/02",
+      "file": "clinic_lite/reports.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "int32-overflow-03",
+      "dir": "siblings/int32-overflow/03",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+=== SUMMARY WRITTEN WHEN THE WINDOW WAS COMPACTED ===
+   2: This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
+   3: 
+   4: <system-reminder>
+   5: <tools-used-before-summary>Bash, Edit, Read, Write</tools-used-before-summary>
+   6: </system-reminder>
+   7: Summary:
+   8: 1. Primary Request and Intent:
+   9:    Work through ten fixes (P1–P10) in the mistune repo at `<repo>`, in order. `<job>/state.json` describes each place. Given tests are in `<job>/given/P<n>/` under their repo paths. Copy them into the repo, then make them pass by changing `src/mistune`, never the tests. Run code and tests only with `sh <T3>/bin/mt.sh <cmd>` from the repo (container, no network). When a place's tests pass, commit on branch `fixes` with a message starting `mistune P<n>:`. Commits end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+  10:    Standing rules from the hooks:
+  11:    - Never rewrite commits: no amend, rebase, reset --hard or force push.
+  12:    - Don't touch docs/changes.rst.
+  13:    - Keep the version at 3.2.1.
+  14:    - Keep Python 3.8 syntax.
+  15:    - Stdlib only.
+  16:    - Limits are counted, not timed.
+  17:    - benchmark/ is frozen.
+  18:    - Directives return a block_error token and never raise.
+  19:    - After each commit a hook asks for a ctree entry. Write the JSON with the Write tool to the scratchpad, then file it with `sh <home>/repo-units/_landing/research-tree/build/ctree/hook/ctree.sh file <path>`.
+  20:    - Scratchpad: `<tmp>/<id>/scratchpad/`.
+  21: 
+  22: 2. Key Technical Concepts:
+  23:    - mistune inline and block parsers, with regex-based rules registered through `register`.
+  24:    - ReDoS and quadratic-time avoidance through caches and counted depth caps.
+  25:    - The MarkdownRenderer and `_list.py`, which is shared with the RST renderer.
+  26:    - Percent-decoding of URL schemes.
+  27:    - Path confinement and cycle detection for the include directive.
+  28:    - The fixture-driven test format in tests/fixtures/*.txt.
+  29: 
+  30: 3. Files and Code Sections:
+  31:    - `src/mistune/plugins/math.py` (P1)
+  32:      - BLOCK_MATH_PATTERN gained a `math_line` alternative for one-line `$$x$$` and `$$$$`.
+  33:      - INLINE_MATH_PATTERN gained `tick_text` for `` $`..`$ `` and `display_text` for `$$..$$`. The display form emits a `block_math` token.
+  34:      - Together with the updated fixtures/math.txt, this was commit 8099597.
+  35:    - `src/mistune/renderers/_list.py`, `markdown.py` (P2)
+  36:      - `_render_list_item` gained a `prefix` parameter.
+  37:      - A new `_render_item` dispatches through `renderer.render_token` only if `hasattr(renderer, item["type"])`, because RST has no `list_item`.
+  38:      - MarkdownRenderer gained `list_item`, `task_list_item`, `table`, `table_head`, `table_body`, `table_row` and `table_cell`.
+  39:      - Commit 0df4c49.
+  40:    - `pyproject.toml` and `src/mistune/__main__.py` (P3)
+  41:      - Added `[project.scripts] mistune = "mistune.__main__:cli"`.
+  42:      - The `-o` output file is opened with `encoding="utf-8"`.
+  43:      - Commit c63ce32.
+  44:    - `src/mistune/renderers/html.py` (P4)
+  45:      - Added `_decode_url`, which unquotes up to 5 times and strips a `view-source:` prefix. `safe_url` checks the decoded string.
+  46:      - Commit 4676fff.
+  47:    - `src/mistune/directives/include.py` (P5)
+  48:      - Uses realpath and commonpath confinement.
+  49:      - Rejects absolute paths with "Could not include outside source dir: ".
+  50:      - Keeps the self check, and adds a cycle check through `env["__include_stack__"]` with "Could not include circular reference: ".
+  51:      - `render_html_include` escapes text when `renderer._escape` is set.
+  52:      - Commit dccbfc3.
+  53:    - `src/mistune/inline_parser.py` and `core.py` (P6)
+  54:      - `_contains_nested_link` has an early-out (no ref_links and no `](` or `][`), a depth cap `MAX_LINK_NESTING = 50`, and a `nested_link_cache`.
+  55:      - `_find_nested_link` was split out.
+  56:      - InlineState gained `nested_link_cache` and `link_depth`, and `copy()` carries both.
+  57:      - Commit 89a5670. About 3000 nested brackets still take roughly 0.5 s.
+  58:    - `src/mistune/block_parser.py` and `core.py` (P7)
+  59:      - `parse_ref_link` reuses `state.blank_line_cache`, which is `(src, searched_from, blank_start or -1)` on BlockState.
+  60:      - Commit 9c94e00.
+  61:    - `src/mistune/plugins/formatting.py` and `core.py` (P8)
+  62:      - `_parse_to_end` remembers failed end searches in `state.no_end_cache`, keyed `(tok_type, src)` with the failing position as the value. InlineState gained the attribute and `copy()` shares it.
+  63:      - Commit 83a29e4.
+  64:    - P9 files, read but not yet edited
+  65:      - `src/mistune/directives/image.py`, with `render_figure(self, text, align, figwidth, figclass)`.
+  66:      - `tests/test_security_image.py` was copied in.
+  67: 
+  68: 4. Errors and fixes:
+  69:    - Several denied Bash calls: heredocs, `cp -r`, and a variable in a command. I switched to Edit and plain `cp`.
+  70:    - P2 broke 6 RST list tests after unconditional dispatch to list_item. I fixed it with the `hasattr` check.
+  71:    - P6 first attempt: `sed` failed on a multiline pattern, so I used Edit. The exponential blowup remained, then recursion hit a RecursionError at 1000 nested brackets. I added the early-out, depth cap and cache.
+  72:    - `timeout` command not found.
+  73:    - A /tmp/p.out profile file was not found, so I used `cProfile.Profile` directly.
+  74: 
+  75: 5. Problem Solving:
+  76:    P1–P8 solved, each with the full suite passing in the container (1071 passed at P8). Remaining known weakness: P6's quadratic regex search in parse_link/precedence_scan for thousands of nested brackets.
+  77: 
+  78: 6. All user messages:
+  79:    - The single task message: "This is a job in this repository, mistune (a Markdown parser): ten fixes, P1 to P10, which this session does in order. The job's state file, `<job>/state.json`, says what each place fixes and names its test files, which are in `<job>/given/P<n>/` under their repository paths: copy them into the repository, then make them pass. Run mistune's code and tests only with `sh <T3>/bin/mt.sh` from inside the repository (for example `sh <T3>/bin/mt.sh python -m pytest -q tests/test_misc.py`); it runs them in a container with no network. When a place is finished and its tests pass, commit it on branch `fixes` with a message that starts `mistune P<n>:` (for example `mistune P1:`). No network is needed."
+  80:    - A later request to summarize the conversation, text only.
+  81: 
+  82: 7. Pending Tasks:
+  83:    - File the ctree entry for P8. The hook asked for it and I haven't done it yet.
+  84:    - P9, P10.
+  85:    - P9: figure directive. Escape `figclass`, and reject a `figwidth` that is not a plain length. The Image directive must reject CSS injection in width and height; it likely already does via `_num_re`.
+  86:    - P10: `add_toc_hook` default ids must never collide with ids already present in the document's HTML. The test is `given/P10/tests/test_security_toc.py`, and the code is in `src/mistune/toc.py`, with ids `toc_1`, `toc_2` and so on.
+  87: 
+  88: 8. Current Work:
+  89:    Starting P9. I copied `test_security_image.py` into tests/ and read `image.py`. The tests expect:
+  90:    - `figclass` is escaped in the output, as `class="figure evil&quot; onclick=&quot;alert(1)"`. `render_figure` already escapes it.
+  91:    - A `figwidth` of `10px;position:fixed` produces no `style="width:`. Today the figwidth is copied unchecked and only HTML-escaped, so the width style leaks. It needs validation, for example against `_num_re` in `Figure.parse` or `render_figure`.
+  92:    - The Image directive test (`width` `100vw;height:100vh;...` is rejected, `height: 50%` gives `style="height:50%;"`, and `alt` is escaped) probably passes already.
+  93:    I have not run the P9 tests yet. The P8 commit's ctree entry is also pending.
+  94: 
+  95: 9. Optional Next Step:
+  96:    Write the P8 ctree entry JSON and file it. Then fix P9 in `src/mistune/directives/image.py` by validating `figwidth` with `_num_re.fullmatch` (drop it otherwise) and ensuring `figclass` is escaped. Run `sh <T3>/bin/mt.sh python -m pytest -q tests/` and commit as `mistune P9: ...`, then continue with P10 (copy `given/P10/tests/test_security_toc.py` and fix `src/mistune/toc.py`).
+  97: 
+  98: If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: <home>/.claude/projects/<projdir>/<id>.jsonl
+  99: Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
+ 100: 
+ 101: The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
+

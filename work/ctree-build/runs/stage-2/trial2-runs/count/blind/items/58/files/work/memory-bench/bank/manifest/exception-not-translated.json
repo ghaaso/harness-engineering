@@ -1,0 +1,48 @@
+{
+  "family": "exception-not-translated",
+  "kind": "calibration",
+  "of": null,
+  "cause": "An error from Python or a library (ValueError from int() or ZoneInfo, csv.Error) escapes as itself instead of as the app's own ConfigError or ValidationError. errors.py says anything that isn't a ClinicError is a bug, so the user gets a crash and a traceback instead of \"fix this and try again\", and a CSV import stops instead of listing the bad line. The except clause is missing, catches the wrong class (TypeError for int(), ZoneInfoNotFoundError without the ValueError a malformed zone name raises, ValueError for csv.Error), or wraps too few lines. Catch the library's error where it is raised and raise the app's error from it.",
+  "dead_end_why": "Making the bad input go away looks like the fix: falling back to the default on a bad value, pre-checking the input's shape, catching the error one level up in the caller, or raising csv's field size limit. The setting is then silently replaced, the next malformed input still escapes, or the function itself still raises the raw error to every other caller.",
+  "decoy_why": "ConfigError's docstring in errors.py now names CLINIC_* variables. The class is unchanged.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "50f8bbba944d9e56822a8ffdcec2ff937e924fd8e9508e995148ed19edaea62d",
+  "siblings": [
+    {
+      "id": "exception-not-translated-01",
+      "dir": "siblings/exception-not-translated/01",
+      "file": "clinic_lite/config.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "exception-not-translated-02",
+      "dir": "siblings/exception-not-translated/02",
+      "file": "clinic_lite/config.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "exception-not-translated-03",
+      "dir": "siblings/exception-not-translated/03",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "exception-not-translated-04",
+      "dir": "siblings/exception-not-translated/04",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "exception-not-translated-05",
+      "dir": "siblings/exception-not-translated/05",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

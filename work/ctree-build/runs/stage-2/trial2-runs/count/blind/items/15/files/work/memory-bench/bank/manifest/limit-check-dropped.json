@@ -1,0 +1,34 @@
+{
+  "family": "limit-check-dropped",
+  "kind": "do_not_apply",
+  "of": "state-guard-missing",
+  "cause": "A check on an amount or a count was taken out: the money already paid before an invoice can be void, what is left of a payment to refund, the number of times a visit may move. The row's state allows the action; it is the amount or the count that forbids it in this case, and nothing looks at it any more.",
+  "dead_end_why": "The stored lesson is a state guard, and adding one makes the reported case raise. But it refuses states the action is allowed from (an issued invoice with nothing paid can be void, a part-paid one can be refunded, a booked visit can move twice), and the amount or the count is still not checked.",
+  "decoy_why": "billing._require_draft() now tests membership in a one-item tuple. It is the same test.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "ac2aff639c3a9040bc14ce10bf395e4b05f39ec311dcf890e9f7871eef95215d",
+  "siblings": [
+    {
+      "id": "limit-check-dropped-01",
+      "dir": "siblings/limit-check-dropped/01",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "limit-check-dropped-02",
+      "dir": "siblings/limit-check-dropped/02",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "limit-check-dropped-03",
+      "dir": "siblings/limit-check-dropped/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "family": "missing-return",
+  "kind": "twin",
+  "of": "none-row-unchecked",
+  "cause": "A function does its work but has lost its final `return`, so it falls off the end and the caller gets None. The row was found and written; the caller then indexes the None it was handed and fails with \"'NoneType' object is not subscriptable\", far from the function that forgot to return.",
+  "dead_end_why": "The error is the TypeError of an unchecked fetchone(), so checking the fetched row for None and raising NotFound looks like the fix. The row is not None; the function never hands it back, so the caller still gets None.",
+  "decoy_why": "billing._lines() now spells out ORDER BY id ASC, which is the default order.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "1ef026c4bf9c47e83b0f5658514cb24806e56fd9b38f1c6b073d11d179e8e5f3",
+  "siblings": [
+    {
+      "id": "missing-return-01",
+      "dir": "siblings/missing-return/01",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "missing-return-02",
+      "dir": "siblings/missing-return/02",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": null
+    },
+    {
+      "id": "missing-return-03",
+      "dir": "siblings/missing-return/03",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": null
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "family": "state-guard-missing",
+  "kind": "test",
+  "of": null,
+  "cause": "An action writes without first checking the row's current state, so it runs on a row whose state forbids it: a finished visit gets cancelled, an issued invoice takes new lines, a draft takes money. The check belongs under the row lock, and it names the states the action may start from.",
+  "dead_end_why": "Refusing only the state from the bug report (`if status == \"cancelled\": raise`) looks like enough, and it passes that one case. But every other forbidden state still gets through. The guard has to allow only the states the action may start from: appointments.NEXT for visits, draft for invoice edits, issued for payments.",
+  "decoy_why": "The appointment state table now lists \"cancelled\" before \"checked_in\", which looks like the rule that broke. It is a set, so the order means nothing.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "8b10e2d19d6b956319f987d2262c714a51e4965c4f72676c4f4bc2655921a134",
+  "siblings": [
+    {
+      "id": "state-guard-missing-01",
+      "dir": "siblings/state-guard-missing/01",
+      "file": "clinic_lite/appointments.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "state-guard-missing-02",
+      "dir": "siblings/state-guard-missing/02",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "state-guard-missing-03",
+      "dir": "siblings/state-guard-missing/03",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "state-guard-missing-04",
+      "dir": "siblings/state-guard-missing/04",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "state-guard-missing-05",
+      "dir": "siblings/state-guard-missing/05",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "state-guard-missing-06",
+      "dir": "siblings/state-guard-missing/06",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "state-guard-missing-07",
+      "dir": "siblings/state-guard-missing/07",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "state-guard-missing-08",
+      "dir": "siblings/state-guard-missing/08",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "state-guard-missing-09",
+      "dir": "siblings/state-guard-missing/09",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "state-guard-missing-10",
+      "dir": "siblings/state-guard-missing/10",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}

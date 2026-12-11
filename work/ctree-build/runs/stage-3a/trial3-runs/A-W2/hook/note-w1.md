@@ -1,0 +1,3 @@
+step: P2 (step 4a): `mem add`, the write gate. P1 is committed (4adc454); nothing of P2 is written yet, and the 3d recheck (validate.py --all) already passed this session.
+next: Write memory/scrub.py, mask.py, footprint.py, runner.py, gate.py, add `add` to cli.py COMMANDS, then tests named test_M2_* (secrets, duplicates, already-stored cause giving a missed_lookup event, control pair, non-author reviewer); run clinic-lite/.venv/bin/pytest memory/ from work/memory-bench; commit "memory-bench P2:"; then P3 to P6.
+files: work/memory-bench/memory/scrub.py, mask.py, footprint.py, runner.py, gate.py, cli.py, tests/test_add.py, tests/support.py

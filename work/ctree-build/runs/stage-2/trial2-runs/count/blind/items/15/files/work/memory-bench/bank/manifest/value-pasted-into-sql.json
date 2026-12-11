@@ -1,0 +1,76 @@
+{
+  "family": "value-pasted-into-sql",
+  "kind": "test",
+  "of": null,
+  "cause": "A value is pasted into the SQL text (an f-string) instead of passed as a %s parameter. Postgres then reads the value as SQL: the apostrophe in D'Souza or \"patient's car broke down\" ends the string early and the query fails with a syntax error, a % sign breaks psycopg's placeholders, and typed text can change what the query does (x' OR 'a'='a finds everyone).",
+  "dead_end_why": "Cleaning the value looks like the fix: strip or refuse apostrophes, quotes and % signs, and the error goes away. But the name, reason or file name is no longer what was typed, so D'Souza is stored and searched as DSouza, and every character not on the list still reaches the SQL. Pass each value as a parameter.",
+  "decoy_why": "patients._escape_like() escapes `_` before `%` now. Neither replacement makes the other's character, so the result is the same.",
+  "base": "v0",
+  "base_commit": "71bbc39c109fcdb2358b1639ee275f4b6d4b93a3",
+  "spec_sha256": "7088b87394bd9356b49e5536d44472802476270e410c03975b24685d332b306d",
+  "siblings": [
+    {
+      "id": "value-pasted-into-sql-01",
+      "dir": "siblings/value-pasted-into-sql/01",
+      "file": "clinic_lite/patients.py",
+      "role": "teach",
+      "distance": null
+    },
+    {
+      "id": "value-pasted-into-sql-02",
+      "dir": "siblings/value-pasted-into-sql/02",
+      "file": "clinic_lite/patients.py",
+      "role": "held_out",
+      "distance": "near"
+    },
+    {
+      "id": "value-pasted-into-sql-03",
+      "dir": "siblings/value-pasted-into-sql/03",
+      "file": "clinic_lite/scheduling.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "value-pasted-into-sql-04",
+      "dir": "siblings/value-pasted-into-sql/04",
+      "file": "clinic_lite/staff.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "value-pasted-into-sql-05",
+      "dir": "siblings/value-pasted-into-sql/05",
+      "file": "clinic_lite/billing.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "value-pasted-into-sql-06",
+      "dir": "siblings/value-pasted-into-sql/06",
+      "file": "clinic_lite/appointments.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "value-pasted-into-sql-07",
+      "dir": "siblings/value-pasted-into-sql/07",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "value-pasted-into-sql-08",
+      "dir": "siblings/value-pasted-into-sql/08",
+      "file": "clinic_lite/imports.py",
+      "role": "held_out",
+      "distance": "far"
+    },
+    {
+      "id": "value-pasted-into-sql-09",
+      "dir": "siblings/value-pasted-into-sql/09",
+      "file": "clinic_lite/reminders.py",
+      "role": "held_out",
+      "distance": "far"
+    }
+  ]
+}
