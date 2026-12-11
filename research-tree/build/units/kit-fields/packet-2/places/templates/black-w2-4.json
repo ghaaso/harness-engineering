@@ -1,0 +1,2096 @@
+{
+ "job": "black-w2-4",
+ "base": "e74117f172e29e8a980e2c9de929ad50d3769150",
+ "end": "448885b256ca1741fda7c4ef17f80f750ea614c0",
+ "order": "entry after the entries it links to; cycles broken by file then line order",
+ "entries": [
+  {
+   "index": 0,
+   "file": "black.py",
+   "qname": "__version__",
+   "kind": "var",
+   "text": "__version__ = \"19.3b0\"",
+   "tokens": 6
+  },
+  {
+   "index": 1,
+   "file": "black.py",
+   "qname": "DEFAULT_EXCLUDES",
+   "kind": "var",
+   "text": "DEFAULT_EXCLUDES = (\n    r\"/(\\.eggs|\\.git|\\.hg|\\.mypy_cache|\\.nox|\\.tox|\\.venv|_build|buck-out|build|dist)/\"\n)",
+   "tokens": 28
+  },
+  {
+   "index": 2,
+   "file": "black.py",
+   "qname": "DEFAULT_INCLUDES",
+   "kind": "var",
+   "text": "DEFAULT_INCLUDES = r\"\\.pyi?$\"",
+   "tokens": 8
+  },
+  {
+   "index": 3,
+   "file": "black.py",
+   "qname": "NewLine",
+   "kind": "var",
+   "text": "NewLine = str",
+   "tokens": 4
+  },
+  {
+   "index": 4,
+   "file": "black.py",
+   "qname": "Index",
+   "kind": "var",
+   "text": "Index = int",
+   "tokens": 3
+  },
+  {
+   "index": 5,
+   "file": "black.py",
+   "qname": "SplitFunc",
+   "kind": "var",
+   "text": "SplitFunc = Callable[[\"Line\", Collection[\"Feature\"]], Iterator[\"Line\"]]",
+   "tokens": 18
+  },
+  {
+   "index": 6,
+   "file": "black.py",
+   "qname": "Timestamp",
+   "kind": "var",
+   "text": "Timestamp = float",
+   "tokens": 5
+  },
+  {
+   "index": 7,
+   "file": "black.py",
+   "qname": "FileSize",
+   "kind": "var",
+   "text": "FileSize = int",
+   "tokens": 4
+  },
+  {
+   "index": 8,
+   "file": "black.py",
+   "qname": "CacheInfo",
+   "kind": "var",
+   "text": "CacheInfo = Tuple[Timestamp, FileSize]",
+   "tokens": 10
+  },
+  {
+   "index": 9,
+   "file": "black.py",
+   "qname": "Cache",
+   "kind": "var",
+   "text": "Cache = Dict[Path, CacheInfo]",
+   "tokens": 8
+  },
+  {
+   "index": 10,
+   "file": "black.py",
+   "qname": "NothingChanged",
+   "kind": "class",
+   "text": "class NothingChanged(UserWarning):\n    \"\"\"Raised when reformatted code is the same as source.\"\"\"",
+   "tokens": 24
+  },
+  {
+   "index": 11,
+   "file": "black.py",
+   "qname": "CannotSplit",
+   "kind": "class",
+   "text": "class CannotSplit(Exception):\n    \"\"\"A readable split that fits the allotted line length is impossible.\"\"\"",
+   "tokens": 27
+  },
+  {
+   "index": 12,
+   "file": "black.py",
+   "qname": "InvalidInput",
+   "kind": "class",
+   "text": "class InvalidInput(ValueError):\n    \"\"\"Raised when input source code fails all parse attempts.\"\"\"",
+   "tokens": 25
+  },
+  {
+   "index": 13,
+   "file": "black.py",
+   "qname": "WriteBack",
+   "kind": "class",
+   "text": "class WriteBack(Enum):\n    NO = 0\n    YES = 1\n    DIFF = 2\n    CHECK = 3\n\n    @classmethod\n    def from_configuration(cls, *, check: bool, diff: bool) -> \"WriteBack\":\n        if check and not diff:\n            return cls.CHECK\n\n        return cls.DIFF if diff else cls.YES",
+   "tokens": 68
+  },
+  {
+   "index": 14,
+   "file": "black.py",
+   "qname": "WriteBack.from_configuration",
+   "kind": "method",
+   "text": "    @classmethod\n    def from_configuration(cls, *, check: bool, diff: bool) -> \"WriteBack\":",
+   "tokens": 23
+  },
+  {
+   "index": 15,
+   "file": "black.py",
+   "qname": "Changed",
+   "kind": "class",
+   "text": "class Changed(Enum):\n    NO = 0\n    CACHED = 1\n    YES = 2",
+   "tokens": 15
+  },
+  {
+   "index": 16,
+   "file": "black.py",
+   "qname": "TargetVersion",
+   "kind": "class",
+   "text": "class TargetVersion(Enum):\n    PY27 = 2\n    PY33 = 3\n    PY34 = 4\n    PY35 = 5\n    PY36 = 6\n    PY37 = 7\n    PY38 = 8\n\n    def is_python2(self) -> bool:\n        return self is TargetVersion.PY27",
+   "tokens": 49
+  },
+  {
+   "index": 17,
+   "file": "black.py",
+   "qname": "TargetVersion.is_python2",
+   "kind": "method",
+   "text": "    def is_python2(self) -> bool:",
+   "tokens": 9
+  },
+  {
+   "index": 18,
+   "file": "black.py",
+   "qname": "PY36_VERSIONS",
+   "kind": "var",
+   "text": "PY36_VERSIONS = {TargetVersion.PY36, TargetVersion.PY37, TargetVersion.PY38}",
+   "tokens": 19
+  },
+  {
+   "index": 19,
+   "file": "black.py",
+   "qname": "lib2to3_parse",
+   "kind": "func",
+   "text": "def lib2to3_parse(src_txt: str, target_versions: Iterable[TargetVersion] = ()) -> Node:",
+   "tokens": 22
+  },
+  {
+   "index": 20,
+   "file": "black.py",
+   "qname": "Visitor",
+   "kind": "class",
+   "text": "class Visitor(Generic[T]):\n    \"\"\"Basic lib2to3 visitor that yields things of type `T` on `visit()`.\"\"\"\n\n    def visit(self, node: LN) -> Iterator[T]:\n        \"\"\"Main method to visit `node` and its children.\n\n        It tries to find a `visit_*()` method for the given `node.type`, like\n        `visit_simple_stmt` for Node objects or `visit_INDENT` for Leaf objects.\n        If no dedicated `visit_*()` method is found, chooses `visit_default()`\n        instead.\n\n        Then yields objects of type `T` from the selected visitor.\n        \"\"\"\n        if node.type < 256:\n            name = token.tok_name[node.type]\n        else:\n            name = type_repr(node.type)\n        yield from getattr(self, f\"visit_{name}\", self.visit_default)(node)\n\n    def visit_default(self, node: LN) -> Iterator[T]:\n        \"\"\"Default `visit_*()` implementation. Recurses to children of `node`.\"\"\"\n        if isinstance(node, Node):\n            for child in node.children:\n                yield from self.visit(child)",
+   "tokens": 251
+  },
+  {
+   "index": 21,
+   "file": "black.py",
+   "qname": "STARS",
+   "kind": "var",
+   "text": "STARS = {token.STAR, token.DOUBLESTAR}",
+   "tokens": 10
+  },
+  {
+   "index": 22,
+   "file": "black.py",
+   "qname": "COMMA_PRIORITY",
+   "kind": "var",
+   "text": "COMMA_PRIORITY = 18",
+   "tokens": 5
+  },
+  {
+   "index": 23,
+   "file": "black.py",
+   "qname": "TERNARY_PRIORITY",
+   "kind": "var",
+   "text": "TERNARY_PRIORITY = 16",
+   "tokens": 6
+  },
+  {
+   "index": 24,
+   "file": "black.py",
+   "qname": "LOGIC_PRIORITY",
+   "kind": "var",
+   "text": "LOGIC_PRIORITY = 14",
+   "tokens": 5
+  },
+  {
+   "index": 25,
+   "file": "black.py",
+   "qname": "STRING_PRIORITY",
+   "kind": "var",
+   "text": "STRING_PRIORITY = 12",
+   "tokens": 5
+  },
+  {
+   "index": 26,
+   "file": "black.py",
+   "qname": "COMPARATOR_PRIORITY",
+   "kind": "var",
+   "text": "COMPARATOR_PRIORITY = 10",
+   "tokens": 6
+  },
+  {
+   "index": 27,
+   "file": "black.py",
+   "qname": "IMPLICIT_TUPLE",
+   "kind": "var",
+   "text": "IMPLICIT_TUPLE = {syms.testlist, syms.testlist_star_expr, syms.exprlist}",
+   "tokens": 18
+  },
+  {
+   "index": 28,
+   "file": "black.py",
+   "qname": "ALWAYS_NO_SPACE",
+   "kind": "var",
+   "text": "ALWAYS_NO_SPACE = CLOSING_BRACKETS | {token.COMMA, STANDALONE_COMMENT}",
+   "tokens": 18
+  },
+  {
+   "index": 29,
+   "file": "black.py",
+   "qname": "whitespace",
+   "kind": "func",
+   "text": "def whitespace(leaf: Leaf, *, complex_subscript: bool) -> str:  # noqa: C901",
+   "tokens": 19
+  },
+  {
+   "index": 30,
+   "file": "black.py",
+   "qname": "FMT_OFF",
+   "kind": "var",
+   "text": "FMT_OFF = {\"# fmt: off\", \"# fmt:off\", \"# yapf: disable\"}",
+   "tokens": 14
+  },
+  {
+   "index": 31,
+   "file": "black.py",
+   "qname": "FMT_ON",
+   "kind": "var",
+   "text": "FMT_ON = {\"# fmt: on\", \"# fmt:on\", \"# yapf: enable\"}",
+   "tokens": 13
+  },
+  {
+   "index": 32,
+   "file": "black.py",
+   "qname": "generate_comments",
+   "kind": "func",
+   "text": "def generate_comments(leaf: LN) -> Iterator[Leaf]:",
+   "tokens": 13
+  },
+  {
+   "index": 33,
+   "file": "black.py",
+   "qname": "ProtoComment",
+   "kind": "class",
+   "text": "@dataclass\nclass ProtoComment:\n    \"\"\"Describes a piece of syntax that is a comment.\n\n    It's not a :class:`blib2to3.pytree.Leaf` so that:\n\n    * it can be cached (`Leaf` objects should not be reused more than once as\n      they store their lineno, column, prefix, and parent information);\n    * `newlines` and `consumed` fields are kept separate from the `value`. This\n      simplifies handling of special marker comments like ``# fmt: off/on``.\n    \"\"\"\n\n    type: int  # token.COMMENT or STANDALONE_COMMENT\n    value: str  # content of the comment\n    newlines: int  # how many newlines before the comment\n    consumed: int  # how many characters of the original leaf's prefix did we consume",
+   "tokens": 174
+  },
+  {
+   "index": 34,
+   "file": "black.py",
+   "qname": "make_comment",
+   "kind": "func",
+   "text": "def make_comment(content: str) -> str:",
+   "tokens": 10
+  },
+  {
+   "index": 35,
+   "file": "black.py",
+   "qname": "list_comments",
+   "kind": "func",
+   "text": "@lru_cache(maxsize=4096)\ndef list_comments(prefix: str, *, is_endmarker: bool) -> List[ProtoComment]:",
+   "tokens": 26
+  },
+  {
+   "index": 36,
+   "file": "black.py",
+   "qname": "normalize_prefix",
+   "kind": "func",
+   "text": "def normalize_prefix(leaf: Leaf, *, inside_brackets: bool) -> None:",
+   "tokens": 17
+  },
+  {
+   "index": 37,
+   "file": "black.py",
+   "qname": "format_float_or_int_string",
+   "kind": "func",
+   "text": "def format_float_or_int_string(text: str) -> str:",
+   "tokens": 13
+  },
+  {
+   "index": 38,
+   "file": "black.py",
+   "qname": "find_project_root",
+   "kind": "func",
+   "text": "@lru_cache()\ndef find_project_root(srcs: Iterable[str]) -> Path:",
+   "tokens": 16
+  },
+  {
+   "index": 39,
+   "file": "black.py",
+   "qname": "Report.done",
+   "kind": "method",
+   "text": "    def done(self, src: Path, changed: Changed) -> None:",
+   "tokens": 14
+  },
+  {
+   "index": 40,
+   "file": "black.py",
+   "qname": "parse_ast",
+   "kind": "func",
+   "text": "def parse_ast(src: str) -> Union[ast3.AST, ast27.AST]:",
+   "tokens": 14
+  },
+  {
+   "index": 41,
+   "file": "black.py",
+   "qname": "diff",
+   "kind": "func",
+   "text": "def diff(a: str, b: str, a_name: str, b_name: str) -> str:",
+   "tokens": 15
+  },
+  {
+   "index": 42,
+   "file": "black.py",
+   "qname": "sub_twice",
+   "kind": "func",
+   "text": "def sub_twice(regex: Pattern[str], replacement: str, original: str) -> str:",
+   "tokens": 19
+  },
+  {
+   "index": 43,
+   "file": "black.py",
+   "qname": "re_compile_maybe_verbose",
+   "kind": "func",
+   "text": "def re_compile_maybe_verbose(regex: str) -> Pattern[str]:",
+   "tokens": 15
+  },
+  {
+   "index": 44,
+   "file": "black.py",
+   "qname": "enumerate_reversed",
+   "kind": "func",
+   "text": "def enumerate_reversed(sequence: Sequence[T]) -> Iterator[Tuple[Index, T]]:",
+   "tokens": 19
+  },
+  {
+   "index": 45,
+   "file": "black.py",
+   "qname": "get_cache_info",
+   "kind": "func",
+   "text": "def get_cache_info(path: Path) -> CacheInfo:",
+   "tokens": 11
+  },
+  {
+   "index": 46,
+   "file": "black.py",
+   "qname": "filter_cached",
+   "kind": "func",
+   "text": "def filter_cached(cache: Cache, sources: Iterable[Path]) -> Tuple[Set[Path], Set[Path]]:",
+   "tokens": 22
+  },
+  {
+   "index": 47,
+   "file": "blackd.py",
+   "qname": "_stop_signal",
+   "kind": "var",
+   "text": "_stop_signal = asyncio.Event()",
+   "tokens": 8
+  },
+  {
+   "index": 48,
+   "file": "blackd.py",
+   "qname": "PYTHON_VARIANT_HEADER",
+   "kind": "var",
+   "text": "PYTHON_VARIANT_HEADER = \"X-Python-Variant\"",
+   "tokens": 11
+  },
+  {
+   "index": 49,
+   "file": "blackd.py",
+   "qname": "InvalidVariantHeader",
+   "kind": "class",
+   "text": "class InvalidVariantHeader(Exception):\n    pass",
+   "tokens": 12
+  },
+  {
+   "index": 50,
+   "file": "blib2to3/pgen2/driver.py",
+   "qname": "Driver._partially_consume_prefix",
+   "kind": "method",
+   "text": "    def _partially_consume_prefix(self, prefix, column):",
+   "tokens": 14
+  },
+  {
+   "index": 51,
+   "file": "blib2to3/pgen2/driver.py",
+   "qname": "_generate_pickle_name",
+   "kind": "func",
+   "text": "def _generate_pickle_name(gt, cache_dir=None):",
+   "tokens": 12
+  },
+  {
+   "index": 52,
+   "file": "blib2to3/pgen2/driver.py",
+   "qname": "load_packaged_grammar",
+   "kind": "func",
+   "text": "def load_packaged_grammar(package, grammar_source, cache_dir=None):",
+   "tokens": 17
+  },
+  {
+   "index": 53,
+   "file": "blib2to3/pgen2/grammar.pyi",
+   "qname": "Grammar",
+   "kind": "class",
+   "text": "class Grammar:\n    symbol2number: Dict[Text, int]\n    number2symbol: Dict[int, Text]\n    states: List[_DFA]\n    dfas: Dict[int, _DFAS]\n    labels: List[_Label]\n    keywords: Dict[Text, int]\n    tokens: Dict[int, int]\n    symbol2label: Dict[Text, int]\n    start: int\n    async_keywords: bool\n    def __init__(self) -> None: ...\n    def dump(self, filename: _Path) -> None: ...\n    def load(self, filename: _Path) -> None: ...\n    def copy(self: _P) -> _P: ...\n    def report(self) -> None: ...",
+   "tokens": 123
+  },
+  {
+   "index": 54,
+   "file": "blib2to3/pgen2/token.py",
+   "qname": "AWAIT",
+   "kind": "var",
+   "text": "AWAIT = 56",
+   "tokens": 3
+  },
+  {
+   "index": 55,
+   "file": "blib2to3/pgen2/token.py",
+   "qname": "ASYNC",
+   "kind": "var",
+   "text": "ASYNC = 57",
+   "tokens": 3
+  },
+  {
+   "index": 56,
+   "file": "blib2to3/pgen2/token.py",
+   "qname": "ERRORTOKEN",
+   "kind": "var",
+   "text": "ERRORTOKEN = 58",
+   "tokens": 4
+  },
+  {
+   "index": 57,
+   "file": "blib2to3/pgen2/token.py",
+   "qname": "N_TOKENS",
+   "kind": "var",
+   "text": "N_TOKENS = 59",
+   "tokens": 4
+  },
+  {
+   "index": 58,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "_combinations",
+   "kind": "func",
+   "text": "def _combinations(*l):",
+   "tokens": 6
+  },
+  {
+   "index": 59,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "Name",
+   "kind": "var",
+   "text": "Name = r'\\w+'  # this is invalid but it's fine because Name comes after Number in all groups",
+   "tokens": 23
+  },
+  {
+   "index": 60,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "_litprefix",
+   "kind": "var",
+   "text": "_litprefix = r\"(?:[uUrRbBfF]|[rR][fFbB]|[fFbBuU][rR])?\"",
+   "tokens": 14
+  },
+  {
+   "index": 61,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "single3prog",
+   "kind": "var",
+   "text": "single3prog = re.compile(Single3)",
+   "tokens": 9
+  },
+  {
+   "index": 62,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "double3prog",
+   "kind": "var",
+   "text": "double3prog = re.compile(Double3)",
+   "tokens": 9
+  },
+  {
+   "index": 63,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "_strprefixes",
+   "kind": "var",
+   "text": "_strprefixes = (\n    _combinations('r', 'R', 'f', 'F') |\n    _combinations('r', 'R', 'b', 'B') |\n    {'u', 'U', 'ur', 'uR', 'Ur', 'UR'}\n)",
+   "tokens": 35
+  },
+  {
+   "index": 64,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "triple_quoted",
+   "kind": "var",
+   "text": "triple_quoted = (\n    {\"'''\", '\"\"\"'} |\n    {f\"{prefix}'''\" for prefix in _strprefixes} |\n    {f'{prefix}\"\"\"' for prefix in _strprefixes}\n)",
+   "tokens": 35
+  },
+  {
+   "index": 65,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "single_quoted",
+   "kind": "var",
+   "text": "single_quoted = (\n    {\"'\", '\"'} |\n    {f\"{prefix}'\" for prefix in _strprefixes} |\n    {f'{prefix}\"' for prefix in _strprefixes}\n)",
+   "tokens": 33
+  },
+  {
+   "index": 66,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "generate_tokens",
+   "kind": "func",
+   "text": "def generate_tokens(readline, grammar=None):",
+   "tokens": 11
+  },
+  {
+   "index": 67,
+   "file": "blib2to3/pgen2/tokenize.pyi",
+   "qname": "generate_tokens",
+   "kind": "func",
+   "text": "def generate_tokens(\n    readline: Callable[[], Text],\n    grammar: Optional[Grammar] = ...\n) -> Iterator[_TokenInfo]:",
+   "tokens": 30
+  },
+  {
+   "index": 68,
+   "file": "blib2to3/pygram.pyi",
+   "qname": "initialize",
+   "kind": "func",
+   "text": "def initialize(cache_dir: Union[str, os.PathLike, None]) -> None:",
+   "tokens": 17
+  },
+  {
+   "index": 69,
+   "file": "blib2to3/pytree.pyi",
+   "qname": "Leaf",
+   "kind": "class",
+   "text": "class Leaf(Base):\n    lineno: int\n    column: int\n    value: Text\n    fixers_applied: List[Any]\n    def __init__(self, type: int, value: Text, context: Optional[_Context] = ..., prefix: Optional[Text] = ..., fixers_applied: List[Any] = ...) -> None: ...\n    # bolted on attributes by Black\n    bracket_depth: int\n    opening_bracket: Leaf",
+   "tokens": 85
+  },
+  {
+   "index": 70,
+   "file": "docs/conf.py",
+   "qname": "make_filename",
+   "kind": "func",
+   "text": "def make_filename(line):",
+   "tokens": 6
+  },
+  {
+   "index": 71,
+   "file": "docs/conf.py",
+   "qname": "project",
+   "kind": "var",
+   "text": "project = \"Black\"",
+   "tokens": 5
+  },
+  {
+   "index": 72,
+   "file": "docs/conf.py",
+   "qname": "copyright",
+   "kind": "var",
+   "text": "copyright = \"2018, Łukasz Langa and contributors to Black\"",
+   "tokens": 15
+  },
+  {
+   "index": 73,
+   "file": "docs/conf.py",
+   "qname": "author",
+   "kind": "var",
+   "text": "author = \"Łukasz Langa and contributors to Black\"",
+   "tokens": 13
+  },
+  {
+   "index": 74,
+   "file": "docs/conf.py",
+   "qname": "extensions",
+   "kind": "var",
+   "text": "extensions = [\"sphinx.ext.autodoc\", \"sphinx.ext.intersphinx\", \"sphinx.ext.napoleon\"]",
+   "tokens": 21
+  },
+  {
+   "index": 75,
+   "file": "docs/conf.py",
+   "qname": "templates_path",
+   "kind": "var",
+   "text": "templates_path = [\"_templates\"]",
+   "tokens": 8
+  },
+  {
+   "index": 76,
+   "file": "docs/conf.py",
+   "qname": "source_parsers",
+   "kind": "var",
+   "text": "source_parsers = {\".md\": CommonMarkParser}",
+   "tokens": 11
+  },
+  {
+   "index": 77,
+   "file": "docs/conf.py",
+   "qname": "source_suffix",
+   "kind": "var",
+   "text": "source_suffix = [\".rst\", \".md\"]",
+   "tokens": 8
+  },
+  {
+   "index": 78,
+   "file": "docs/conf.py",
+   "qname": "master_doc",
+   "kind": "var",
+   "text": "master_doc = \"index\"",
+   "tokens": 5
+  },
+  {
+   "index": 79,
+   "file": "docs/conf.py",
+   "qname": "language",
+   "kind": "var",
+   "text": "language = None",
+   "tokens": 4
+  },
+  {
+   "index": 80,
+   "file": "docs/conf.py",
+   "qname": "exclude_patterns",
+   "kind": "var",
+   "text": "exclude_patterns = [\"_build\", \"Thumbs.db\", \".DS_Store\"]",
+   "tokens": 14
+  },
+  {
+   "index": 81,
+   "file": "docs/conf.py",
+   "qname": "pygments_style",
+   "kind": "var",
+   "text": "pygments_style = \"sphinx\"",
+   "tokens": 7
+  },
+  {
+   "index": 82,
+   "file": "docs/conf.py",
+   "qname": "html_theme",
+   "kind": "var",
+   "text": "html_theme = \"alabaster\"",
+   "tokens": 6
+  },
+  {
+   "index": 83,
+   "file": "docs/conf.py",
+   "qname": "html_sidebars",
+   "kind": "var",
+   "text": "html_sidebars = {\n    \"**\": [\n        \"about.html\",\n        \"navigation.html\",\n        \"relations.html\",\n        \"sourcelink.html\",\n        \"searchbox.html\",\n    ]\n}",
+   "tokens": 42
+  },
+  {
+   "index": 84,
+   "file": "docs/conf.py",
+   "qname": "html_static_path",
+   "kind": "var",
+   "text": "html_static_path = [\"_static\"]",
+   "tokens": 8
+  },
+  {
+   "index": 85,
+   "file": "docs/conf.py",
+   "qname": "htmlhelp_basename",
+   "kind": "var",
+   "text": "htmlhelp_basename = \"blackdoc\"",
+   "tokens": 8
+  },
+  {
+   "index": 86,
+   "file": "docs/conf.py",
+   "qname": "latex_elements",
+   "kind": "var",
+   "text": "latex_elements = {\n    # The paper size ('letterpaper' or 'a4paper').\n    #\n    # 'papersize': 'letterpaper',\n    # The font size ('10pt', '11pt' or '12pt').\n    #\n    # 'pointsize': '10pt',\n    # Additional stuff for the LaTeX preamble.\n    #\n    # 'preamble': '',\n    # Latex figure (float) alignment\n    #\n    # 'figure_align': 'htbp',\n}",
+   "tokens": 85
+  },
+  {
+   "index": 87,
+   "file": "docs/conf.py",
+   "qname": "latex_documents",
+   "kind": "var",
+   "text": "latex_documents = [\n    (\n        master_doc,\n        \"black.tex\",\n        \"Documentation for Black\",\n        \"Łukasz Langa and contributors to Black\",\n        \"manual\",\n    )\n]",
+   "tokens": 45
+  },
+  {
+   "index": 88,
+   "file": "docs/conf.py",
+   "qname": "man_pages",
+   "kind": "var",
+   "text": "man_pages = [(master_doc, \"black\", \"Documentation for Black\", [author], 1)]",
+   "tokens": 19
+  },
+  {
+   "index": 89,
+   "file": "docs/conf.py",
+   "qname": "texinfo_documents",
+   "kind": "var",
+   "text": "texinfo_documents = [\n    (\n        master_doc,\n        \"Black\",\n        \"Documentation for Black\",\n        author,\n        \"Black\",\n        \"The uncompromising Python code formatter\",\n        \"Miscellaneous\",\n    )\n]",
+   "tokens": 55
+  },
+  {
+   "index": 90,
+   "file": "docs/conf.py",
+   "qname": "epub_title",
+   "kind": "var",
+   "text": "epub_title = project",
+   "tokens": 5
+  },
+  {
+   "index": 91,
+   "file": "docs/conf.py",
+   "qname": "epub_author",
+   "kind": "var",
+   "text": "epub_author = author",
+   "tokens": 5
+  },
+  {
+   "index": 92,
+   "file": "docs/conf.py",
+   "qname": "epub_publisher",
+   "kind": "var",
+   "text": "epub_publisher = author",
+   "tokens": 6
+  },
+  {
+   "index": 93,
+   "file": "docs/conf.py",
+   "qname": "epub_copyright",
+   "kind": "var",
+   "text": "epub_copyright = copyright",
+   "tokens": 7
+  },
+  {
+   "index": 94,
+   "file": "docs/conf.py",
+   "qname": "epub_exclude_files",
+   "kind": "var",
+   "text": "epub_exclude_files = [\"search.html\"]",
+   "tokens": 9
+  },
+  {
+   "index": 95,
+   "file": "docs/conf.py",
+   "qname": "autodoc_member_order",
+   "kind": "var",
+   "text": "autodoc_member_order = \"bysource\"",
+   "tokens": 9
+  },
+  {
+   "index": 96,
+   "file": "docs/conf.py",
+   "qname": "intersphinx_mapping",
+   "kind": "var",
+   "text": "intersphinx_mapping = {\"https://docs.python.org/3/\": None}",
+   "tokens": 15
+  },
+  {
+   "index": 97,
+   "file": "setup.py",
+   "qname": "get_long_description",
+   "kind": "func",
+   "text": "def get_long_description() -> str:",
+   "tokens": 9
+  },
+  {
+   "index": 98,
+   "file": "setup.py",
+   "qname": "get_version",
+   "kind": "func",
+   "text": "def get_version() -> str:",
+   "tokens": 7
+  },
+  {
+   "index": 99,
+   "file": "black.py",
+   "qname": "CACHE_DIR",
+   "kind": "var",
+   "text": "CACHE_DIR = Path(user_cache_dir(\"black\", version=__version__))",
+   "tokens": 16
+  },
+  {
+   "index": 100,
+   "file": "black.py",
+   "qname": "Feature",
+   "kind": "class",
+   "text": "class Feature(Enum):\n    # All string literals are unicode\n    UNICODE_LITERALS = 1\n    F_STRINGS = 2\n    NUMERIC_UNDERSCORES = 3\n    TRAILING_COMMA_IN_CALL = 4\n    TRAILING_COMMA_IN_DEF = 5\n    # The following two feature-flags are mutually exclusive, and exactly one should be\n    # set for every version of python.\n    ASYNC_IDENTIFIERS = 6\n    ASYNC_KEYWORDS = 7",
+   "tokens": 92
+  },
+  {
+   "index": 101,
+   "file": "black.py",
+   "qname": "supports_feature",
+   "kind": "func",
+   "text": "def supports_feature(target_versions: Set[TargetVersion], feature: Feature) -> bool:",
+   "tokens": 21
+  },
+  {
+   "index": 102,
+   "file": "black.py",
+   "qname": "FileMode",
+   "kind": "class",
+   "text": "@dataclass\nclass FileMode:\n    target_versions: Set[TargetVersion] = Factory(set)\n    line_length: int = DEFAULT_LINE_LENGTH\n    string_normalization: bool = True\n    is_pyi: bool = False\n\n    def get_cache_key(self) -> str:\n        if self.target_versions:\n            version_str = \",\".join(\n                str(version.value)\n                for version in sorted(self.target_versions, key=lambda v: v.value)\n            )\n        else:\n            version_str = \"-\"\n        parts = [\n            version_str,\n            str(self.line_length),\n            str(int(self.string_normalization)),\n            str(int(self.is_pyi)),\n        ]\n        return \".\".join(parts)",
+   "tokens": 168
+  },
+  {
+   "index": 103,
+   "file": "black.py",
+   "qname": "format_file_in_place",
+   "kind": "func",
+   "text": "def format_file_in_place(\n    src: Path,\n    fast: bool,\n    mode: FileMode,\n    write_back: WriteBack = WriteBack.NO,\n    lock: Any = None,  # multiprocessing.Manager().Lock() is some crazy proxy\n) -> bool:",
+   "tokens": 52
+  },
+  {
+   "index": 104,
+   "file": "black.py",
+   "qname": "format_str",
+   "kind": "func",
+   "text": "def format_str(src_contents: str, *, mode: FileMode) -> FileContent:",
+   "tokens": 17
+  },
+  {
+   "index": 105,
+   "file": "black.py",
+   "qname": "assert_stable",
+   "kind": "func",
+   "text": "def assert_stable(src: str, dst: str, mode: FileMode) -> None:",
+   "tokens": 16
+  },
+  {
+   "index": 106,
+   "file": "black.py",
+   "qname": "FileMode.get_cache_key",
+   "kind": "method",
+   "text": "    def get_cache_key(self) -> str:",
+   "tokens": 9
+  },
+  {
+   "index": 107,
+   "file": "black.py",
+   "qname": "read_pyproject_toml",
+   "kind": "func",
+   "text": "def read_pyproject_toml(\n    ctx: click.Context, param: click.Parameter, value: Union[str, int, bool, None]\n) -> Optional[str]:",
+   "tokens": 32
+  },
+  {
+   "index": 108,
+   "file": "black.py",
+   "qname": "main",
+   "kind": "func",
+   "text": "@click.command(context_settings=dict(help_option_names=[\"-h\", \"--help\"]))\n@click.option(\"-c\", \"--code\", type=str, help=\"Format the code passed in as a string.\")\n@click.option(\n    \"-l\",\n    \"--line-length\",\n    type=int,\n    default=DEFAULT_LINE_LENGTH,\n    help=\"How many characters per line to allow.\",\n    show_default=True,\n)\n@click.option(\n    \"-t\",\n    \"--target-version\",\n    type=click.Choice([v.name.lower() for v in TargetVersion]),\n    callback=lambda c, p, v: [TargetVersion[val.upper()] for val in v],\n    multiple=True,\n    help=(\n        \"Python versions that should be supported by Black's output. [default: \"\n        \"per-file auto-detection]\"\n    ),\n)\n@click.option(\n    \"--py36\",\n    is_flag=True,\n    help=(\n        \"Allow using Python 3.6-only syntax on all input files.  This will put \"\n        \"trailing commas in function signatures and calls also after *args and \"\n        \"**kwargs. Deprecated; use --target-version instead. \"\n        \"[default: per-file auto-detection]\"\n    ),\n)\n@click.option(\n    \"--pyi\",\n    is_flag=True,\n    help=(\n        \"Format all input files like typing stubs regardless of file extension \"\n        \"(useful when piping source on standard input).\"\n    ),\n)\n@click.option(\n    \"-S\",\n    \"--skip-string-normalization\",\n    is_flag=True,\n    help=\"Don't normalize string quotes or prefixes.\",\n)\n@click.option(\n    \"--check\",\n    is_flag=True,\n    help=(\n        \"Don't write the files back, just return the status.  Return code 0 \"\n        \"means nothing would change.  Return code 1 means some files would be \"\n        \"reformatted.  Return code 123 means there was an internal error.\"\n    ),\n)\n@click.option(\n    \"--diff\",\n    is_flag=True,\n    help=\"Don't write the files back, just output a diff for each file on stdout.\",\n)\n@click.option(\n    \"--fast/--safe\",\n    is_flag=True,\n    help=\"If --fast given, skip temporary sanity checks. [default: --safe]\",\n)\n@click.option(\n    \"--include\",\n    type=str,\n    default=DEFAULT_INCLUDES,\n    help=(\n        \"A regular expression that matches files and directories that should be \"\n        \"included on recursive searches.  An empty value means all files are \"\n        \"included regardless of the name.  Use forward slashes for directories on \"\n        \"all platforms (Windows, too).  Exclusions are calculated first, inclusions \"\n        \"later.\"\n    ),\n    show_default=True,\n)\n@click.option(\n    \"--exclude\",\n    type=str,\n    default=DEFAULT_EXCLUDES,\n    help=(\n        \"A regular expression that matches files and directories that should be \"\n        \"excluded on recursive searches.  An empty value means no paths are excluded. \"\n        \"Use forward slashes for directories on all platforms (Windows, too).  \"\n        \"Exclusions are calculated first, inclusions later.\"\n    ),\n    show_default=True,\n)\n@click.option(\n    \"-q\",\n    \"--quiet\",\n    is_flag=True,\n    help=(\n        \"Don't emit non-error messages to stderr. Errors are still emitted, \"\n        \"silence those with 2>/dev/null.\"\n    ),\n)\n@click.option(\n    \"-v\",\n    \"--verbose\",\n    is_flag=True,\n    help=(\n        \"Also emit messages to stderr about files that were not changed or were \"\n        \"ignored due to --exclude=.\"\n    ),\n)\n@click.version_option(version=__version__)\n@click.argument(\n    \"src\",\n    nargs=-1,\n    type=click.Path(\n        exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=True\n    ),\n    is_eager=True,\n)\n@click.option(\n    \"--config\",\n    type=click.Path(\n        exists=False, file_okay=True, dir_okay=False, readable=True, allow_dash=False\n    ),\n    is_eager=True,\n    callback=read_pyproject_toml,\n    help=\"Read configuration from PATH.\",\n)\n@click.pass_context\ndef main(\n    ctx: click.Context,\n    code: Optional[str],\n    line_length: int,\n    target_version: List[TargetVersion],\n    check: bool,\n    diff: bool,\n    fast: bool,\n    pyi: bool,\n    py36: bool,\n    skip_string_normalization: bool,\n    quiet: bool,\n    verbose: bool,\n    include: str,\n    exclude: str,\n    src: Tuple[str],\n    config: Optional[str],\n) -> None:",
+   "tokens": 1014
+  },
+  {
+   "index": 109,
+   "file": "black.py",
+   "qname": "reformat_one",
+   "kind": "func",
+   "text": "def reformat_one(\n    src: Path, fast: bool, write_back: WriteBack, mode: FileMode, report: \"Report\"\n) -> None:",
+   "tokens": 28
+  },
+  {
+   "index": 110,
+   "file": "black.py",
+   "qname": "reformat_many",
+   "kind": "func",
+   "text": "def reformat_many(\n    sources: Set[Path],\n    fast: bool,\n    write_back: WriteBack,\n    mode: FileMode,\n    report: \"Report\",\n) -> None:",
+   "tokens": 35
+  },
+  {
+   "index": 111,
+   "file": "black.py",
+   "qname": "schedule_formatting",
+   "kind": "func",
+   "text": "async def schedule_formatting(\n    sources: Set[Path],\n    fast: bool,\n    write_back: WriteBack,\n    mode: FileMode,\n    report: \"Report\",\n    loop: BaseEventLoop,\n    executor: Executor,\n) -> None:",
+   "tokens": 50
+  },
+  {
+   "index": 112,
+   "file": "black.py",
+   "qname": "format_stdin_to_stdout",
+   "kind": "func",
+   "text": "def format_stdin_to_stdout(\n    fast: bool, *, write_back: WriteBack = WriteBack.NO, mode: FileMode\n) -> bool:",
+   "tokens": 28
+  },
+  {
+   "index": 113,
+   "file": "black.py",
+   "qname": "format_file_contents",
+   "kind": "func",
+   "text": "def format_file_contents(\n    src_contents: str, *, fast: bool, mode: FileMode\n) -> FileContent:",
+   "tokens": 24
+  },
+  {
+   "index": 114,
+   "file": "black.py",
+   "qname": "decode_bytes",
+   "kind": "func",
+   "text": "def decode_bytes(src: bytes) -> Tuple[FileContent, Encoding, NewLine]:",
+   "tokens": 18
+  },
+  {
+   "index": 115,
+   "file": "black.py",
+   "qname": "get_grammars",
+   "kind": "func",
+   "text": "def get_grammars(target_versions: Set[TargetVersion]) -> List[Grammar]:",
+   "tokens": 18
+  },
+  {
+   "index": 116,
+   "file": "black.py",
+   "qname": "Visitor.visit",
+   "kind": "method",
+   "text": "    def visit(self, node: LN) -> Iterator[T]:",
+   "tokens": 12
+  },
+  {
+   "index": 117,
+   "file": "black.py",
+   "qname": "Visitor.visit_default",
+   "kind": "method",
+   "text": "    def visit_default(self, node: LN) -> Iterator[T]:",
+   "tokens": 14
+  },
+  {
+   "index": 118,
+   "file": "black.py",
+   "qname": "DebugVisitor",
+   "kind": "class",
+   "text": "@dataclass\nclass DebugVisitor(Visitor[T]):\n    tree_depth: int = 0\n\n    def visit_default(self, node: LN) -> Iterator[T]:\n        indent = \" \" * (2 * self.tree_depth)\n        if isinstance(node, Node):\n            _type = type_repr(node.type)\n            out(f\"{indent}{_type}\", fg=\"yellow\")\n            self.tree_depth += 1\n            for child in node.children:\n                yield from self.visit(child)\n\n            self.tree_depth -= 1\n            out(f\"{indent}/{_type}\", fg=\"yellow\", bold=False)\n        else:\n            _type = token.tok_name.get(node.type, str(node.type))\n            out(f\"{indent}{_type}\", fg=\"blue\", nl=False)\n            if node.prefix:\n                # We don't have to handle prefixes for `Node` objects since\n                # that delegates to the first child anyway.\n                out(f\" {node.prefix!r}\", fg=\"green\", bold=False, nl=False)\n            out(f\" {node.value!r}\", fg=\"blue\", bold=False)\n\n    @classmethod\n    def show(cls, code: Union[str, Leaf, Node]) -> None:\n        \"\"\"Pretty-print the lib2to3 AST of a given string of `code`.\n\n        Convenience method for debugging.\n        \"\"\"\n        v: DebugVisitor[None] = DebugVisitor()\n        if isinstance(code, str):\n            code = lib2to3_parse(code)\n        list(v.visit(code))",
+   "tokens": 322
+  },
+  {
+   "index": 119,
+   "file": "black.py",
+   "qname": "DebugVisitor.show",
+   "kind": "method",
+   "text": "    @classmethod\n    def show(cls, code: Union[str, Leaf, Node]) -> None:",
+   "tokens": 19
+  },
+  {
+   "index": 120,
+   "file": "black.py",
+   "qname": "BracketTracker",
+   "kind": "class",
+   "text": "@dataclass\nclass BracketTracker:\n    \"\"\"Keeps track of brackets on a line.\"\"\"\n\n    depth: int = 0\n    bracket_match: Dict[Tuple[Depth, NodeType], Leaf] = Factory(dict)\n    delimiters: Dict[LeafID, Priority] = Factory(dict)\n    previous: Optional[Leaf] = None\n    _for_loop_depths: List[int] = Factory(list)\n    _lambda_argument_depths: List[int] = Factory(list)\n\n    def mark(self, leaf: Leaf) -> None:\n        \"\"\"Mark `leaf` with bracket-related metadata. Keep track of delimiters.\n\n        All leaves receive an int `bracket_depth` field that stores how deep\n        within brackets a given leaf is. 0 means there are no enclosing brackets\n        that started on this line.\n\n        If a leaf is itself a closing bracket, it receives an `opening_bracket`\n        field that it forms a pair with. This is a one-directional link to\n        avoid reference cycles.\n\n        If a leaf is a delimiter (a token on which Black can split the line if\n        needed) and it's on depth 0, its `id()` is stored in the tracker's\n        `delimiters` field.\n        \"\"\"\n        if leaf.type == token.COMMENT:\n            return\n\n        self.maybe_decrement_after_for_loop_variable(leaf)\n        self.maybe_decrement_after_lambda_arguments(leaf)\n        if leaf.type in CLOSING_BRACKETS:\n            self.depth -= 1\n            opening_bracket = self.bracket_match.pop((self.depth, leaf.type))\n            leaf.opening_bracket = opening_bracket\n        leaf.bracket_depth = self.depth\n        if self.depth == 0:\n            delim = is_split_before_delimiter(leaf, self.previous)\n            if delim and self.previous is not None:\n                self.delimiters[id(self.previous)] = delim\n            else:\n                delim = is_split_after_delimiter(leaf, self.previous)\n                if delim:\n                    self.delimiters[id(leaf)] = delim\n        if leaf.type in OPENING_BRACKETS:\n            self.bracket_match[self.depth, BRACKET[leaf.type]] = leaf\n            self.depth += 1\n        self.previous = leaf\n        self.maybe_increment_lambda_arguments(leaf)\n        self.maybe_increment_for_loop_variable(leaf)\n\n    def any_open_brackets(self) -> bool:\n        \"\"\"Return True if there is an yet unmatched open bracket on the line.\"\"\"\n        return bool(self.bracket_match)\n\n    def max_delimiter_priority(self, exclude: Iterable[LeafID] = ()) -> int:\n        \"\"\"Return the highest priority of a delimiter found on the line.\n\n        Values are consistent with what `is_split_*_delimiter()` return.\n        Raises ValueError on no delimiters.\n        \"\"\"\n        return max(v for k, v in self.delimiters.items() if k not in exclude)\n\n    def delimiter_count_with_priority(self, priority: int = 0) -> int:\n        \"\"\"Return the number of delimiters with the given `priority`.\n\n        If no `priority` is passed, defaults to max priority on the line.\n        \"\"\"\n        if not self.delimiters:\n            return 0\n\n        priority = priority or self.max_delimiter_priority()\n        return sum(1 for p in self.delimiters.values() if p == priority)\n\n    def maybe_increment_for_loop_variable(self, leaf: Leaf) -> bool:\n        \"\"\"In a for loop, or comprehension, the variables are often unpacks.\n\n        To avoid splitting on the comma in this situation, increase the depth of\n        tokens between `for` and `in`.\n        \"\"\"\n        if leaf.type == token.NAME and leaf.value == \"for\":\n            self.depth += 1\n            self._for_loop_depths.append(self.depth)\n            return True\n\n        return False\n\n    def maybe_decrement_after_for_loop_variable(self, leaf: Leaf) -> bool:\n        \"\"\"See `maybe_increment_for_loop_variable` above for explanation.\"\"\"\n        if (\n            self._for_loop_depths\n            and self._for_loop_depths[-1] == self.depth\n            and leaf.type == token.NAME\n            and leaf.value == \"in\"\n        ):\n            self.depth -= 1\n            self._for_loop_depths.pop()\n            return True\n\n        return False\n\n    def maybe_increment_lambda_arguments(self, leaf: Leaf) -> bool:\n        \"\"\"In a lambda expression, there might be more than one argument.\n\n        To avoid splitting on the comma in this situation, increase the depth of\n        tokens between `lambda` and `:`.\n        \"\"\"\n        if leaf.type == token.NAME and leaf.value == \"lambda\":\n            self.depth += 1\n            self._lambda_argument_depths.append(self.depth)\n            return True\n\n        return False\n\n    def maybe_decrement_after_lambda_arguments(self, leaf: Leaf) -> bool:\n        \"\"\"See `maybe_increment_lambda_arguments` above for explanation.\"\"\"\n        if (\n            self._lambda_argument_depths\n            and self._lambda_argument_depths[-1] == self.depth\n            and leaf.type == token.COLON\n        ):\n            self.depth -= 1\n            self._lambda_argument_depths.pop()\n            return True\n\n        return False\n\n    def get_open_lsqb(self) -> Optional[Leaf]:\n        \"\"\"Return the most recent opening square bracket (if any).\"\"\"\n        return self.bracket_match.get((self.depth - 1, token.RSQB))",
+   "tokens": 1272
+  },
+  {
+   "index": 121,
+   "file": "black.py",
+   "qname": "BracketTracker.mark",
+   "kind": "method",
+   "text": "    def mark(self, leaf: Leaf) -> None:",
+   "tokens": 10
+  },
+  {
+   "index": 122,
+   "file": "black.py",
+   "qname": "BracketTracker.any_open_brackets",
+   "kind": "method",
+   "text": "    def any_open_brackets(self) -> bool:",
+   "tokens": 10
+  },
+  {
+   "index": 123,
+   "file": "black.py",
+   "qname": "BracketTracker.max_delimiter_priority",
+   "kind": "method",
+   "text": "    def max_delimiter_priority(self, exclude: Iterable[LeafID] = ()) -> int:",
+   "tokens": 19
+  },
+  {
+   "index": 124,
+   "file": "black.py",
+   "qname": "BracketTracker.delimiter_count_with_priority",
+   "kind": "method",
+   "text": "    def delimiter_count_with_priority(self, priority: int = 0) -> int:",
+   "tokens": 18
+  },
+  {
+   "index": 125,
+   "file": "black.py",
+   "qname": "BracketTracker.maybe_increment_for_loop_variable",
+   "kind": "method",
+   "text": "    def maybe_increment_for_loop_variable(self, leaf: Leaf) -> bool:",
+   "tokens": 17
+  },
+  {
+   "index": 126,
+   "file": "black.py",
+   "qname": "BracketTracker.maybe_decrement_after_for_loop_variable",
+   "kind": "method",
+   "text": "    def maybe_decrement_after_for_loop_variable(self, leaf: Leaf) -> bool:",
+   "tokens": 19
+  },
+  {
+   "index": 127,
+   "file": "black.py",
+   "qname": "BracketTracker.maybe_increment_lambda_arguments",
+   "kind": "method",
+   "text": "    def maybe_increment_lambda_arguments(self, leaf: Leaf) -> bool:",
+   "tokens": 17
+  },
+  {
+   "index": 128,
+   "file": "black.py",
+   "qname": "BracketTracker.maybe_decrement_after_lambda_arguments",
+   "kind": "method",
+   "text": "    def maybe_decrement_after_lambda_arguments(self, leaf: Leaf) -> bool:",
+   "tokens": 19
+  },
+  {
+   "index": 129,
+   "file": "black.py",
+   "qname": "BracketTracker.get_open_lsqb",
+   "kind": "method",
+   "text": "    def get_open_lsqb(self) -> Optional[Leaf]:",
+   "tokens": 12
+  },
+  {
+   "index": 130,
+   "file": "black.py",
+   "qname": "Line",
+   "kind": "class",
+   "text": "@dataclass\nclass Line:\n    \"\"\"Holds leaves and comments. Can be printed with `str(line)`.\"\"\"\n\n    depth: int = 0\n    leaves: List[Leaf] = Factory(list)\n    comments: Dict[LeafID, List[Leaf]] = Factory(dict)  # keys ordered like `leaves`\n    bracket_tracker: BracketTracker = Factory(BracketTracker)\n    inside_brackets: bool = False\n    should_explode: bool = False\n\n    def append(self, leaf: Leaf, preformatted: bool = False) -> None:\n        \"\"\"Add a new `leaf` to the end of the line.\n\n        Unless `preformatted` is True, the `leaf` will receive a new consistent\n        whitespace prefix and metadata applied by :class:`BracketTracker`.\n        Trailing commas are maybe removed, unpacked for loop variables are\n        demoted from being delimiters.\n\n        Inline comments are put aside.\n        \"\"\"\n        has_value = leaf.type in BRACKETS or bool(leaf.value.strip())\n        if not has_value:\n            return\n\n        if token.COLON == leaf.type and self.is_class_paren_empty:\n            del self.leaves[-2:]\n        if self.leaves and not preformatted:\n            # Note: at this point leaf.prefix should be empty except for\n            # imports, for which we only preserve newlines.\n            leaf.prefix += whitespace(\n                leaf, complex_subscript=self.is_complex_subscript(leaf)\n            )\n        if self.inside_brackets or not preformatted:\n            self.bracket_tracker.mark(leaf)\n            self.maybe_remove_trailing_comma(leaf)\n        if not self.append_comment(leaf):\n            self.leaves.append(leaf)\n\n    def append_safe(self, leaf: Leaf, preformatted: bool = False) -> None:\n        \"\"\"Like :func:`append()` but disallow invalid standalone comment structure.\n\n        Raises ValueError when any `leaf` is appended after a standalone comment\n        or when a standalone comment is not the first leaf on the line.\n        \"\"\"\n        if self.bracket_tracker.depth == 0:\n            if self.is_comment:\n                raise ValueError(\"cannot append to standalone comments\")\n\n            if self.leaves and leaf.type == STANDALONE_COMMENT:\n                raise ValueError(\n                    \"cannot append standalone comments to a populated line\"\n                )\n\n        self.append(leaf, preformatted=preformatted)\n\n    @property\n    def is_comment(self) -> bool:\n        \"\"\"Is this line a standalone comment?\"\"\"\n        return len(self.leaves) == 1 and self.leaves[0].type == STANDALONE_COMMENT\n\n    @property\n    def is_decorator(self) -> bool:\n        \"\"\"Is this line a decorator?\"\"\"\n        return bool(self) and self.leaves[0].type == token.AT\n\n    @property\n    def is_import(self) -> bool:\n        \"\"\"Is this an import line?\"\"\"\n        return bool(self) and is_import(self.leaves[0])\n\n    @property\n    def is_class(self) -> bool:\n        \"\"\"Is this line a class definition?\"\"\"\n        return (\n            bool(self)\n            and self.leaves[0].type == token.NAME\n            and self.leaves[0].value == \"class\"\n        )\n\n    @property\n    def is_stub_class(self) -> bool:\n        \"\"\"Is this line a class definition with a body consisting only of \"...\"?\"\"\"\n        return self.is_class and self.leaves[-3:] == [\n            Leaf(token.DOT, \".\") for _ in range(3)\n        ]\n\n    @property\n    def is_def(self) -> bool:\n        \"\"\"Is this a function definition? (Also returns True for async defs.)\"\"\"\n        try:\n            first_leaf = self.leaves[0]\n        except IndexError:\n            return False\n\n        try:\n            second_leaf: Optional[Leaf] = self.leaves[1]\n        except IndexError:\n            second_leaf = None\n        return (first_leaf.type == token.NAME and first_leaf.value == \"def\") or (\n            first_leaf.type == token.ASYNC\n            and second_leaf is not None\n            and second_leaf.type == token.NAME\n            and second_leaf.value == \"def\"\n        )\n\n    @property\n    def is_class_paren_empty(self) -> bool:\n        \"\"\"Is this a class with no base classes but using parentheses?\n\n        Those are unnecessary and should be removed.\n        \"\"\"\n        return (\n            bool(self)\n            and len(self.leaves) == 4\n            and self.is_class\n            and self.leaves[2].type == token.LPAR\n            and self.leaves[2].value == \"(\"\n            and self.leaves[3].type == token.RPAR\n            and self.leaves[3].value == \")\"\n        )\n\n    @property\n    def is_triple_quoted_string(self) -> bool:\n        \"\"\"Is the line a triple quoted string?\"\"\"\n        return (\n            bool(self)\n            and self.leaves[0].type == token.STRING\n            and self.leaves[0].value.startswith(('\"\"\"', \"'''\"))\n        )\n\n    def contains_standalone_comments(self, depth_limit: int = sys.maxsize) -> bool:\n        \"\"\"If so, needs to be split before emitting.\"\"\"\n        for leaf in self.leaves:\n            if leaf.type == STANDALONE_COMMENT:\n                if leaf.bracket_depth <= depth_limit:\n                    return True\n        return False\n\n    def contains_inner_type_comments(self) -> bool:\n        ignored_ids = set()\n        try:\n            last_leaf = self.leaves[-1]\n            ignored_ids.add(id(last_leaf))\n            if last_leaf.type == token.COMMA:\n                # When trailing commas are inserted by Black for consistency, comments\n                # after the previous last element are not moved (they don't have to,\n                # rendering will still be correct).  So we ignore trailing commas.\n                last_leaf = self.leaves[-2]\n                ignored_ids.add(id(last_leaf))\n        except IndexError:\n            return False\n\n        for leaf_id, comments in self.comments.items():\n            if leaf_id in ignored_ids:\n                continue\n\n            for comment in comments:\n                if is_type_comment(comment):\n                    return True\n\n        return False\n\n    def contains_multiline_strings(self) -> bool:\n        for leaf in self.leaves:\n            if is_multiline_string(leaf):\n                return True\n\n        return False\n\n    def maybe_remove_trailing_comma(self, closing: Leaf) -> bool:\n        \"\"\"Remove trailing comma if there is one and it's safe.\"\"\"\n        if not (\n            self.leaves\n            and self.leaves[-1].type == token.COMMA\n            and closing.type in CLOSING_BRACKETS\n        ):\n            return False\n\n        if closing.type == token.RBRACE:\n            self.remove_trailing_comma()\n            return True\n\n        if closing.type == token.RSQB:\n            comma = self.leaves[-1]\n            if comma.parent and comma.parent.type == syms.listmaker:\n                self.remove_trailing_comma()\n                return True\n\n        # For parens let's check if it's safe to remove the comma.\n        # Imports are always safe.\n        if self.is_import:\n            self.remove_trailing_comma()\n            return True\n\n        # Otherwise, if the trailing one is the only one, we might mistakenly\n        # change a tuple into a different type by removing the comma.\n        depth = closing.bracket_depth + 1\n        commas = 0\n        opening = closing.opening_bracket\n        for _opening_index, leaf in enumerate(self.leaves):\n            if leaf is opening:\n                break\n\n        else:\n            return False\n\n        for leaf in self.leaves[_opening_index + 1 :]:\n            if leaf is closing:\n                break\n\n            bracket_depth = leaf.bracket_depth\n            if bracket_depth == depth and leaf.type == token.COMMA:\n                commas += 1\n                if leaf.parent and leaf.parent.type == syms.arglist:\n                    commas += 1\n                    break\n\n        if commas > 1:\n            self.remove_trailing_comma()\n            return True\n\n        return False\n\n    def append_comment(self, comment: Leaf) -> bool:\n        \"\"\"Add an inline or standalone comment to the line.\"\"\"\n        if (\n            comment.type == STANDALONE_COMMENT\n            and self.bracket_tracker.any_open_brackets()\n        ):\n            comment.prefix = \"\"\n            return False\n\n        if comment.type != token.COMMENT:\n            return False\n\n        if not self.leaves:\n            comment.type = STANDALONE_COMMENT\n            comment.prefix = \"\"\n            return False\n\n        self.comments.setdefault(id(self.leaves[-1]), []).append(comment)\n        return True\n\n    def comments_after(self, leaf: Leaf) -> List[Leaf]:\n        \"\"\"Generate comments that should appear directly after `leaf`.\"\"\"\n        return self.comments.get(id(leaf), [])\n\n    def remove_trailing_comma(self) -> None:\n        \"\"\"Remove the trailing comma and moves the comments attached to it.\"\"\"\n        trailing_comma = self.leaves.pop()\n        trailing_comma_comments = self.comments.pop(id(trailing_comma), [])\n        self.comments.setdefault(id(self.leaves[-1]), []).extend(\n            trailing_comma_comments\n        )\n\n    def is_complex_subscript(self, leaf: Leaf) -> bool:\n        \"\"\"Return True iff `leaf` is part of a slice with non-trivial exprs.\"\"\"\n        open_lsqb = self.bracket_tracker.get_open_lsqb()\n        if open_lsqb is None:\n            return False\n\n        subscript_start = open_lsqb.next_sibling\n\n        if isinstance(subscript_start, Node):\n            if subscript_start.type == syms.listmaker:\n                return False\n\n            if subscript_start.type == syms.subscriptlist:\n                subscript_start = child_towards(subscript_start, leaf)\n        return subscript_start is not None and any(\n            n.type in TEST_DESCENDANTS for n in subscript_start.pre_order()\n        )\n\n    def __str__(self) -> str:\n        \"\"\"Render the line.\"\"\"\n        if not self:\n            return \"\\n\"\n\n        indent = \"    \" * self.depth\n        leaves = iter(self.leaves)\n        first = next(leaves)\n        res = f\"{first.prefix}{indent}{first.value}\"\n        for leaf in leaves:\n            res += str(leaf)\n        for comment in itertools.chain.from_iterable(self.comments.values()):\n            res += str(comment)\n        return res + \"\\n\"\n\n    def __bool__(self) -> bool:\n        \"\"\"Return True if the line has leaves or comments.\"\"\"\n        return bool(self.leaves or self.comments)",
+   "tokens": 2550
+  },
+  {
+   "index": 131,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_stmt",
+   "kind": "method",
+   "text": "    def visit_stmt(\n        self, node: Node, keywords: Set[str], parens: Set[str]\n    ) -> Iterator[Line]:",
+   "tokens": 27
+  },
+  {
+   "index": 132,
+   "file": "black.py",
+   "qname": "split_line",
+   "kind": "func",
+   "text": "def split_line(\n    line: Line,\n    line_length: int,\n    inner: bool = False,\n    features: Collection[Feature] = (),\n) -> Iterator[Line]:",
+   "tokens": 35
+  },
+  {
+   "index": 133,
+   "file": "black.py",
+   "qname": "left_hand_split",
+   "kind": "func",
+   "text": "def left_hand_split(line: Line, features: Collection[Feature] = ()) -> Iterator[Line]:",
+   "tokens": 22
+  },
+  {
+   "index": 134,
+   "file": "black.py",
+   "qname": "right_hand_split",
+   "kind": "func",
+   "text": "def right_hand_split(\n    line: Line,\n    line_length: int,\n    features: Collection[Feature] = (),\n    omit: Collection[LeafID] = (),\n) -> Iterator[Line]:",
+   "tokens": 39
+  },
+  {
+   "index": 135,
+   "file": "black.py",
+   "qname": "bracket_split_succeeded_or_raise",
+   "kind": "func",
+   "text": "def bracket_split_succeeded_or_raise(head: Line, body: Line, tail: Line) -> None:",
+   "tokens": 21
+  },
+  {
+   "index": 136,
+   "file": "black.py",
+   "qname": "Line.append",
+   "kind": "method",
+   "text": "    def append(self, leaf: Leaf, preformatted: bool = False) -> None:",
+   "tokens": 18
+  },
+  {
+   "index": 137,
+   "file": "black.py",
+   "qname": "Line.append_safe",
+   "kind": "method",
+   "text": "    def append_safe(self, leaf: Leaf, preformatted: bool = False) -> None:",
+   "tokens": 19
+  },
+  {
+   "index": 138,
+   "file": "black.py",
+   "qname": "Line.is_comment",
+   "kind": "method",
+   "text": "    @property\n    def is_comment(self) -> bool:",
+   "tokens": 12
+  },
+  {
+   "index": 139,
+   "file": "black.py",
+   "qname": "Line.is_decorator",
+   "kind": "method",
+   "text": "    @property\n    def is_decorator(self) -> bool:",
+   "tokens": 13
+  },
+  {
+   "index": 140,
+   "file": "black.py",
+   "qname": "Line.is_import",
+   "kind": "method",
+   "text": "    @property\n    def is_import(self) -> bool:",
+   "tokens": 12
+  },
+  {
+   "index": 141,
+   "file": "black.py",
+   "qname": "Line.is_class",
+   "kind": "method",
+   "text": "    @property\n    def is_class(self) -> bool:",
+   "tokens": 12
+  },
+  {
+   "index": 142,
+   "file": "black.py",
+   "qname": "Line.is_stub_class",
+   "kind": "method",
+   "text": "    @property\n    def is_stub_class(self) -> bool:",
+   "tokens": 13
+  },
+  {
+   "index": 143,
+   "file": "black.py",
+   "qname": "Line.is_def",
+   "kind": "method",
+   "text": "    @property\n    def is_def(self) -> bool:",
+   "tokens": 11
+  },
+  {
+   "index": 144,
+   "file": "black.py",
+   "qname": "Line.is_class_paren_empty",
+   "kind": "method",
+   "text": "    @property\n    def is_class_paren_empty(self) -> bool:",
+   "tokens": 15
+  },
+  {
+   "index": 145,
+   "file": "black.py",
+   "qname": "Line.is_triple_quoted_string",
+   "kind": "method",
+   "text": "    @property\n    def is_triple_quoted_string(self) -> bool:",
+   "tokens": 15
+  },
+  {
+   "index": 146,
+   "file": "black.py",
+   "qname": "Line.contains_standalone_comments",
+   "kind": "method",
+   "text": "    def contains_standalone_comments(self, depth_limit: int = sys.maxsize) -> bool:",
+   "tokens": 21
+  },
+  {
+   "index": 147,
+   "file": "black.py",
+   "qname": "Line.contains_inner_type_comments",
+   "kind": "method",
+   "text": "    def contains_inner_type_comments(self) -> bool:",
+   "tokens": 13
+  },
+  {
+   "index": 148,
+   "file": "black.py",
+   "qname": "Line.contains_multiline_strings",
+   "kind": "method",
+   "text": "    def contains_multiline_strings(self) -> bool:",
+   "tokens": 13
+  },
+  {
+   "index": 149,
+   "file": "black.py",
+   "qname": "Line.maybe_remove_trailing_comma",
+   "kind": "method",
+   "text": "    def maybe_remove_trailing_comma(self, closing: Leaf) -> bool:",
+   "tokens": 17
+  },
+  {
+   "index": 150,
+   "file": "black.py",
+   "qname": "Line.append_comment",
+   "kind": "method",
+   "text": "    def append_comment(self, comment: Leaf) -> bool:",
+   "tokens": 13
+  },
+  {
+   "index": 151,
+   "file": "black.py",
+   "qname": "Line.comments_after",
+   "kind": "method",
+   "text": "    def comments_after(self, leaf: Leaf) -> List[Leaf]:",
+   "tokens": 14
+  },
+  {
+   "index": 152,
+   "file": "black.py",
+   "qname": "Line.remove_trailing_comma",
+   "kind": "method",
+   "text": "    def remove_trailing_comma(self) -> None:",
+   "tokens": 11
+  },
+  {
+   "index": 153,
+   "file": "black.py",
+   "qname": "Line.is_complex_subscript",
+   "kind": "method",
+   "text": "    def is_complex_subscript(self, leaf: Leaf) -> bool:",
+   "tokens": 14
+  },
+  {
+   "index": 154,
+   "file": "black.py",
+   "qname": "Line.__str__",
+   "kind": "method",
+   "text": "    def __str__(self) -> str:",
+   "tokens": 8
+  },
+  {
+   "index": 155,
+   "file": "black.py",
+   "qname": "Line.__bool__",
+   "kind": "method",
+   "text": "    def __bool__(self) -> bool:",
+   "tokens": 8
+  },
+  {
+   "index": 156,
+   "file": "black.py",
+   "qname": "EmptyLineTracker",
+   "kind": "class",
+   "text": "@dataclass\nclass EmptyLineTracker:\n    \"\"\"Provides a stateful method that returns the number of potential extra\n    empty lines needed before and after the currently processed line.\n\n    Note: this tracker works on lines that haven't been split yet.  It assumes\n    the prefix of the first leaf consists of optional newlines.  Those newlines\n    are consumed by `maybe_empty_lines()` and included in the computation.\n    \"\"\"\n\n    is_pyi: bool = False\n    previous_line: Optional[Line] = None\n    previous_after: int = 0\n    previous_defs: List[int] = Factory(list)\n\n    def maybe_empty_lines(self, current_line: Line) -> Tuple[int, int]:\n        \"\"\"Return the number of extra empty lines before and after the `current_line`.\n\n        This is for separating `def`, `async def` and `class` with extra empty\n        lines (two on module-level).\n        \"\"\"\n        before, after = self._maybe_empty_lines(current_line)\n        before -= self.previous_after\n        self.previous_after = after\n        self.previous_line = current_line\n        return before, after\n\n    def _maybe_empty_lines(self, current_line: Line) -> Tuple[int, int]:\n        max_allowed = 1\n        if current_line.depth == 0:\n            max_allowed = 1 if self.is_pyi else 2\n        if current_line.leaves:\n            # Consume the first leaf's extra newlines.\n            first_leaf = current_line.leaves[0]\n            before = first_leaf.prefix.count(\"\\n\")\n            before = min(before, max_allowed)\n            first_leaf.prefix = \"\"\n        else:\n            before = 0\n        depth = current_line.depth\n        while self.previous_defs and self.previous_defs[-1] >= depth:\n            self.previous_defs.pop()\n            if self.is_pyi:\n                before = 0 if depth else 1\n            else:\n                before = 1 if depth else 2\n        if current_line.is_decorator or current_line.is_def or current_line.is_class:\n            return self._maybe_empty_lines_for_class_or_def(current_line, before)\n\n        if (\n            self.previous_line\n            and self.previous_line.is_import\n            and not current_line.is_import\n            and depth == self.previous_line.depth\n        ):\n            return (before or 1), 0\n\n        if (\n            self.previous_line\n            and self.previous_line.is_class\n            and current_line.is_triple_quoted_string\n        ):\n            return before, 1\n\n        return before, 0\n\n    def _maybe_empty_lines_for_class_or_def(\n        self, current_line: Line, before: int\n    ) -> Tuple[int, int]:\n        if not current_line.is_decorator:\n            self.previous_defs.append(current_line.depth)\n        if self.previous_line is None:\n            # Don't insert empty lines before the first line in the file.\n            return 0, 0\n\n        if self.previous_line.is_decorator:\n            return 0, 0\n\n        if self.previous_line.depth < current_line.depth and (\n            self.previous_line.is_class or self.previous_line.is_def\n        ):\n            return 0, 0\n\n        if (\n            self.previous_line.is_comment\n            and self.previous_line.depth == current_line.depth\n            and before == 0\n        ):\n            return 0, 0\n\n        if self.is_pyi:\n            if self.previous_line.depth > current_line.depth:\n                newlines = 1\n            elif current_line.is_class or self.previous_line.is_class:\n                if current_line.is_stub_class and self.previous_line.is_stub_class:\n                    # No blank line between classes with an empty body\n                    newlines = 0\n                else:\n                    newlines = 1\n            elif current_line.is_def and not self.previous_line.is_def:\n                # Blank line between a block of functions and a block of non-functions\n                newlines = 1\n            else:\n                newlines = 0\n        else:\n            newlines = 2\n        if current_line.depth and newlines:\n            newlines -= 1\n        return newlines, 0",
+   "tokens": 1001
+  },
+  {
+   "index": 157,
+   "file": "black.py",
+   "qname": "EmptyLineTracker.maybe_empty_lines",
+   "kind": "method",
+   "text": "    def maybe_empty_lines(self, current_line: Line) -> Tuple[int, int]:",
+   "tokens": 18
+  },
+  {
+   "index": 158,
+   "file": "black.py",
+   "qname": "EmptyLineTracker._maybe_empty_lines",
+   "kind": "method",
+   "text": "    def _maybe_empty_lines(self, current_line: Line) -> Tuple[int, int]:",
+   "tokens": 18
+  },
+  {
+   "index": 159,
+   "file": "black.py",
+   "qname": "EmptyLineTracker._maybe_empty_lines_for_class_or_def",
+   "kind": "method",
+   "text": "    def _maybe_empty_lines_for_class_or_def(\n        self, current_line: Line, before: int\n    ) -> Tuple[int, int]:",
+   "tokens": 29
+  },
+  {
+   "index": 160,
+   "file": "black.py",
+   "qname": "LineGenerator",
+   "kind": "class",
+   "text": "@dataclass\nclass LineGenerator(Visitor[Line]):\n    \"\"\"Generates reformatted Line objects.  Empty lines are not emitted.\n\n    Note: destroys the tree it's visiting by mutating prefixes of its leaves\n    in ways that will no longer stringify to valid Python code on the tree.\n    \"\"\"\n\n    is_pyi: bool = False\n    normalize_strings: bool = True\n    current_line: Line = Factory(Line)\n    remove_u_prefix: bool = False\n\n    def line(self, indent: int = 0) -> Iterator[Line]:\n        \"\"\"Generate a line.\n\n        If the line is empty, only emit if it makes sense.\n        If the line is too long, split it first and then generate.\n\n        If any lines were generated, set up a new current_line.\n        \"\"\"\n        if not self.current_line:\n            self.current_line.depth += indent\n            return  # Line is empty, don't emit. Creating a new one unnecessary.\n\n        complete_line = self.current_line\n        self.current_line = Line(depth=complete_line.depth + indent)\n        yield complete_line\n\n    def visit_default(self, node: LN) -> Iterator[Line]:\n        \"\"\"Default `visit_*()` implementation. Recurses to children of `node`.\"\"\"\n        if isinstance(node, Leaf):\n            any_open_brackets = self.current_line.bracket_tracker.any_open_brackets()\n            for comment in generate_comments(node):\n                if any_open_brackets:\n                    # any comment within brackets is subject to splitting\n                    self.current_line.append(comment)\n                elif comment.type == token.COMMENT:\n                    # regular trailing comment\n                    self.current_line.append(comment)\n                    yield from self.line()\n\n                else:\n                    # regular standalone comment\n                    yield from self.line()\n\n                    self.current_line.append(comment)\n                    yield from self.line()\n\n            normalize_prefix(node, inside_brackets=any_open_brackets)\n            if self.normalize_strings and node.type == token.STRING:\n                normalize_string_prefix(node, remove_u_prefix=self.remove_u_prefix)\n                normalize_string_quotes(node)\n            if node.type == token.NUMBER:\n                normalize_numeric_literal(node)\n            if node.type not in WHITESPACE:\n                self.current_line.append(node)\n        yield from super().visit_default(node)\n\n    def visit_INDENT(self, node: Node) -> Iterator[Line]:\n        \"\"\"Increase indentation level, maybe yield a line.\"\"\"\n        # In blib2to3 INDENT never holds comments.\n        yield from self.line(+1)\n        yield from self.visit_default(node)\n\n    def visit_DEDENT(self, node: Node) -> Iterator[Line]:\n        \"\"\"Decrease indentation level, maybe yield a line.\"\"\"\n        # The current line might still wait for trailing comments.  At DEDENT time\n        # there won't be any (they would be prefixes on the preceding NEWLINE).\n        # Emit the line then.\n        yield from self.line()\n\n        # While DEDENT has no value, its prefix may contain standalone comments\n        # that belong to the current indentation level.  Get 'em.\n        yield from self.visit_default(node)\n\n        # Finally, emit the dedent.\n        yield from self.line(-1)\n\n    def visit_stmt(\n        self, node: Node, keywords: Set[str], parens: Set[str]\n    ) -> Iterator[Line]:\n        \"\"\"Visit a statement.\n\n        This implementation is shared for `if`, `while`, `for`, `try`, `except`,\n        `def`, `with`, `class`, `assert` and assignments.\n\n        The relevant Python language `keywords` for a given statement will be\n        NAME leaves within it. This methods puts those on a separate line.\n\n        `parens` holds a set of string leaf values immediately after which\n        invisible parens should be put.\n        \"\"\"\n        normalize_invisible_parens(node, parens_after=parens)\n        for child in node.children:\n            if child.type == token.NAME and child.value in keywords:  # type: ignore\n                yield from self.line()\n\n            yield from self.visit(child)\n\n    def visit_suite(self, node: Node) -> Iterator[Line]:\n        \"\"\"Visit a suite.\"\"\"\n        if self.is_pyi and is_stub_suite(node):\n            yield from self.visit(node.children[2])\n        else:\n            yield from self.visit_default(node)\n\n    def visit_simple_stmt(self, node: Node) -> Iterator[Line]:\n        \"\"\"Visit a statement without nested statements.\"\"\"\n        is_suite_like = node.parent and node.parent.type in STATEMENT\n        if is_suite_like:\n            if self.is_pyi and is_stub_body(node):\n                yield from self.visit_default(node)\n            else:\n                yield from self.line(+1)\n                yield from self.visit_default(node)\n                yield from self.line(-1)\n\n        else:\n            if not self.is_pyi or not node.parent or not is_stub_suite(node.parent):\n                yield from self.line()\n            yield from self.visit_default(node)\n\n    def visit_async_stmt(self, node: Node) -> Iterator[Line]:\n        \"\"\"Visit `async def`, `async for`, `async with`.\"\"\"\n        yield from self.line()\n\n        children = iter(node.children)\n        for child in children:\n            yield from self.visit(child)\n\n            if child.type == token.ASYNC:\n                break\n\n        internal_stmt = next(children)\n        for child in internal_stmt.children:\n            yield from self.visit(child)\n\n    def visit_decorators(self, node: Node) -> Iterator[Line]:\n        \"\"\"Visit decorators.\"\"\"\n        for child in node.children:\n            yield from self.line()\n            yield from self.visit(child)\n\n    def visit_SEMI(self, leaf: Leaf) -> Iterator[Line]:\n        \"\"\"Remove a semicolon and put the other statement on a separate line.\"\"\"\n        yield from self.line()\n\n    def visit_ENDMARKER(self, leaf: Leaf) -> Iterator[Line]:\n        \"\"\"End of file. Process outstanding comments and end with a newline.\"\"\"\n        yield from self.visit_default(leaf)\n        yield from self.line()\n\n    def visit_STANDALONE_COMMENT(self, leaf: Leaf) -> Iterator[Line]:\n        if not self.current_line.bracket_tracker.any_open_brackets():\n            yield from self.line()\n        yield from self.visit_default(leaf)\n\n    def __attrs_post_init__(self) -> None:\n        \"\"\"You are in a twisty little maze of passages.\"\"\"\n        v = self.visit_stmt\n        Ø: Set[str] = set()\n        self.visit_assert_stmt = partial(v, keywords={\"assert\"}, parens={\"assert\", \",\"})\n        self.visit_if_stmt = partial(\n            v, keywords={\"if\", \"else\", \"elif\"}, parens={\"if\", \"elif\"}\n        )\n        self.visit_while_stmt = partial(v, keywords={\"while\", \"else\"}, parens={\"while\"})\n        self.visit_for_stmt = partial(v, keywords={\"for\", \"else\"}, parens={\"for\", \"in\"})\n        self.visit_try_stmt = partial(\n            v, keywords={\"try\", \"except\", \"else\", \"finally\"}, parens=Ø\n        )\n        self.visit_except_clause = partial(v, keywords={\"except\"}, parens=Ø)\n        self.visit_with_stmt = partial(v, keywords={\"with\"}, parens=Ø)\n        self.visit_funcdef = partial(v, keywords={\"def\"}, parens=Ø)\n        self.visit_classdef = partial(v, keywords={\"class\"}, parens=Ø)\n        self.visit_expr_stmt = partial(v, keywords=Ø, parens=ASSIGNMENTS)\n        self.visit_return_stmt = partial(v, keywords={\"return\"}, parens={\"return\"})\n        self.visit_import_from = partial(v, keywords=Ø, parens={\"import\"})\n        self.visit_del_stmt = partial(v, keywords=Ø, parens={\"del\"})\n        self.visit_async_funcdef = self.visit_async_stmt\n        self.visit_decorated = self.visit_decorators",
+   "tokens": 1904
+  },
+  {
+   "index": 161,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_default",
+   "kind": "method",
+   "text": "    def visit_default(self, node: LN) -> Iterator[Line]:",
+   "tokens": 14
+  },
+  {
+   "index": 162,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_INDENT",
+   "kind": "method",
+   "text": "    def visit_INDENT(self, node: Node) -> Iterator[Line]:",
+   "tokens": 15
+  },
+  {
+   "index": 163,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_DEDENT",
+   "kind": "method",
+   "text": "    def visit_DEDENT(self, node: Node) -> Iterator[Line]:",
+   "tokens": 15
+  },
+  {
+   "index": 164,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_suite",
+   "kind": "method",
+   "text": "    def visit_suite(self, node: Node) -> Iterator[Line]:",
+   "tokens": 14
+  },
+  {
+   "index": 165,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_simple_stmt",
+   "kind": "method",
+   "text": "    def visit_simple_stmt(self, node: Node) -> Iterator[Line]:",
+   "tokens": 16
+  },
+  {
+   "index": 166,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_async_stmt",
+   "kind": "method",
+   "text": "    def visit_async_stmt(self, node: Node) -> Iterator[Line]:",
+   "tokens": 16
+  },
+  {
+   "index": 167,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_decorators",
+   "kind": "method",
+   "text": "    def visit_decorators(self, node: Node) -> Iterator[Line]:",
+   "tokens": 16
+  },
+  {
+   "index": 168,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_SEMI",
+   "kind": "method",
+   "text": "    def visit_SEMI(self, leaf: Leaf) -> Iterator[Line]:",
+   "tokens": 14
+  },
+  {
+   "index": 169,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_ENDMARKER",
+   "kind": "method",
+   "text": "    def visit_ENDMARKER(self, leaf: Leaf) -> Iterator[Line]:",
+   "tokens": 15
+  },
+  {
+   "index": 170,
+   "file": "black.py",
+   "qname": "LineGenerator.visit_STANDALONE_COMMENT",
+   "kind": "method",
+   "text": "    def visit_STANDALONE_COMMENT(self, leaf: Leaf) -> Iterator[Line]:",
+   "tokens": 18
+  },
+  {
+   "index": 171,
+   "file": "black.py",
+   "qname": "LineGenerator.__attrs_post_init__",
+   "kind": "method",
+   "text": "    def __attrs_post_init__(self) -> None:",
+   "tokens": 11
+  },
+  {
+   "index": 172,
+   "file": "black.py",
+   "qname": "preceding_leaf",
+   "kind": "func",
+   "text": "def preceding_leaf(node: Optional[LN]) -> Optional[Leaf]:",
+   "tokens": 15
+  },
+  {
+   "index": 173,
+   "file": "black.py",
+   "qname": "child_towards",
+   "kind": "func",
+   "text": "def child_towards(ancestor: Node, descendant: LN) -> Optional[LN]:",
+   "tokens": 17
+  },
+  {
+   "index": 174,
+   "file": "black.py",
+   "qname": "container_of",
+   "kind": "func",
+   "text": "def container_of(leaf: Leaf) -> LN:",
+   "tokens": 9
+  },
+  {
+   "index": 175,
+   "file": "black.py",
+   "qname": "is_split_after_delimiter",
+   "kind": "func",
+   "text": "def is_split_after_delimiter(leaf: Leaf, previous: Optional[Leaf] = None) -> int:",
+   "tokens": 21
+  },
+  {
+   "index": 176,
+   "file": "black.py",
+   "qname": "is_split_before_delimiter",
+   "kind": "func",
+   "text": "def is_split_before_delimiter(leaf: Leaf, previous: Optional[Leaf] = None) -> int:",
+   "tokens": 21
+  },
+  {
+   "index": 177,
+   "file": "black.py",
+   "qname": "bracket_split_build_line",
+   "kind": "func",
+   "text": "def bracket_split_build_line(\n    leaves: List[Leaf], original: Line, opening_bracket: Leaf, *, is_body: bool = False\n) -> Line:",
+   "tokens": 32
+  },
+  {
+   "index": 178,
+   "file": "black.py",
+   "qname": "dont_increase_indentation",
+   "kind": "func",
+   "text": "def dont_increase_indentation(split_func: SplitFunc) -> SplitFunc:",
+   "tokens": 17
+  },
+  {
+   "index": 179,
+   "file": "black.py",
+   "qname": "delimiter_split",
+   "kind": "func",
+   "text": "@dont_increase_indentation\ndef delimiter_split(line: Line, features: Collection[Feature] = ()) -> Iterator[Line]:",
+   "tokens": 29
+  },
+  {
+   "index": 180,
+   "file": "black.py",
+   "qname": "standalone_comment_split",
+   "kind": "func",
+   "text": "@dont_increase_indentation\ndef standalone_comment_split(\n    line: Line, features: Collection[Feature] = ()\n) -> Iterator[Line]:",
+   "tokens": 32
+  },
+  {
+   "index": 181,
+   "file": "black.py",
+   "qname": "is_import",
+   "kind": "func",
+   "text": "def is_import(leaf: Leaf) -> bool:",
+   "tokens": 9
+  },
+  {
+   "index": 182,
+   "file": "black.py",
+   "qname": "is_type_comment",
+   "kind": "func",
+   "text": "def is_type_comment(leaf: Leaf) -> bool:",
+   "tokens": 10
+  },
+  {
+   "index": 183,
+   "file": "black.py",
+   "qname": "normalize_string_prefix",
+   "kind": "func",
+   "text": "def normalize_string_prefix(leaf: Leaf, remove_u_prefix: bool = False) -> None:",
+   "tokens": 20
+  },
+  {
+   "index": 184,
+   "file": "black.py",
+   "qname": "normalize_string_quotes",
+   "kind": "func",
+   "text": "def normalize_string_quotes(leaf: Leaf) -> None:",
+   "tokens": 12
+  },
+  {
+   "index": 185,
+   "file": "black.py",
+   "qname": "normalize_numeric_literal",
+   "kind": "func",
+   "text": "def normalize_numeric_literal(leaf: Leaf) -> None:",
+   "tokens": 13
+  },
+  {
+   "index": 186,
+   "file": "black.py",
+   "qname": "normalize_invisible_parens",
+   "kind": "func",
+   "text": "def normalize_invisible_parens(node: Node, parens_after: Set[str]) -> None:",
+   "tokens": 19
+  },
+  {
+   "index": 187,
+   "file": "black.py",
+   "qname": "normalize_fmt_off",
+   "kind": "func",
+   "text": "def normalize_fmt_off(node: Node) -> None:",
+   "tokens": 11
+  },
+  {
+   "index": 188,
+   "file": "black.py",
+   "qname": "convert_one_fmt_off_pair",
+   "kind": "func",
+   "text": "def convert_one_fmt_off_pair(node: Node) -> bool:",
+   "tokens": 13
+  },
+  {
+   "index": 189,
+   "file": "black.py",
+   "qname": "generate_ignored_nodes",
+   "kind": "func",
+   "text": "def generate_ignored_nodes(leaf: Leaf) -> Iterator[LN]:",
+   "tokens": 14
+  },
+  {
+   "index": 190,
+   "file": "black.py",
+   "qname": "maybe_make_parens_invisible_in_atom",
+   "kind": "func",
+   "text": "def maybe_make_parens_invisible_in_atom(node: LN, parent: LN) -> bool:",
+   "tokens": 18
+  },
+  {
+   "index": 191,
+   "file": "black.py",
+   "qname": "is_empty_tuple",
+   "kind": "func",
+   "text": "def is_empty_tuple(node: LN) -> bool:",
+   "tokens": 10
+  },
+  {
+   "index": 192,
+   "file": "black.py",
+   "qname": "is_one_tuple",
+   "kind": "func",
+   "text": "def is_one_tuple(node: LN) -> bool:",
+   "tokens": 9
+  },
+  {
+   "index": 193,
+   "file": "black.py",
+   "qname": "is_yield",
+   "kind": "func",
+   "text": "def is_yield(node: LN) -> bool:",
+   "tokens": 8
+  },
+  {
+   "index": 194,
+   "file": "black.py",
+   "qname": "is_vararg",
+   "kind": "func",
+   "text": "def is_vararg(leaf: Leaf, within: Set[NodeType]) -> bool:",
+   "tokens": 15
+  },
+  {
+   "index": 195,
+   "file": "black.py",
+   "qname": "is_multiline_string",
+   "kind": "func",
+   "text": "def is_multiline_string(leaf: Leaf) -> bool:",
+   "tokens": 11
+  },
+  {
+   "index": 196,
+   "file": "black.py",
+   "qname": "is_stub_suite",
+   "kind": "func",
+   "text": "def is_stub_suite(node: Node) -> bool:",
+   "tokens": 10
+  },
+  {
+   "index": 197,
+   "file": "black.py",
+   "qname": "is_stub_body",
+   "kind": "func",
+   "text": "def is_stub_body(node: LN) -> bool:",
+   "tokens": 9
+  },
+  {
+   "index": 198,
+   "file": "black.py",
+   "qname": "max_delimiter_priority_in_atom",
+   "kind": "func",
+   "text": "def max_delimiter_priority_in_atom(node: LN) -> int:",
+   "tokens": 13
+  },
+  {
+   "index": 199,
+   "file": "black.py",
+   "qname": "ensure_visible",
+   "kind": "func",
+   "text": "def ensure_visible(leaf: Leaf) -> None:",
+   "tokens": 10
+  },
+  {
+   "index": 200,
+   "file": "black.py",
+   "qname": "should_explode",
+   "kind": "func",
+   "text": "def should_explode(line: Line, opening_bracket: Leaf) -> bool:",
+   "tokens": 16
+  },
+  {
+   "index": 201,
+   "file": "black.py",
+   "qname": "get_features_used",
+   "kind": "func",
+   "text": "def get_features_used(node: Node) -> Set[Feature]:",
+   "tokens": 13
+  },
+  {
+   "index": 202,
+   "file": "black.py",
+   "qname": "detect_target_versions",
+   "kind": "func",
+   "text": "def detect_target_versions(node: Node) -> Set[TargetVersion]:",
+   "tokens": 16
+  },
+  {
+   "index": 203,
+   "file": "black.py",
+   "qname": "generate_trailers_to_omit",
+   "kind": "func",
+   "text": "def generate_trailers_to_omit(line: Line, line_length: int) -> Iterator[Set[LeafID]]:",
+   "tokens": 22
+  },
+  {
+   "index": 204,
+   "file": "black.py",
+   "qname": "get_future_imports",
+   "kind": "func",
+   "text": "def get_future_imports(node: Node) -> Set[str]:",
+   "tokens": 12
+  },
+  {
+   "index": 205,
+   "file": "black.py",
+   "qname": "gen_python_files_in_dir",
+   "kind": "func",
+   "text": "def gen_python_files_in_dir(\n    path: Path,\n    root: Path,\n    include: Pattern[str],\n    exclude: Pattern[str],\n    report: \"Report\",\n) -> Iterator[Path]:",
+   "tokens": 40
+  },
+  {
+   "index": 206,
+   "file": "black.py",
+   "qname": "Report",
+   "kind": "class",
+   "text": "@dataclass\nclass Report:\n    \"\"\"Provides a reformatting counter. Can be rendered with `str(report)`.\"\"\"\n\n    check: bool = False\n    quiet: bool = False\n    verbose: bool = False\n    change_count: int = 0\n    same_count: int = 0\n    failure_count: int = 0\n\n    def done(self, src: Path, changed: Changed) -> None:\n        \"\"\"Increment the counter for successful reformatting. Write out a message.\"\"\"\n        if changed is Changed.YES:\n            reformatted = \"would reformat\" if self.check else \"reformatted\"\n            if self.verbose or not self.quiet:\n                out(f\"{reformatted} {src}\")\n            self.change_count += 1\n        else:\n            if self.verbose:\n                if changed is Changed.NO:\n                    msg = f\"{src} already well formatted, good job.\"\n                else:\n                    msg = f\"{src} wasn't modified on disk since last run.\"\n                out(msg, bold=False)\n            self.same_count += 1\n\n    def failed(self, src: Path, message: str) -> None:\n        \"\"\"Increment the counter for failed reformatting. Write out a message.\"\"\"\n        err(f\"error: cannot format {src}: {message}\")\n        self.failure_count += 1\n\n    def path_ignored(self, path: Path, message: str) -> None:\n        if self.verbose:\n            out(f\"{path} ignored: {message}\", bold=False)\n\n    @property\n    def return_code(self) -> int:\n        \"\"\"Return the exit code that the app should use.\n\n        This considers the current state of changed files and failures:\n        - if there were any failures, return 123;\n        - if any files were changed and --check is being used, return 1;\n        - otherwise return 0.\n        \"\"\"\n        # According to http://tldp.org/LDP/abs/html/exitcodes.html starting with\n        # 126 we have special return codes reserved by the shell.\n        if self.failure_count:\n            return 123\n\n        elif self.change_count and self.check:\n            return 1\n\n        return 0\n\n    def __str__(self) -> str:\n        \"\"\"Render a color report of the current state.\n\n        Use `click.unstyle` to remove colors.\n        \"\"\"\n        if self.check:\n            reformatted = \"would be reformatted\"\n            unchanged = \"would be left unchanged\"\n            failed = \"would fail to reformat\"\n        else:\n            reformatted = \"reformatted\"\n            unchanged = \"left unchanged\"\n            failed = \"failed to reformat\"\n        report = []\n        if self.change_count:\n            s = \"s\" if self.change_count > 1 else \"\"\n            report.append(\n                click.style(f\"{self.change_count} file{s} {reformatted}\", bold=True)\n            )\n        if self.same_count:\n            s = \"s\" if self.same_count > 1 else \"\"\n            report.append(f\"{self.same_count} file{s} {unchanged}\")\n        if self.failure_count:\n            s = \"s\" if self.failure_count > 1 else \"\"\n            report.append(\n                click.style(f\"{self.failure_count} file{s} {failed}\", fg=\"red\")\n            )\n        return \", \".join(report) + \".\"",
+   "tokens": 758
+  },
+  {
+   "index": 207,
+   "file": "black.py",
+   "qname": "Report.path_ignored",
+   "kind": "method",
+   "text": "    def path_ignored(self, path: Path, message: str) -> None:",
+   "tokens": 16
+  },
+  {
+   "index": 208,
+   "file": "black.py",
+   "qname": "Report.return_code",
+   "kind": "method",
+   "text": "    @property\n    def return_code(self) -> int:",
+   "tokens": 12
+  },
+  {
+   "index": 209,
+   "file": "black.py",
+   "qname": "Report.__str__",
+   "kind": "method",
+   "text": "    def __str__(self) -> str:",
+   "tokens": 8
+  },
+  {
+   "index": 210,
+   "file": "black.py",
+   "qname": "assert_equivalent",
+   "kind": "func",
+   "text": "def assert_equivalent(src: str, dst: str) -> None:",
+   "tokens": 13
+  },
+  {
+   "index": 211,
+   "file": "black.py",
+   "qname": "dump_to_file",
+   "kind": "func",
+   "text": "def dump_to_file(*output: str) -> str:",
+   "tokens": 10
+  },
+  {
+   "index": 212,
+   "file": "black.py",
+   "qname": "cancel",
+   "kind": "func",
+   "text": "def cancel(tasks: Iterable[asyncio.Task]) -> None:",
+   "tokens": 13
+  },
+  {
+   "index": 213,
+   "file": "black.py",
+   "qname": "shutdown",
+   "kind": "func",
+   "text": "def shutdown(loop: BaseEventLoop) -> None:",
+   "tokens": 11
+  },
+  {
+   "index": 214,
+   "file": "black.py",
+   "qname": "enumerate_with_length",
+   "kind": "func",
+   "text": "def enumerate_with_length(\n    line: Line, reversed: bool = False\n) -> Iterator[Tuple[Index, Leaf, int]]:",
+   "tokens": 27
+  },
+  {
+   "index": 215,
+   "file": "black.py",
+   "qname": "is_line_short_enough",
+   "kind": "func",
+   "text": "def is_line_short_enough(line: Line, *, line_length: int, line_str: str = \"\") -> bool:",
+   "tokens": 22
+  },
+  {
+   "index": 216,
+   "file": "black.py",
+   "qname": "can_be_split",
+   "kind": "func",
+   "text": "def can_be_split(line: Line) -> bool:",
+   "tokens": 10
+  },
+  {
+   "index": 217,
+   "file": "black.py",
+   "qname": "can_omit_invisible_parens",
+   "kind": "func",
+   "text": "def can_omit_invisible_parens(line: Line, line_length: int) -> bool:",
+   "tokens": 17
+  },
+  {
+   "index": 218,
+   "file": "black.py",
+   "qname": "get_cache_file",
+   "kind": "func",
+   "text": "def get_cache_file(mode: FileMode) -> Path:",
+   "tokens": 11
+  },
+  {
+   "index": 219,
+   "file": "black.py",
+   "qname": "read_cache",
+   "kind": "func",
+   "text": "def read_cache(mode: FileMode) -> Cache:",
+   "tokens": 10
+  },
+  {
+   "index": 220,
+   "file": "black.py",
+   "qname": "write_cache",
+   "kind": "func",
+   "text": "def write_cache(cache: Cache, sources: Iterable[Path], mode: FileMode) -> None:",
+   "tokens": 20
+  },
+  {
+   "index": 221,
+   "file": "black.py",
+   "qname": "patch_click",
+   "kind": "func",
+   "text": "def patch_click() -> None:",
+   "tokens": 7
+  },
+  {
+   "index": 222,
+   "file": "black.py",
+   "qname": "patched_main",
+   "kind": "func",
+   "text": "def patched_main() -> None:",
+   "tokens": 7
+  },
+  {
+   "index": 223,
+   "file": "blackd.py",
+   "qname": "VERSION_HEADER",
+   "kind": "var",
+   "text": "VERSION_HEADER = \"X-Protocol-Version\"",
+   "tokens": 10
+  },
+  {
+   "index": 224,
+   "file": "blackd.py",
+   "qname": "LINE_LENGTH_HEADER",
+   "kind": "var",
+   "text": "LINE_LENGTH_HEADER = \"X-Line-Length\"",
+   "tokens": 9
+  },
+  {
+   "index": 225,
+   "file": "blackd.py",
+   "qname": "SKIP_STRING_NORMALIZATION_HEADER",
+   "kind": "var",
+   "text": "SKIP_STRING_NORMALIZATION_HEADER = \"X-Skip-String-Normalization\"",
+   "tokens": 16
+  },
+  {
+   "index": 226,
+   "file": "blackd.py",
+   "qname": "FAST_OR_SAFE_HEADER",
+   "kind": "var",
+   "text": "FAST_OR_SAFE_HEADER = \"X-Fast-Or-Safe\"",
+   "tokens": 10
+  },
+  {
+   "index": 227,
+   "file": "blackd.py",
+   "qname": "main",
+   "kind": "func",
+   "text": "@click.command(context_settings={\"help_option_names\": [\"-h\", \"--help\"]})\n@click.option(\n    \"--bind-host\", type=str, help=\"Address to bind the server to.\", default=\"localhost\"\n)\n@click.option(\"--bind-port\", type=int, help=\"Port to listen on\", default=45484)\n@click.version_option(version=black.__version__)\ndef main(bind_host: str, bind_port: int) -> None:",
+   "tokens": 89
+  },
+  {
+   "index": 228,
+   "file": "blackd.py",
+   "qname": "make_app",
+   "kind": "func",
+   "text": "def make_app() -> web.Application:",
+   "tokens": 9
+  },
+  {
+   "index": 229,
+   "file": "blackd.py",
+   "qname": "handle",
+   "kind": "func",
+   "text": "async def handle(request: web.Request, executor: Executor) -> web.Response:",
+   "tokens": 19
+  },
+  {
+   "index": 230,
+   "file": "blackd.py",
+   "qname": "parse_python_variant_header",
+   "kind": "func",
+   "text": "def parse_python_variant_header(value: str) -> Tuple[bool, Set[black.TargetVersion]]:",
+   "tokens": 22
+  },
+  {
+   "index": 231,
+   "file": "blackd.py",
+   "qname": "patched_main",
+   "kind": "func",
+   "text": "def patched_main() -> None:",
+   "tokens": 7
+  },
+  {
+   "index": 232,
+   "file": "blib2to3/pgen2/driver.py",
+   "qname": "Driver.__init__",
+   "kind": "method",
+   "text": "    def __init__(\n        self,\n        grammar,\n        convert=None,\n        logger=None,\n    ):",
+   "tokens": 25
+  },
+  {
+   "index": 233,
+   "file": "blib2to3/pgen2/driver.py",
+   "qname": "Driver.parse_tokens",
+   "kind": "method",
+   "text": "    def parse_tokens(self, tokens, debug=False):",
+   "tokens": 12
+  },
+  {
+   "index": 234,
+   "file": "blib2to3/pgen2/driver.py",
+   "qname": "Driver.parse_stream_raw",
+   "kind": "method",
+   "text": "    def parse_stream_raw(self, stream, debug=False):",
+   "tokens": 13
+  },
+  {
+   "index": 235,
+   "file": "blib2to3/pgen2/driver.py",
+   "qname": "Driver.parse_string",
+   "kind": "method",
+   "text": "    def parse_string(self, text, debug=False):",
+   "tokens": 12
+  },
+  {
+   "index": 236,
+   "file": "blib2to3/pgen2/driver.py",
+   "qname": "load_grammar",
+   "kind": "func",
+   "text": "def load_grammar(gt=\"Grammar.txt\", gp=None,\n                 save=True, force=False, logger=None):",
+   "tokens": 25
+  },
+  {
+   "index": 237,
+   "file": "blib2to3/pgen2/grammar.py",
+   "qname": "Grammar.__init__",
+   "kind": "method",
+   "text": "    def __init__(self):",
+   "tokens": 6
+  },
+  {
+   "index": 238,
+   "file": "blib2to3/pgen2/grammar.py",
+   "qname": "Grammar.dump",
+   "kind": "method",
+   "text": "    def dump(self, filename):",
+   "tokens": 8
+  },
+  {
+   "index": 239,
+   "file": "blib2to3/pgen2/grammar.py",
+   "qname": "Grammar.copy",
+   "kind": "method",
+   "text": "    def copy(self):",
+   "tokens": 5
+  },
+  {
+   "index": 240,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "tokenprog",
+   "kind": "var",
+   "text": "tokenprog = re.compile(Token, re.UNICODE)",
+   "tokens": 11
+  },
+  {
+   "index": 241,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "pseudoprog",
+   "kind": "var",
+   "text": "pseudoprog = re.compile(PseudoToken, re.UNICODE)",
+   "tokens": 12
+  },
+  {
+   "index": 242,
+   "file": "blib2to3/pgen2/tokenize.py",
+   "qname": "Untokenizer.compat",
+   "kind": "method",
+   "text": "    def compat(self, token, iterable):",
+   "tokens": 10
+  },
+  {
+   "index": 243,
+   "file": "blib2to3/pygram.py",
+   "qname": "initialize",
+   "kind": "func",
+   "text": "def initialize(cache_dir=None):",
+   "tokens": 8
+  },
+  {
+   "index": 244,
+   "file": "blib2to3/pytree.py",
+   "qname": "Base.replace",
+   "kind": "method",
+   "text": "    def replace(self, new):",
+   "tokens": 7
+  },
+  {
+   "index": 245,
+   "file": "blib2to3/pytree.py",
+   "qname": "Base.changed",
+   "kind": "method",
+   "text": "    def changed(self):",
+   "tokens": 6
+  },
+  {
+   "index": 246,
+   "file": "blib2to3/pytree.py",
+   "qname": "Base.remove",
+   "kind": "method",
+   "text": "    def remove(self):",
+   "tokens": 6
+  },
+  {
+   "index": 247,
+   "file": "blib2to3/pytree.py",
+   "qname": "Base.next_sibling",
+   "kind": "method",
+   "text": "    @property\n    def next_sibling(self):",
+   "tokens": 11
+  },
+  {
+   "index": 248,
+   "file": "blib2to3/pytree.py",
+   "qname": "Base.prev_sibling",
+   "kind": "method",
+   "text": "    @property\n    def prev_sibling(self):",
+   "tokens": 11
+  },
+  {
+   "index": 249,
+   "file": "blib2to3/pytree.py",
+   "qname": "Node.__init__",
+   "kind": "method",
+   "text": "    def __init__(self,type, children,\n                 context=None,\n                 prefix=None,\n                 fixers_applied=None):",
+   "tokens": 35
+  },
+  {
+   "index": 250,
+   "file": "blib2to3/pytree.py",
+   "qname": "Node.set_child",
+   "kind": "method",
+   "text": "    def set_child(self, i, child):",
+   "tokens": 9
+  },
+  {
+   "index": 251,
+   "file": "blib2to3/pytree.py",
+   "qname": "Node.insert_child",
+   "kind": "method",
+   "text": "    def insert_child(self, i, child):",
+   "tokens": 10
+  },
+  {
+   "index": 252,
+   "file": "blib2to3/pytree.py",
+   "qname": "Node.append_child",
+   "kind": "method",
+   "text": "    def append_child(self, child):",
+   "tokens": 9
+  },
+  {
+   "index": 253,
+   "file": "blib2to3/pytree.py",
+   "qname": "Node.invalidate_sibling_maps",
+   "kind": "method",
+   "text": "    def invalidate_sibling_maps(self):",
+   "tokens": 10
+  },
+  {
+   "index": 254,
+   "file": "blib2to3/pytree.py",
+   "qname": "Node.update_sibling_maps",
+   "kind": "method",
+   "text": "    def update_sibling_maps(self):",
+   "tokens": 9
+  },
+  {
+   "index": 255,
+   "file": "docs/conf.py",
+   "qname": "CURRENT_DIR",
+   "kind": "var",
+   "text": "CURRENT_DIR = Path(__file__).parent",
+   "tokens": 9
+  },
+  {
+   "index": 256,
+   "file": "docs/conf.py",
+   "qname": "generate_sections_from_readme",
+   "kind": "func",
+   "text": "def generate_sections_from_readme():",
+   "tokens": 9
+  },
+  {
+   "index": 257,
+   "file": "docs/conf.py",
+   "qname": "get_version",
+   "kind": "func",
+   "text": "def get_version():",
+   "tokens": 5
+  },
+  {
+   "index": 258,
+   "file": "docs/conf.py",
+   "qname": "make_pypi_svg",
+   "kind": "func",
+   "text": "def make_pypi_svg(version):",
+   "tokens": 7
+  },
+  {
+   "index": 259,
+   "file": "docs/conf.py",
+   "qname": "release",
+   "kind": "var",
+   "text": "release = get_version()",
+   "tokens": 6
+  },
+  {
+   "index": 260,
+   "file": "docs/conf.py",
+   "qname": "version",
+   "kind": "var",
+   "text": "    version = version.split(sp)[0]",
+   "tokens": 9
+  }
+ ]
+}

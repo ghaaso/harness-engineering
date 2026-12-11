@@ -1,0 +1,45 @@
+# hono-w1-3
+
+- Codebase: hono (https://github.com/honojs/hono), public.
+- Base commit: `00adeb7bcb90761ab567b8b0cfd464e278eebdd5`. End commit: `9da10ac44ba01b1c9f058a9deae6c94f56bbaf12` (2022-06-02). Kind of job: places that need thought (A 2152, C 226, N 1565, E 361; the kind is an assumption, see `work/SELECTION.md`).
+- The change, in plain words: Hono, a small web framework for Cloudflare Workers, grows from its 94th commit to version 1.x (January to May 2022): it gains middleware (basic auth, JWT, caching and others), routing and context features, and many fixes. This is a stretch of 266 commits, so it is a long mixed piece of development, not one task.
+- Places the session writes (n_s, places outside test files): 646 (counted exactly on the whole union; the sum of its windows was 1309).
+- Predicted minutes of a plain session, (150 + b n_s) / 60: 47.7 at b = 4.2 s, 77.9 at 7 s, 110.2 at 10 s a place.
+- Runtime: Node.js 16 (.github/workflows/ci.yml, `node-version: [16.x]`; package.json engines: node >=11.0.0), yarn 1 (yarn.lock)
+- Install (from the end commit's own files): `yarn install --frozen-lockfile`
+- Test command (the end commit's own, as it stands in the request): `npm test`
+- Same, with the machine-readable result: `npx jest --json --outputFile=result.json`
+- Given test files (laid over the base tree; 29 files; removed because absent at the end: 9): see `given.txt` and `removed.txt`:
+  - src/compose.test.ts
+  - src/context.test.ts
+  - src/hono.test.ts
+  - src/middleware/basic-auth/index.test.ts
+  - src/middleware/body-parse/index.test.ts
+  - src/middleware/cookie/index.test.ts
+  - src/middleware/cors/index.test.ts
+  - src/middleware/etag/index.test.ts
+  - src/middleware/graphql-server/index.test.ts
+  - src/middleware/graphql-server/parse-body.test.ts
+  - src/middleware/jwt/index.test.ts
+  - src/middleware/logger/index.test.ts
+  - src/middleware/mustache/mustache.test.ts
+  - src/middleware/powered-by/index.test.ts
+  - src/middleware/pretty-json/index.test.ts
+  - src/middleware/serve-static/serve-static.test.ts
+  - src/router/reg-exp-router/router.test.ts
+  - src/router/trie-router/node.test.ts
+  - src/router/trie-router/router.test.ts
+  - src/utils/body.test.ts
+  - src/utils/buffer.test.ts
+  - src/utils/cloudflare.test.ts
+  - src/utils/crypto.test.ts
+  - src/utils/encode.test.ts
+  - src/utils/http-status.test.ts
+  - src/utils/jwt/jwt.test.ts
+  - src/utils/jwt/types.test.ts
+  - src/utils/mime.test.ts
+  - src/utils/url.test.ts
+- Fetch command: `git clone https://github.com/honojs/hono.git <work folder>/src-hono` (or run `sh prepare.sh <work folder> <run name>`, which does it).
+- Run limit: 22760 seconds (150 + 35 n_s; just above the largest seconds a place seen here, 33.5), i.e. 6.3 hours.
+- Files: `REQUEST.md` (the request, word for word), `prepare.sh`, `reference.sh` (run once, before any run; writes `known-failing.txt`), `judge.sh`.
+- Order of use: `sh reference.sh <work folder>`, then `sh prepare.sh <work folder> <run name>` (the session works in `<work folder>/<run name>` and is given `<run name>.request-final.md` as its request), then `sh judge.sh <work folder>/<run name>`.

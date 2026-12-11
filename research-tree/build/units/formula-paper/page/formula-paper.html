@@ -1,0 +1,177 @@
+<title>The formula paper</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: the answer in four lines first, then the stages as a left-to-right pipeline, then what was found and what is unknown. */
+:root {
+  --bg: #f2f5f4; --surface: #ffffff; --ink: #16242c; --muted: #586972; --rule: #d3dbdb;
+  --here: #0e6e79; --her: #b4621a; --stop: #a33a3a; --soft: rgba(14,110,121,0.08);
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f171c; --surface: #162127; --ink: #e5ecef; --muted: #9db0b9; --rule: #2a3941;
+  --here: #5cc4d0; --her: #e19a56; --stop: #e07b7b; --soft: rgba(92,196,208,0.10); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f171c; --surface: #162127; --ink: #e5ecef; --muted: #9db0b9; --rule: #2a3941;
+  --here: #5cc4d0; --her: #e19a56; --stop: #e07b7b; --soft: rgba(92,196,208,0.10); color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--body); }
+.wrap { max-width: 1760px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 40px; }
+h1 { font: 600 32px/1.15 var(--display); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font: 600 20px/1.25 var(--display); margin: 0 0 10px; text-wrap: balance; }
+h3 { font: 600 15px/1.3 var(--display); margin: 0 0 4px; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px 32px; }
+.answers > div { border-top: 2px solid var(--ink); padding-top: 12px; min-width: 0; }
+.answers .big { font: 600 34px/1.1 var(--display); color: var(--here); margin-bottom: 6px; }
+.answers p { font-size: 15px; }
+.mk { font: 500 11px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.flow { display: flex; flex-wrap: wrap; row-gap: 14px; gap: 14px 0; align-items: stretch; padding-bottom: 8px; }
+.stage { flex: 1 1 150px; max-width: 250px; min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.stage.here { border-top: 3px solid var(--here); } .stage.her { border-top: 3px solid var(--her); } .stage.gate { border: 2px solid var(--stop); }
+.stage .who { font: 500 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+.stage.here .who { color: var(--here); } .stage.her .who { color: var(--her); } .stage.gate .who { color: var(--stop); }
+.stage .tok { font: 600 17px/1.2 var(--display); }
+.arrow { flex: 0 0 22px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 20px; }
+.key { display: flex; gap: 22px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+.key i { display: inline-block; width: 14px; height: 4px; margin-right: 7px; vertical-align: middle; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 24px 36px; }
+.card { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 16px 18px; min-width: 0; }
+.card .when { font: 600 22px/1.2 var(--display); }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 24px 36px; align-items: start; }
+.three > div { min-width: 0; }
+ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; }
+table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--rule); }
+th { font-weight: 600; color: var(--muted); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.tw { overflow-x: auto; }
+.unk { border: 1px dashed var(--muted); border-radius: 4px; padding: 14px 18px; background: var(--soft); }
+</style>
+<div class="wrap">
+<header>
+<h1>The formula paper: where it stands and what it would take</h1>
+<p class="muted" style="margin-top:8px;max-width:90ch">Prepared 11 December 2026. Stages A and B are done (reading and programs only: no model was run and no code change was made). Stages C to F are planned; the packet for C2 is prepared and waits for your yes to its seal, and nothing else has started; each needs your word first. Every number says how it is known.</p>
+</header>
+
+<section>
+<div class="answers">
+<div><div class="big">Open</div><h3>Where the research stands</h3><p>The laws in the formula are published. Putting them together for a coding pipeline with checks, and measuring the plain session as a program of its own, was not found in the papers read. In the papers read, none measures changes of an hour or more against a plain session judged by the repository's tests. Published pipelines report 2 to 2.6 times on jobs of 9 to 46 minutes built from nothing.</p></div>
+<div><div class="big">1.48</div><h3>Did the formula hold up under stress</h3><p>Mostly. It gives no nonsense inside its range and no rival formula predicts left-out jobs better: it misses a run by a median factor 1.48 (largest 2.81); the best rival 2.19 and 3.73 (computed). It had six faults inside its range and three limits that disagreed with their theorems; it has since been repaired and the repair passes all three tests: no nonsense anywhere in its range; every limit now equals its theorem (the one that cannot, the part-9 law beyond depth 1, is written into the formula); and the left-out error is 1.80 against a bar of 1.81, so only just. These are the formula's own estimates on eight runs, not new measurements.</p></div>
+<div><div class="big">2.9 to 9.5 B</div><h3>What the remaining stages cost</h3><p>Tokens, in all (estimated): 46 to 150 points of a weekly meter. Up to the first test of the repaired pipeline, 0.9 to 2.5 B. Her machine and account carry nearly all of it; here we carry about 0.25 to 0.7 B (the repair, the second pipeline, the writing).</p></div>
+<div><div class="big">1 gate</div><h3>The first decision point</h3><p>After stage C, before any build: the pipeline claim goes on only if the formula, with measured inputs, gives a median speed-up of at least 1.5 (10th at or above 1) on half of the jobs. By today's count about 2 of the 9 hour-long jobs would pass, so it may stop there, and the paper would rest on the formula and the measured plain session alone.</p></div>
+</div>
+</section>
+
+<section>
+<h2>The stages C to F</h2>
+<div class="key"><span><i style="background:var(--here)"></i>run here</span><span><i style="background:var(--her)"></i>run by the teammate on her machine</span><span><i style="background:var(--stop)"></i>decision gate</span><span>tokens are estimates; meter points at about 62 M tokens a point</span></div>
+<div class="flow">
+<div class="stage here"><span class="who">C0 · here · done, passed</span><span class="tok">7.2 M (measured)</span><span>The formula repaired for the six faults and three limits, then stressed again by programs. No model calls. Passed all three tests.</span><span class="muted">Used 7.2 M tokens.</span></div>
+<div class="arrow">→</div>
+<div class="stage her"><span class="who">C2 to C3 · her · C2 packet prepared</span><span class="tok">0.2 to 0.6 B</span><span>The plain session on 8 of the large jobs, 12 runs, 15 to 25 machine hours. The tests that reach each changed place, timed.</span><span class="muted">3.5 to 9.5 points. Stops if two runs of one job differ by more than 1.8.</span></div>
+<div class="arrow">→</div>
+<div class="stage her"><span class="who">C4 to C6 · her</span><span class="tok">31 to 63 M</span><span>One request a place on 200 places; the scan and plan request on 8 jobs of 5 to 2,000 places; 4 to 50 requests in flight.</span><span class="muted">Under 1.1 points together.</span></div>
+<div class="arrow">→</div>
+<div class="stage gate"><span class="who">Gate · here</span><span class="tok">10 to 20 M</span><span>The formula with C's measured inputs applied to the job set. Pipeline claim goes on only at a median of 1.5 or more.</span><span class="muted">Otherwise the pipeline stops; the law goes on alone.</span></div>
+<div class="arrow">→</div>
+<div class="stage her"><span class="who">Build · her</span><span class="tok">130 to 260 M</span><span>The pipeline repaired to the audit's list and to the bottlenecks the formula names.</span><span class="muted">2.1 to 4.2 points. Starts only if the gate passes.</span></div>
+<div class="arrow">→</div>
+<div class="stage her"><span class="who">D1 · her</span><span class="tok">0.25 to 0.9 B</span><span>Repaired pipeline against the session on 6 jobs, two runs each.</span><span class="muted">4 to 14.5 points. D2 starts only if D1 holds.</span></div>
+<div class="arrow">→</div>
+<div class="stage her"><span class="who">D2 · her and your account</span><span class="tok">2 to 7 B</span><span>20 jobs, three runs a side, three or more repositories, agent teams as a second baseline. Tests are the judge.</span><span class="muted">32 to 110 points: more than one account's week, so two to three weeks.</span></div>
+</div>
+<div class="flow" style="margin-top:16px">
+<div class="stage here"><span class="who">E · here, can run first</span><span class="tok">0.2 to 0.6 B</span><span>A second pipeline: Claude Code's own sub-agents under a planning session. 10 jobs, two runs each. Needs no install and nothing from C or D. Tests whether the formula predicts a pipeline that is not ours.</span><span class="muted">3.2 to 9.7 points. The route to the earliest venue.</span></div>
+<div class="arrow">→</div>
+<div class="stage here"><span class="who">F · here</span><span class="tok">20 to 30 M</span><span>Two papers: the law first (short), then the pipeline with its formula. An artifact and the logs go with each.</span><span class="muted">Writing and one review.</span></div>
+</div>
+</section>
+
+<section>
+<h2>The two papers and their dates</h2>
+<div class="two">
+<div class="card"><h3>The formula as a law for the kind of pipeline</h3><p class="when">ICPE 2027, Emerging Research: 1 February 2027</p><p style="margin-top:8px">Needs stage E done by mid-January; otherwise the next performance venue (SIGMETRICS 2027 winter cycle, 11 January 2027, date from an aggregator only). Needs an error per job well below the 1.29 to 1.83 between two runs of one job; ours is a median 1.48 on five jobs.</p></div>
+<div class="card"><h3>The pipeline with its formula</h3><p class="when">ASE 2027: 10 March 2027</p><p style="margin-top:8px">Needs stage D2 done by late February; otherwise NeurIPS 2027 (dates not looked up). Needs about 20 jobs of an hour or more, three runs a side, plain Claude Code and agent teams as baselines, tests as judge, and the formula's prediction per job written before the run.</p></div>
+</div>
+</section>
+
+<section>
+<h2>Stage C2: the packet is prepared</h2>
+<p class="muted" style="max-width:100ch;margin-bottom:14px">Her earlier runs&#8217; logs are lost, so the looks, waves and request times are measured in new runs instead (the session&#8217;s side in C2, the kit&#8217;s side in C4 and C6). The earlier stage C1 is dropped.</p>
+<div class="two">
+<div class="card"><h3>What she is sent</h3><ul>
+<li><b>Eight jobs from three public code bases</b> (Hono, Vue 3, Black), each with its request word for word, the tests that judge it and its set-up commands.</li>
+<li><b>The run rules:</b> twelve runs, one at a time on a quiet machine; the same model and settings every run; finished means the tests pass.</li>
+<li><b>The logging:</b> the whole session transcript with times in UTC, pushed after every run, before the next starts.</li>
+<li><b>The sealed predictions:</b> seconds a place on each kind of job inside 1.5 to 10; two runs of one job within a factor 1.8; the last third of a run within a factor 1.5 of the first third. The seal is waiting for your yes.</li>
+</ul></div>
+<div class="card"><h3>What the first two runs show</h3><p>Runs 1 and 2 are the two longest jobs, on two code bases. In each, the seconds a place of the last third of the run are set against the first third. If they differ by more than a factor 1.5, a plain session is not a straight line in places, and the formula&#8217;s baseline becomes a curve. Run 3 repeats run 1&#8217;s job and tests the factor 1.8 between two runs of one job.</p>
+<p style="margin-top:8px">Five of the eight jobs are predicted at 51 to 60 minutes at 7 s a place, just under the hour; at 10 s all eight pass it. The measured seconds a place settles which.</p></div>
+</div>
+<h3 style="margin-top:22px">The eight jobs and the twelve runs, in order</h3>
+<p class="muted" style="margin-bottom:8px">Minutes predicted for a plain session at 4.2, 7 and 10 seconds a place (computed, not measured).</p>
+<div class="tw"><table>
+<tr><th class="n">run</th><th>job</th><th class="n">minutes at 4.2 / 7 / 10 s</th><th>what it shows</th></tr>
+<tr><td class="n">1</td><td>Hono, early history (from its 94th commit to version 1.x, about 230 commits): middleware, routing, fixes</td><td class="n">48 / 78 / 110</td><td>first run of the longest job</td></tr>
+<tr><td class="n">2</td><td>Vue 3, first weeks: reactivity, watch, async components, runtime packages</td><td class="n">47 / 77 / 109</td><td>second longest job; with run 1, whether seconds a place hold over an hour</td></tr>
+<tr><td class="n">3</td><td>Hono, early history (same job as run 1)</td><td class="n">48 / 78 / 110</td><td>repeat of run 1: two runs of one job within a factor 1.8</td></tr>
+<tr><td class="n">4</td><td>Black, first commit to May 2019: options, Unicode, blackd, new syntax</td><td class="n">43 / 69 / 98</td><td>first run</td></tr>
+<tr><td class="n">5</td><td>Vue 3: explicit types on all exports, no test change</td><td class="n">37 / 60 / 84</td><td>first run</td></tr>
+<tr><td class="n">6</td><td>Black preview: string splitters use East Asian Width</td><td class="n">36 / 59 / 83</td><td>first run</td></tr>
+<tr><td class="n">7</td><td>Hono 2.0.x: Deno build, cache middleware, faster JSX</td><td class="n">36 / 58 / 82</td><td>first run</td></tr>
+<tr><td class="n">8</td><td>Black: one big file split into many modules</td><td class="n">34 / 55 / 78</td><td>first run</td></tr>
+<tr><td class="n">9</td><td>Hono: seven runtime adapters become workspace packages</td><td class="n">32 / 51 / 72</td><td>first run</td></tr>
+<tr><td class="n">10</td><td>Vue 3, first weeks (same job as run 2)</td><td class="n">47 / 77 / 109</td><td>repeat of run 2</td></tr>
+<tr><td class="n">11</td><td>Black, first commit to May 2019 (same job as run 4)</td><td class="n">43 / 69 / 98</td><td>repeat of run 4</td></tr>
+<tr><td class="n">12</td><td>Black: one big file split into many modules (same job as run 8)</td><td class="n">34 / 55 / 78</td><td>repeat of run 8</td></tr>
+</table></div>
+</section>
+
+<section class="three">
+<div>
+<h2>What the stress found</h2>
+<ul>
+<li><b>No nonsense inside the range</b> for 26 variables on 36 bases (computed). Five inputs outside the range are not refused: zero lanes or slots, fewer than one try a place, a negative idle share, depth zero, no places.</li>
+<li><b>Six faults inside the range.</b> The speed-up is reported for jobs never handed back (42 % of 1,000-place runs as built); the rounds explode if the failure share is tied to the number of places written again; the limit leaves out the idle share and extra rounds; the middle of the bound sits higher than simulated schedules; the chain term overstates depth 3; check time enters as a median where a mean is needed.</li>
+<li><b>Three limits disagree with the theorems</b>, for example the large-job limit is 4.45, not 5.00, for places that need thought with quick checks.</li>
+<li><b>After the repair</b>, with the set-up and extra rounds out, at 50 lanes and 16 slots, the speed-up by kind went from 1.0, 2.3, 5.8, 3.4 to 1.3, 3.1, 6.5, 4.2 (computed). The kit as built, at 3,000 places, hands back only about one job in eleven, so per finished job it gains nothing until the stop after the third round is removed (computed). The break-even for linked places at 50 lanes and 16 slots fell from 1,637 to 906 places (computed).</li>
+<li><b>No rival beats it</b> left-one-job-out, but five jobs show only a lead of this size, and the formula was given more information than the rivals.</li>
+<li><b>The set-up is not what loses time.</b> With the front taken out, as built (16 lanes, 4 slots) the kit still runs at 0.11 to 0.95 of the session; at 50 lanes and 16 slots it reaches 1.0 to 5.8 by kind (computed).</li>
+</ul>
+</div>
+<div>
+<h2>What the large-job count found</h2>
+<div class="tw"><table>
+<tr><th></th><th class="n">the 900 ordinary changes</th><th class="n">57 large jobs</th></tr>
+<tr><td>places, median</td><td class="n">6</td><td class="n">145</td></tr>
+<tr><td>places, 90th</td><td class="n">22</td><td class="n">626</td></tr>
+<tr><td>50 places or more</td><td class="n">3.7 %</td><td class="n">86 %</td></tr>
+<tr><td>speed-up at 50 lanes, 16 slots, median</td><td class="n">0.22</td><td class="n">0.24</td></tr>
+<tr><td>jobs at a speed-up of 1 or more</td><td class="n">0 %</td><td class="n">1 of 57</td></tr>
+</table></div>
+<p class="muted" style="margin:10px 0 6px">Jobs that take a plain session an hour or more (computed, session rate assumed):</p>
+<div class="tw"><table>
+<tr><th>seconds a place</th><th class="n">1.5</th><th class="n">4.2</th><th class="n">7</th><th class="n">10</th></tr>
+<tr><td>jobs of 60 minutes or more, of 57</td><td class="n">0</td><td class="n">2</td><td class="n">9</td><td class="n">15</td></tr>
+</table></div>
+<p style="margin-top:10px">Jobs that are 25 times larger in places do not lift the median speed-up: size alone does not rescue the kit on these codebases. Of the 9 hour-long jobs at 7 s a place, 2 reach 1.5.</p>
+</div>
+<div>
+<h2>What is not known</h2>
+<div class="unk"><ul>
+<li><b>The plain session's seconds a place on jobs of an hour.</b> Known for five jobs only; the hour counts rest on assumed values. This is what stage C2 measures, and it decides the gate.</li>
+<li><b>Whether the pipeline beats a plain session on hour-long changes at all.</b> Nothing read measures it.</li>
+<li><b>Whether the formula fits any pipeline but ours.</b> Untested until stage E.</li>
+<li><b>Lanes and slots.</b> Every run behind the formula used 16 lanes and 4 check slots on three codebases; whether 50 requests in flight are served as 50 is not known.</li>
+<li><b>Her earlier per-request logs.</b> They are lost, so the look time (33 s) and wave time (29 s) stay implied, not seen. They are measured again in new runs instead: the session&#8217;s side in C2, the kit&#8217;s side in C4 and C6.</li>
+<li><b>How a job the kit as built does not hand back gets finished.</b> No source settles it.</li>
+<li><b>Where a schedule with no barrier sits inside its bound.</b> No source settles it; it is settled by measuring the spread of look and check times.</li>
+<li><b>Three of the 60 large jobs</b> could not be counted (the counting program failed on them); the very largest changes are not in the count.</li>
+<li><b>Papers read.</b> Six read in full, one in part; four only as passages; classical texts cited from knowledge.</li>
+</ul></div>
+</div>
+</section>
+</div>

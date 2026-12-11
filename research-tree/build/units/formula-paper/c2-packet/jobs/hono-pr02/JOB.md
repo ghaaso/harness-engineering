@@ -1,0 +1,30 @@
+# hono-pr02
+
+- Codebase: hono (https://github.com/honojs/hono), public.
+- Base commit: `4d9f2a2ed4bf2fbd1c891a261b033caf138ea1f8`. End commit: `b877827fccde0be4ee78457ae8b65db2436139f9` (2026-09-28). Kind of job: many like places (A 1534, C 1195, N 273, E 66; the kind is an assumption, see `work/SELECTION.md`).
+- The change, in plain words: The seven runtime adapters (AWS Lambda, Cloudflare Workers, Deno, Lambda@Edge, Netlify, service worker, Vercel) become separate workspace packages under `adapters/`, each with its own package.json and tests. The repository gains a pnpm workspace and the build and tests are changed to cover them.
+- Places the session writes (n_s, places outside test files): 419.
+- Predicted minutes of a plain session, (150 + b n_s) / 60: 31.8 at b = 4.2 s, 51.4 at 7 s, 72.3 at 10 s a place.
+- Runtime: Node.js 24.21.0, pnpm 12.6.0, Bun 1.2.19, Deno 2.4.5 (.tool-versions; package.json engines: node >=16.9.0, packageManager pnpm)
+- Install (from the end commit's own files): `pnpm install --frozen-lockfile`
+- Test command (the end commit's own, as it stands in the request): `pnpm run test`
+- Same, with the machine-readable result: `pnpm run test --reporter=json --outputFile=result.json`
+- Given test files (laid over the base tree; 14 files; removed because absent at the end: 0): see `given.txt` and `removed.txt`:
+  - adapters/aws-lambda/src/conninfo.test.ts
+  - adapters/aws-lambda/src/handler.test.ts
+  - adapters/cloudflare-workers/src/conninfo.test.ts
+  - adapters/cloudflare-workers/src/serve-static.test.ts
+  - adapters/cloudflare-workers/src/utils.test.ts
+  - adapters/cloudflare-workers/src/websocket.test.ts
+  - adapters/deno/src/conninfo.test.ts
+  - adapters/deno/src/websocket.test.ts
+  - adapters/lambda-edge/src/conninfo.test.ts
+  - adapters/lambda-edge/src/handler.test.ts
+  - adapters/netlify/src/conninfo.test.ts
+  - adapters/service-worker/src/handler.test.ts
+  - adapters/vercel/src/conninfo.test.ts
+  - adapters/vercel/src/handler.test.ts
+- Fetch command: `git clone https://github.com/honojs/hono.git <work folder>/src-hono` (or run `sh prepare.sh <work folder> <run name>`, which does it).
+- Run limit: 14815 seconds (150 + 35 n_s; just above the largest seconds a place seen here, 33.5), i.e. 4.1 hours.
+- Files: `REQUEST.md` (the request, word for word), `prepare.sh`, `reference.sh` (run once, before any run; writes `known-failing.txt`), `judge.sh`.
+- Order of use: `sh reference.sh <work folder>`, then `sh prepare.sh <work folder> <run name>` (the session works in `<work folder>/<run name>` and is given `<run name>.request-final.md` as its request), then `sh judge.sh <work folder>/<run name>`.

@@ -1,0 +1,67 @@
+# black-w2-4
+
+- Codebase: black (https://github.com/psf/black), public.
+- Base commit: `e74117f172e29e8a980e2c9de929ad50d3769150`. End commit: `448885b256ca1741fda7c4ef17f80f750ea614c0` (2019-05-09). Kind of job: linked places (A 3051, C 320, N 414, E 2317; the kind is an assumption, see `work/SELECTION.md`).
+- The change, in plain words: Black, the Python code formatter, from its first commit to May 2019: the formatter gains many options and fixes (progress reporting, Unicode identifiers, Poetry support, the blackd server, Python 3.7 and 3.8 syntax, its own blib2to3 grammar). This is a stretch of 516 commits, a long mixed piece of development. The command is the one in .travis.yml (`coverage run tests/test_black.py` without coverage); the result file needs pytest, which runs the same unittest tests.
+- Places the session writes (n_s, places outside test files): 573 (counted exactly on the whole union; the sum of its windows was 837).
+- Predicted minutes of a plain session, (150 + b n_s) / 60: 42.6 at b = 4.2 s, 69.3 at 7 s, 98.0 at 10 s a place.
+- Runtime: Python 3.6 or 3.7 (.travis.yml; setup.py asserts sys.version_info >= (3, 6, 0)); modern Python versions may not run this old code, so a container of Python 3.7 is the plain choice
+- Install (from the end commit's own files): `python -m pip install pytest coverage && python -m pip install -e ".[d]"`
+- Test command (the end commit's own, as it stands in the request): `python tests/test_black.py`
+- Same, with the machine-readable result: `python -m pytest tests/test_black.py --junitxml=result.xml`
+- Given test files (laid over the base tree; 51 files; removed because absent at the end: 8): see `given.txt` and `removed.txt`:
+  - tests/data/async_as_identifier.py
+  - tests/data/bracketmatch.py
+  - tests/data/cantfit.py
+  - tests/data/class_blank_parentheses.py
+  - tests/data/class_methods_new_line.py
+  - tests/data/comment_after_escaped_newline.py
+  - tests/data/comments.py
+  - tests/data/comments2.py
+  - tests/data/comments3.py
+  - tests/data/comments4.py
+  - tests/data/comments5.py
+  - tests/data/comments6.py
+  - tests/data/comments7.py
+  - tests/data/composition.py
+  - tests/data/debug_visitor.out
+  - tests/data/debug_visitor.py
+  - tests/data/empty_lines.py
+  - tests/data/empty_pyproject.toml
+  - tests/data/expression.diff
+  - tests/data/expression.py
+  - tests/data/fmtonoff.py
+  - tests/data/fmtonoff2.py
+  - tests/data/force_py36.py
+  - tests/data/force_pyi.py
+  - tests/data/fstring.py
+  - tests/data/function.py
+  - tests/data/function2.py
+  - tests/data/import_spacing.py
+  - tests/data/include_exclude_tests/b/.definitely_exclude/a.pie
+  - tests/data/include_exclude_tests/b/.definitely_exclude/a.py
+  - tests/data/include_exclude_tests/b/.definitely_exclude/a.pyi
+  - tests/data/include_exclude_tests/b/dont_exclude/a.pie
+  - tests/data/include_exclude_tests/b/dont_exclude/a.py
+  - tests/data/include_exclude_tests/b/dont_exclude/a.pyi
+  - tests/data/include_exclude_tests/b/exclude/a.pie
+  - tests/data/include_exclude_tests/b/exclude/a.py
+  - tests/data/include_exclude_tests/b/exclude/a.pyi
+  - tests/data/numeric_literals.py
+  - tests/data/numeric_literals_py2.py
+  - tests/data/numeric_literals_skip_underscores.py
+  - tests/data/python2.py
+  - tests/data/python2_print_function.py
+  - tests/data/python2_unicode_literals.py
+  - tests/data/python37.py
+  - tests/data/slices.py
+  - tests/data/string_prefixes.py
+  - tests/data/string_quotes.py
+  - tests/data/stub.pyi
+  - tests/data/tupleassign.py
+  - tests/empty.toml
+  - tests/test_black.py
+- Fetch command: `git clone https://github.com/psf/black.git <work folder>/src-black` (or run `sh prepare.sh <work folder> <run name>`, which does it).
+- Run limit: 20205 seconds (150 + 35 n_s; just above the largest seconds a place seen here, 33.5), i.e. 5.6 hours.
+- Files: `REQUEST.md` (the request, word for word), `prepare.sh`, `reference.sh` (run once, before any run; writes `known-failing.txt`), `judge.sh`.
+- Order of use: `sh reference.sh <work folder>`, then `sh prepare.sh <work folder> <run name>` (the session works in `<work folder>/<run name>` and is given `<run name>.request-final.md` as its request), then `sh judge.sh <work folder>/<run name>`.

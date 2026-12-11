@@ -1,0 +1,32 @@
+# core-w2-4
+
+- Codebase: core (https://github.com/vuejs/core), public.
+- Base commit: `3401f6b460196ce254a73df05ce571802b365054`. End commit: `98e79943d2e3043f9880e59218189b8a25d94ccf` (2018-10-28). Kind of job: places that need thought (A 3086, C 565, N 1719, E 802; the kind is an assumption, see `work/SELECTION.md`).
+- The change, in plain words: The first weeks of Vue 3 ("vue-next") development, September to October 2018: the reactivity system, a watch API, async components, and the runtime-core and runtime-dom packages take shape. This is a stretch of 171 commits, a long mixed piece of development.
+- Places the session writes (n_s, places outside test files): 637 (counted exactly on the whole union; the sum of its windows was 936).
+- Predicted minutes of a plain session, (150 + b n_s) / 60: 47.1 at b = 4.2 s, 76.8 at 7 s, 108.7 at 10 s a place.
+- Runtime: Node.js: no file of the end commit names a version (no .nvmrc, no engines, no CI file); its dependencies (jest ^23.6, ts-jest ^23.10, typescript ^3.1, lerna ^3.4) date from October 2018, so Node 8 or 10 of that time; yarn 1 (yarn.lock). The runtime is hers to settle.
+- Install (from the end commit's own files): `yarn install --frozen-lockfile`
+- Test command (the end commit's own, as it stands in the request): `yarn test`
+- Same, with the machine-readable result: `npx jest --json --outputFile=result.json`
+- Given test files (laid over the base tree; 16 files; removed because absent at the end: 0): see `given.txt` and `removed.txt`:
+  - packages/observer/__tests__/autorun.spec.ts
+  - packages/observer/__tests__/collections/Map.spec.ts
+  - packages/observer/__tests__/collections/Set.spec.ts
+  - packages/observer/__tests__/collections/WeakMap.spec.ts
+  - packages/observer/__tests__/collections/WeakSet.spec.ts
+  - packages/observer/__tests__/computed.spec.ts
+  - packages/observer/__tests__/immutable.spec.ts
+  - packages/observer/__tests__/observable.spec.ts
+  - packages/runtime-core/__tests__/attrsFallthrough.spec.ts
+  - packages/runtime-core/__tests__/fragment.spec.ts
+  - packages/runtime-core/__tests__/inheritance.spec.ts
+  - packages/runtime-core/__tests__/mixins.spec.ts
+  - packages/runtime-core/__tests__/parentChain.spec.ts
+  - packages/runtime-test/__tests__/testRenderer.spec.ts
+  - packages/scheduler/__tests__/scheduler.spec.ts
+  - packages/vue-compat/__tests__/compat.spec.ts
+- Fetch command: `git clone https://github.com/vuejs/core.git <work folder>/src-core` (or run `sh prepare.sh <work folder> <run name>`, which does it).
+- Run limit: 22445 seconds (150 + 35 n_s; just above the largest seconds a place seen here, 33.5), i.e. 6.2 hours.
+- Files: `REQUEST.md` (the request, word for word), `prepare.sh`, `reference.sh` (run once, before any run; writes `known-failing.txt`), `judge.sh`.
+- Order of use: `sh reference.sh <work folder>`, then `sh prepare.sh <work folder> <run name>` (the session works in `<work folder>/<run name>` and is given `<run name>.request-final.md` as its request), then `sh judge.sh <work folder>/<run name>`.

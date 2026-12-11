@@ -1,0 +1,36 @@
+# hono-w5
+
+- Codebase: hono (https://github.com/honojs/hono), public.
+- Base commit: `d9e9e62e47fd89a22fb5b14140288eedb249d49c`. End commit: `9f2a270c282ff6f23d813fcc87ab3c7e46df94ff` (2022-08-03). Kind of job: linked places (A 1172, C 282, N 284, E 606; the kind is an assumption, see `work/SELECTION.md`).
+- The change, in plain words: Hono moves from its first Deno and Bun support to version 2.0.x (July to August 2022): a denoified build, a cache middleware, a faster JSX middleware, and refactors. This is a stretch of 76 commits; the Deno and Bun tests (`test:deno`, `test:bun`) are not part of the command that judges it.
+- Places the session writes (n_s, places outside test files): 474.
+- Predicted minutes of a plain session, (150 + b n_s) / 60: 35.7 at b = 4.2 s, 57.8 at 7 s, 81.5 at 10 s a place.
+- Runtime: Node.js 16 (.github/workflows/ci.yml, `node-version: [16.x, 18.x]`; package.json engines: node >=11.0.0), yarn 1 (yarn.lock)
+- Install (from the end commit's own files): `yarn install --frozen-lockfile`
+- Test command (the end commit's own, as it stands in the request): `npm test`
+- Same, with the machine-readable result: `npx jest --json --outputFile=result.json`
+- Given test files (laid over the base tree; 20 files; removed because absent at the end: 37): see `given.txt` and `removed.txt`:
+  - bun_test/index.test.tsx
+  - deno_dist/middleware/jsx/index.test.tsx
+  - deno_test/hono.test.ts
+  - deno_test/middleware.test.tsx
+  - src/compose.test.ts
+  - src/context.test.ts
+  - src/hono.test.ts
+  - src/middleware/cache/index.test.ts
+  - src/middleware/compress/index.test.ts
+  - src/middleware/jsx/index.test.tsx
+  - src/middleware/jwt/index.test.ts
+  - src/middleware/logger/index.test.ts
+  - src/router/trie-router/node.test.ts
+  - src/router/trie-router/router.test.ts
+  - src/utils/body.test.ts
+  - src/utils/cloudflare.test.ts
+  - src/utils/cookie.test.ts
+  - src/utils/filepath.test.ts
+  - src/utils/html.test.ts
+  - src/utils/jwt/jwt.test.ts
+- Fetch command: `git clone https://github.com/honojs/hono.git <work folder>/src-hono` (or run `sh prepare.sh <work folder> <run name>`, which does it).
+- Run limit: 16740 seconds (150 + 35 n_s; just above the largest seconds a place seen here, 33.5), i.e. 4.7 hours.
+- Files: `REQUEST.md` (the request, word for word), `prepare.sh`, `reference.sh` (run once, before any run; writes `known-failing.txt`), `judge.sh`.
+- Order of use: `sh reference.sh <work folder>`, then `sh prepare.sh <work folder> <run name>` (the session works in `<work folder>/<run name>` and is given `<run name>.request-final.md` as its request), then `sh judge.sh <work folder>/<run name>`.

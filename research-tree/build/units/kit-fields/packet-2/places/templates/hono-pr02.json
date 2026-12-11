@@ -1,0 +1,992 @@
+{
+ "job": "hono-pr02",
+ "base": "4d9f2a2ed4bf2fbd1c891a261b033caf138ea1f8",
+ "end": "b877827fccde0be4ee78457ae8b65db2436139f9",
+ "order": "entry after the entries it links to; cycles broken by file then line order",
+ "entries": [
+  {
+   "index": 0,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "sanitizeHeaderValue",
+   "kind": "func",
+   "text": "function sanitizeHeaderValue(value: string): string",
+   "tokens": 13
+  },
+  {
+   "index": 1,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "WithHeaders",
+   "kind": "type",
+   "text": "type WithHeaders = {\n  headers: Record<string, string | string[]>\n  multiValueHeaders?: undefined\n}",
+   "tokens": 25
+  },
+  {
+   "index": 2,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "WithMultiValueHeaders",
+   "kind": "type",
+   "text": "type WithMultiValueHeaders = {\n  headers?: undefined\n  multiValueHeaders: Record<string, string[]>\n}",
+   "tokens": 25
+  },
+  {
+   "index": 3,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "APIGatewayProxyResult",
+   "kind": "type",
+   "text": "export type APIGatewayProxyResult = {\n  statusCode: number\n  statusDescription?: string\n  body: string\n  cookies?: string[]\n  isBase64Encoded: boolean\n} & (WithHeaders | WithMultiValueHeaders)",
+   "tokens": 48
+  },
+  {
+   "index": 4,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "HandleOptions",
+   "kind": "type",
+   "text": "type HandleOptions = {\n  isContentTypeBinary: ((contentType: string) => boolean) | undefined\n}",
+   "tokens": 24
+  },
+  {
+   "index": 5,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "LatticeV2Processor.getQueryString",
+   "kind": "method",
+   "text": "protected getQueryString(): string",
+   "tokens": 9
+  },
+  {
+   "index": 6,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "LatticeV2Processor.getCookies",
+   "kind": "method",
+   "text": "protected getCookies(): void",
+   "tokens": 7
+  },
+  {
+   "index": 7,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "defaultIsContentTypeBinary",
+   "kind": "func",
+   "text": "export const defaultIsContentTypeBinary = (contentType: string): boolean =>",
+   "tokens": 19
+  },
+  {
+   "index": 8,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "isContentEncodingBinary",
+   "kind": "func",
+   "text": "export const isContentEncodingBinary = (contentEncoding: string | null) =>",
+   "tokens": 19
+  },
+  {
+   "index": 9,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "CognitoIdentity",
+   "kind": "type",
+   "text": "export interface CognitoIdentity {\n  cognitoIdentityId: string\n  cognitoIdentityPoolId: string\n}",
+   "tokens": 24
+  },
+  {
+   "index": 10,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "ClientContextClient",
+   "kind": "type",
+   "text": "export interface ClientContextClient {\n  installationId: string\n  appTitle: string\n  appVersionName: string\n  appVersionCode: string\n  appPackageName: string\n}",
+   "tokens": 40
+  },
+  {
+   "index": 11,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "ClientContextEnv",
+   "kind": "type",
+   "text": "export interface ClientContextEnv {\n  platformVersion: string\n  platform: string\n  make: string\n  model: string\n  locale: string\n}",
+   "tokens": 33
+  },
+  {
+   "index": 12,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "ClientContext",
+   "kind": "type",
+   "text": "export interface ClientContext {\n  client: ClientContextClient\n\n  Custom?: any\n  env: ClientContextEnv\n}",
+   "tokens": 26
+  },
+  {
+   "index": 13,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "LambdaContext",
+   "kind": "type",
+   "text": "export interface LambdaContext {\n  callbackWaitsForEmptyEventLoop: boolean\n  functionName: string\n  functionVersion: string\n  invokedFunctionArn: string\n  memoryLimitInMB: string\n  awsRequestId: string\n  logGroupName: string\n  logStreamName: string\n  identity?: CognitoIdentity | undefined\n  clientContext?: ClientContext | undefined\n\n  getRemainingTimeInMillis(): number\n}",
+   "tokens": 94
+  },
+  {
+   "index": 14,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "Callback",
+   "kind": "type",
+   "text": "type Callback<TResult = any> = (error?: Error | string | null, result?: TResult) => void",
+   "tokens": 22
+  },
+  {
+   "index": 15,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "ClientCert",
+   "kind": "type",
+   "text": "interface ClientCert {\n  clientCertPem: string\n  subjectDN: string\n  issuerDN: string\n  serialNumber: string\n  validity: {\n    notBefore: string\n    notAfter: string\n  }\n}",
+   "tokens": 43
+  },
+  {
+   "index": 16,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "Identity",
+   "kind": "type",
+   "text": "interface Identity {\n  accessKey?: string\n  accountId?: string\n  caller?: string\n  cognitoAuthenticationProvider?: string\n  cognitoAuthenticationType?: string\n  cognitoIdentityId?: string\n  cognitoIdentityPoolId?: string\n  principalOrgId?: string\n  sourceIp: string\n  user?: string\n  userAgent: string\n  userArn?: string\n  clientCert?: ClientCert\n}",
+   "tokens": 87
+  },
+  {
+   "index": 17,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "ApiGatewayRequestContext",
+   "kind": "type",
+   "text": "export interface ApiGatewayRequestContext {\n  accountId: string\n  apiId: string\n  authorizer: {\n    claims?: unknown\n    scopes?: unknown\n  }\n  domainName: string\n  domainPrefix: string\n  extendedRequestId: string\n  httpMethod: string\n  identity: Identity\n  path: string\n  protocol: string\n  requestId: string\n  requestTime: string\n  requestTimeEpoch: number\n  resourceId?: string\n  resourcePath: string\n  stage: string\n}",
+   "tokens": 106
+  },
+  {
+   "index": 18,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "APIGatewayProxyEvent",
+   "kind": "type",
+   "text": "export interface APIGatewayProxyEvent {\n  version: string\n  httpMethod: string\n  headers: Record<string, string | undefined>\n  multiValueHeaders?: {\n    [headerKey: string]: string[]\n  }\n  path: string\n  body: string | null\n  isBase64Encoded: boolean\n  queryStringParameters?: Record<string, string | undefined>\n  requestContext: ApiGatewayRequestContext\n  resource: string\n  multiValueQueryStringParameters?: {\n    [parameterKey: string]: string[]\n  }\n  pathParameters?: Record<string, string>\n  stageVariables?: Record<string, string>\n}",
+   "tokens": 135
+  },
+  {
+   "index": 19,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV1Processor.getCookies",
+   "kind": "method",
+   "text": "protected getCookies(_event: APIGatewayProxyEvent, _headers: Headers): void",
+   "tokens": 19
+  },
+  {
+   "index": 20,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "Authorizer",
+   "kind": "type",
+   "text": "interface Authorizer {\n  iam?: {\n    accessKey: string\n    accountId: string\n    callerId: string\n    cognitoIdentity: null\n    principalOrgId: null\n    userArn: string\n    userId: string\n  }\n  jwt?: {\n    claims: Record<string, string | number | boolean | string[]>\n    scopes: string[] | null\n  }\n  /**\n   * The `context` object returned by a Lambda (REQUEST) authorizer.\n   * It is `null` when the authorizer returns no context.\n   */\n  lambda?: Record<string, unknown> | null\n}",
+   "tokens": 121
+  },
+  {
+   "index": 21,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "ApiGatewayRequestContextV2",
+   "kind": "type",
+   "text": "export interface ApiGatewayRequestContextV2 {\n  accountId: string\n  apiId: string\n  authentication: null\n  authorizer: Authorizer\n  domainName: string\n  domainPrefix: string\n  http: {\n    method: string\n    path: string\n    protocol: string\n    sourceIp: string\n    userAgent: string\n  }\n  requestId: string\n  routeKey: string\n  stage: string\n  time: string\n  timeEpoch: number\n}",
+   "tokens": 95
+  },
+  {
+   "index": 22,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "APIGatewayProxyEventV2",
+   "kind": "type",
+   "text": "export interface APIGatewayProxyEventV2 {\n  version: string\n  routeKey: string\n  headers: Record<string, string | undefined>\n  multiValueHeaders?: undefined\n  cookies?: string[]\n  rawPath: string\n  rawQueryString: string\n  body: string | null\n  isBase64Encoded: boolean\n  requestContext: ApiGatewayRequestContextV2\n  queryStringParameters?: {\n    [name: string]: string | undefined\n  }\n  pathParameters?: {\n    [name: string]: string | undefined\n  }\n  stageVariables?: {\n    [name: string]: string | undefined\n  }\n}",
+   "tokens": 129
+  },
+  {
+   "index": 23,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV2Processor.getPath",
+   "kind": "method",
+   "text": "protected getPath(event: APIGatewayProxyEventV2): string",
+   "tokens": 14
+  },
+  {
+   "index": 24,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV2Processor.getQueryString",
+   "kind": "method",
+   "text": "protected getQueryString(event: APIGatewayProxyEventV2): string",
+   "tokens": 16
+  },
+  {
+   "index": 25,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "ALBRequestContext",
+   "kind": "type",
+   "text": "export interface ALBRequestContext {\n  elb: {\n    targetGroupArn: string\n  }\n}",
+   "tokens": 20
+  },
+  {
+   "index": 26,
+   "file": "adapters/aws-lambda/src/conninfo.ts",
+   "qname": "LambdaRequestContext",
+   "kind": "type",
+   "text": "type LambdaRequestContext =\n  | ApiGatewayRequestContext\n  | ApiGatewayRequestContextV2\n  | ALBRequestContext",
+   "tokens": 28
+  },
+  {
+   "index": 27,
+   "file": "adapters/aws-lambda/src/conninfo.ts",
+   "qname": "Env",
+   "kind": "type",
+   "text": "type Env = {\n  Bindings: {\n    requestContext: LambdaRequestContext\n  }\n}",
+   "tokens": 19
+  },
+  {
+   "index": 28,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "ALBProxyEvent",
+   "kind": "type",
+   "text": "export interface ALBProxyEvent {\n  httpMethod: string\n  headers?: Record<string, string | undefined>\n  multiValueHeaders?: Record<string, string[] | undefined>\n  path: string\n  body: string | null\n  isBase64Encoded: boolean\n  queryStringParameters?: Record<string, string | undefined>\n  multiValueQueryStringParameters?: {\n    [parameterKey: string]: string[]\n  }\n  requestContext: ALBRequestContext\n}",
+   "tokens": 101
+  },
+  {
+   "index": 29,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV1Processor.getMethod",
+   "kind": "method",
+   "text": "protected getMethod(event: APIGatewayProxyEvent): string",
+   "tokens": 14
+  },
+  {
+   "index": 30,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "ALBProcessor.getMethod",
+   "kind": "method",
+   "text": "protected getMethod(event: ALBProxyEvent): string",
+   "tokens": 13
+  },
+  {
+   "index": 31,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "LatticeRequestContextV2",
+   "kind": "type",
+   "text": "export interface LatticeRequestContextV2 {\n  serviceNetworkArn: string\n  serviceArn: string\n  targetGroupArn: string\n  region: string\n  timeEpoch: string\n  identity: {\n    sourceVpcArn?: string\n    type?: string\n    principal?: string\n    principalOrgID?: string\n    sessionName?: string\n    x509IssuerOu?: string\n    x509SanDns?: string\n    x509SanNameCn?: string\n    x509SanUri?: string\n    x509SubjectCn?: string\n  }\n}",
+   "tokens": 106
+  },
+  {
+   "index": 32,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "LatticeProxyEventV2",
+   "kind": "type",
+   "text": "export interface LatticeProxyEventV2 {\n  version: string\n  path: string\n  method: string\n  headers: Record<string, string[] | undefined>\n  queryStringParameters: Record<string, string[] | undefined>\n  body: string | null\n  isBase64Encoded: boolean\n  requestContext: LatticeRequestContextV2\n}",
+   "tokens": 73
+  },
+  {
+   "index": 33,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "LambdaEvent",
+   "kind": "type",
+   "text": "export type LambdaEvent =\n  | APIGatewayProxyEvent\n  | APIGatewayProxyEventV2\n  | ALBProxyEvent\n  | LatticeProxyEventV2",
+   "tokens": 30
+  },
+  {
+   "index": 34,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventProcessor",
+   "kind": "class",
+   "text": "export abstract class EventProcessor<E extends LambdaEvent> {\n  protected abstract getPath(event: E): string\n\n  protected abstract getMethod(event: E): string\n\n  protected abstract getQueryString(event: E): string\n\n  protected abstract getHeaders(event: E): Headers\n\n  protected abstract getCookies(event: E, headers: Headers): void\n\n  protected abstract setCookiesToResult(result: APIGatewayProxyResult, cookies: string[]): void\n\n  protected getHeaderValue(headers: E['headers'], key: string): string | undefined {\n    const value = headers\n      ? Array.isArray(headers[key])\n        ? headers[key][0]\n        : headers[key]\n      : undefined\n\n    return value\n  }\n\n  protected getDomainName(event: E): string | undefined {\n    if (event.requestContext && 'domainName' in event.requestContext) {\n      return event.requestContext.domainName\n    }\n\n    const hostFromHeaders = this.getHeaderValue(event.headers, 'host')\n\n    if (hostFromHeaders) {\n      return hostFromHeaders\n    }\n\n    const multiValueHeaders = 'multiValueHeaders' in event ? event.multiValueHeaders : {}\n    const hostFromMultiValueHeaders = this.getHeaderValue(multiValueHeaders, 'host')\n\n    return hostFromMultiValueHeaders\n  }\n\n  createRequest(event: E): Request {\n    const queryString = this.getQueryString(event)\n    const domainName = this.getDomainName(event)\n    const path = this.getPath(event)\n    const urlPath = `https://${domainName}${path}`\n    const url = queryString ? `${urlPath}?${queryString}` : urlPath\n\n    const headers = this.getHeaders(event)\n\n    const method = this.getMethod(event)\n    const requestInit: RequestInit = {\n      headers,\n      method,\n    }\n\n    if (event.body) {\n      const body = event.isBase64Encoded\n        ? decodeBase64(event.body)\n        : new TextEncoder().encode(event.body)\n      requestInit.body = body\n      headers.set('content-length', body.length.toString())\n    }\n\n    return new Request(url, requestInit)\n  }\n\n  async createResult(\n    event: E,\n    res: Response,\n    options: Pick<HandleOptions, 'isContentTypeBinary'>\n  ): Promise<APIGatewayProxyResult> {\n    // determine whether the response body should be base64 encoded\n    const contentType = res.headers.get('content-type')\n    const isContentTypeBinary = options.isContentTypeBinary ?? defaultIsContentTypeBinary // overwrite default function if provided\n    let isBase64Encoded = contentType && isContentTypeBinary(contentType) ? true : false\n\n    if (!isBase64Encoded) {\n      const contentEncoding = res.headers.get('content-encoding')\n      isBase64Encoded = isContentEncodingBinary(contentEncoding)\n    }\n\n    const body = isBase64Encoded ? encodeBase64(await res.arrayBuffer()) : await res.text()\n\n    const result: APIGatewayProxyResult = {\n      body: body,\n      statusCode: res.status,\n      isBase64Encoded,\n      ...('multiValueHeaders' in event && event.multiValueHeaders\n        ? {\n            multiValueHeaders: {},\n          }\n        : {\n            headers: {},\n          }),\n    }\n\n    this.setCookies(event, res, result)\n    if (result.multiValueHeaders) {\n      res.headers.forEach((value, key) => {\n        result.multiValueHeaders[key] = [value]\n      })\n    } else {\n      res.headers.forEach((value, key) => {\n        result.headers[key] = value\n      })\n    }\n\n    return result\n  }\n\n  setCookies(_event: E, res: Response, result: APIGatewayProxyResult) {\n    if (res.headers.has('set-cookie')) {\n      const cookies = res.headers.getSetCookie\n        ? res.headers.getSetCookie()\n        : Array.from(res.headers.entries())\n            .filter(([k]) => k === 'set-cookie')\n            .map(([, v]) => v)\n\n      if (Array.isArray(cookies)) {\n        this.setCookiesToResult(result, cookies)\n        res.headers.delete('set-cookie')\n      }\n    }\n  }\n}",
+   "tokens": 944
+  },
+  {
+   "index": 35,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV2Processor",
+   "kind": "class",
+   "text": "export class EventV2Processor extends EventProcessor<APIGatewayProxyEventV2> {\n  protected getPath(event: APIGatewayProxyEventV2): string {\n    return event.rawPath\n  }\n\n  protected getMethod(event: APIGatewayProxyEventV2): string {\n    return event.requestContext.http.method\n  }\n\n  protected getQueryString(event: APIGatewayProxyEventV2): string {\n    return event.rawQueryString\n  }\n\n  protected getCookies(event: APIGatewayProxyEventV2, headers: Headers): void {\n    if (Array.isArray(event.cookies)) {\n      headers.set('Cookie', event.cookies.join('; '))\n    }\n  }\n\n  protected setCookiesToResult(result: APIGatewayProxyResult, cookies: string[]): void {\n    result.cookies = cookies\n  }\n\n  protected getHeaders(event: APIGatewayProxyEventV2): Headers {\n    const headers = new Headers()\n    this.getCookies(event, headers)\n    if (event.headers) {\n      for (const [k, v] of Object.entries(event.headers)) {\n        if (v) {\n          headers.set(k, v)\n        }\n      }\n    }\n    return headers\n  }\n}",
+   "tokens": 252
+  },
+  {
+   "index": 36,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "v2Processor",
+   "kind": "var",
+   "text": "const v2Processor: EventV2Processor = new EventV2Processor()",
+   "tokens": 15
+  },
+  {
+   "index": 37,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV1Processor",
+   "kind": "class",
+   "text": "export class EventV1Processor extends EventProcessor<APIGatewayProxyEvent> {\n  protected getPath(event: APIGatewayProxyEvent): string {\n    return event.path\n  }\n\n  protected getMethod(event: APIGatewayProxyEvent): string {\n    return event.httpMethod\n  }\n\n  protected getQueryString(event: APIGatewayProxyEvent): string {\n    // In the case of gateway Integration either queryStringParameters or multiValueQueryStringParameters can be present not both\n    // API Gateway passes decoded values, so we need to re-encode them to preserve the original URL\n    if (event.multiValueQueryStringParameters) {\n      return Object.entries(event.multiValueQueryStringParameters || {})\n        .filter(([, value]) => value)\n        .map(([key, values]) =>\n          values.map((value) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&')\n        )\n        .join('&')\n    } else {\n      return Object.entries(event.queryStringParameters || {})\n        .filter(([, value]) => value !== undefined)\n        .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value || '')}`)\n        .join('&')\n    }\n  }\n\n  protected getCookies(_event: APIGatewayProxyEvent, _headers: Headers): void {\n    // nop\n  }\n\n  protected getHeaders(event: APIGatewayProxyEvent): Headers {\n    const headers = new Headers()\n    this.getCookies(event, headers)\n    if (event.multiValueHeaders) {\n      for (const [k, values] of Object.entries(event.multiValueHeaders)) {\n        if (values) {\n          values.forEach((v) => headers.append(k, sanitizeHeaderValue(v)))\n        }\n      }\n    }\n    if (event.headers) {\n      for (const [k, v] of Object.entries(event.headers)) {\n        if (v && !headers.has(k)) {\n          headers.set(k, sanitizeHeaderValue(v))\n        }\n      }\n    }\n    return headers\n  }\n\n  protected setCookiesToResult(result: APIGatewayProxyResult, cookies: string[]): void {\n    result.multiValueHeaders = {\n      'set-cookie': cookies,\n    }\n  }\n}",
+   "tokens": 493
+  },
+  {
+   "index": 38,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "v1Processor",
+   "kind": "var",
+   "text": "const v1Processor: EventV1Processor = new EventV1Processor()",
+   "tokens": 15
+  },
+  {
+   "index": 39,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "ALBProcessor",
+   "kind": "class",
+   "text": "export class ALBProcessor extends EventProcessor<ALBProxyEvent> {\n  protected getHeaders(event: ALBProxyEvent): Headers {\n    const headers = new Headers()\n    // if multiValueHeaders is present the ALB will use it instead of the headers field\n    // https://docs.aws.amazon.com/elasticloadbalancing/latest/application/lambda-functions.html#multi-value-headers\n    if (event.multiValueHeaders) {\n      for (const [key, values] of Object.entries(event.multiValueHeaders)) {\n        if (values && Array.isArray(values)) {\n          // https://www.rfc-editor.org/rfc/rfc9110.html#name-common-rules-for-defining-f\n          const sanitizedValue = sanitizeHeaderValue(values.join('; '))\n          headers.set(key, sanitizedValue)\n        }\n      }\n    } else {\n      for (const [key, value] of Object.entries(event.headers ?? {})) {\n        if (value) {\n          headers.set(key, sanitizeHeaderValue(value))\n        }\n      }\n    }\n    return headers\n  }\n\n  protected getPath(event: ALBProxyEvent): string {\n    return event.path\n  }\n\n  protected getMethod(event: ALBProxyEvent): string {\n    return event.httpMethod\n  }\n\n  protected getQueryString(event: ALBProxyEvent): string {\n    // In the case of ALB Integration either queryStringParameters or multiValueQueryStringParameters can be present not both\n    /*\n      In other cases like when using the serverless framework, the event object does contain both queryStringParameters and multiValueQueryStringParameters:\n      Below is an example event object for this URL: /payment/b8c55e69?select=amount&select=currency\n      {\n        ...\n        queryStringParameters: { select: 'currency' },\n        multiValueQueryStringParameters: { select: [ 'amount', 'currency' ] },\n      }\n      The expected results is for select to be an array with two items. However the pre-fix code is only returning one item ('currency') in the array.\n      A simple fix would be to invert the if statement and check the multiValueQueryStringParameters first.\n    */\n    if (event.multiValueQueryStringParameters) {\n      return Object.entries(event.multiValueQueryStringParameters || {})\n        .filter(([, value]) => value)\n        .map(([key, value]) => `${key}=${value.join(`&${key}=`)}`)\n        .join('&')\n    } else {\n      return Object.entries(event.queryStringParameters || {})\n        .filter(([, value]) => value !== undefined)\n        .map(([key, value]) => `${key}=${value}`)\n        .join('&')\n    }\n  }\n\n  protected getCookies(event: ALBProxyEvent, headers: Headers): void {\n    let cookie\n    if (event.multiValueHeaders) {\n      cookie = event.multiValueHeaders['cookie']?.join('; ')\n    } else {\n      cookie = event.headers ? event.headers['cookie'] : undefined\n    }\n    if (cookie) {\n      headers.append('Cookie', cookie)\n    }\n  }\n\n  protected setCookiesToResult(result: APIGatewayProxyResult, cookies: string[]): void {\n    // when multi value headers is enabled\n    if (result.multiValueHeaders) {\n      result.multiValueHeaders['set-cookie'] = cookies\n    } else {\n      result.headers['set-cookie'] = cookies[0]\n    }\n  }\n}",
+   "tokens": 771
+  },
+  {
+   "index": 40,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "albProcessor",
+   "kind": "var",
+   "text": "const albProcessor: ALBProcessor = new ALBProcessor()",
+   "tokens": 14
+  },
+  {
+   "index": 41,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "LatticeV2Processor",
+   "kind": "class",
+   "text": "export class LatticeV2Processor extends EventProcessor<LatticeProxyEventV2> {\n  protected getPath(event: LatticeProxyEventV2): string {\n    return event.path\n  }\n\n  protected getMethod(event: LatticeProxyEventV2): string {\n    return event.method\n  }\n\n  protected getQueryString(): string {\n    return ''\n  }\n\n  protected getHeaders(event: LatticeProxyEventV2): Headers {\n    const headers = new Headers()\n\n    if (event.headers) {\n      for (const [k, values] of Object.entries(event.headers)) {\n        if (values) {\n          values.forEach((v) => headers.append(k, sanitizeHeaderValue(v)))\n        }\n      }\n    }\n\n    return headers\n  }\n\n  protected getCookies(): void {\n    // nop\n  }\n\n  protected setCookiesToResult(result: APIGatewayProxyResult, cookies: string[]): void {\n    result.headers = {\n      ...result.headers,\n      'set-cookie': cookies,\n    }\n  }\n}",
+   "tokens": 218
+  },
+  {
+   "index": 42,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "latticeV2Processor",
+   "kind": "var",
+   "text": "const latticeV2Processor: LatticeV2Processor = new LatticeV2Processor()",
+   "tokens": 18
+  },
+  {
+   "index": 43,
+   "file": "adapters/cloudflare-workers/src/utils.ts",
+   "qname": "__STATIC_CONTENT",
+   "kind": "var",
+   "text": "declare const __STATIC_CONTENT: unknown",
+   "tokens": 10
+  },
+  {
+   "index": 44,
+   "file": "adapters/cloudflare-workers/src/utils.ts",
+   "qname": "__STATIC_CONTENT_MANIFEST",
+   "kind": "var",
+   "text": "declare const __STATIC_CONTENT_MANIFEST: string",
+   "tokens": 12
+  },
+  {
+   "index": 45,
+   "file": "adapters/cloudflare-workers/src/utils.ts",
+   "qname": "KVAssetOptions",
+   "kind": "type",
+   "text": "export type KVAssetOptions = {\n  manifest?: object | string\n  // namespace is KVNamespace\n  namespace?: unknown\n}",
+   "tokens": 29
+  },
+  {
+   "index": 46,
+   "file": "adapters/deno/src/ssg.ts",
+   "qname": "toSSG",
+   "kind": "func",
+   "text": "export const toSSG: ToSSGAdaptorInterface = async (app, options) =>",
+   "tokens": 17
+  },
+  {
+   "index": 47,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontHeader",
+   "kind": "type",
+   "text": "interface CloudFrontHeader {\n  key: string\n  value: string\n}",
+   "tokens": 15
+  },
+  {
+   "index": 48,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontHeaders",
+   "kind": "type",
+   "text": "interface CloudFrontHeaders {\n  [name: string]: CloudFrontHeader[]\n}",
+   "tokens": 17
+  },
+  {
+   "index": 49,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontCustomOrigin",
+   "kind": "type",
+   "text": "interface CloudFrontCustomOrigin {\n  customHeaders: CloudFrontHeaders\n  domainName: string\n  keepaliveTimeout: number\n  path: string\n  port: number\n  protocol: string\n  readTimeout: number\n  sslProtocols: string[]\n}",
+   "tokens": 54
+  },
+  {
+   "index": 50,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontS3Origin",
+   "kind": "type",
+   "text": "interface CloudFrontS3Origin {\n  authMethod: 'origin-access-identity' | 'none'\n  customHeaders: CloudFrontHeaders\n  domainName: string\n  path: string\n  region: string\n}",
+   "tokens": 42
+  },
+  {
+   "index": 51,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontOrigin",
+   "kind": "type",
+   "text": "type CloudFrontOrigin =\n  | { s3: CloudFrontS3Origin; custom?: never }\n  | { custom: CloudFrontCustomOrigin; s3?: never }",
+   "tokens": 31
+  },
+  {
+   "index": 52,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontRequest",
+   "kind": "type",
+   "text": "export interface CloudFrontRequest {\n  clientIp: string\n  headers: CloudFrontHeaders\n  method: string\n  querystring: string\n  uri: string\n  body?: {\n    inputTruncated: boolean\n    action: string\n    encoding: string\n    data: string\n  }\n  origin?: CloudFrontOrigin\n}",
+   "tokens": 67
+  },
+  {
+   "index": 53,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontResponse",
+   "kind": "type",
+   "text": "export interface CloudFrontResponse {\n  headers: CloudFrontHeaders\n  status: string\n  statusDescription?: string\n}",
+   "tokens": 29
+  },
+  {
+   "index": 54,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontConfig",
+   "kind": "type",
+   "text": "export interface CloudFrontConfig {\n  distributionDomainName: string\n  distributionId: string\n  eventType: string\n  requestId: string\n}",
+   "tokens": 34
+  },
+  {
+   "index": 55,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontEvent",
+   "kind": "type",
+   "text": "interface CloudFrontEvent {\n  cf: {\n    config: CloudFrontConfig\n    request: CloudFrontRequest\n    response?: CloudFrontResponse\n  }\n}",
+   "tokens": 34
+  },
+  {
+   "index": 56,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontEdgeEvent",
+   "kind": "type",
+   "text": "export interface CloudFrontEdgeEvent {\n  Records: CloudFrontEvent[]\n}",
+   "tokens": 18
+  },
+  {
+   "index": 57,
+   "file": "adapters/lambda-edge/src/conninfo.ts",
+   "qname": "Env",
+   "kind": "type",
+   "text": "type Env = {\n  Bindings: {\n    event: CloudFrontEdgeEvent\n  }\n}",
+   "tokens": 16
+  },
+  {
+   "index": 58,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontContext",
+   "kind": "type",
+   "text": "type CloudFrontContext = {}",
+   "tokens": 7
+  },
+  {
+   "index": 59,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "CloudFrontResult",
+   "kind": "type",
+   "text": "interface CloudFrontResult {\n  status: string\n  statusDescription?: string\n  headers?: {\n    [header: string]: {\n      key: string\n      value: string\n    }[]\n  }\n  body?: string\n  bodyEncoding?: 'text' | 'base64'\n}",
+   "tokens": 54
+  },
+  {
+   "index": 60,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "Callback",
+   "kind": "type",
+   "text": "export interface Callback {\n  (err: Error | null, result?: CloudFrontRequest | CloudFrontResult): void\n}",
+   "tokens": 26
+  },
+  {
+   "index": 61,
+   "file": "adapters/aws-lambda/src/types.ts",
+   "qname": "Handler",
+   "kind": "type",
+   "text": "export type Handler<TEvent = any, TResult = any> = (\n  event: TEvent,\n  context: LambdaContext,\n  callback: Callback<TResult>\n) => void | Promise<TResult>",
+   "tokens": 39
+  },
+  {
+   "index": 62,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "convertHeaders",
+   "kind": "func",
+   "text": "const convertHeaders = (headers: Headers): CloudFrontHeaders =>",
+   "tokens": 16
+  },
+  {
+   "index": 63,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "isContentTypeBinary",
+   "kind": "func",
+   "text": "export const isContentTypeBinary = (contentType: string): boolean =>",
+   "tokens": 17
+  },
+  {
+   "index": 64,
+   "file": "adapters/netlify/src/conninfo.ts",
+   "qname": "NetlifyContext",
+   "kind": "type",
+   "text": "type NetlifyContext = {\n  ip?: string\n  geo?: {\n    city?: string\n    country?: {\n      code?: string\n      name?: string\n    }\n    subdivision?: {\n      code?: string\n      name?: string\n    }\n    latitude?: number\n    longitude?: number\n    timezone?: string\n    postalCode?: string\n  }\n  requestId?: string\n}",
+   "tokens": 78
+  },
+  {
+   "index": 65,
+   "file": "adapters/netlify/src/conninfo.ts",
+   "qname": "Env",
+   "kind": "type",
+   "text": "type Env = {\n  Bindings: {\n    context: NetlifyContext\n  }\n}",
+   "tokens": 15
+  },
+  {
+   "index": 66,
+   "file": "adapters/cloudflare-workers/src/serve-static.ts",
+   "qname": "ServeStaticOptions",
+   "kind": "type",
+   "text": "export type ServeStaticOptions<E extends Env = Env> = BaseServeStaticOptions<E> & {\n  // namespace is KVNamespace\n  namespace?: unknown\n  manifest?: object | string\n}",
+   "tokens": 42
+  },
+  {
+   "index": 67,
+   "file": "adapters/service-worker/src/handler.ts",
+   "qname": "HandleOptions",
+   "kind": "type",
+   "text": "export type HandleOptions = {\n  fetch?: typeof fetch\n}",
+   "tokens": 14
+  },
+  {
+   "index": 68,
+   "file": "adapters/service-worker/src/types.ts",
+   "qname": "ExtendableEvent",
+   "kind": "type",
+   "text": "interface ExtendableEvent extends Event {\n  // eslint-disable-next-line @typescript-eslint/no-explicit-any\n  waitUntil(f: Promise<any>): void\n}",
+   "tokens": 36
+  },
+  {
+   "index": 69,
+   "file": "adapters/service-worker/src/types.ts",
+   "qname": "FetchEvent",
+   "kind": "type",
+   "text": "export interface FetchEvent extends ExtendableEvent {\n  readonly clientId: string\n  readonly handled: Promise<void>\n  // eslint-disable-next-line @typescript-eslint/no-explicit-any\n  readonly preloadResponse: Promise<any>\n  readonly request: Request\n  readonly resultingClientId: string\n  respondWith(r: Response | PromiseLike<Response>): void\n}",
+   "tokens": 87
+  },
+  {
+   "index": 70,
+   "file": "adapters/service-worker/src/handler.ts",
+   "qname": "Handler",
+   "kind": "type",
+   "text": "type Handler = (evt: FetchEvent) => void",
+   "tokens": 10
+  },
+  {
+   "index": 71,
+   "file": "adapters/aws-lambda/src/conninfo.ts",
+   "qname": "getConnInfo",
+   "kind": "func",
+   "text": "export const getConnInfo: GetConnInfo = (c: Context<Env>) =>",
+   "tokens": 15
+  },
+  {
+   "index": 72,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "getRequestContext",
+   "kind": "func",
+   "text": "const getRequestContext = (\n  event: LambdaEvent\n):\n  | ApiGatewayRequestContext\n  | ApiGatewayRequestContextV2\n  | ALBRequestContext\n  | LatticeRequestContextV2 =>",
+   "tokens": 41
+  },
+  {
+   "index": 73,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "readWebStream",
+   "kind": "func",
+   "text": "async function* readWebStream(\n  reader: ReadableStreamDefaultReader<Uint8Array>\n): AsyncGenerator<Uint8Array>",
+   "tokens": 28
+  },
+  {
+   "index": 74,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "streamToNodeStream",
+   "kind": "func",
+   "text": "const streamToNodeStream = (\n  reader: ReadableStreamDefaultReader<Uint8Array>,\n  writer: NodeJS.WritableStream\n): Promise<void> =>",
+   "tokens": 33
+  },
+  {
+   "index": 75,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "streamHandle",
+   "kind": "func",
+   "text": "export const streamHandle = <\n  E extends Env = Env,\n  S extends Schema = {},\n  BasePath extends string = '/',\n>(\n  app: Hono<E, S, BasePath>\n): Handler =>",
+   "tokens": 39
+  },
+  {
+   "index": 76,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "handle",
+   "kind": "func",
+   "text": "export const handle = <E extends Env = Env, S extends Schema = {}, BasePath extends string = '/'>(\n  app: Hono<E, S, BasePath>,\n  { isContentTypeBinary }: HandleOptions = { isContentTypeBinary: undefined }\n): (<L extends LambdaEvent>(\n  event: L,\n  lambdaContext?: LambdaContext\n) => Promise<\n  APIGatewayProxyResult &\n    (L extends { multiValueHeaders: Record<string, string[]> }\n      ? WithMultiValueHeaders\n      : WithHeaders)\n>) =>",
+   "tokens": 110
+  },
+  {
+   "index": 77,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventProcessor.getHeaderValue",
+   "kind": "method",
+   "text": "protected getHeaderValue(headers: E['headers'], key: string): string | undefined",
+   "tokens": 20
+  },
+  {
+   "index": 78,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventProcessor.getDomainName",
+   "kind": "method",
+   "text": "protected getDomainName(event: E): string | undefined",
+   "tokens": 14
+  },
+  {
+   "index": 79,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventProcessor.createRequest",
+   "kind": "method",
+   "text": "createRequest(event: E): Request",
+   "tokens": 8
+  },
+  {
+   "index": 80,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventProcessor.createResult",
+   "kind": "method",
+   "text": "async createResult(\n    event: E,\n    res: Response,\n    options: Pick<HandleOptions, 'isContentTypeBinary'>\n  ): Promise<APIGatewayProxyResult>",
+   "tokens": 36
+  },
+  {
+   "index": 81,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventProcessor.setCookies",
+   "kind": "method",
+   "text": "setCookies(_event: E, res: Response, result: APIGatewayProxyResult)",
+   "tokens": 17
+  },
+  {
+   "index": 82,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV2Processor.getMethod",
+   "kind": "method",
+   "text": "protected getMethod(event: APIGatewayProxyEventV2): string",
+   "tokens": 15
+  },
+  {
+   "index": 83,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV2Processor.getCookies",
+   "kind": "method",
+   "text": "protected getCookies(event: APIGatewayProxyEventV2, headers: Headers): void",
+   "tokens": 19
+  },
+  {
+   "index": 84,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV2Processor.setCookiesToResult",
+   "kind": "method",
+   "text": "protected setCookiesToResult(result: APIGatewayProxyResult, cookies: string[]): void",
+   "tokens": 21
+  },
+  {
+   "index": 85,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV2Processor.getHeaders",
+   "kind": "method",
+   "text": "protected getHeaders(event: APIGatewayProxyEventV2): Headers",
+   "tokens": 15
+  },
+  {
+   "index": 86,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV1Processor.getPath",
+   "kind": "method",
+   "text": "protected getPath(event: APIGatewayProxyEvent): string",
+   "tokens": 14
+  },
+  {
+   "index": 87,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV1Processor.getQueryString",
+   "kind": "method",
+   "text": "protected getQueryString(event: APIGatewayProxyEvent): string",
+   "tokens": 16
+  },
+  {
+   "index": 88,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV1Processor.getHeaders",
+   "kind": "method",
+   "text": "protected getHeaders(event: APIGatewayProxyEvent): Headers",
+   "tokens": 15
+  },
+  {
+   "index": 89,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "EventV1Processor.setCookiesToResult",
+   "kind": "method",
+   "text": "protected setCookiesToResult(result: APIGatewayProxyResult, cookies: string[]): void",
+   "tokens": 21
+  },
+  {
+   "index": 90,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "ALBProcessor.getHeaders",
+   "kind": "method",
+   "text": "protected getHeaders(event: ALBProxyEvent): Headers",
+   "tokens": 13
+  },
+  {
+   "index": 91,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "ALBProcessor.getPath",
+   "kind": "method",
+   "text": "protected getPath(event: ALBProxyEvent): string",
+   "tokens": 12
+  },
+  {
+   "index": 92,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "ALBProcessor.getQueryString",
+   "kind": "method",
+   "text": "protected getQueryString(event: ALBProxyEvent): string",
+   "tokens": 14
+  },
+  {
+   "index": 93,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "ALBProcessor.getCookies",
+   "kind": "method",
+   "text": "protected getCookies(event: ALBProxyEvent, headers: Headers): void",
+   "tokens": 17
+  },
+  {
+   "index": 94,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "ALBProcessor.setCookiesToResult",
+   "kind": "method",
+   "text": "protected setCookiesToResult(result: APIGatewayProxyResult, cookies: string[]): void",
+   "tokens": 21
+  },
+  {
+   "index": 95,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "LatticeV2Processor.getPath",
+   "kind": "method",
+   "text": "protected getPath(event: LatticeProxyEventV2): string",
+   "tokens": 14
+  },
+  {
+   "index": 96,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "LatticeV2Processor.getMethod",
+   "kind": "method",
+   "text": "protected getMethod(event: LatticeProxyEventV2): string",
+   "tokens": 14
+  },
+  {
+   "index": 97,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "LatticeV2Processor.getHeaders",
+   "kind": "method",
+   "text": "protected getHeaders(event: LatticeProxyEventV2): Headers",
+   "tokens": 15
+  },
+  {
+   "index": 98,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "LatticeV2Processor.setCookiesToResult",
+   "kind": "method",
+   "text": "protected setCookiesToResult(result: APIGatewayProxyResult, cookies: string[]): void",
+   "tokens": 21
+  },
+  {
+   "index": 99,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "getProcessor",
+   "kind": "func",
+   "text": "export const getProcessor = (event: LambdaEvent): EventProcessor<LambdaEvent> =>",
+   "tokens": 20
+  },
+  {
+   "index": 100,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "isProxyEventALB",
+   "kind": "func",
+   "text": "const isProxyEventALB = (event: LambdaEvent): event is ALBProxyEvent =>",
+   "tokens": 18
+  },
+  {
+   "index": 101,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "isProxyEventV2",
+   "kind": "func",
+   "text": "const isProxyEventV2 = (event: LambdaEvent): event is APIGatewayProxyEventV2 =>",
+   "tokens": 20
+  },
+  {
+   "index": 102,
+   "file": "adapters/aws-lambda/src/handler.ts",
+   "qname": "isLatticeEventV2",
+   "kind": "func",
+   "text": "const isLatticeEventV2 = (event: LambdaEvent): event is LatticeProxyEventV2 =>",
+   "tokens": 20
+  },
+  {
+   "index": 103,
+   "file": "adapters/cloudflare-workers/src/conninfo.ts",
+   "qname": "getConnInfo",
+   "kind": "func",
+   "text": "export const getConnInfo: GetConnInfo = (c) =>",
+   "tokens": 12
+  },
+  {
+   "index": 104,
+   "file": "adapters/cloudflare-workers/src/serve-static-module.ts",
+   "qname": "module",
+   "kind": "func",
+   "text": "const module = <E extends Env = Env>(\n  options: Omit<ServeStaticOptions<E>, 'namespace'>\n): MiddlewareHandler =>",
+   "tokens": 29
+  },
+  {
+   "index": 105,
+   "file": "adapters/cloudflare-workers/src/serve-static.ts",
+   "qname": "serveStatic",
+   "kind": "func",
+   "text": "export const serveStatic = <E extends Env = Env>(\n  options: ServeStaticOptions<E> = {}\n): MiddlewareHandler =>",
+   "tokens": 28
+  },
+  {
+   "index": 106,
+   "file": "adapters/cloudflare-workers/src/utils.ts",
+   "qname": "getContentFromKVAsset",
+   "kind": "func",
+   "text": "export const getContentFromKVAsset = async (\n  path: string,\n  options?: KVAssetOptions\n): Promise<ReadableStream | null> =>",
+   "tokens": 31
+  },
+  {
+   "index": 107,
+   "file": "adapters/cloudflare-workers/src/websocket.ts",
+   "qname": "upgradeWebSocket",
+   "kind": "var",
+   "text": "export const upgradeWebSocket: UpgradeWebSocket<\n  WebSocket,\n  // eslint-disable-next-line @typescript-eslint/no-explicit-any\n  any,\n  Omit<WSEvents<WebSocket>, 'onOpen'>\n> = defineWebSocketHelper(async (c, events) => {\n  const upgradeHeader = c.req.header('Upgrade')\n  if (upgradeHeader !== 'websocket') {\n    return\n  }\n\n  // @ts-expect-error WebSocketPair is not typed\n  const webSocketPair = new WebSocketPair()\n  const client: WebSocket = webSocketPair[0]\n  const server: WebSocket = webSocketPair[1]\n\n  const wsContext = new WSContext<WebSocket>({\n    close: (code, reason) => server.close(code, reason),\n    get protocol() {\n      return server.protocol\n    },\n    raw: server,\n    get readyState() {\n      return server.readyState as WSReadyState\n    },\n    url: server.url ? new URL(server.url) : null,\n    send: (source) => server.send(source),\n  })\n\n  // note: cloudflare workers doesn't support 'open' event\n\n  if (events.onClose) {\n    server.addEventListener('close', (evt: CloseEvent) => events.onClose?.(evt, wsContext))\n  }\n  if (events.onMessage) {\n    server.addEventListener('message', (evt: MessageEvent) => events.onMessage?.(evt, wsContext))\n  }\n  if (events.onError) {\n    server.addEventListener('error', (evt: Event) => events.onError?.(evt, wsContext))\n  }\n\n  // @ts-expect-error - server.accept is not typed\n  server.accept?.()\n  return new Response(null, {\n    status: 101,\n    // @ts-expect-error - webSocket is not typed\n    webSocket: client,\n  })\n})",
+   "tokens": 371
+  },
+  {
+   "index": 108,
+   "file": "adapters/deno/src/conninfo.ts",
+   "qname": "getConnInfo",
+   "kind": "func",
+   "text": "export const getConnInfo: GetConnInfo = (c) =>",
+   "tokens": 12
+  },
+  {
+   "index": 109,
+   "file": "adapters/deno/src/serve-static.ts",
+   "qname": "serveStatic",
+   "kind": "func",
+   "text": "export const serveStatic = <E extends Env = Env>(\n  options: ServeStaticOptions<E> = {}\n): MiddlewareHandler =>",
+   "tokens": 28
+  },
+  {
+   "index": 110,
+   "file": "adapters/deno/src/websocket.ts",
+   "qname": "upgradeWebSocket",
+   "kind": "var",
+   "text": "export const upgradeWebSocket: UpgradeWebSocket<WebSocket, Deno.UpgradeWebSocketOptions> =\n  defineWebSocketHelper(async (c, events, options) => {\n    if (c.req.header('upgrade') !== 'websocket') {\n      return\n    }\n\n    // Echo the negotiated subprotocol back to the client. Browsers (e.g. Chrome)\n    // reject the connection when a subprotocol was requested but the response is\n    // missing the `Sec-WebSocket-Protocol` header.\n    const subprotocol = c.req.header('sec-websocket-protocol')?.split(',')[0]?.trim()\n\n    const { response, socket } = Deno.upgradeWebSocket(c.req.raw, {\n      ...(subprotocol ? { protocol: subprotocol } : {}),\n      ...options,\n    })\n\n    const wsContext: WSContext<WebSocket> = new WSContext({\n      close: (code, reason) => socket.close(code, reason),\n      get protocol() {\n        return socket.protocol\n      },\n      raw: socket,\n      get readyState() {\n        return socket.readyState as WSReadyState\n      },\n      url: socket.url ? new URL(socket.url) : null,\n      send: (source) => socket.send(source),\n    })\n    socket.onopen = (evt) => events.onOpen?.(evt, wsContext)\n    socket.onmessage = (evt) => events.onMessage?.(evt, wsContext)\n    socket.onclose = (evt) => events.onClose?.(evt, wsContext)\n    socket.onerror = (evt) => events.onError?.(evt, wsContext)\n\n    return response\n  })",
+   "tokens": 335
+  },
+  {
+   "index": 111,
+   "file": "adapters/lambda-edge/src/conninfo.ts",
+   "qname": "getConnInfo",
+   "kind": "func",
+   "text": "export const getConnInfo: GetConnInfo = (c: Context<Env>) =>",
+   "tokens": 15
+  },
+  {
+   "index": 112,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "handle",
+   "kind": "func",
+   "text": "export const handle = (\n  // eslint-disable-next-line @typescript-eslint/no-explicit-any\n  app: Hono<any>\n): ((\n  event: CloudFrontEdgeEvent,\n  context?: CloudFrontContext,\n  callback?: Callback\n) => Promise<CloudFrontResult | CloudFrontRequest>) =>",
+   "tokens": 63
+  },
+  {
+   "index": 113,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "createResult",
+   "kind": "func",
+   "text": "const createResult = async (res: Response): Promise<CloudFrontResult> =>",
+   "tokens": 18
+  },
+  {
+   "index": 114,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "getCloudFrontRecord",
+   "kind": "func",
+   "text": "const getCloudFrontRecord = (event: CloudFrontEdgeEvent): CloudFrontEvent['cf'] =>",
+   "tokens": 21
+  },
+  {
+   "index": 115,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "createRequest",
+   "kind": "func",
+   "text": "const createRequest = (cf: CloudFrontEvent['cf']): Request =>",
+   "tokens": 16
+  },
+  {
+   "index": 116,
+   "file": "adapters/lambda-edge/src/handler.ts",
+   "qname": "createBody",
+   "kind": "func",
+   "text": "export const createBody = (\n  method: string,\n  requestBody: CloudFrontRequest['body']\n): string | Uint8Array<ArrayBuffer> | undefined =>",
+   "tokens": 35
+  },
+  {
+   "index": 117,
+   "file": "adapters/netlify/src/conninfo.ts",
+   "qname": "getConnInfo",
+   "kind": "func",
+   "text": "export const getConnInfo: GetConnInfo = (c: Context<Env>) =>",
+   "tokens": 15
+  },
+  {
+   "index": 118,
+   "file": "adapters/netlify/src/handler.ts",
+   "qname": "handle",
+   "kind": "func",
+   "text": "export const handle = (\n  app: Hono<any, any>\n): ((req: Request, context: any) => Response | Promise<Response>) =>",
+   "tokens": 29
+  },
+  {
+   "index": 119,
+   "file": "adapters/service-worker/src/handler.ts",
+   "qname": "handle",
+   "kind": "func",
+   "text": "export const handle = <E extends Env, S extends Schema, BasePath extends string>(\n  app: Hono<E, S, BasePath>,\n  opts: HandleOptions = {\n    // To use `fetch` on a Service Worker correctly, bind it to `globalThis`.\n    fetch: globalThis.fetch.bind(globalThis),\n  }\n): Handler =>",
+   "tokens": 70
+  },
+  {
+   "index": 120,
+   "file": "adapters/service-worker/src/index.ts",
+   "qname": "fire",
+   "kind": "func",
+   "text": "const fire = <E extends Env, S extends Schema, BasePath extends string>(\n  app: Hono<E, S, BasePath>,\n  options?: HandleOptions\n): void =>",
+   "tokens": 35
+  },
+  {
+   "index": 121,
+   "file": "adapters/vercel/src/conninfo.ts",
+   "qname": "getConnInfo",
+   "kind": "func",
+   "text": "export const getConnInfo: GetConnInfo = (c) =>",
+   "tokens": 12
+  },
+  {
+   "index": 122,
+   "file": "adapters/vercel/src/handler.ts",
+   "qname": "handle",
+   "kind": "func",
+   "text": "export const handle =\n  (app: Hono<any, any, any>) =>",
+   "tokens": 14
+  }
+ ]
+}
