@@ -5,7 +5,7 @@ change of substance. Where this file and the plan differ in substance, the plan 
 this file. A change after the freeze is a new version with its reason, made before the run it affects. Every difference
 from the plan is a line of `DEPARTURES.md`, not of this file.
 
-Frozen: <sha256> at <time>
+Frozen: version 1, for the shake-down, 2026-12-11; its sha256 and time are in `research-tree/build/CTREE-TESTER-BUILD-STATE.md` (a hash cannot sit in the file it hashes). A change is a new version with its reason, before the run it bears on.
 
 ## 1. The endpoint (D2)
 
@@ -125,3 +125,15 @@ donor (its transcript is the same before and after). The copies are a measuring 
   - Campaign: `node analyse.mjs --root <run folder> --mode campaign --look first|final` (any other look is refused)
   - Options: `--foundation 3`, `--per-third 6`, `--alpha 0.05`, `--out <file>`. The output carries the sha256 of every
     input file.
+
+## 8. The processes and the order at a copy point (added before freezing, version 1)
+
+- Every trial process starts as `DEPARTURES.md` lines 16 to 19 and 40 fix: Opus 5.5, effort high, `--autocompact 400000`,
+  `--strict-mcp-config --setting-sources project`, one settings file (auto memory off; *fresh* adds the tree's hooks),
+  `--permission-mode acceptEdits --allowedTools Bash PowerShell Edit Write`. *summary* is `/compact` on a fork, then the step.
+- At a point, in this order (line 34): the entries copy of the boundary; *summary* x2; *stay*, then the state after its step
+  is kept; *fresh* x2 and *empty* x1; the kept state restored for the donor's next step. Every future starts from the same
+  snapshot, its hash checked. Every first call after a point carries the seconds since the donor's last call beside its
+  cache read and creation, so the cache life is measured and stage 1 priced counted and at the meter's weights.
+- The shake-down (D13 stage 0 point 4): job one, order ABC, steps F1 to A3, one set of copies before A3, all four futures.
+  Its figures are counts for pricing and for the instrument; no difference between futures is read from it.
