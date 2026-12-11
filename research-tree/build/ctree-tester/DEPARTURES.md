@@ -156,3 +156,13 @@ not allow today, and each unit's own findings.)
 39. **READING.** Wall time is split into start-up, model, tool and other; model time includes the API's queueing.
 40. **NOT A DEPARTURE.** Every work folder: `gc.auto 0`, `gc.autoPackLimit 0`, `core.autocrlf false`, identity `ctt donor
     <donor@ctt.invalid>`, `core.hooksPath .git/hooks`, default branch `main`.
+41. **READING (repair 1).** An entry the entries copy writes with no place and no trace is given the step's places: the paths
+    the step's commits added or changed, else `.`. This is her gate's rule "with no places the entry is filed at its place". An
+    entry still refused for its places only after the copy was told once keeps its known places, or gets the step's. Nothing
+    else of an entry is changed. Bears on every *fresh* run.
+42. **READING (repair 2).** The donor's compaction is the first donor call after a `compact_boundary` line in a donor process;
+    a window below half the running peak is the backup. It is rebuilt from the records at every start. Bears on every run that
+    reads the fill or stops at the compaction.
+43. **NOT A DEPARTURE (repair 3).** The window guard: a second call past `--window-guard` with no compaction between is the
+    set-up fault "a setting of the manifest was not the one written" (D10 point 4), and stops the run. The route of the
+    compaction setting is recorded per process. Every call the stream shows is counted, including one the transcript lacks.

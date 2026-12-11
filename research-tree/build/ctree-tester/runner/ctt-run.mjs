@@ -7,6 +7,7 @@
 //   node ctt-run.mjs run --donor <name> --job <job dir> --order <ABC> [--upto <step> | --steps F1,F2,..] [--points A3,..]
 //        [--model claude-opus-5-5] [--effort high|none] [--autocompact 400000|auto] [--summary 2 --fresh 2 --empty 1]
 //        [--three] [--root C:/ctt-runs/stage0] [--jobs-root <dir holding the job folder>] [--process-timeout-min 90]
+//        [--until-compaction] [--window-guard <n>|none] [--points auto-before-compaction --compact-at <n>]   (REPAIR-2.md)
 //   node ctt-run.mjs shakedown --donor <name> [--three] [--model ..]   (job one, order ABC, F1 to A3, one point before A3)
 //   node ctt-run.mjs status --donor <name> [--root ..]
 //   node ctt-run.mjs judge-pending --donor <name> [--root ..]
@@ -107,11 +108,151 @@ function lastCallTime(file) {
 const REPORT_RE = /(^|\n)[ \t]*REPORT[ \t]*\r?\n[ \t]*files:.*\r?\n[ \t]*check:.*\r?\n[ \t]*result:[ \t]*(pass|fail)[ \t]*(\r?\n[ \t]*`{3,}[ \t]*)?\s*$/i;
 export const hasReport = (text) => REPORT_RE.test(String(text || '').trimEnd());
 
+// ---------------- REPAIR-2, repair 1: an entry that names no place the map knows ----------------
+// Her gate (fresh/tree/.../store/gate.py, form rule 2): "what it rests on: a place or a trace item; with no places the
+// entry is filed at its place". Her hook passes no filing place, so an entry with neither is refused. The runner gives
+// such an entry the step's place on the map: the paths the step's commits added or changed (each is on the place commit's
+// map: maps/core.py lists every file of the commit, parsed or not), or '.' (her whole-repository place) when the step
+// committed nothing. Nothing else of the entry is changed.
+export function stepPlaces(work, base, head) {
+  if (!base || !head || base === head) return ['.'];
+  const r = spawnSync('git', ['-C', work, '-c', 'core.quotepath=false', 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', base, head], { encoding: 'utf8' });
+  if (r.status !== 0) return ['.'];
+  const files = r.stdout.split('\0').filter(Boolean);
+  return files.length ? files : ['.'];
+}
+// the entry lines as ctt-fresh's `file` reads them (a JSON array, or one object per line)
+export function entryLines(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return [];
+  try { const v = JSON.parse(raw); return Array.isArray(v) ? v.map((x) => JSON.stringify(x)) : [JSON.stringify(v)]; } catch { /* lines */ }
+  return raw.split('\n').map((x) => x.trim()).filter(Boolean);
+}
+const emptyList = (v) => v === undefined || v === null || (Array.isArray(v) && v.length === 0);
+// lines -> { lines, placed: [{n, places}] }: an entry with no places and no trace gets the step's places
+export function placeEntries(lines, places) {
+  const placed = [];
+  const out = lines.map((l, k) => {
+    let d; try { d = JSON.parse(l); } catch { return l; }
+    if (!d || typeof d !== 'object' || Array.isArray(d) || !emptyList(d.places) || !emptyList(d.trace)) return l;
+    placed.push({ n: k + 1, places });
+    return JSON.stringify({ ...d, places });
+  });
+  return { lines: out, placed };
+}
+// a refusal by the gate whose every reason is about places only: no place at all, or a place that is in neither map.
+// Returns { unknown: [names] } or null (any other reason: the entry stays as the copy left it).
+export function placeOnlyRefusal(text) {
+  const rs = String(text || '').split('\n').map((x) => x.trim()).filter((x) => x.startsWith('refused ('));
+  if (!rs.length) return null;
+  const unknown = [];
+  for (const l of rs) {
+    if (l === 'refused (form): what it rests on: a place or a trace item') continue;
+    const m = l.match(/^refused \(names\): place (['"])(.*)\1 is in neither map/);
+    if (m) { unknown.push(m[2]); continue; }
+    return null;
+  }
+  return { unknown };
+}
+// after the copy was told once and wrote again: an entry still refused for its places only keeps its known places, or
+// gets the step's places when none is left
+export function replaceUnknownPlaces(line, unknown, places) {
+  let d; try { d = JSON.parse(line); } catch { return null; }
+  if (!d || typeof d !== 'object' || Array.isArray(d) || (d.places !== undefined && !Array.isArray(d.places))) return null;
+  const kept = (d.places || []).filter((p) => !unknown.includes(p));
+  return JSON.stringify({ ...d, places: kept.length ? kept : places });
+}
+
+// ---------------- REPAIR-2, repairs 2 and 3: the donor's window ----------------
+export const windowOf = (c) => (c.input || 0) + (c.cache_creation || 0) + (c.cache_read || 0);
+// calls in time order ({message_id, t, window, process, ...}); a compaction is the first call whose window is below half
+// the running peak of the calls before it. Returns { at, call, before, peak } or null.
+export function findCompaction(calls) {
+  let peak = 0;
+  for (let i = 0; i < calls.length; i++) {
+    const w = calls[i].window;
+    if (i > 0 && w < peak / 2) return { at: i, call: calls[i], before: calls[i - 1], peak, found_by: 'the window below half the running peak' };
+    peak = Math.max(peak, w);
+  }
+  return null;
+}
+// The donor's first compaction. The platform's own marker comes first: a compact_boundary line in a donor process; the
+// compaction's call is the first donor call after the line (by the runner's receipt time `at`; for a record without
+// `at`, the first call of that process whose window is below the call before it). The half-peak rule is the backup: the
+// toy run of REPAIR-2 showed a compaction it misses (the platform keeps recent messages, so the window fell from 94 K to
+// 57 K only). boundaries: [{process, at|null, trigger, pre_tokens, post_tokens, ...}].
+export function findDonorCompaction(calls, boundaries) {
+  let peak = 0;
+  for (let i = 0; i < calls.length; i++) {
+    const c = calls[i];
+    if (i > 0) {
+      const prev = calls[i - 1];
+      const b = boundaries.find((x) => x.process === c.process && (x.at ? x.at > (prev.t ?? '') && x.at <= (c.t ?? '') : c.window < prev.window));
+      if (b) return { at: i, call: c, before: prev, peak, found_by: 'the platform\'s compact_boundary in a donor process', boundary: b };
+      if (c.window < peak / 2) return { at: i, call: c, before: prev, peak, found_by: 'the window below half the running peak (no compact_boundary line seen)' };
+    }
+    peak = Math.max(peak, c.window);
+  }
+  return null;
+}
+// repair 3, the guard: fed a process's stream lines in order. A call whose window passes the guard is a first strike;
+// the platform checks for a compaction before every call, so if the setting applies the next call comes after a
+// compact_boundary. A second call past the guard with no compact_boundary since the first is a hit: the setting did not
+// apply. (One call past the trigger is normal: the toy's donor sent a 94 K call past a trigger of at most 84 K after one
+// turn of three reads.) pastLastWindow: the session's last call before this process (resume, fork), the first strike
+// when it is past the guard.
+export function guardWatch(guard, pastLastWindow = 0) {
+  let strike = guard && pastLastWindow > guard ? { window: pastLastWindow, message_id: '(the session\'s last call before this process)' } : null;
+  const seen = new Set();
+  return (l) => {
+    if (!guard) return null;
+    if (l.type === 'system' && l.subtype === 'compact_boundary') { strike = null; return null; }
+    if (l.type !== 'assistant' || !l.message?.usage || !l.message.id || seen.has(l.message.id)) return null;
+    seen.add(l.message.id);
+    const u = l.message.usage;
+    const w = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    if (w <= guard) { strike = null; return null; }
+    if (strike) return { window: w, guard, message_id: l.message.id, first_strike: strike };
+    strike = { window: w, message_id: l.message.id };
+    return null;
+  };
+}
+// the compact_boundary lines of a stream, each with the runner's receipt time (the same clock as a call's rx_end)
+export function boundariesOf(lines, rx, t0) {
+  const out = [];
+  lines.forEach((l, k) => { if (l.type === 'system' && l.subtype === 'compact_boundary') out.push({ ...(l.compact_metadata ?? l), at: rx[k] !== undefined ? new Date(t0 + rx[k]).toISOString() : null }); });
+  return out;
+}
+// --points auto-before-compaction: at a candidate point X, copies are made iff the donor is predicted to reach the
+// compaction before the next candidate's step starts (or X is the last candidate). Window W = the donor's last call so
+// far; growth g = the largest growth of the window over one finished donor step (the first step, which carries the
+// system prompt, is left out while any other is measured). Predicted window at the next candidate: W + k * g.
+export function decidePoint({ X, steps, candidates, stepEnds, compactAt, compacted }) {
+  const done = steps.slice(0, steps.indexOf(X)).filter((s) => stepEnds[s] != null);
+  const W = done.length ? stepEnds[done[done.length - 1]] : 0;
+  const growths = done.map((s, k) => stepEnds[s] - (k ? stepEnds[done[k - 1]] : 0));
+  const g = growths.length > 1 ? Math.max(...growths.slice(1)) : (growths[0] ?? 0);
+  const later = candidates.filter((c) => steps.indexOf(c) > steps.indexOf(X));
+  const Y = later[0] ?? null;
+  const k = Y ? steps.indexOf(Y) - steps.indexOf(X) : null;
+  const base = { X, W, growths, g, next: Y, k, compact_at: compactAt };
+  if (compacted) return { ...base, copies: false, predicted: null, why: 'the donor has compacted already: X does not start below the compaction' };
+  if (!Y) return { ...base, copies: true, predicted: null, why: 'X is the last candidate point of the run' };
+  const predicted = W + k * g;
+  return { ...base, predicted, copies: predicted >= compactAt,
+    why: predicted >= compactAt ? `W + k*g = ${predicted} >= ${compactAt}: the compaction is expected before ${Y} starts` : `W + k*g = ${predicted} < ${compactAt}: ${Y} is expected to start below the compaction` };
+}
+function deepKeys(o, pre = '') {
+  if (!o || typeof o !== 'object') return [];
+  return Object.entries(o).flatMap(([k, v]) => [pre + k, ...deepKeys(v, `${pre}${k}.`)]);
+}
+
 function parseArgs(argv) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--three') o.three = true;
+    else if (a === '--until-compaction') o['until-compaction'] = true;
     else if (a.startsWith('--')) o[a.slice(2)] = argv[++i];
     else o._.push(a);
   }
@@ -169,6 +310,15 @@ class Run {
       settings_files: this.st?.settingsFiles ?? {},
       go_on_prompt: GO_ON, again_prompt: AGAIN,
       jobs_root: this.p.jobsRoot, root: this.root,
+      compaction: {
+        autocompact: this.p.autocompact, window_guard: this.p.windowGuard ?? null, until_compaction: !!this.p.untilCompaction,
+        points_mode: this.p.pointsMode || 'fixed', compact_at: this.p.compactAt ?? null,
+        route: this.p.autocompact !== 'none'
+          ? `the flag --autocompact ${this.p.autocompact} on every process's command line; no settings file of the run holds a compaction key; the user settings (where modelSettings.<model>.autoCompactWindow sits) are not read (--setting-sources project); the compaction variables are removed from the environment (env.removed_also)`
+          : 'no flag: the platform default; the user settings are not read (--setting-sources project)',
+        per_process: 'processes[].compaction_setting',
+        result: this.st?.compaction ?? null, point_decisions: this.st?.pointDecisions ?? {},
+      },
     });
     writeJson(`${this.R}/manifest.json`, m);
   }
@@ -182,8 +332,9 @@ class Run {
   init() {
     const p = this.p;
     if (this.st) {
-      for (const k of ['job', 'order', 'model', 'effort', 'autocompact', 'three']) {
-        if (JSON.stringify(this.st.params[k]) !== JSON.stringify(p[k])) throw new Error(`donor ${p.donor} was started with ${k}=${JSON.stringify(this.st.params[k])}; this call names ${JSON.stringify(p[k])}`);
+      for (const k of ['job', 'order', 'model', 'effort', 'autocompact', 'three', 'untilCompaction', 'windowGuard', 'pointsMode', 'compactAt']) {
+        const norm = (v) => JSON.stringify(v ?? (k === 'untilCompaction' ? false : k === 'pointsMode' ? 'fixed' : null));
+        if (norm(this.st.params[k]) !== norm(p[k])) throw new Error(`donor ${p.donor} was started with ${k}=${JSON.stringify(this.st.params[k])}; this call names ${JSON.stringify(p[k])}`);
       }
       if (JSON.stringify(this.st.params.steps) !== JSON.stringify(p.steps) || JSON.stringify(this.st.params.points) !== JSON.stringify(p.points) ||
         JSON.stringify(this.st.params.copies) !== JSON.stringify(p.copies)) throw new Error(`donor ${p.donor} was started with other steps, points or copies`);
@@ -306,12 +457,26 @@ class Run {
     const started = new Date(t0).toISOString();
     const gapsBefore = gaps.length;
     const timeoutMs = this.p.processTimeoutMin * 60_000;
+    // repair 3: the window guard (guardWatch): a second call past the guard with no compaction between stops the process at
+    // once (the compaction setting did not apply); the run then stops with exit 4
+    const guard = Number(this.p.windowGuard) > 0 ? Number(this.p.windowGuard) : null;
+    const pastLast = pastFile && fs.existsSync(pastFile) ? [...transcriptCalls(pastFile).values()].sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp))).pop() : null;
+    const pastLastWindow = pastLast ? windowOf({ input: pastLast.message.usage.input_tokens, cache_creation: pastLast.message.usage.cache_creation_input_tokens, cache_read: pastLast.message.usage.cache_read_input_tokens }) : 0;
+    const feedGuard = guardWatch(guard, pastLastWindow);
+    let guardHit = null;
     const res = await new Promise((resolve) => {
       const ch = spawn(PROGRAM, args, { cwd: this.W, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
       if (this.st.current && ch.pid) { this.st.current.pids.push({ pid: ch.pid, t: Date.now() }); this.save(); }
       let buf = '';
       let killed = false;
       const timer = setTimeout(() => { killed = true; ch.kill(); }, timeoutMs);
+      const watch = (l) => {
+        if (guardHit) return;
+        const h = feedGuard(l);
+        if (!h) return;
+        guardHit = { ...h, at: now(), how: 'live, from the stream; the process was stopped' };
+        if (ch.pid) spawnSync('taskkill', ['/PID', String(ch.pid), '/T', '/F'], { encoding: 'utf8' });
+      };
       ch.stdout.on('data', (d) => {
         buf += d.toString('utf8');
         let i;
@@ -323,6 +488,7 @@ class Run {
           try { lines.push(JSON.parse(l)); } catch { lines.push({ type: '_unparsed', text: l }); }
           const last = lines[lines.length - 1];
           if (last.type === 'system' && last.subtype === 'init' && this.st.current) { (this.st.current.sids ??= []).push({ sid: last.session_id, label }); this.save(); }
+          watch(last);
         }
       });
       ch.stderr.on('data', (d) => { errText += d.toString('utf8'); });
@@ -381,8 +547,22 @@ class Run {
           wall_ms: tm ? tm.last - tm.start : null, tool_ms: tm && tm.tool_end !== null ? tm.tool_end - tm.last : null,
           rx_start: tm ? new Date(t0 + tm.start).toISOString() : null, rx_end: tm ? new Date(t0 + tm.last).toISOString() : null, source: 'transcript' });
       }
-      calls.sort((a, b) => String(a.time).localeCompare(String(b.time)));
     }
+    // a call the stream shows and the transcript does not (a process stopped by the guard or killed before its record was
+    // written): counted from its last stream line, so every call made is in calls.jsonl once
+    const have = new Set(calls.map((c) => c.message_id));
+    const fromStream = new Map();
+    lines.forEach((l, k) => { if (l.type === 'assistant' && l.message?.id && l.message.usage && !pastIds.has(l.message.id) && !have.has(l.message.id)) fromStream.set(l.message.id, { l, k }); });
+    for (const [id, { l, k }] of fromStream) {
+      const u = l.message.usage;
+      const tm = timing.get(id);
+      calls.push({ message_id: id, model: l.message.model, input: u.input_tokens || 0, cache_creation: u.cache_creation_input_tokens || 0,
+        cache_read: u.cache_read_input_tokens || 0, output: u.output_tokens || 0, time: new Date(t0 + rx[k]).toISOString(),
+        wall_ms: tm ? tm.last - tm.start : null, tool_ms: null, rx_start: tm ? new Date(t0 + tm.start).toISOString() : null,
+        rx_end: tm ? new Date(t0 + tm.last).toISOString() : null,
+        source: 'stream: the process ended before the transcript held this call (output tokens may be partial)' });
+    }
+    calls.sort((a, b) => String(a.time).localeCompare(String(b.time)));
     // what the result line counts beyond the transcript's calls (a compaction's own call is not an assistant record)
     const since = {};
     for (const r of results) for (const [mod, u] of Object.entries(r.model_usage_since_last_result || {})) {
@@ -412,17 +592,48 @@ class Run {
         permission_denials: result.permission_denials ?? [], model_usage_since_last_result: result.model_usage_since_last_result ?? null } : null,
       text: result?.result ?? '', transcript, calls, rate_limits: rate,
       hook_responses: hooks.filter((h) => h.subtype === 'hook_response').map((h) => ({ event: h.hook_event, name: h.hook_name, exit_code: h.exit_code, outcome: h.outcome, stderr: String(h.stderr || '').slice(0, 300) })),
-      compact_boundary: lines.filter((l) => l.type === 'system' && l.subtype === 'compact_boundary').map((l) => l.compact_metadata ?? l),
+      compact_boundary: boundariesOf(lines, rx, t0),
       slept: gaps.slice(gapsBefore),
       init: init ? { session_id: init.session_id, model: init.model, claude_code_version: init.claude_code_version, permissionMode: init.permissionMode,
         cwd: init.cwd, tools: init.tools, mcp_servers: init.mcp_servers, memory_paths: init.memory_paths ?? null, apiKeySource: init.apiKeySource,
         plugins: (init.plugins || []).map((x) => x.name), skills_n: (init.skills || []).length, agents: init.agents } : null,
     };
+    // the guard again, from the transcript's calls (a stream line without usage would have passed the live check)
+    const tCalls = calls.filter((c) => !String(c.message_id).startsWith('rest:'));
+    proc.max_window = tCalls.reduce((a, c) => Math.max(a, windowOf(c)), 0);
+    if (guard && !guardHit && !proc.compact_boundary.length) {
+      const feed = guardWatch(guard, pastLastWindow);
+      for (const c of [...tCalls].sort((a, b) => String(a.time).localeCompare(String(b.time)))) {
+        const h = feed({ type: 'assistant', message: { id: c.message_id, usage: { input_tokens: c.input, cache_creation_input_tokens: c.cache_creation, cache_read_input_tokens: c.cache_read } } });
+        if (h) { guardHit = { ...h, at: ended, how: 'after the process, from the transcript' }; break; }
+      }
+    }
+    proc.past_last_window = pastLastWindow;
+    proc.window_guard = guardHit;
     proc.setting_faults = this.checkSettings(proc);
     this.manifestProcess({ label, role, argv: [PROGRAM, ...args], cwd: this.W, env_removed: removed, env_set: { MSYS_NO_PATHCONV: '1' },
       settings_file: settingsFile, settings_sha256: fileSha(settingsFile), started, ended, exit: res.exit, session_id: sid,
-      init: proc.init, models: Object.keys(since), setting_faults: proc.setting_faults, program: PROGRAM, program_version: PROGRAM_VERSION });
+      init: proc.init, models: Object.keys(since), setting_faults: proc.setting_faults, program: PROGRAM, program_version: PROGRAM_VERSION,
+      compaction_setting: this.compactionRoute(settingsFile, removed), compaction_observed: proc.compact_boundary,
+      max_window: proc.max_window, window_guard: guardHit });
     return proc;
+  }
+  // how the compaction setting reached a process: the flag on its command line, a key of its settings file, the work
+  // folder's project settings (the only settings source read besides --settings), the environment (compaction variables
+  // are removed); recorded per process in the manifest (repair 3)
+  compactionRoute(settingsFile, removed) {
+    const flag = this.p.autocompact !== 'none' ? ['--autocompact', String(this.p.autocompact)] : null;
+    const keysOf = (f) => { try { return deepKeys(readJson(f)).filter((k) => /compact/i.test(k)); } catch { return ['(unreadable)']; } };
+    const sk = fs.existsSync(settingsFile) ? keysOf(settingsFile) : [];
+    const project = ['.claude/settings.json', '.claude/settings.local.json'].map((f) => path.join(this.W, f)).filter((f) => fs.existsSync(f))
+      .map((f) => ({ file: fwd(f), compaction_keys: keysOf(f) }));
+    const viaSettings = sk.length || project.some((x) => x.compaction_keys.length);
+    return {
+      via: flag && viaSettings ? 'flag and settings' : flag ? 'flag' : viaSettings ? 'settings' : 'none: the platform default',
+      flag, settings_file: settingsFile, settings_compaction_keys: sk, project_settings: project,
+      user_settings_read: false, setting_sources: 'project',
+      env_compaction_vars_removed: removed.filter((k) => /COMPACT|BLOCKING_LIMIT/i.test(k)),
+    };
   }
   // D10 point 4: "a setting of the manifest was not the one written"
   checkSettings(proc) {
@@ -441,6 +652,12 @@ class Run {
   classify(proc) {
     const text = `${proc.text}\n${fs.existsSync(proc.stream_err) ? fs.readFileSync(proc.stream_err, 'utf8') : ''}`;
     const isErr = !proc.result || proc.result.is_error || proc.result.subtype !== 'success';
+    if (proc.window_guard) {
+      const g = proc.window_guard;
+      return { kind: 'window-guard', stop: true, detail: `the window reached ${g.window} tokens (call ${g.message_id}) after a call already past the guard of ${g.guard} (${g.first_strike?.window}), with no compaction between: ` +
+        `the compaction setting (--autocompact ${this.p.autocompact}) did not apply. Stopped so the run cannot go on toward 1,000,000 tokens. ` +
+        'Running again repeats the same step from the same point; first find why the setting did not apply (manifest.json, processes[].compaction_setting).', window_guard: g };
+    }
     if (proc.slept.length) return { kind: 'sleep', stop: false, detail: proc.slept };
     if (proc.rate_limits.some((r) => r.status === 'rejected') || (isErr && /usage limit|limit reached|rate.?limit|quota|out of (extra )?usage|resets at/i.test(text)))
       return { kind: 'usage-limit', stop: true, detail: text.slice(-600) };
@@ -538,6 +755,45 @@ class Run {
     }
   }
 
+  // repair 2: the donor's calls with their windows, in order, rebuilt from the records (steps.jsonl, calls.jsonl) of the
+  // finished *stay* units only (a faulted attempt's calls belong to a past that was restored away), at every start and
+  // after every donor step: the same records give the same answer, so a resumed run stops at the same place.
+  noteDonorWindows(current = null) {
+    const lines = readJsonl(`${this.R}/steps.jsonl`);
+    const callsAll = readJsonl(`${this.R}/calls.jsonl`);
+    const calls = [], boundaries = [], stepEnds = {};
+    for (const X of this.p.steps) {
+      if (!this.st.done[`fut:${X}:stay:0`] && X !== current) continue;
+      const l = lines.filter((x) => x.step === X && x.future === 'stay' && !x.fault).pop();
+      if (!l) continue;
+      const cs = callsAll.filter((c) => c.step === X && c.future === 'stay' && c.attempt === l.attempt && !String(c.message_id).startsWith('rest:'))
+        .map((c) => ({ step: X, tag: `${X}-stay-0-a${l.attempt}`, process: c.process, message_id: c.message_id, t: c.rx_end ?? c.time, time: c.time, window: windowOf(c) }))
+        .sort((a, b) => String(a.t).localeCompare(String(b.t)));
+      calls.push(...cs);
+      for (const p of l.processes || []) for (const b of p.compact_boundary || []) boundaries.push({ process: p.label, step: X, ...b });
+      stepEnds[X] = cs.length ? cs[cs.length - 1].window : null;
+    }
+    this.st.donorCalls = calls; this.st.stepEnds = stepEnds; this.st.donorBoundaries = boundaries;
+    const c = findDonorCompaction(calls, boundaries);
+    const rec = c ? { step: c.call.step, tag: c.call.tag, process: c.call.process, call: c.call.message_id, time: c.call.time,
+      window_before: c.before.window, call_before: c.before.message_id, window_after: c.call.window, running_peak: c.peak,
+      found_by: c.found_by, compact_boundary: c.boundary ?? null, boundaries_in_step: boundaries.filter((b) => b.step === c.call.step),
+      rule: 'the first donor call after a compact_boundary line of a donor process; else the first donor call whose window (input + cache creation + cache read) is below half the running peak of the donor calls before it' } : null;
+    const was = this.st.compaction ?? null;
+    if (JSON.stringify(was) === JSON.stringify(rec)) return;
+    this.st.compaction = rec;
+    if (rec) writeJson(`${this.R}/compaction.json`, rec);
+    this.log({ event: was ? 'donor-compaction-revised' : 'donor-compaction', ...(rec || {}), was });
+    if (rec) this.say(`the donor compacted in ${rec.step}: window ${rec.window_before} -> ${rec.window_after} at call ${rec.call} (${rec.found_by}; running peak ${rec.running_peak})${was ? ` [revised from ${was.step}]` : ''}`);
+  }
+  // the donor's head before a step (the base of its *stay* unit)
+  stepBase(step) {
+    const d = this.st.done[`fut:${step}:stay:0`];
+    if (d?.base) return d.base;
+    const l = readJsonl(`${this.R}/steps.jsonl`).filter((x) => x.step === step && x.future === 'stay' && !x.fault).pop();
+    return l?.base_sha ?? null;
+  }
+
   // one (step, future, copy): the step's prompt, the go-on if no report, the records, the judge
   async unitFuture({ step, future, copy, point, from }) {
     const key = `fut:${step}:${future}:${copy}`;
@@ -604,10 +860,10 @@ class Run {
     const after = this.snapshot(`after/${tag}`);
     const donorTfAfter = this.donorTranscript();
     const donorShaAfter = donorTfAfter ? fileSha(donorTfAfter) : null;
-    const allCalls = procs.flatMap((p) => p.calls.filter((c) => c.source === 'transcript'));
+    const allCalls = procs.flatMap((p) => p.calls.filter((c) => !String(c.message_id).startsWith('rest:')));
     // the first call of the session: an assistant record's; for *summary* the compaction's own call, which has no assistant
     // record (its usage is the result line's, its time the compaction process's start)
-    let firstCall = procs[0]?.calls.find((c) => c.source === 'transcript') ?? null;
+    let firstCall = procs[0]?.calls.find((c) => !String(c.message_id).startsWith('rest:')) ?? null;
     if (firstCall) firstCall = { ...firstCall, of: 'the first assistant record of the session' };
     else if (procs[0]?.calls.length) firstCall = { ...procs[0].calls[0], time: procs[0].started, of: 'the compaction call: usage from the result line, time = the process start' };
     const sinceS = donorLast && firstCall?.time ? Math.round((Date.parse(firstCall.time) - Date.parse(donorLast)) / 100) / 10 : null;
@@ -628,7 +884,7 @@ class Run {
       model_ms: procs.reduce((a, p) => a + p.model_ms, 0), tool_ms: procs.reduce((a, p) => a + p.tool_ms, 0),
       processes: procs.map((p) => ({ label: p.label, role: p.role, session_id: p.session_id, started: p.started, ended: p.ended, wall_ms: p.wall_ms,
         startup_ms: p.startup_ms, model_ms: p.model_ms, tool_ms: p.tool_ms, other_ms: p.other_ms, exit: p.exit, result: p.result, stream: p.stream,
-        compact_boundary: p.compact_boundary, hook_responses_n: p.hook_responses.length, hook_responses: p.hook_responses.slice(0, 5), setting_faults: p.setting_faults, slept: p.slept })),
+        compact_boundary: p.compact_boundary, max_window: p.max_window, window_guard: p.window_guard, hook_responses_n: p.hook_responses.length, hook_responses: p.hook_responses.slice(0, 5), setting_faults: p.setting_faults, slept: p.slept })),
     };
     append(`${this.R}/steps.jsonl`, line);
     this.st.current.recorded = true; this.save();
@@ -649,8 +905,9 @@ class Run {
       fs.mkdirSync(path.dirname(copyF), { recursive: true });
       fs.copyFileSync(tf, copyF);
       this.st.donorState = { ...after, step, transcriptCopy: copyF, transcriptSha: fileSha(copyF) };
+      this.noteDonorWindows(step);
     }
-    this.finish(key, { tag, head, judge_exit: j.exit, turn_end: line.turn_end });
+    this.finish(key, { tag, head, base, judge_exit: j.exit, turn_end: line.turn_end });
     this.say(`${tag}: ${line.turn_end}, ${allCalls.length} calls, head ${head.slice(0, 8)}, judge exit ${j.exit}${line.since_donor_last_call_s !== null ? `, ${line.since_donor_last_call_s} s after the donor's last call` : ''}`);
     return { line };
   }
@@ -680,14 +937,25 @@ class Run {
     if (!wrote1) fs.writeFileSync(ep.file, '');
     const workTouched = dirHash(this.W) !== ds.hash;
     if (workTouched) this.restore(ds, `${tag}: the entries copy changed the work folder`);
-    let filed1 = null, filed2 = null, again = null;
+    let filed1 = null, filed2 = null, filed3 = null, again = null;
+    // repair 1: the step's place on the map, for an entry that names no place (and no trace); the copy's own file is kept
+    // as written, the file filed beside it (.filed.jsonl)
+    const places = stepPlaces(this.W, this.stepBase(step), ds.head);
+    const placed = { step_places: places, first: [], again: [], last: [] };
+    const asFiled = (src, kind) => {
+      const pe = placeEntries(entryLines(fs.readFileSync(src, 'utf8')), places);
+      placed[kind] = pe.placed;
+      const dst = src.replace(/\.jsonl$/, '.filed.jsonl');
+      fs.writeFileSync(dst, pe.lines.map((l) => l + '\n').join(''));
+      return dst;
+    };
     if (!f) {
-      filed1 = this.fresh('file', this.p.donor, step, ep.file, '--commit', ds.head, '--session', p1.session_id);
+      filed1 = this.fresh('file', this.p.donor, step, asFiled(ep.file, 'first'), '--commit', ds.head, '--session', p1.session_id);
       const notFiled = (filed1.entries || []).filter((e) => !['filed', 'repeat'].includes(e.outcome));
       if (notFiled.length) {
         const file2 = ep.file.replace(/\.jsonl$/, '.again.jsonl');
         if (fs.existsSync(file2)) fs.renameSync(file2, file2.replace(/\.jsonl$/, `.replaced-${Date.now()}.jsonl`));
-        const raw = fs.readFileSync(ep.file, 'utf8').split('\n').filter((l) => l.trim());
+        const raw = entryLines(fs.readFileSync(ep.file, 'utf8'));
         const list = notFiled.map((e) => `- entry ${e.n}: ${raw[e.n - 1] ?? '(as written)'}\n  the store: ${e.outcome}: ${String(e.text || '').trim()}`).join('\n');
         const prompt2 = AGAIN.replace('{list}', list).replace('{file}', file2);
         const p2 = await this.claude({ label: `${tag}-again`, role: 'entries: the same fork, told what was not filed', sessionArgs: ['--resume', p1.session_id], prompt: prompt2, settingsFile: this.settings('common'), pastFile: p1.transcript });
@@ -696,18 +964,38 @@ class Run {
         f = this.classify(p2);
         if (!fs.existsSync(file2)) fs.writeFileSync(file2, '');
         if (dirHash(this.W) !== ds.hash) this.restore(ds, `${tag}: the entries copy changed the work folder (again)`);
-        if (!f) filed2 = this.fresh('file', this.p.donor, step, file2, '--commit', ds.head, '--session', p1.session_id);
+        if (!f) {
+          const filedFile2 = asFiled(file2, 'again');
+          filed2 = this.fresh('file', this.p.donor, step, filedFile2, '--commit', ds.head, '--session', p1.session_id);
+          // told once and written again, an entry still refused for its places only (none, or one in neither map) keeps
+          // the places the map knows, or gets the step's places; any other refusal stays the copy's outcome
+          const lines2 = entryLines(fs.readFileSync(filedFile2, 'utf8'));
+          const last = [];
+          for (const e of filed2.entries || []) {
+            if (['filed', 'repeat'].includes(e.outcome)) continue;
+            const po = placeOnlyRefusal(e.text);
+            const l = po && lines2[e.n - 1] !== undefined ? replaceUnknownPlaces(lines2[e.n - 1], po.unknown, places) : null;
+            if (l) { last.push(l); placed.last.push({ n_again: e.n, unknown: po.unknown, places: JSON.parse(l).places }); }
+          }
+          if (last.length) {
+            const file3 = ep.file.replace(/\.jsonl$/, '.placed.jsonl');
+            fs.writeFileSync(file3, last.map((l) => l + '\n').join(''));
+            filed3 = this.fresh('file', this.p.donor, step, file3, '--commit', ds.head, '--session', p1.session_id);
+          }
+        }
         again = { file: file2, file_sha256: fileSha(file2), not_filed_sent: notFiled.length, prompt_sha256: sha256(prompt2) };
       }
     }
     const shaAfter = fileSha(this.donorTranscript());
-    const firstCall = p1.calls.find((c) => c.source === 'transcript') ?? null;
+    const firstCall = p1.calls.find((c) => !String(c.message_id).startsWith('rest:')) ?? null;
     const tDst = `${this.R}/transcripts/${tag}.jsonl`;
     if (p1.transcript) { fs.mkdirSync(path.dirname(tDst), { recursive: true }); fs.copyFileSync(p1.transcript, tDst); const s = fs.statSync(p1.transcript); fs.utimesSync(tDst, s.atime, s.mtime); }
     Object.assign(rec, {
       ended: now(), wrote_file: wrote1, file_sha256: fileSha(ep.file), work_touched: workTouched,
       filed: filed1 ? { filed: filed1.filed, not_filed: filed1.not_filed, entries: (filed1.entries || []).map((e) => ({ n: e.n, outcome: e.outcome, entry: e.entry })) } : null,
       again, filed_again: filed2 ? { filed: filed2.filed, not_filed: filed2.not_filed, entries: (filed2.entries || []).map((e) => ({ n: e.n, outcome: e.outcome, entry: e.entry })) } : null,
+      placed_by_runner: placed,
+      filed_placed: filed3 ? { filed: filed3.filed, not_filed: filed3.not_filed, entries: (filed3.entries || []).map((e) => ({ n: e.n, outcome: e.outcome, entry: e.entry, text: e.text })) } : null,
       place_commit: ds.head, donor_transcript: { before: shaBefore, after: shaAfter, unchanged: shaBefore === shaAfter },
       since_donor_last_call_s: donorLast && firstCall?.time ? Math.round((Date.parse(firstCall.time) - Date.parse(donorLast)) / 100) / 10 : null,
       donor_last_call: donorLast, first_call: firstCall ? { time: firstCall.time, input: firstCall.input, cache_creation: firstCall.cache_creation, cache_read: firstCall.cache_read } : null,
@@ -722,14 +1010,15 @@ class Run {
       throw new Error(`the donor's transcript changed during ${tag} (D3 point 3): stopped`);
     }
     if (f) { this.log({ event: 'setup-fault', tag, fault: f }); if (f.stop) this.stop(f, tag); return { fault: f }; }
-    this.finish(key, { tag, filed: filed1?.filed ?? 0, filed_again: filed2?.filed ?? 0 });
-    this.say(`${tag}: ${filed1?.filed ?? 0} filed, ${filed1?.not_filed ?? 0} not${again ? `, sent back once, ${filed2?.filed ?? 0} filed then` : ''}; donor transcript unchanged`);
+    this.finish(key, { tag, filed: filed1?.filed ?? 0, filed_again: filed2?.filed ?? 0, filed_placed: filed3?.filed ?? 0 });
+    const np = placed.first.length + placed.again.length + placed.last.length;
+    this.say(`${tag}: ${filed1?.filed ?? 0} filed, ${filed1?.not_filed ?? 0} not${again ? `, sent back once, ${filed2?.filed ?? 0} filed then` : ''}${filed3 ? `, ${filed3.filed} more at the step's places` : ''}${np ? ` (${np} given the step's places)` : ''}; donor transcript unchanged`);
     return { rec };
   }
 
   stop(f, tag) {
     this.save();
-    const msg = `STOPPED at ${tag}: set-up fault ${f.kind} (D10 point 4). ${typeof f.detail === 'string' ? f.detail.slice(0, 300) : JSON.stringify(f.detail).slice(0, 300)}\n` +
+    const msg = `STOPPED at ${tag}: set-up fault ${f.kind} (D10 point 4). ${typeof f.detail === 'string' ? f.detail.slice(0, 700) : JSON.stringify(f.detail).slice(0, 300)}\n` +
       `Nothing is lost: run the same command again once it is cleared; the unit runs again from the same point and both attempts stay in the log.`;
     this.log({ event: 'stopped', tag, fault: f });
     const e = new Error(msg); e.stopped = true; throw e;
@@ -745,6 +1034,7 @@ class Run {
     const p = this.p;
     this.init();
     this.recordUnfinished();
+    this.noteDonorWindows(); this.save();   // repair 2: the donor's windows and compaction from the records
     keepAwake();
     try {
       await this.unitInit();
@@ -758,10 +1048,27 @@ class Run {
           this.log({ event: 'fresh-daemon-restarted', container: s.container });
         }
       }
+      let lastRun = null;
       for (let i = 0; i < p.steps.length; i++) {
         const X = p.steps[i];
         const prev = i > 0 ? p.steps[i - 1] : null;
-        const isPoint = p.points.includes(X);
+        // --until-compaction: the steps stop after the one in which the donor compacted (kept in the state, so a resumed
+        // run stops at the same place)
+        if (p.untilCompaction && this.st.compaction && i > p.steps.indexOf(this.st.compaction.step)) break;
+        lastRun = X;
+        let isPoint = p.points.includes(X);
+        if (isPoint && p.pointsMode === 'auto-before-compaction') {
+          // decided once, from the donor's measured windows, and kept (a resume makes the same choice)
+          this.st.pointDecisions ??= {};
+          if (!this.st.pointDecisions[X]) {
+            if (prev) this.ensureDonorState(`decide point ${X}`);
+            this.st.pointDecisions[X] = { ...decidePoint({ X, steps: p.steps, candidates: p.points, stepEnds: this.st.stepEnds || {}, compactAt: p.compactAt, compacted: !!this.st.compaction }), at: now() };
+            this.save();
+            this.log({ event: 'point-decision', ...this.st.pointDecisions[X] });
+            this.say(`point ${X}: ${this.st.pointDecisions[X].copies ? 'copies made here' : 'no copies'} (${this.st.pointDecisions[X].why})`);
+          }
+          isPoint = this.st.pointDecisions[X].copies;
+        }
         if (isPoint && !this.st.points[X]) {
           // the point P: the donor's state after the step before (a snapshot, its hash)
           this.ensureDonorState(`point ${X}`);
@@ -785,9 +1092,26 @@ class Run {
         if (!this.st.done[key]) { this.restore(this.st.donorState, `after point ${X}: S`); this.finish(key, { hash: this.st.donorState.hash }); }
       }
       // the boundary after the last step run
-      if (!p.three && p.steps.length) await this.retry(() => this.unitEntries(p.steps[p.steps.length - 1]));
+      if (!p.three && lastRun) await this.retry(() => this.unitEntries(lastRun));
       const jp = this.judgePending();
       this.say(`judge pending: exit ${jp.status} ${(jp.stdout || '').trim().split('\n').pop()}`);
+      // what the run was for, when it stops at the compaction (T-12: never past it unseen, never short of it unseen)
+      this.exitCode = 0;
+      if (p.untilCompaction) {
+        const copiedAt = Object.keys(this.st.points || {});
+        const c = this.st.compaction;
+        const out = { reached: !!c, stopped_after: lastRun, compaction: c ?? null, copies_at: copiedAt, point_decisions: this.st.pointDecisions ?? null,
+          donor_last_window: (this.st.donorCalls || []).slice(-1)[0]?.window ?? null };
+        if (!c) { out.purpose_met = false; out.why = `no compaction in the ${p.steps.length} steps of the run: the job is too short for this setting (D6's refutation clause)`; }
+        else if (p.points.length && !copiedAt.some((x) => p.steps.indexOf(x) <= p.steps.indexOf(c.step))) { out.purpose_met = false; out.why = `no copy point at or before the compaction step ${c.step}`; }
+        else out.purpose_met = true;
+        this.st.untilCompaction = out; this.save();
+        writeJson(`${this.R}/until-compaction.json`, out);
+        this.log({ event: 'until-compaction', ...out });
+        if (!out.purpose_met) { this.exitCode = 6; this.say(`NOT MET: ${out.why}. Exit 6; running again changes nothing.`); }
+        else this.say(`stopped after ${lastRun}: the donor compacted in ${c.step} (window ${c.window_before} -> ${c.window_after}, call ${c.call}); copies at ${copiedAt.join(', ') || 'none (no point named)'}`);
+      }
+      this.writeManifestBase();
       this.log({ event: 'done' });
       this.st.finished = now(); this.save();
       this.say(`DONE donor ${p.donor}: records in ${this.R}`);
@@ -813,13 +1137,26 @@ function params(o, preset = {}) {
   else if (o.upto || preset.upto) steps = seq.slice(0, seq.indexOf(o.upto || preset.upto) + 1);
   if (!steps.length || steps.some((s, k) => seq[k] !== s)) throw new Error(`steps must be a prefix of the order's sequence ${seq.join(',')}`);
   const pts = Array.isArray(J.points) ? J.points : (J.points?.[order] || []);
-  const points = (o.points ? o.points.split(',') : preset.points || pts).filter((s) => steps.includes(s));
+  const pointsMode = o.points === 'auto-before-compaction' ? 'auto-before-compaction' : 'fixed';
+  // auto: the candidates are the job's points for the order (plan D6 point 4); the runner picks among them as it goes
+  const points = (pointsMode === 'auto-before-compaction' ? pts : o.points ? o.points.split(',') : preset.points || pts).filter((s) => steps.includes(s));
   if (points.some((s) => steps.indexOf(s) < 1)) throw new Error('a point must come after at least one step');
   const copies = { summary: Number(o.summary ?? 2), fresh: Number(o.fresh ?? 2), empty: Number(o.empty ?? 1) };
   const three = !!o.three;
   if (three) copies.fresh = 0;
-  return { donor: o.donor, root, jobDir, jobsRoot, job, order, steps, points, copies, three, model: o.model || 'claude-opus-5-5',
-    effort: o.effort || 'high', autocompact: o.autocompact || '400000', processTimeoutMin: Number(o['process-timeout-min'] || 90), jobId: J.id };
+  const autocompact = o.autocompact || '400000';
+  // repair 3: the guard is the compaction window when one is set by the flag, unless named (`none` turns it off)
+  const wg = o['window-guard'];
+  const windowGuard = wg === 'none' ? null : wg !== undefined ? Number(wg) : /^\d+$/.test(autocompact) ? Number(autocompact) : null;
+  if (windowGuard !== null && !(windowGuard > 0)) throw new Error('--window-guard is a number of tokens or none');
+  // the window at which the donor compacts, for auto points: his sessions' measured 368 K under a 400,000 window (plan D5's
+  // table); any other window must name it
+  let compactAt = o['compact-at'] !== undefined ? Number(o['compact-at']) : autocompact === '400000' ? 368000 : null;
+  if (pointsMode === 'auto-before-compaction' && !(compactAt > 0)) throw new Error('--points auto-before-compaction needs --compact-at <tokens> unless --autocompact is 400000');
+  if (pointsMode !== 'auto-before-compaction') compactAt = null;
+  return { donor: o.donor, root, jobDir, jobsRoot, job, order, steps, points, pointsMode, copies, three, model: o.model || 'claude-opus-5-5',
+    effort: o.effort || 'high', autocompact, processTimeoutMin: Number(o['process-timeout-min'] || 90), jobId: J.id,
+    untilCompaction: !!o['until-compaction'], windowGuard, compactAt };
 }
 
 async function cli() {
@@ -831,7 +1168,8 @@ async function cli() {
     const sf = `${root}/runs/${o.donor}/state.json`;
     if (!fs.existsSync(sf)) { console.error(`no state at ${sf}`); process.exit(3); }
     const st = readJson(sf);
-    if (cmd === 'status') { console.log(JSON.stringify({ params: st.params, donorId: st.donorId, current: st.current, done: Object.keys(st.done), attempts: st.attempts, finished: st.finished ?? null }, null, 1)); return; }
+    if (cmd === 'status') { console.log(JSON.stringify({ params: st.params, donorId: st.donorId, current: st.current, done: Object.keys(st.done), attempts: st.attempts, finished: st.finished ?? null,
+      compaction: st.compaction ?? null, point_decisions: st.pointDecisions ?? null, until_compaction: st.untilCompaction ?? null, step_end_windows: st.stepEnds ?? null }, null, 1)); return; }
     const r = new Run(st.params);
     const jp = r.judgePending();
     process.stdout.write(jp.stdout || ''); process.exit(jp.status ?? 2);
@@ -849,7 +1187,7 @@ async function cli() {
   }
   fs.writeFileSync(lock, String(process.pid));
   const run = new Run(p);
-  try { await run.main(); process.exitCode = 0; } catch (e) {
+  try { await run.main(); process.exitCode = run.exitCode ?? 0; } catch (e) {
     run.log?.({ event: e.stopped ? 'stopped' : 'runner-crash', error: String(e.stack || e) });
     console.error(e.stopped ? e.message : `RUNNER CRASH (a set-up fault, D10 point 4; run the same command again): ${e.stack || e}`);
     process.exitCode = e.stopped ? 4 : 5;
