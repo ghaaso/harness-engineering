@@ -1,0 +1,27 @@
+... row a done, 57 s, thresholds 103
+... row b done, 65 s, thresholds 103
+... row c done, 73 s, thresholds 103
+... row d done, 81 s, thresholds 103
+... row e done, 90 s, thresholds 103
+... row f done, 148 s, thresholds 201
+... row g done, 163 s, thresholds 217
+... row h done, 233 s, thresholds 217
+... row i done, 366 s, thresholds 217
+... row j done, 379 s, thresholds 233
+... row k done, 447 s, thresholds 336
+Sensitivity: the speed-first design with one simulated cost changed, 558 jobs, 400 replays a job (same streams as the printed-beside rows). W/T = job's stock time over the simulated time.
+columns: slower, reach (of line>1 not exempt), score T_lim/T median and p10, W/T median by size (under 7 | 7-20 | 20-40 | 40-98 | 98-240 | over 240), W/T mean by size then overall
+a. the design itself (same replays)                           slower   0 reach 127 score 0.76 p10 0.45 | W/T median 1.00 1.03 1.59 2.52 4.05 12.09 all 1.00 | W/T mean 1.01 1.18 1.80 2.75 4.22 9.33 all 1.70
+b. every start 0                                              slower   0 reach 127 score 0.76 p10 0.45 | W/T median 1.00 1.03 1.60 2.52 4.09 12.38 all 1.00 | W/T mean 1.01 1.19 1.80 2.75 4.22 9.46 all 1.70
+c. every start halved                                         slower   0 reach 127 score 0.76 p10 0.45 | W/T median 1.00 1.03 1.59 2.52 4.08 12.23 all 1.00 | W/T mean 1.01 1.18 1.80 2.75 4.22 9.39 all 1.70
+d. every start a fixed 30 s                                   slower   0 reach 127 score 0.76 p10 0.45 | W/T median 1.00 1.03 1.59 2.52 4.09 12.33 all 1.00 | W/T mean 1.01 1.18 1.80 2.75 4.22 9.44 all 1.70
+e. redo off (q = 0)                                           slower   0 reach 144 score 0.79 p10 0.48 | W/T median 1.00 1.04 1.72 2.75 4.79 13.23 all 1.00 | W/T mean 1.01 1.20 1.89 2.99 4.82 10.54 all 1.80
+f. naming cost 0 (g = 0)                                      slower   0 reach 144 score 0.77 p10 0.47 | W/T median 1.00 1.06 1.64 2.56 4.11 12.53 all 1.00 | W/T mean 1.02 1.21 1.84 2.80 4.30 9.61 all 1.73
+g. the check free (c_run 0, no lane wait, no in-piece stretch) slower   0 reach 133 score 0.78 p10 0.47 | W/T median 1.00 1.04 1.73 2.66 5.12 12.62 all 1.00 | W/T mean 1.01 1.19 1.87 2.86 4.54 10.65 all 1.76
+h. no limit on sessions at once                               slower   0 reach 129 score 0.77 p10 0.45 | W/T median 1.00 1.03 1.59 2.52 4.26 20.44 all 1.00 | W/T mean 1.01 1.18 1.80 2.77 4.45 21.01 all 1.92
+i. commit gate told the truth (bisection over true finishes)  slower   0 reach 128 score 0.77 p10 0.46 | W/T median 1.00 1.04 1.60 2.55 4.05 12.09 all 1.00 | W/T mean 1.01 1.19 1.80 2.76 4.24 9.33 all 1.70
+j. b, e, f, g together (all overheads off)                    slower   0 reach 159 score 0.81 p10 0.50 | W/T median 1.00 1.07 1.92 2.86 5.91 14.02 all 1.00 | W/T mean 1.02 1.24 2.00 3.16 5.18 11.93 all 1.89
+k. b alone, D71 threshold recomputed for start 0              slower   0 reach 127 score 0.76 p10 0.45 | W/T median 1.00 1.03 1.60 2.52 4.09 12.38 all 1.00 | W/T mean 1.01 1.19 1.80 2.75 4.22 9.46 all 1.70
+l. the job own speed limit T_lim (no simulation, the ceiling) slower   0 reach   - score 1.00 p10 1.00 | W/T median 1.00 1.62 2.72 3.95 7.65 14.22 all 1.45 | W/T mean 1.30 1.99 3.50 4.76 7.15 11.58 all 2.71
+diagnosis row a: 370 split jobs; mean share of replays named 0.69, committed 0.57; median T/T_lim 1.65; median (T - T_lim)/a 1.72; jobs with T within 1 % of T_lim 4
+diagnosis row j: 370 split jobs; mean share of replays named 0.76, committed 0.60; median T/T_lim 1.53; median (T - T_lim)/a 1.34; jobs with T within 1 % of T_lim 9

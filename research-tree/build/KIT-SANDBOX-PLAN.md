@@ -300,3 +300,26 @@ tests of this file, changed as the solution says.
 
 Meter read 2026-12-10 11:31 UTC: five-hour 62 % (reset 12:30 UTC), weekly 16 % all models and 23 % Fable (reset
 17 December 06:00 UTC).
+
+## Results that reached him before the model tests (noted by session 0a4f6d29; nothing started on them)
+
+He showed this session two reports dated 10 December 2026, with no words of his own.
+
+- **Kit v3 as built, against stock Claude Code** (his teammate's build and test, 8 pairs on 5 real Go jobs; the
+  report is `harness-kit-v3/build/REPORT.md` on the branch `work/kit-v3-build`). Stock finished 8 of 8 and the kit 5
+  of 8; all runs together 454.8 against 102.3 minutes and 6.20 against 0.49 points; neither handed back anything
+  broken. It answers, with a real build, most of what Tests 1, 3 (b) and 4 above were to measure: needs 14 of 810
+  places; the checks, four at a time, set the pace (1,377 checks of 14.3 s on one job); three models fail together
+  (33 of 92 places against 6.5 if independent); stock did a 352-place change in 11.4 minutes with 113 tool steps.
+- **The count** (`units/kit-positions/COUNT.md`, finished): code only, the typical change is one connected piece;
+  with the design's removals the bound is about 1.7 times for the typical change.
+- **The session tree, stage 3a** (12 runs; code on `work/2026-12-10-context-tree`): the hand-over cost 48 % more
+  tokens per finished step than compaction at the same point. The correction its report asks him to review was
+  checked here on one side: at the job's base `8e52a521` the bench's plan (`work/memory-bench/PLAN.md`) names the
+  command `mem` throughout and never `mem.py`. The check script itself is not on any pushed branch and was not read.
+
+**What this overturns in this file and in the positions solution** [m: the report's figures]: the derivation "against
+the shipped session the two gains multiply ... if a session spends three requests a piece" rested on an assumed
+premise. Measured: about a third of a tool step a place.
+
+Tests 1 to 4 are on hold until he says what follows.

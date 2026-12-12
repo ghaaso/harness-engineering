@@ -1,0 +1,154 @@
+<title>Kit emulator results</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work
+   IDEA a newspaper graphics plate: one dumbbell chart of every configuration against the plain session
+   PICTURE dumbbells on a log scale, a line at 1 = the plain session, two kinds of job per row
+   COLOUR white ground, ink, deep green lead, coral for "slower than plain"
+   TYPE Inter Tight 700 + Inter
+   LAYOUT finding and three figures across the top, the chart full width under them; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#14201c,#e9f0ed);--mute:light-dark(#5b6763,#a3b0ab);--rule:light-dark(#dde3e0,#2a3531);--green:light-dark(#00634f,#4fd1a8);--green2:light-dark(#7cc4ad,#2c7f68);--coral:light-dark(#d9483b,#ff7a6b);--tint:light-dark(#f2f6f4,#16201d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1500px;margin:0 auto}
+h1{font:700 clamp(30px,3.4vw,46px)/1.08 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 12px;max-width:26ch}
+h2{font:700 24px/1.2 "Inter Tight",Inter,sans-serif;letter-spacing:-.01em;margin:0 0 10px}
+.lead{font-size:18px;max-width:78ch;margin:0 0 22px;color:var(--ink)}
+.est{display:inline-block;font-size:13px;font-weight:600;color:var(--green);border:1px solid var(--green);border-radius:4px;padding:2px 8px;margin-bottom:14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:14px;margin-bottom:26px}
+.fg{border-top:3px solid var(--green);padding-top:10px}
+.fg.bad{border-color:var(--coral)}
+.fg b{display:block;font:700 30px/1.1 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em}
+.fg span{font-size:14px;color:var(--mute)}
+.chart{background:var(--tint);border-radius:8px;padding:18px 18px 8px}
+.ch-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:6px}
+.key{display:flex;gap:18px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.sw{display:flex;gap:6px}
+.sw button{font:600 14px Inter,sans-serif;padding:7px 12px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer;min-height:36px}
+.sw button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.fig{position:relative;height:520px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--tint);stroke-width:4px;font-family:Inter,sans-serif}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(20em,1fr));gap:28px}
+.cols p,.cols li{max-width:68ch}
+ul{padding-left:20px;margin:8px 0}
+li{margin-bottom:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:15px;width:100%}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-weight:600;color:var(--mute)}
+td.n{font-variant-numeric:tabular-nums;text-align:right}
+.bad{color:var(--coral)}
+.ok{color:var(--green)}
+.small{font-size:14px;color:var(--mute)}
+@media(max-width:600px){.fig{height:620px}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+
+<section class="band"><div class="wrap">
+<div class="est">Emulated, not run: every figure is an estimate</div>
+<h1>Only the five repairs together beat a plain session, and only on large jobs</h1>
+<p class="lead">An event-by-event emulator of the kit, fed from the four logged runs. It reproduces those runs. With a job left out it is less sure than intended, so read the minutes as rough and the order of the bars as the result.</p>
+<div class="figs">
+ <div class="fg"><b>0.85 to 0.89</b><span>of each real run's time, fed that run's own counts (bar: within 1.3). Matched.</span></div>
+ <div class="fg bad"><b>2.4×</b><span>error on a job it was not fed (bar: under 1.8). Missed: only three jobs to learn from.</span></div>
+ <div class="fg"><b>8 of 10</b><span>checks of the bar pass, including waves a round, requests in flight and why rounds fail.</span></div>
+ <div class="fg bad"><b>4.5 vs 17.6 min</b><span>plain session on the test by hand, real vs predicted. The units arm held (13.5 vs 16.5, inside its refutation range).</span></div>
+</div>
+<div class="chart">
+ <div class="ch-head">
+  <h2 id="ct">Speed against a plain session, jobs of 3,000 places</h2>
+  <div class="sw" role="group" aria-label="Job size"><button data-s="0" aria-pressed="false">350</button><button data-s="1" aria-pressed="false">1,000</button><button data-s="2" aria-pressed="true">3,000 places</button></div>
+ </div>
+ <div class="key"><span><i style="background:var(--green)"></i>job like f1 (plain session 1.5 s a place)</span><span><i style="background:var(--green2)"></i>job like f2 (4 s a place)</span><span>right of the line: faster than the plain session</span></div>
+ <div class="fig" id="fig"></div>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+<div>
+<h2>What moves the time</h2>
+<ul>
+<li>The kit as it ran is <b>3 to 12 times slower</b> than a plain session at every size: four check slots build and test every place one after another, behind a barrier.</li>
+<li>The checks repair moves it most alone, <b>2.3 to 3.1 times</b>. One writer a place 1.7, no waves 1.2 to 1.4, rounds 1.1 to 1.7, requests 1.1. The look repair moves nothing: checks, not looks, hold the path.</li>
+<li>No repair alone reaches the plain session. All five joined do on large jobs: <b>1.3 to 3.4 times faster</b> at 16 lanes, <b>2.5 to 6.6</b> at 50 lanes, at 3,000 places. At 350 places on f1-like jobs nothing does.</li>
+</ul>
+</div>
+<div>
+<h2>Which architecture</h2>
+<ul>
+<li>The joined kit at 50 lanes comes out ahead of the units design from 1,000 places up (2.5 and 6.6 against 1.9 and 2.4 at 3,000).</li>
+<li>That lead rests on two things nobody has measured: 50 requests served at once, and a fast check of 0.3 to 3 seconds.</li>
+<li>The units design depends most on how a job cuts: 1.2 to 5.1 at 3,000 places. How sure: low for both.</li>
+</ul>
+</div>
+<div>
+<h2>What it cannot show</h2>
+<ul>
+<li>Nothing was run: four logs of one build, one codebase, one machine.</li>
+<li>The plain session's pace varies by job more than any repair moves the kit: 1.5 to 4 s a place on the logged jobs, 0.3 on the test-by-hand job (files moved by shell). That is why its prediction failed.</li>
+<li>Above 22 minutes the plain session's time is an extrapolation.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>The test by hand beside the sealed prediction (Hono job)</h2>
+<div class="scroll"><table>
+<thead><tr><th>arm</th><th style="text-align:right">predicted, min</th><th style="text-align:right">its band</th><th style="text-align:right">real, min</th><th>verdict</th></tr></thead>
+<tbody>
+<tr><td>units design</td><td class="n">16.5</td><td class="n">13.9 to 22.0</td><td class="n">13.5</td><td class="ok">inside the refutation range</td></tr>
+<tr><td>plain session</td><td class="n">17.6</td><td class="n">10.7 to 24.4</td><td class="n">4.5</td><td class="bad">refuted: 4 times too long</td></tr>
+</tbody></table></div>
+<p class="small">Sealed with its hash before the timed result was read. One job, one try each; the second job (Black) did not run.</p>
+</div></section>
+
+<script>
+{
+const D=[
+ ["Kit as it ran",[0.11,0.11,0.08],[0.25,0.28,0.30]],
+ ["As designed, 16 lanes",[0.16,0.17,0.14],[0.37,0.46,0.52]],
+ ["As designed, 50 lanes",[0.23,0.28,0.28],[0.52,0.80,1.09]],
+ ["Repair 1: checks",[0.20,0.22,0.19],[0.51,0.74,0.92]],
+ ["Repair 2: look",[0.11,0.11,0.08],[0.25,0.28,0.30]],
+ ["Repair 3: rounds",[0.13,0.13,0.14],[0.27,0.31,0.33]],
+ ["Repair 4: no waves",[0.15,0.15,0.11],[0.32,0.34,0.36]],
+ ["Repair 5: requests",[0.13,0.13,0.09],[0.29,0.32,0.34]],
+ ["All five, 16 lanes",[0.50,0.87,1.30],[1.14,2.21,3.44]],
+ ["All five, 50 lanes",[0.58,1.22,2.48],[1.30,3.05,6.56]],
+ ["Units design",[0.52,1.19,1.92],[1.18,1.88,2.36]]
+];
+const sizes=["350","1,000","3,000"];
+let si=2;
+const s=document.getElementById("fig");
+const cs=()=>getComputedStyle(document.documentElement);
+function draw(){
+ const W=s.clientWidth,H=s.clientHeight;
+ const narrow=W<560;
+ const L=narrow?150:220,R=30,T=26,B=34;
+ const lo=Math.log(0.05),hi=Math.log(10);
+ const x=v=>L+(Math.log(v)-lo)/(hi-lo)*(W-L-R);
+ const rh=(H-T-B)/D.length;
+ let g="";
+ [0.1,0.25,0.5,1,2,5,10].forEach(t=>{g+=`<line x1="${x(t)}" x2="${x(t)}" y1="${T-6}" y2="${H-B}" stroke="var(--rule)" stroke-width="${t===1?0:1}"/><text x="${x(t)}" y="${H-B+20}" text-anchor="middle" font-size="13" fill="var(--mute)">${t===1?"1 = plain":t+"×"}</text>`});
+ g+=`<line x1="${x(1)}" x2="${x(1)}" y1="${T-10}" y2="${H-B}" stroke="var(--ink)" stroke-width="2"/>`;
+ g+=`<text x="${x(1)-8}" y="${T-12}" text-anchor="end" font-size="13" fill="var(--coral)">slower than plain</text><text x="${x(1)+8}" y="${T-12}" font-size="13" fill="var(--green)">faster</text>`;
+ D.forEach((d,i)=>{
+  const y=T+rh*(i+.5),a=d[1][si],b=d[2][si];
+  const joined=i>=8;
+  g+=`<text x="${L-12}" y="${y+5}" text-anchor="end" font-size="${narrow?13:14}" font-weight="${joined?600:400}" fill="var(--ink)">${d[0]}</text>`;
+  g+=`<line x1="${x(Math.min(a,b))}" x2="${x(Math.max(a,b))}" y1="${y}" y2="${y}" stroke="var(--green2)" stroke-width="4" stroke-linecap="round" opacity=".55"/>`;
+  g+=`<circle cx="${x(a)}" cy="${y}" r="7" fill="var(--green)"/><circle cx="${x(b)}" cy="${y}" r="7" fill="var(--green2)"/>`;
+  const f=v=>v>=1?v.toFixed(1)+"×":v.toFixed(2);
+  g+=`<text x="${x(Math.max(a,b))+12}" y="${y+5}" font-size="13" fill="var(--ink)">${f(a)} · ${f(b)}</text>`;
+ });
+ s.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Speed-up of each configuration against a plain session">${g}</svg>`;
+}
+const ro=new ResizeObserver(draw);ro.observe(s);
+document.querySelectorAll(".sw button").forEach(b=>b.addEventListener("click",()=>{si=+b.dataset.s;document.querySelectorAll(".sw button").forEach(c=>c.setAttribute("aria-pressed",c===b));document.getElementById("ct").textContent=`Speed against a plain session, jobs of ${sizes[si]} places`;draw()}));
+}
+</script>

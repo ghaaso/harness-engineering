@@ -1,0 +1,281 @@
+{
+  "title": "The kit's commit-point machine: states per object and the transition table (P2b, 1 December 2026)",
+  "how_to_read": "A row fires for an event addressed to an object whose state is in 'from' ('*' = every state) when its guard 'if' holds; guards are names joined by '&', a leading '!' negates, 'always' is true. Rows of one (object, state, event) cell are tried in order; the last row of every cell has guard 'always', so the table is total. 'to' '=' keeps the state. 'do' names the actions (check-machine.mjs implements each as a small function). 'commit' marks a row of the commit point (the head of the queue): only such rows may change a lasting component. 'unreachable' marks a row the checker must never fire; the exhaustive run fails if one does.",
+  "objects": {
+    "job": {
+      "states": [
+        "running",
+        "closing",
+        "stopping",
+        "closed",
+        "stopped"
+      ],
+      "fields": "tip (published tree of the job line), owner (owner's line: M0, moved, delivered), width (sessions allowed now), wCeil (advice-free ceiling), plan (none, pending, admitted), g (plans refused), uBeat (credited holder work since the last plan call), capped, tipSeen, tipProbed, tipObs, ownerObs, rank (item order), level (the check: 0 none, 1 one command, 2 per-test ids, 3 ids with pinned specifications; only \"a check exists\" is read by a row)"
+    },
+    "session": {
+      "states": [
+        "none",
+        "live",
+        "cancelling",
+        "ended"
+      ],
+      "fields": "kind (holder = attempt 0, never reserves; helper), gen (attempt generation), cur (the one item in progress), local (published tip it read, plus its own queued landings), ir (open reservation of the current chain step), cc (the per-call ceiling held while live), curW (spent on cur, not yet credited or charged)"
+    },
+    "item": {
+      "states": [
+        "ready",
+        "claimed",
+        "landed",
+        "published",
+        "met",
+        "closed"
+      ],
+      "fields": "own (held_by), ver (next version of its change), price (the next chain step's reservation), steps (chain steps reserved); targets typed none | tests | new; preds"
+    },
+    "entry": {
+      "states": [
+        "queued",
+        "removed",
+        "published"
+      ],
+      "fields": "item, ch (change), base (tree it was built on), sess, gen, w (helper work in flight), rr (re-read: none, asked, done), rs (the re-read's open reservation)"
+    },
+    "run": {
+      "states": [
+        "running",
+        "cancelling",
+        "ended"
+      ],
+      "fields": "kind (check: a landing's prefix tree; probe: the published tip, the base run included; owner: the owner's line), tree"
+    },
+    "obligation": {
+      "states": [
+        "none",
+        "passed",
+        "failed",
+        "unknown"
+      ],
+      "fields": "per test id, the status on the published tip; never returns to none"
+    },
+    "account": {
+      "states": [
+        "open",
+        "settled"
+      ],
+      "fields": "U (credited), charged, alpha, E, cap; B = alpha*U + E - charged - inflight - open reservations, kept >= 0"
+    }
+  },
+  "events": {
+    "input": {
+      "CheckResult": "run: a run ended with per-test results (flaky tests either way)",
+      "ItemCommitted": "session: it committed its item in progress (a landing, queued at once)",
+      "Stopped": "session: it stopped, with a reason: ceiling or crash (a successor continues the attempt) or end_turn",
+      "ReservationReached": "session: its spend reached its reservation (Meter); for the holder, a long turn",
+      "CancelAcked": "session: it acknowledged a cancel at its call boundary (the in-flight call is its overrun)",
+      "Sync": "session: the holder re-reads the published tip after another's publication",
+      "Split": "job: the split rule offers a batch for a helper (every admissible batch is offered, so every admissible split rule is checked)",
+      "PlanReady": "job: the plan call ended, admitted or refused",
+      "AdviceReady": "job: the adviser (P4) returned; it may change only the order of items, the batch membership of items not yet started, and the brief",
+      "OwnerStop": "job: the owner's stop",
+      "ForeignCommit": "job: someone else committed to the owner's line",
+      "ResourceChange": "job: the number of sessions allowed changes (a token-window wait is width 0); the width is an input bounded by wCeil",
+      "Reread": "session: it answered the re-read the head asked for (P3 D44): same (its change stands on the published tip, its base moves there) or amend (it must change it: a failed landing)"
+    },
+    "internal": {
+      "CapCheck": "job: CapReached when the spend reaches the cap",
+      "HeadChange": "job: the commit point; absorbs an observation of the published tip, then steps the head entry",
+      "Dispatch": "job: claims, take-backs, helper exits, the plan beat, starting and cancelling runs",
+      "Close": "job: JobClose, delivery to the owner's line (one compare-and-set), the end of a stop",
+      "HeadStep": "entry: the verdict on the head landing",
+      "Discard": "entry: removed at a publication that met its item",
+      "Claim": "item and session",
+      "Commit": "item",
+      "Return": "item",
+      "EndTurn": "item",
+      "Publish": "item",
+      "Meet": "item",
+      "PredClosed": "item",
+      "Start": "session",
+      "Cancel": "session and run",
+      "Exit": "session",
+      "End": "session",
+      "LandFail": "session: its landing was removed at the head",
+      "Absorb": "obligation: an observation on the published tip itself",
+      "Reserve": "account: a reservation, in full or not at all",
+      "Settle": "account: settled at the close or the end of a stop; no reservation after it"
+    }
+  },
+  "addressed": {
+    "job": [
+      "OwnerStop",
+      "ForeignCommit",
+      "PlanReady",
+      "Split",
+      "AdviceReady",
+      "ResourceChange",
+      "CapCheck",
+      "HeadChange",
+      "Dispatch",
+      "Close"
+    ],
+    "session": [
+      "ItemCommitted",
+      "Stopped",
+      "ReservationReached",
+      "CancelAcked",
+      "Sync",
+      "Start",
+      "Cancel",
+      "Claim",
+      "Exit",
+      "End",
+      "LandFail",
+      "Reread"
+    ],
+    "item": [
+      "Claim",
+      "Commit",
+      "Return",
+      "EndTurn",
+      "Publish",
+      "Meet",
+      "PredClosed"
+    ],
+    "entry": [
+      "HeadStep",
+      "Discard"
+    ],
+    "run": [
+      "CheckResult",
+      "Cancel"
+    ],
+    "obligation": [
+      "Absorb"
+    ],
+    "account": [
+      "Reserve",
+      "Settle"
+    ]
+  },
+  "rows": [
+    {"id":"J01","obj":"job","from":["running","closing"],"on":"OwnerStop","if":"always","to":"stopping","do":["stopAll"]},
+    {"id":"J02","obj":"job","from":["stopping","closed","stopped"],"on":"OwnerStop","if":"always","to":"=","do":[]},
+    {"id":"J03","obj":"job","from":["running"],"on":"ForeignCommit","if":"always","to":"=","do":["ownerMove","addIntegration"]},
+    {"id":"J04","obj":"job","from":["closing"],"on":"ForeignCommit","if":"!capped","to":"running","do":["ownerMove","addIntegration"],"note":"the compare-and-set at the close would fail: the job reopens for one integration landing"},
+    {"id":"J05","obj":"job","from":["closing"],"on":"ForeignCommit","if":"always","to":"=","do":["ownerMove","addIntegration"]},
+    {"id":"J06","obj":"job","from":["stopping","closed","stopped"],"on":"ForeignCommit","if":"always","to":"=","do":[]},
+    {"id":"J07","obj":"job","from":["running"],"on":"PlanReady","if":"planPending&admit","to":"=","do":["planAdmit"]},
+    {"id":"J08","obj":"job","from":["running"],"on":"PlanReady","if":"planPending","to":"=","do":["planRefuse"]},
+    {"id":"J09","obj":"job","from":"*","on":"PlanReady","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"J10","obj":"job","from":["running"],"on":"Split","if":"splitOk","to":"=","do":["startHelper"]},
+    {"id":"J11","obj":"job","from":"*","on":"Split","if":"always","to":"=","do":[],"note":"refused: a start the balance, the width or the ceiling cannot take does not happen; its items stay with the holder"},
+    {"id":"J12","obj":"job","from":["running"],"on":"AdviceReady","if":"always","to":"=","do":["applyAdvice"]},
+    {"id":"J13","obj":"job","from":["closing","stopping","closed","stopped"],"on":"AdviceReady","if":"always","to":"=","do":[]},
+    {"id":"J14","obj":"job","from":["running","closing","stopping"],"on":"ResourceChange","if":"widthDrop","to":"=","do":["setWidth","takeBackHelpers"]},
+    {"id":"J15","obj":"job","from":["running","closing","stopping"],"on":"ResourceChange","if":"always","to":"=","do":["setWidth"]},
+    {"id":"J16","obj":"job","from":["closed","stopped"],"on":"ResourceChange","if":"always","to":"=","do":[]},
+    {"id":"J17","obj":"job","from":["running"],"on":"CapCheck","if":"atCap","to":"closing","do":["capClose"]},
+    {"id":"J18","obj":"job","from":"*","on":"CapCheck","if":"always","to":"=","do":[]},
+    {"id":"J19","obj":"job","from":["running","closing"],"on":"HeadChange","if":"tipObsPending","to":"=","do":["absorbTipObs"],"commit":true},
+    {"id":"J20","obj":"job","from":["running","closing"],"on":"HeadChange","if":"headPresent","to":"=","do":["stepHead"]},
+    {"id":"J21","obj":"job","from":"*","on":"HeadChange","if":"always","to":"=","do":[]},
+    {"id":"J22","obj":"job","from":["running"],"on":"Dispatch","if":"always","to":"=","do":["closeDependents","holderTakeBack","claims","helperExit","planBeat","runs"]},
+    {"id":"J23","obj":"job","from":["closing"],"on":"Dispatch","if":"always","to":"=","do":["closeDependents","runs"]},
+    {"id":"J24","obj":"job","from":["stopping","closed","stopped"],"on":"Dispatch","if":"always","to":"=","do":[]},
+    {"id":"J25","obj":"job","from":["running"],"on":"Close","if":"allDone","to":"closing","do":["beginClose"]},
+    {"id":"J26","obj":"job","from":["closing"],"on":"Close","if":"quiescent&ownerOk","to":"closed","do":["deliver"],"commit":true},
+    {"id":"J27","obj":"job","from":["closing"],"on":"Close","if":"quiescent","to":"closed","do":["settle"],"note":"the owner's line moved and its integration was not published (only after the cap): nothing is delivered; the result stays on the job line"},
+    {"id":"J28","obj":"job","from":["stopping"],"on":"Close","if":"quiescentStop","to":"stopped","do":["settle"]},
+    {"id":"J29","obj":"job","from":"*","on":"Close","if":"always","to":"=","do":[]},
+    {"id":"S01","obj":"session","from":["live"],"on":"ItemCommitted","if":"hasCur&curOpen","to":"=","do":["commitCur"]},
+    {"id":"S02","obj":"session","from":["live"],"on":"ItemCommitted","if":"hasCur","to":"=","do":["absorbWork"],"note":"its item was met or closed meanwhile: the work is spend, not a landing"},
+    {"id":"S03","obj":"session","from":"*","on":"ItemCommitted","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"S04","obj":"session","from":["live"],"on":"Stopped","if":"isHolder&endTurn&hasCur","to":"=","do":["holderEndTurn"],"note":"P1 D18: the item it claimed and did not land is closed as not done, never prompted again"},
+    {"id":"S05","obj":"session","from":["live"],"on":"Stopped","if":"isHolder","to":"=","do":["holderSuccessor"],"note":"ceiling or crash: a successor continues; the holder is never cut (X12)"},
+    {"id":"S06","obj":"session","from":["live"],"on":"Stopped","if":"endTurn&hasCur","to":"none","do":["helperEndTurn"]},
+    {"id":"S07","obj":"session","from":["live"],"on":"Stopped","if":"canPayStart","to":"=","do":["successorStart"]},
+    {"id":"S08","obj":"session","from":["live"],"on":"Stopped","if":"always","to":"cancelling","do":["takeBack"]},
+    {"id":"S09","obj":"session","from":["none","cancelling","ended"],"on":"Stopped","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"S10","obj":"session","from":["live"],"on":"ReservationReached","if":"isHolder","to":"=","do":["meterHolder"],"note":"the holder has no reservation; a long turn is metered, never cut"},
+    {"id":"S11","obj":"session","from":["live"],"on":"ReservationReached","if":"hasCur&canPayExtend","to":"=","do":["extend"]},
+    {"id":"S12","obj":"session","from":["live"],"on":"ReservationReached","if":"hasCur","to":"cancelling","do":["takeBack"]},
+    {"id":"S13","obj":"session","from":"*","on":"ReservationReached","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"S14","obj":"session","from":["cancelling"],"on":"CancelAcked","if":"isHolder","to":"ended","do":["ackCancel"]},
+    {"id":"S15","obj":"session","from":["cancelling"],"on":"CancelAcked","if":"always","to":"none","do":["ackCancel"]},
+    {"id":"S16","obj":"session","from":["none","live","ended"],"on":"CancelAcked","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"S17","obj":"session","from":["live"],"on":"Sync","if":"isHolder&behindTip&canPaySync","to":"=","do":["holderSync"]},
+    {"id":"S18","obj":"session","from":["live"],"on":"Sync","if":"isHolder&behindTip","to":"=","do":[],"note":"refused: the re-sync does not happen; the holder's next landing is judged at the head"},
+    {"id":"S19","obj":"session","from":"*","on":"Sync","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"S20","obj":"session","from":["none"],"on":"Start","if":"always","to":"live","do":["initHelper"]},
+    {"id":"S21","obj":"session","from":["live","cancelling","ended"],"on":"Start","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"S22","obj":"session","from":["live"],"on":"Cancel","if":"always","to":"cancelling","do":["takeBackUnclaimed"]},
+    {"id":"S23","obj":"session","from":["none","cancelling","ended"],"on":"Cancel","if":"always","to":"=","do":[]},
+    {"id":"S24","obj":"session","from":["live"],"on":"Claim","if":"isHolder&noCur&claimable","to":"=","do":["claimNext"]},
+    {"id":"S25","obj":"session","from":["live"],"on":"Claim","if":"noCur&claimable&canPayClaim","to":"=","do":["reserveClaim","claimNext"]},
+    {"id":"S26","obj":"session","from":["live"],"on":"Claim","if":"isHelper&noCur&claimable","to":"none","do":["exitHelper"],"note":"the claim at the item's price cannot be paid in full: the helper ends and its items go to the holder"},
+    {"id":"S27","obj":"session","from":"*","on":"Claim","if":"always","to":"=","do":[]},
+    {"id":"S28","obj":"session","from":["live"],"on":"Exit","if":"isHelper&noCur","to":"none","do":["exitHelper"]},
+    {"id":"S29","obj":"session","from":"*","on":"Exit","if":"always","to":"=","do":[]},
+    {"id":"S30","obj":"session","from":["live"],"on":"End","if":"isHolder&noCur","to":"ended","do":[]},
+    {"id":"S31","obj":"session","from":"*","on":"End","if":"always","to":"=","do":[]},
+    {"id":"S32","obj":"session","from":["live"],"on":"LandFail","if":"isHelper&sameGen","to":"=","do":["backToBatch"],"note":"the chain goes on at its doubled price; the next claim reserves it in full or the item goes to the holder"},
+    {"id":"S33","obj":"session","from":"*","on":"LandFail","if":"always","to":"=","do":["returnToHolder"]},
+    {"id":"S34","obj":"session","from":["live"],"on":"Reread","if":"hasAsked&same","to":"=","do":["rereadSame"],"note":"charged as a Sync; the landing's base moves to the published tip; the head then judges it by the full check on the merged tree"},
+    {"id":"S35","obj":"session","from":["live"],"on":"Reread","if":"hasAsked","to":"=","do":["rereadAmend"],"commit":true,"note":"charged as a Sync; the landing is removed at the head as a failed landing"},
+    {"id":"S36","obj":"session","from":"*","on":"Reread","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"I01","obj":"item","from":["ready"],"on":"Claim","if":"always","to":"claimed","do":["setOwner"]},
+    {"id":"I02","obj":"item","from":["claimed","landed","published","met","closed"],"on":"Claim","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"I03","obj":"item","from":["claimed"],"on":"Commit","if":"always","to":"landed","do":[]},
+    {"id":"I04","obj":"item","from":["ready"],"on":"Commit","if":"isIntegration","to":"landed","do":[],"note":"the dispatcher's automatic merge of the owner's line"},
+    {"id":"I05","obj":"item","from":"*","on":"Commit","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"I06","obj":"item","from":["landed"],"on":"Return","if":"always","to":"ready","do":["setOwner"],"commit":true,"note":"a redo is authorised only at the head"},
+    {"id":"I07","obj":"item","from":["claimed","ready"],"on":"Return","if":"always","to":"ready","do":["setOwner"]},
+    {"id":"I08","obj":"item","from":["published","met","closed"],"on":"Return","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"I09","obj":"item","from":["claimed"],"on":"EndTurn","if":"always","to":"closed","do":[]},
+    {"id":"I10","obj":"item","from":["ready","landed","published","met","closed"],"on":"EndTurn","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"I11","obj":"item","from":["landed"],"on":"Publish","if":"always","to":"published","do":[],"commit":true},
+    {"id":"I12","obj":"item","from":["ready","claimed","published","met","closed"],"on":"Publish","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"I13","obj":"item","from":["ready","claimed","landed"],"on":"Meet","if":"always","to":"met","do":[],"commit":true},
+    {"id":"I14","obj":"item","from":["published","met","closed"],"on":"Meet","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"I15","obj":"item","from":["ready","claimed","landed"],"on":"PredClosed","if":"always","to":"closed","do":[]},
+    {"id":"I16","obj":"item","from":["published","met","closed"],"on":"PredClosed","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"E01","obj":"entry","from":["queued"],"on":"HeadStep","if":"itemNotOpen","to":"removed","do":["discardEntry"],"commit":true,"unreachable":true,"note":"an item is met only at a publication, which discards its queued landing in the same step (E17), and is closed under a queued landing only when that landing was built on a removed one, which E02 removes first"},
+    {"id":"E02","obj":"entry","from":["queued"],"on":"HeadStep","if":"cascade","to":"removed","do":["discardEntry","landFail"],"commit":true,"note":"built on a landing that was removed: removed with it (BHG p6-7, Zuul dependent pipeline)"},
+    {"id":"E03","obj":"entry","from":["queued"],"on":"HeadStep","if":"stale","to":"removed","do":["discardEntry","landFail"],"commit":true,"note":"a text conflict with what was published since its base"},
+    {"id":"E04","obj":"entry","from":["queued"],"on":"HeadStep","if":"clash","to":"removed","do":["discardEntry","landFail"],"commit":true,"note":"P3 D44: a non-empty resolution diff is a definite clash: rejected to its session (a failed landing)"},
+    {"id":"E05","obj":"entry","from":["queued"],"on":"HeadStep","if":"rereadGone","to":"removed","do":["discardEntry","landFail"],"commit":true,"note":"the session asked to re-read ended, is cancelling or has no session (the automatic integration): its item goes on as a failed landing"},
+    {"id":"E06","obj":"entry","from":["queued"],"on":"HeadStep","if":"rereadAsked","to":"=","do":[],"note":"wait for the session's answer (BHG p20: delay)"},
+    {"id":"E07","obj":"entry","from":["queued"],"on":"HeadStep","if":"overlap&canReread","to":"=","do":["askReread"],"note":"P3 D44: overlap yes or unknown against what was published since its base: a re-read reserved and charged as a Sync, then the level's full check on the merged tree"},
+    {"id":"E08","obj":"entry","from":["queued"],"on":"HeadStep","if":"overlap","to":"removed","do":["discardEntry","landFail"],"commit":true,"note":"the re-read cannot be paid: the landing does not stand; its item goes on as a failed landing"},
+    {"id":"E09","obj":"entry","from":["queued"],"on":"HeadStep","if":"noCheck","to":"published","do":["publishOne"],"commit":true,"note":"C0: no check exists; published with its outcome unverified, only after the overlap rows above"},
+    {"id":"E10","obj":"entry","from":["queued"],"on":"HeadStep","if":"needOwnerObs","to":"=","do":[]},
+    {"id":"E11","obj":"entry","from":["queued"],"on":"HeadStep","if":"groupPass","to":"published","do":["publishGroup"],"commit":true},
+    {"id":"E12","obj":"entry","from":["queued"],"on":"HeadStep","if":"noOwnObs","to":"=","do":[]},
+    {"id":"E13","obj":"entry","from":["queued"],"on":"HeadStep","if":"needProbe","to":"=","do":[]},
+    {"id":"E14","obj":"entry","from":["queued"],"on":"HeadStep","if":"ownFail","to":"removed","do":["discardEntry","landFail"],"commit":true},
+    {"id":"E15","obj":"entry","from":["queued"],"on":"HeadStep","if":"always","to":"published","do":["publishOne"],"commit":true},
+    {"id":"E16","obj":"entry","from":["removed","published"],"on":"HeadStep","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"E17","obj":"entry","from":["queued"],"on":"Discard","if":"always","to":"removed","do":["discardEntry"],"commit":true},
+    {"id":"E18","obj":"entry","from":["removed","published"],"on":"Discard","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"R01","obj":"run","from":["running"],"on":"CheckResult","if":"always","to":"ended","do":["storeObs"]},
+    {"id":"R02","obj":"run","from":["cancelling"],"on":"CheckResult","if":"always","to":"ended","do":["dropRun"],"note":"a late result of a cancelled run is ignored (X09)"},
+    {"id":"R03","obj":"run","from":["ended"],"on":"CheckResult","if":"always","to":"=","do":[],"unreachable":true},
+    {"id":"R04","obj":"run","from":["running"],"on":"Cancel","if":"always","to":"cancelling","do":[]},
+    {"id":"R05","obj":"run","from":["cancelling","ended"],"on":"Cancel","if":"always","to":"=","do":[]},
+    {"id":"O01","obj":"obligation","from":["none"],"on":"Absorb","if":"vp","to":"passed","do":[]},
+    {"id":"O02","obj":"obligation","from":["none"],"on":"Absorb","if":"always","to":"failed","do":[]},
+    {"id":"O03","obj":"obligation","from":["passed"],"on":"Absorb","if":"vp","to":"=","do":[]},
+    {"id":"O04","obj":"obligation","from":["passed"],"on":"Absorb","if":"srcProbe","to":"unknown","do":[],"note":"the probe of the published tip itself failed: three-valued, never struck (X20)"},
+    {"id":"O05","obj":"obligation","from":["passed"],"on":"Absorb","if":"srcIntegrate","to":"failed","do":[],"note":"failing on the owner's line too: outside the meet, listed in the report"},
+    {"id":"O06","obj":"obligation","from":["passed"],"on":"Absorb","if":"always","to":"=","do":[],"unreachable":true,"note":"a publication failing a confirmed obligation: never"},
+    {"id":"O07","obj":"obligation","from":["failed"],"on":"Absorb","if":"vp&srcProbe","to":"unknown","do":[]},
+    {"id":"O08","obj":"obligation","from":["failed"],"on":"Absorb","if":"vp","to":"passed","do":[]},
+    {"id":"O09","obj":"obligation","from":["failed"],"on":"Absorb","if":"always","to":"=","do":[]},
+    {"id":"O10","obj":"obligation","from":["unknown"],"on":"Absorb","if":"always","to":"=","do":[]},
+    {"id":"A01","obj":"account","from":["open"],"on":"Reserve","if":"canPay","to":"=","do":["reserve"]},
+    {"id":"A02","obj":"account","from":["open"],"on":"Reserve","if":"always","to":"=","do":["refuse"],"unreachable":true,"note":"every reservation is asked for only after its guard (canPay, canPayClaim, canPayExtend, canPaySync, canReread, splitOk) saw the balance pay it; a refusal here would be a guard that lies"},
+    {"id":"A03","obj":"account","from":["settled"],"on":"Reserve","if":"always","to":"=","do":["refuse"],"unreachable":true,"note":"nothing reserves after the settlement"},
+    {"id":"A04","obj":"account","from":["open"],"on":"Settle","if":"always","to":"settled","do":[]},
+    {"id":"A05","obj":"account","from":["settled"],"on":"Settle","if":"always","to":"=","do":[],"unreachable":true}
+  ]
+}

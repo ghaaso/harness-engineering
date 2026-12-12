@@ -51,7 +51,7 @@ provisional: replace both with the discipline's.
 | the design's end lines compare the kit with its own floor, never with a plain session | aim |
 | one request a place, by a worker that holds nothing and has no tools: every piece is handed its context afresh and cannot test or mend its own work | architectural |
 | a test run and a second-model look for every change | follows from the worker that holds nothing; fields 1 and 2 rewire it |
-| a failed change is thrown away, never mended; a round is lost when places that each passed alone do not fit together at the whole check (measured on the logged runs) | follows from that worker and from all-or-nothing hand-back; field 3 calls in a session with tools |
+| a failed change is thrown away, never mended; one place left without an accepted change fails the round, because its old text no longer builds against the plan (measured on the logged runs) | follows from that worker and from all-or-nothing hand-back; field 3 calls in a session with tools |
 | one plan by one model before any place, closed while a round runs, asked for again after a failed round | architectural |
 | all-or-nothing hand-back behind one whole check | architectural, kept for quality |
 | second writers on other models fail together | a rule: a mechanism whose premise proved false |

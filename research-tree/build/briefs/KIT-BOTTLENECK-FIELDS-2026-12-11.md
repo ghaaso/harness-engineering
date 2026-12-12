@@ -42,7 +42,7 @@ writing    between max(A, B, L) and A + B + L
    A = n (v_w t_w + v_r t_r) / p     requests over the lanes
    B = n v_c s / c                   checks over the slots
    L = d x passes x (slow write + s + t_r)       the longest chain
-rounds: the formula lets a round fail when one place is left (phi = 0.33 %); measured, the failed rounds failed at the whole check
+rounds: a round fails when one place is left without an accepted change (measured so; the measured rate is 39 of 1,044 place-rounds, not phi = 0.33 %)
 session    = a + b n,  a = 150 s
 ```
 
@@ -179,7 +179,7 @@ names no case of the five test jobs as its reason.
 
 ### F3. Rounds, tries and what is handed back
 
-- **In the pipeline.** By the design a round fails when one place is left unaccepted (measured on the logged runs: the three failed rounds failed at the whole check, on errors between places that had each passed their own check); the next round begins with a new plan
+- **In the pipeline.** A round fails when one place is left unaccepted (measured on the logged runs: all three failed rounds failed so, the left place's old text no longer building against the plan); the next round begins with a new plan
   request. A failed place gets more tries and writers on other models. A place that fails every try keeps a
   stand-in body; the build's stand-ins crashed, and the kit hands back nothing while one is left.
 - **Sizes.** f1: about 63 to 90 minutes lost in rounds (the audit's count); the second wrote 329 of 348 places again [m].

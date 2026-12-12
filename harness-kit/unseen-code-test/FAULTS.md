@@ -159,4 +159,17 @@ The audit found the three unfinished runs and most of the lost time to be faults
     the Vue core run took 18.54 M and Hono 8.60 M [c]. Guard: `PROTOCOL.md` (read the meter before every run; one
     run at a time). The allowance of your account is hers to read.
 
+## G. Added 13 December
+
+34. **A timed session cut idle: the tool stopped its helpers after ten minutes.** The session handed its work to three
+    helpers started in the background and ended its own turn. Non-interactive mode (`claude -p`, which the runner uses)
+    waits ten minutes for background helpers, then stops them; the main session is not woken again. The helpers were
+    stopped half-way, nothing more happened, and the run was cut by its time limit 17 minutes later with nothing
+    working [m, one run on the owner's machine, 12 December]. It cost one run of about 32 M tokens and gave no pace.
+    Guard: `tools/run/run-session.mjs` sets `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` (the variable the tool's own
+    message names; proved on a dummy session: a helper busy 14.7 minutes, the main session woken, its file written,
+    the process ended by itself; tool version 2.1.337, check it again on yours). Also: write in every run sheet the
+    time of the last model activity beside the end of the run; a gap of more than a few minutes between them means the
+    run stalled and its time is not a pace.
+
 DONE

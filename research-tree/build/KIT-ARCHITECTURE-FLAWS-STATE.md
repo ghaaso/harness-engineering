@@ -1,4 +1,6 @@
 Session c4442c64
+
+> **Correction, 11 December 2026, 13:00 UTC.** Where this file says the failed rounds failed on errors between places that had each passed their own check, the logs read failing check by failing check say otherwise: each failed round failed on one place left without an accepted change, and no two accepted places misfitted (0 of 1,005). Source: `research-tree/build/KIT-ROUNDS-REDO-STATE.md`. Current facts: `research-tree/build/KIT-CURRENT-FACTS.md`.
 Cap 20 M tokens
 
 # The kit's flaws by their nature, and the architecture: state file (11 December 2026)

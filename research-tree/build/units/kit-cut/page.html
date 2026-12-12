@@ -1,0 +1,103 @@
+<title>How three large jobs cut</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a measurement report for one reader
+   IDEA an engineering datasheet: each job a panel with its readings on one scale
+   PICTURE per job: the share of work in one hand on a 0-70 % scale, plans as dots, the pass line as a band; below, each plan as its pieces
+   COLOUR white, black, cobalt for the plans, pale cobalt where a job pays, warm red where it does not
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT title strip; three job panels side by side on a laptop, stacked on a phone; short notes below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0b0f,#eef0f6);--mute:light-dark(#555a66,#9aa2b5);--co:light-dark(#1240e0,#6f8dff);--pale:light-dark(#e6ecff,#18214a);--no:light-dark(#fbe3df,#3a1714);--noink:light-dark(#b3200f,#ff8a78);--rule:light-dark(#d5d9e2,#2a3048);--cell:light-dark(#c9d2ea,#323a5a);--mid:light-dark(#7d93e6,#4d63b8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1500px;margin:0 auto}
+.strip{background:var(--co);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 28px);padding-bottom:28px}
+h1{font:600 clamp(32px,4vw,48px)/1.05 'Space Grotesk',sans-serif;letter-spacing:-.02em;margin:0 0 12px}
+.lead{font-size:clamp(17px,1.4vw,20px);max-width:62em;margin:0}
+.jobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+@media(max-width:1100px){.jobs{grid-template-columns:minmax(0,1fr)}}
+.job{border:1px solid var(--rule);padding:18px 18px 14px}
+h2{font:600 22px/1.15 'Space Grotesk',sans-serif;margin:0 0 4px;letter-spacing:-.01em}
+.what{color:var(--mute);font-size:14px;margin:0 0 10px}
+.verdict{font:600 15px/1.3 Inter,sans-serif;margin:0 0 6px}
+.verdict b{color:var(--co)}
+.fig{position:relative;height:200px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.plans{display:grid;gap:8px;margin-top:6px}
+.plan{display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:8px;align-items:start;font-size:13px;color:var(--mute)}
+.cells{display:flex;flex-wrap:wrap;gap:2px}
+.cells i{width:7px;height:7px;background:var(--cell);display:block}
+.cells i.big{background:var(--co)}.cells i.grp{background:var(--mid)}
+.cells i.sep{margin-left:3px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mute);margin-top:14px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;display:inline-block}
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+@media(max-width:900px){.notes{grid-template-columns:minmax(0,1fr)}}
+h3{font:600 18px/1.2 'Space Grotesk',sans-serif;margin:0 0 8px}
+.notes p,.notes li{font-size:15px;margin:0 0 8px}
+.notes ul{padding-left:18px;margin:0}
+.small{font-size:13px;color:var(--mute)}
+</style>
+<div class="band strip"><div class="wrap">
+<h1>How three large jobs cut under a real plan</h1>
+<p class="lead">Nine plans, three for each job. In every plan the links between places leave about 1 % of the work in one hand, so the split does not rule the pipeline out on any of the three. Not settled: if every link to shared state that the plans leave open is counted as a tie, that share rises to between a quarter and a half.</p>
+</div></div>
+<div class="band"><div class="wrap">
+<div class="jobs" id="jobs"></div>
+<div class="key">
+<span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="var(--co)"/></svg>a plan's own links</span>
+<span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--co)" stroke-width="2"/></svg>the same plan with every doubtful link to shared state counted</span>
+<span><svg width="14" height="14"><path d="M7 2 L12 12 L2 12Z" fill="var(--ink)"/></svg>the earlier count of the authors' own change, two readings</span>
+<span><i class="sw" style="background:var(--pale)"></i>pays if a plain session needs this pace a place</span>
+<span><i class="sw" style="background:var(--no)"></i>would need more than 10 s a place, the slowest pace measured so far</span>
+<span><i class="sw" style="background:var(--co)"></i>the largest piece of a plan; each square one place</span>
+</div>
+</div></div>
+<div class="band" style="padding-top:0"><div class="wrap notes">
+<div><h3>What holds</h3>
+<p>No plan puts places in a circle that needs one hand. The longest run of places that must wait for one another is 1 to 4 steps. The largest piece in any plan holds at most 8 % of its places. The three plans of each job agree to within about a point.</p>
+<p>All three jobs are open: each pays if a plain session needs about 3 to 7 seconds a place.</p></div>
+<div><h3>What is still open</h3>
+<p>The doubtful links are reads of shared values with no declared type. Almost all of them on the Vue and Black jobs are of this kind. In a sample of 20 on each, most go through the standard library, such as an array's length; the rest go through fields of shared classes that a written shape would cover. They point to the low figure, but the high one is not ruled out.</p>
+<p>The plain session's own pace on these jobs has not been measured, so no job is yet known to pay.</p></div>
+<div><h3>What this is</h3>
+<ul>
+<li>Three long stretches of early history, of a web framework, Vue and Black, handed over as one request each: a backlog of many changes, the kind of job that cuts most easily.</li>
+<li>A plan took 6 to 11 minutes and about 1 to 3 million tokens.</li>
+<li>The plans name about a third of the places the authors changed. Up to half of the names they made up match the finished code, so part of each plan was recalled from memory.</li>
+<li>Measured in lines instead of places, the low figure is 5 to 20 %: one large function counts as one place.</li>
+<li>This measures one input of the formula. It does not test the formula.</li>
+</ul></div>
+</div></div>
+<script>
+{
+const DATA=[{"job":"hono-w1-3","lowerMid":0.009174311926605505,"upperMid":0.275,"trust":0.0015479876160990713,"caut":0.11764705882352941,"pace":[{"g":0.03,"b":3,"out":false},{"g":0.06,"b":3,"out":false},{"g":0.12,"b":3,"out":false},{"g":0.2,"b":3,"out":false},{"g":0.31,"b":5,"out":false},{"g":0.45,"b":14,"out":false},{"g":0.58,"b":null,"out":true},{"g":0.7,"b":null,"out":true}],"plans":[{"pieces":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"lower":0.005,"upper":0.275,"min":6.5,"tok":1.15},{"pieces":[3,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"lower":0.0111731843575419,"upper":0.27932960893854747,"min":5.8,"tok":0.91},{"pieces":[3,2,2,2,2,2,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"lower":0.009174311926605505,"upper":0.25688073394495414,"min":6,"tok":0.84}]},{"job":"core-w2-4","lowerMid":0.009478672985781991,"upperMid":0.3175355450236967,"trust":0.0031397174254317113,"caut":0.1836734693877551,"pace":[{"g":0.03,"b":5,"out":false},{"g":0.06,"b":5,"out":false},{"g":0.12,"b":5,"out":false},{"g":0.2,"b":7,"out":false},{"g":0.31,"b":10,"out":false},{"g":0.45,"b":null,"out":true},{"g":0.58,"b":null,"out":true},{"g":0.7,"b":null,"out":true}],"plans":[{"pieces":[11,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"lower":0.014925373134328358,"upper":0.3283582089552239,"min":6.6,"tok":1.19},{"pieces":[5,5,4,4,3,2,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"lower":0.009478672985781991,"upper":0.3175355450236967,"min":7.8,"tok":1},{"pieces":[3,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"lower":0.008032128514056224,"upper":0.3172690763052209,"min":8.4,"tok":1.25}]},{"job":"black-w2-4","lowerMid":0.007692307692307693,"upperMid":0.4307692307692308,"trust":0.008726003490401396,"caut":0.23036649214659685,"pace":[{"g":0.03,"b":3.98,"out":false},{"g":0.06,"b":3.98,"out":false},{"g":0.12,"b":3.98,"out":false},{"g":0.2,"b":3.98,"out":false},{"g":0.31,"b":5,"out":false},{"g":0.45,"b":14,"out":true},{"g":0.58,"b":null,"out":true},{"g":0.7,"b":null,"out":true}],"plans":[{"pieces":[24,16,9,6,4,3,3,3,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"lower":0.014035087719298246,"upper":0.41754385964912283,"min":5.5,"tok":1.1},{"pieces":[10,3,3,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"lower":0.007575757575757576,"upper":0.45454545454545453,"min":11.3,"tok":2.91},{"pieces":[3,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"lower":0.007692307692307693,"upper":0.4307692307692308,"min":9.2,"tok":1.57}]}];
+const NAMES={'hono-w1-3':['Hono','a web framework: 266 commits as one request'],'core-w2-4':['Vue','its first weeks: 171 commits as one request'],'black-w2-4':['Black','a code formatter: 516 commits as one request']};
+const pc=x=>(x<0.1?(x*100).toFixed(1):Math.round(x*100))+' %';
+const host=document.getElementById('jobs');
+host.innerHTML=DATA.map((d,j)=>{
+ const [nm,what]=NAMES[d.job];
+ const plans=d.plans.map((p,k)=>{const big=p.pieces[0];let cells='';p.pieces.forEach((s,i)=>{for(let q=0;q<s;q++)cells+='<i class="'+(i===0&&s>1?'big':s>1?'grp':'')+(q===0&&s>1&&i>0?' sep':'')+'"></i>'});
+  return '<div class="plan"><div>Plan '+(k+1)+'<br>'+p.pieces.reduce((a,b)=>a+b,0)+' places</div><div class="cells">'+cells+'</div></div>'}).join('');
+ return '<div class="job"><h2>'+nm+'</h2><p class="what">'+what+'</p><p class="verdict">Open: pays from <b>'+d.pace[0].b+' s a place</b> at the plans\' own links</p><div class="fig" data-j="'+j+'"><svg></svg></div><div class="plans">'+plans+'</div></div>'}).join('');
+const draw=(fig)=>{const d=DATA[+fig.dataset.j];const s=fig.querySelector('svg');const W=fig.clientWidth,H=fig.clientHeight;
+ const L=8,R=12,X=v=>L+(W-L-R)*Math.min(v,0.7)/0.7;const by=34,bh=34,ay=110;let g='';
+ let prev=0;d.pace.forEach(p=>{const x0=X(prev),x1=X(p.g);g+='<rect x="'+x0+'" y="'+by+'" width="'+Math.max(0,x1-x0-1)+'" height="'+bh+'" fill="var('+(p.out?'--no':'--pale')+')"/>';
+  const lab=p.b===null?'none':p.b+' s';if(x1-x0>30)g+='<text x="'+((x0+x1)/2)+'" y="'+(by+22)+'" text-anchor="middle" style="fill:var('+(p.out?'--noink':'--co')+');stroke:none">'+lab+'</text>';prev=p.g});
+ g+='<text x="'+L+'" y="'+(by-10)+'">Pace a plain session would need</text>';
+ g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+ay+'" y2="'+ay+'" stroke="var(--ink)"/>';
+ [0,0.1,0.2,0.3,0.4,0.5,0.6,0.7].forEach(t=>{g+='<line x1="'+X(t)+'" x2="'+X(t)+'" y1="'+ay+'" y2="'+(ay+5)+'" stroke="var(--ink)"/>';if(W>420||t*10%2===0)g+='<text x="'+X(t)+'" y="'+(ay+20)+'" text-anchor="middle">'+Math.round(t*100)+(t===0.7?' %':'')+'</text>'});
+ d.plans.forEach((p,k)=>{const y=ay-14-k*10;g+='<circle cx="'+X(p.lower)+'" cy="'+y+'" r="5" fill="var(--co)"/><circle cx="'+X(p.upper)+'" cy="'+y+'" r="4.5" fill="none" stroke="var(--co)" stroke-width="2"/>'});
+ [[d.trust,'authors, trusting'],[d.caut,'authors, cautious']].forEach(([v,t],i)=>{const x=X(v);g+='<path d="M'+x+' '+(ay+27)+' l5 9 h-10z" fill="var(--ink)"/>';});
+ const cx=Math.max(L+95,Math.min(W-R-95,X(d.caut)));/*labels below the axis*/g+='<text x="'+cx+'" y="'+(ay+58)+'" text-anchor="middle">earlier count, cautious '+pc(d.caut)+'</text>';
+ g+='<text x="'+(W-R)+'" y="'+(ay+38)+'" text-anchor="end" style="fill:var(--mute)">share of the work in one hand</text>';
+ s.innerHTML=g};
+const ro=new ResizeObserver(es=>es.forEach(e=>draw(e.target)));document.querySelectorAll('.fig').forEach(f=>ro.observe(f));
+}
+</script>

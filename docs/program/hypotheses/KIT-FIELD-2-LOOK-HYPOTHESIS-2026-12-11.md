@@ -1,6 +1,6 @@
 # The second model's look at every place, solved from its field: a reasoned hypothesis (11 December 2026)
 
-> **Read with `research-tree/build/KIT-CURRENT-FACTS.md` (note added 11 December 2026).** The figures in this file were worked out before the teammate's raw logs were measured, and were not computed again. Measured since on kit v3: the second model's look takes 5.7 s at the median and 7.6 s at the mean, not the fitted 33 s; a wave's own time is 84 s, not 29 s; the failed rounds failed at the whole check on errors between places, not on a place left. This design's gain rests on the look at 33 s more than any other. Where this file and that one differ, that one is the later.
+> **Read with `research-tree/build/KIT-CURRENT-FACTS.md` (note added 11 December 2026).** The figures in this file were worked out before the teammate's raw logs were measured, and were not computed again. Measured since on kit v3: the second model's look takes 5.7 s at the median and 7.6 s at the mean, not the fitted 33 s; a wave's own time is 84 s, not 29 s; each failed round failed on one place left without an accepted change, whose old text no longer built against the plan; accepted places always fitted (0 misfits in 1,005). This design's gain rests on the look at 33 s more than any other. Where this file and that one differ, that one is the later.
 
 Written by session a18e877c (field session F2 of the round that takes the kit's bottlenecks through their fields;
 kind analyse, Fable). The owner's words are in `research-tree/build/briefs/KIT-BOTTLENECK-FIELDS-2026-12-11.md`,

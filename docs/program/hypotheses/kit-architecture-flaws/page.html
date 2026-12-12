@@ -1,0 +1,167 @@
+<title>Kit flaws by their nature</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* layout: one calm column; a sparse first screen of four small blocks, everything else folded */
+:root{--bg:#f6f7f5;--panel:#ffffff;--fg:#1c2321;--muted:#5d6966;--line:#d9dedb;--accent:#0f6b5c;
+--k1:#b4bcc0;--k2:#8a969c;--k3:#d8c477;--k4:#e0a458;--k5:#cf7a45;--k6:#a8382c;--k7:#5a2c57;--good:#0f6b5c;--bad:#a8382c;
+--disp:"Space Grotesk","Segoe UI",system-ui,sans-serif;--body:"Inter","Segoe UI",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141917;--panel:#1c2321;--fg:#e8ecea;--muted:#9eaaa6;--line:#2f3936;--accent:#5fc7b3;
+--k1:#59636a;--k2:#7c8990;--k3:#c9b45f;--k4:#d99a4e;--k5:#d98352;--k6:#d5564a;--k7:#b06aab;--good:#5fc7b3;--bad:#e0766b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141917;--panel:#1c2321;--fg:#e8ecea;--muted:#9eaaa6;--line:#2f3936;--accent:#5fc7b3;
+--k1:#59636a;--k2:#7c8990;--k3:#c9b45f;--k4:#d99a4e;--k5:#d98352;--k6:#d5564a;--k7:#b06aab;--good:#5fc7b3;--bad:#e0766b;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1040px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:22px}
+h1{font-family:var(--disp);font-size:26px;line-height:1.2;margin:0;text-wrap:balance}
+h2{font-family:var(--disp);font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:600}
+p{margin:0;max-width:68ch}.lead{font-size:16px}.muted{color:var(--muted)}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.c{border-color:var(--k4);color:var(--fg)}.tag.m{border-color:var(--good);color:var(--fg)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+.bar{display:flex;height:22px;border-radius:3px;overflow:hidden;gap:2px}.bar i{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:13px}.legend b{font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
+.step{flex:1 1 120px;min-width:0;border:1px solid var(--line);border-radius:4px;padding:8px 10px;font-size:13px;background:var(--bg)}
+.step b{display:block;font-family:var(--disp);font-size:14px}.step small{color:var(--muted);display:block}
+.step.core{border-color:var(--accent);border-width:2px}.arrow{align-self:center;color:var(--muted);flex:0 0 auto}
+.step.old{border-color:var(--k6)}
+.rows{display:grid;grid-template-columns:minmax(120px,210px) 1fr minmax(90px,auto);gap:8px 12px;align-items:center;font-size:13px}
+.track{position:relative;height:14px;background:var(--bg);border-radius:2px;min-width:0}
+.track .z{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--fg)}.track .r{position:absolute;top:2px;bottom:2px;border-radius:2px;min-width:5px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+details{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 16px}
+summary{cursor:pointer;font-family:var(--disp);font-weight:600;font-size:15px}summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+details>div{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+ul{margin:0;padding-left:18px;max-width:78ch}li{margin:2px 0}
+.tw{overflow-x:auto}table{border-collapse:collapse;font-size:13px;min-width:560px}th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+@media (max-width:560px){.rows{grid-template-columns:1fr}.arrow{display:none}}
+</style>
+<div class="wrap">
+<header style="display:flex;flex-direction:column;gap:8px">
+<h1>The kit's flaws, sorted by their nature</h1>
+<p class="lead">Most of what slowed the kit follows from one choice: a worker that holds nothing and can run nothing. The five field repairs make the consequences cheaper. They do not change the worker.</p>
+<p class="muted">11 December 2026. Nothing was built or run for this page. <span class="tag m">measured</span> comes from the one real test and its logs; <span class="tag c">computed, not run</span> is a formula's figure.</p>
+</header>
+
+<section>
+<h2>29 issues by their nature</h2>
+<div class="bar" role="img" aria-label="5 faults of the test, 5 faults of the build, 4 settings, 3 rules, 5 structural, 5 architectural, 2 of the aim">
+<i style="flex:5;background:var(--k1)"></i><i style="flex:5;background:var(--k2)"></i><i style="flex:4;background:var(--k3)"></i><i style="flex:3;background:var(--k4)"></i><i style="flex:5;background:var(--k5)"></i><i style="flex:5;background:var(--k6)"></i><i style="flex:2;background:var(--k7)"></i></div>
+<div class="legend">
+<span><span class="dot" style="background:var(--k1)"></span><b>5</b> faults of the test</span>
+<span><span class="dot" style="background:var(--k2)"></span><b>5</b> faults of the build</span>
+<span><span class="dot" style="background:var(--k3)"></span><b>4</b> settings</span>
+<span><span class="dot" style="background:var(--k4)"></span><b>3</b> rules</span>
+<span><span class="dot" style="background:var(--k5)"></span><b>5</b> structural</span>
+<span><span class="dot" style="background:var(--k6)"></span><b>5</b> architectural</span>
+<span><span class="dot" style="background:var(--k7)"></span><b>2</b> of the aim</span>
+</div>
+</section>
+
+<section>
+<h2>The causes</h2>
+<div class="flow">
+<div class="step"><b>A premise never measured</b>A plain session was taken to need 180 seconds a place. Measured: 1.5 to 10. <span class="tag m">measured</span></div>
+<span class="arrow" aria-hidden="true">&rarr;</span>
+<div class="step old"><b>The worker</b>One request for one place. It holds nothing and cannot run or mend what it wrote.</div>
+<span class="arrow" aria-hidden="true">&rarr;</span>
+<div class="step"><b>Bought back outside, for every place</b>A test run, a second model's look, remakes, rounds, and the whole plan written first.</div>
+<span class="arrow" aria-hidden="true">&rarr;</span>
+<div class="step"><b>About 30 seconds a place</b>of serial work, against the session's 1.5 to 10. <span class="tag m">measured</span></div>
+</div>
+</section>
+
+<section>
+<h2>The repair at the cause, as a pipeline</h2>
+<div class="flow">
+<div class="step"><b>Before the job</b><small>programs</small>Map of the code and of which test reaches what.</div>
+<span class="arrow" aria-hidden="true">&rarr;</span>
+<div class="step"><b>Gate</b><small>a program</small>If the job does not cut, it stays one plain session.</div>
+<span class="arrow" aria-hidden="true">&rarr;</span>
+<div class="step"><b>Head</b><small>one session</small>Cuts the job into pieces and fixes only what two pieces share.</div>
+<span class="arrow" aria-hidden="true">&rarr;</span>
+<div class="step core"><b>Units</b><small>up to 16 sessions with tools</small>Each writes, runs and mends one connected piece, tens to hundreds of places.</div>
+<span class="arrow" aria-hidden="true">&rarr;</span>
+<div class="step"><b>Landing</b><small>a program</small>Joins finished pieces and runs the tests that reach them.</div>
+<span class="arrow" aria-hidden="true">&rarr;</span>
+<div class="step"><b>Whole check</b><small>once</small>On exactly what is handed back. One session mends a fault.</div>
+</div>
+</section>
+
+<section>
+<h2>Minutes saved against one plain session <span class="tag c">computed, not run</span></h2>
+<p class="muted" style="margin-bottom:12px">Each bar spans the four kinds of job. The line is the plain session. Computed again with the inputs measured in the raw logs: the second model's look takes about 8 seconds, not the 30 assumed before; how jobs cut comes from a count of 57 large real changes, read two ways.</p>
+<div class="rows">
+<b>A one-hour job</b><span></span><span></span>
+<span>Kit as designed, 50 requests at once</span><div class="track"><span class="z" style="left:57.1%"></span><span class="r" style="left:4.3%;width:67.1%;background:var(--k2)"></span></div><span class="num">-74 to +20</span>
+<span>Kit with the five repairs, 50 at once</span><div class="track"><span class="z" style="left:57.1%"></span><span class="r" style="left:72.9%;width:14.3%;background:var(--k4)"></span></div><span class="num">+22 to +42</span>
+<span>Units, 16 sessions, if jobs cut as the trusting count says</span><div class="track"><span class="z" style="left:57.1%"></span><span class="r" style="left:73.6%;width:1.5%;background:var(--accent)"></span></div><span class="num">+23 to +25</span>
+<span>Units, 16 sessions, if jobs cut as the cautious count says</span><div class="track"><span class="z" style="left:57.1%"></span><span class="r" style="left:55%;width:1.5%;background:var(--accent)"></span></div><span class="num">-3 to -1</span>
+<b style="margin-top:8px">A six-hour job</b><span></span><span></span>
+<span>Kit as designed, 50 requests at once</span><div class="track"><span class="z" style="left:40.4%"></span><span class="r" style="left:1%;width:76%;background:var(--k2)"></span></div><span class="num">-205 to +190</span>
+<span>Kit with the five repairs, 50 at once</span><div class="track"><span class="z" style="left:40.4%"></span><span class="r" style="left:82.3%;width:16.2%;background:var(--k4)"></span></div><span class="num">+218 to +302</span>
+<span>Units, 16 sessions, if jobs cut as the trusting count says</span><div class="track"><span class="z" style="left:40.4%"></span><span class="r" style="left:81%;width:1.9%;background:var(--accent)"></span></div><span class="num">+211 to +221</span>
+<span>Units, 16 sessions, if jobs cut as the cautious count says</span><div class="track"><span class="z" style="left:40.4%"></span><span class="r" style="left:46.5%;width:2.7%;background:var(--accent)"></span></div><span class="num">+32 to +46</span>
+</div>
+<p style="margin-top:12px"><b>The choice of units is open again.</b> With the measured inputs the kit with the five repairs computes ahead of units on three kinds of job and level on like places. Units pay only if real jobs cut as the trusting reading of the count says; under the cautious reading they save nothing. It turns on whether the shared decisions written first make jobs cut, and whether 50 requests at once are really served. Every new term of the units figure but the cut is an assumed range.</p>
+</section>
+
+<details><summary>All 29 issues, by kind</summary><div>
+<p><b>Faults of the test (5).</b> The two sides did not meet the same machine load. The lead figure counted a kept round as thrown away. The kit's clock held its set-up. The judge could not see quality on three of five jobs. Four of five jobs take a plain session under 22 minutes, and only jobs of an hour or more matter.</p>
+<p><b>Faults of the build (5).</b> Crashing stand-ins, with a neighbour's stand-in blamed on the place. One unaccepted place sent the whole plan back. Inside a wave all writes ran, then all checks, then all looks. No path for a small job. A new process for every request.</p>
+<p><b>Settings (4).</b> 16 lanes and 4 check slots. The third round as a hard stop. Planted faults on three changes in ten. The strongest model for the plan and for third tries.</p>
+<p><b>Rules (3).</b> Second writers on other models, by a law for failures that are independent; they fail together. A failed change is thrown away and made again, never mended. One place left fails the round and blocks the hand-back.</p>
+<p><b>Structural (5).</b> The whole plan exists before any place starts. The look stands on every place's path. A test run for every place and every try. What a round learns reaches the plan only at its end, and errors between places show only at the whole check. The scan is a phase in front of everything.</p>
+<p><b>Architectural (5).</b> The worker holds nothing and has no tools. The grain is one place, so what is attached to every piece is larger than the piece. All checking sits outside the maker. Every shared decision is made first, for every place, by one head. Recovery is by making again and by rounds, not by the worker.</p>
+<p><b>Of the aim (2).</b> The baseline was assumed and not measured. The design's end lines compare the kit with its own floors, never with a plain session's time.</p>
+<p class="muted">Kept and sound: one whole check on exactly what is handed back.</p>
+</div></details>
+
+<details><summary>The five field repairs, by the level each acts at</summary><div>
+<div class="tw"><table>
+<tr><th>repair</th><th>acts at</th><th>removes</th><th>leaves in place</th></tr>
+<tr><td>The check for every place</td><td>structural, build</td><td>a test run for every place and try</td><td>a check outside the maker for every written version</td></tr>
+<tr><td>The second model's look</td><td>structural, settings, rules</td><td>the look on every path; planted faults on three in ten</td><td>checking outside the maker</td></tr>
+<tr><td>Rounds and the hand-back</td><td>rules, build</td><td>the stand-ins and the wrong blame</td><td>the worker that cannot mend; it calls in a session with tools where the worker fails</td></tr>
+<tr><td>Lanes, the chain and the plan</td><td>structural, build</td><td>most of the wait for the plan; the barrier in a wave</td><td>the whole plan for every place; one place a request, by its own decision</td></tr>
+<tr><td>One request's time</td><td>build, settings, rules</td><td>the process for every request</td><td>fifty requests at once, kept up by guards</td></tr>
+</table></div>
+<p>Together they remove four structural causes and four faults of the build, and none of the five architectural ones. After all five the lanes are the limit on every kind of job: the worker's own requests. The limit has moved and is of the same kind.</p>
+<p>They are still the best form of the present architecture, and by the formula they pay. Their cost: fifty requests in flight where 16 is the documented default, each place's work done by several requests, and about ten terms that must each come out as assumed.</p>
+</div></details>
+
+<details><summary>What the units figure rests on</summary><div>
+<p>A one-hour job, if jobs cut as the trusting count says: the shared decisions take 9 to 12 minutes, the units about 13, the whole check and mending 2; about 30 to 35 minutes in all. A six-hour job: about 113 to 131 minutes. If they cut as the cautious count says: 54 to 61 and 279 to 301 minutes, no better than one session. <span class="tag c">computed, not run</span></p>
+<p>Spread over the draws, trusting count: 2 to 46 minutes saved on the one-hour job, 94 to 362 on the six-hour job.</p>
+<ul>
+<li>A unit works at the plain session's own seconds a place. <span class="tag m">measured</span> for the plain session; assumed for a unit.</li>
+<li>A unit's start: 46 to 198 seconds. <span class="tag m">measured</span> on four plain starts.</li>
+<li>The largest unit holds the job's largest piece, from a count of 57 large real changes: a fifth of the job at the median if outlines are trusted, two thirds if every doubt is a tie. <span class="tag m">counted</span></li>
+<li>The shared decisions take the time the kit's plan took, read at a smaller size. <span class="tag">assumed</span> This is the weakest term.</li>
+<li>The joined result fails its first whole check in 2 to 8 jobs of 10. <span class="tag">assumed</span> The kit's rounds: 3 of 8.</li>
+</ul>
+<p>Jobs under about a thousand places of the simplest kind, or a few hundred of the others, stay one plain session.</p>
+</div></details>
+
+<details><summary>What is not known, and what is measured first</summary><div>
+<ul>
+<li><b>Into how many independent pieces a real job cuts</b> once only the seams are fixed. Counted, no tokens: four units or more on 36 of 57 large jobs if outlines are trusted, on 8 of 57 if every doubt is a tie. The answer depends on that reading; the head's measurement below now decides it.</li>
+<li><b>The head's time and tries</b> for the cut and the seams, on two past jobs. About 1 to 2 M tokens.</li>
+<li><b>How often a unit session fails</b>, its start and its pace, on those jobs, each unit twice. About 15 to 40 M tokens. This is the measurement asked for on 11 December.</li>
+<li><b>How often the joined result fails</b> the whole check, and what mending costs. One session, 1 to 3 M tokens.</li>
+<li><b>Whether a plain session keeps its pace past 22 minutes.</b> Nothing longer was measured. About 40 to 80 M counted tokens a run.</li>
+</ul>
+<p class="muted">None of these runs without a yes.</p>
+</div></details>
+
+<details><summary>How the sorting was done</summary><div>
+<ul>
+<li>An issue's kind is the level of the smallest change that removes its cause, not of the change that shrinks its effect.</li>
+<li>The best case first: with every fault repaired and every setting at its best, does the design meet the aim? For jobs of many like places it does not, at the widths the design asks for.</li>
+<li>For every costly step: does the problem demand it, or an earlier design choice? The test run for every place, the look for every place, the whole plan first and the rounds are all demanded by the worker, not by the job.</li>
+<li>A repair is a workaround when it leaves the cause in the design, adds guards, moves the limit without changing its kind, or needs the other repairs for its own gain.</li>
+</ul>
+<p class="muted">Learned from a handbook on judging software architectures, a design-theory textbook chapter on coupled designs, two teaching texts on design contradictions, two system-dynamics texts on levels of change and on fixes that fail, and texts on mismatched assumptions and on rebuilding. The units design is the kind of architecture chosen on 2 December, with its grain set from the measured figures.</p>
+</div></details>
+</div>

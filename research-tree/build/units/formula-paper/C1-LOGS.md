@@ -1,5 +1,7 @@
 # Stage C1: the speed-up formula's inputs measured from the raw logs of kit v3 (11 December 2026)
 
+> **Correction, 11 December 2026, 13:00 UTC.** Where this file says the failed rounds failed on errors between places that had each passed their own check, the logs read failing check by failing check say otherwise: each failed round failed on one place left without an accepted change, and no two accepted places misfitted (0 of 1,005). Source: `research-tree/build/KIT-ROUNDS-REDO-STATE.md`. Current facts: `research-tree/build/KIT-CURRENT-FACTS.md`.
+
 Session 14a0d777. Kind analyse, Opus; no helper, no model run, no pipeline run: programs that read the logs and compute.
 Programs `kit-sandbox/scripts/v2/formula/logs/` (`lib.mjs`, `session.mjs`, `kit.mjs`, `timeline.mjs`, `refit.mjs`);
 their full outputs `kit-sandbox/runs2/formula/logs/` (`session.md`, `kit.md`, `timeline.md`, `refit.md`, with `.json`).

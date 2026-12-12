@@ -1,5 +1,7 @@
 # The kit's flaws by their nature, their causes, and the repair at the level of the cause: a reasoned hypothesis (11 December 2026)
 
+> **Correction, 11 December 2026, 13:00 UTC.** Where this file says the failed rounds failed on errors between places that had each passed their own check, the logs read failing check by failing check say otherwise: each failed round failed on one place left without an accepted change, and no two accepted places misfitted (0 of 1,005). Source: `research-tree/build/KIT-ROUNDS-REDO-STATE.md`. Current facts: `research-tree/build/KIT-CURRENT-FACTS.md`.
+
 Written by session c4442c64 (kind analyse, Fable) on the brief
 `research-tree/build/briefs/KIT-ARCHITECTURE-FLAWS-2026-12-11.md`. The owner's words in its section 1, and in
 section 1 of `research-tree/build/briefs/KIT-BOTTLENECK-FIELDS-2026-12-11.md`, outrank this file. State file:

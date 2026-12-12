@@ -106,3 +106,61 @@ own runtime; the list sent named 3.11 only because pytest 6.2 does not run on 3.
   having come through another session; to be asked of him directly in this session.
 - core-pr09 needs 479 of its 754 lockfile packages (Linux x64), and Node 20; likely past 300 MB. Image
   `kitunits-core:1` built locally from `kitreal-core:1` with its later source removed (no download).
+
+## Stage 1 closed (12:40 UTC)
+
+- core-pr09: head 360 s; 465 places; 3 units by package (165, 135, 165); stop rule: not run further. No other job of
+  the packet qualifies, so the test goes on with **hono-pr02 alone** (said in the result).
+- hono-pr02 download done with the owner's direct yes in this session: 3 packages, the store grew 35,166,963 bytes
+  (image `kitunits-hono:2`); `kitunits-hono:3` adds offline settings (no download). Running total: 35.2 MB.
+- Judges: the packet's judge passes the untouched base (its root test command does not run the adapters' tests, at the
+  end commit too: 5,261 tests either way). Added judge 2: the 14 given test files under a judge-owned vitest config.
+  Base: judge 1 FINISHED, judge 2 NOT FINISHED; authors' version: both FINISHED (134 tests). Finished = both.
+- Offline, pnpm cannot regenerate the lockfile (needs registry metadata); both arms are told the same, and the head
+  had already written the lockfile entries as seam s2.
+- Seam check and look (D244 at the seam): one session, 214 s; 94 checks written (`SEAMCHECK/check.mjs`, hidden from
+  the units), 20 passing on the plan alone; no seam found wrong; two gaps (adapters' own test script and tsconfig
+  types) left to the units.
+- `research-tree/build/units/kit-fields/PREDICTIONS.md` SHA-256 94dcd87a405fa1f288b72a8370ff06d98b595d9eeb5f1184386896b7477c93c5
+- Tokens after stage 1: 27.08 M counted (this session about 22 M of it; heads 2.5 M; seam check about 0.8 M).
+- Price of the rest: plain session 13 to 34 M (0.84 M a minute as the teammate's run, 15 to 40 minutes); four units
+  12 to 30 M; mending 2 to 10 M; this session about 10 M; 37 to 84 M against 63 M left. Each once, as planned; a
+  stop with "cap:" if a stage would pass it.
+
+## Stage 2 to 4: ready (12:50 UTC), waiting for the quiet machine
+
+- Copies: `s/hono-pr02/plain` (base + given tests), `u1` to `u4` (the head's seams commit), `accepted` (the landing's
+  accepted work). Prompts: the request word for word, "(none)" known failing, the same environment note for both arms;
+  the units' prompts add their piece, write set and SEAMS.md (`tools/unit-prompt.mjs`).
+- Width: four units at once (the cut's four; 12 cores and 31 GB carry it: a unit's container test takes about 1 to
+  2 GB and a minute; ORCHESTRATION section 2's smallest resource is the cut itself).
+- Landing: `tools/land.sh` (D245, one unit as it ends: its diff from the seams commit applied to the accepted work,
+  writes outside the write set listed, its adapters' tests run on that state). Whole check: `tools/judge-hono.sh`
+  (both judges) plus the seam checks `SEAMCHECK/check.mjs`. Mending: one session on the accepted work if it fails.
+- Asked the positions session at 12:45 UTC to hold the other session's test count; its containers (kitreal-black,
+  kitreal-core) were still running at 12:50.
+
+## Stage 2 done: the plain session (quiet machine from 12:54:29 UTC)
+
+- Background, for both arms: `ctree-hook-d1` (d2-embed-gpu:4), the owner's services (temporal and its databases, postiz
+  and its databases, clinic-dev-db-1); two other sessions of this work active on the account (light programs, no
+  containers). No `kitreal-*` container.
+- Plain session: spawned 12:54:35 UTC, handed back 12:59:03 (268 s wall, 15 turns, 14 model calls, 0.79 M tokens,
+  largest window 72 K). Judge: both FINISHED (5,261 tests; 14 of 14 given files, 134 tests). It ported all seven
+  adapters, updated the lockfile by hand, ran the adapters' own tests and builds in the container.
+- So the plain session needs 4.5 minutes on this job, not the packet's predicted 31.8 (its 419 places at 0.28 s
+  a place beyond a start: it moved files with shell commands). The design's head and seam check alone took 437 s.
+- Stage 3: the four units started together at 13:00:25 UTC.
+Timed stages done 2026-12-11T13:06:37Z: plain session 12:54:35 to 12:59:03 UTC; units 13:00:25 to 13:03:52 (u1 13:03:52); landings and whole check to 2026-12-11T13:06:37Z. No timed stage remains.
+
+## Done (13:20 UTC)
+
+- Stage 3 and 4: four units 154 to 207 s, 1.42 M tokens, every piece finished, nothing written outside a write set;
+  landings by program all applied and passed; whole check passed both judges first time (5,396 tests; 134); no
+  mending. Hidden seam checks: no real fault in either arm (their failures read in the result).
+- Result: `research-tree/build/units/kit-fields/UNITS-TEST.md` (last line DONE). Design program clock 721 s against
+  the plain session's 268 s: speed-up 0.37; by hand 46.8 min.
+- Page, private: https://claude.ai/artifact/XtDhn1F2G8zp33YVATwWNH (looked at once, rendered from its file in the
+  browser pane; the pane is not signed in to claude.ai).
+- Tokens at the end: about 38 M counted of the 90 M cap (this session about 31 M; measured sessions 6.7 M).
+- Nothing committed; containers started here all ended (`--rm`); images kitunits-hono:1 to :3 and kitunits-core:1 kept.

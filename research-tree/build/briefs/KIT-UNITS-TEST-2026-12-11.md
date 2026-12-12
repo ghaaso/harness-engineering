@@ -49,8 +49,7 @@ What is already known and bears on it:
   jobs are hundreds of small independent pieces (largest share about a tenth); on the cautious reading one piece
   holds about two thirds. Stage 1 settles which is nearer on real jobs.
 - `research-tree/build/units/formula-paper/C1-LOGS.md`: measured on the old kit: a plain session at 1.5 to 4 s a
-  place beyond a start of about three minutes; its turns did not slow as its window filled to about 200 K; rounds
-  failed at the whole check on errors between places that had each passed alone.
+  place beyond a start of about three minutes; its turns did not slow as its window filled to about 200 K; three rounds failed, each on one place left without an accepted change; accepted places always fitted.
 
 ## 3. The stages (stop rules are part of the test)
 

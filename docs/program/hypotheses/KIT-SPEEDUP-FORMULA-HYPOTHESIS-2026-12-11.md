@@ -1,6 +1,6 @@
 # A speed-up formula for the kit pipeline: a reasoned hypothesis (11 December 2026)
 
-> **Read with `research-tree/build/KIT-CURRENT-FACTS.md` (note added 11 December 2026).** The figures in this file were worked out before the teammate's raw logs were measured, and were not computed again. Measured since on kit v3: the second model's look takes 5.7 s at the median and 7.6 s at the mean, not the fitted 33 s; a wave's own time is 84 s, not 29 s; the failed rounds failed at the whole check on errors between places, not on a place left. Where this file and that one differ, that one is the later.
+> **Read with `research-tree/build/KIT-CURRENT-FACTS.md` (note added 11 December 2026).** The figures in this file were worked out before the teammate's raw logs were measured, and were not computed again. Measured since on kit v3: the second model's look takes 5.7 s at the median and 7.6 s at the mean, not the fitted 33 s; a wave's own time is 84 s, not 29 s; each failed round failed on one place left without an accepted change, whose old text no longer built against the plan; accepted places always fitted (0 misfits in 1,005). Where this file and that one differ, that one is the later.
 
 Written by session 756774db (kind analyse, Fable) on a card of the positions session. His words are in
 `research-tree/build/KIT-FORMULA-STATE.md` and outrank this file.

@@ -70,7 +70,7 @@ structure is off on how many waves a round has and on why a round fails
    - with each job left out in turn and the other jobs' distributions fed in, the error on the left-out job is
      below the formula's 1.8 (root mean square of the factor);
    - what the formula got wrong comes out right without being told: the number of waves a round, the requests in
-     flight (1 to 4 of 16 as built), rounds failing at the whole check.
+     flight (1 to 4 of 16 as built), rounds failing on one place left without an accepted change, never on a misfit between accepted places (`research-tree/build/KIT-ROUNDS-REDO-STATE.md`).
    If the bar is not met, say so, say which part misses, and mark every later figure that leans on that part.
 6. **Emulate**, each figure a median with its 10th and 90th over repeated draws, at 350, 1,000 and 3,000 places for
    the kinds of job the logs support, and on the real jobs of the test by hand; all against the plain session as

@@ -26,3 +26,7 @@ See what is counted: `node .claude/hooks/count-gate.mjs --status <session id>`.
 ## Declarations in force
 
 (none)
+- width "build-invariant: Rust L1*" 2: RUST-RUN.md section 3, level 1 has 2 units
+- width "build-invariant: Rust L2*" 14: RUST-RUN.md section 3, about 9 level 2 units and 4 plan view units, 14 at most
+- width "build-invariant: Rust L3*" 12: RUST-RUN.md section 3, one unit a hook, 11 hooks, 12 at most
+- width "build*: Model *" 5: MODEL-BUILD-ORCH.md section 7, (20 running helpers - 2 reviewers - 3 others) / 3 a builder = 5 builders at once

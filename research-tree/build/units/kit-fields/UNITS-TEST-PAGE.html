@@ -1,0 +1,154 @@
+<title>Units test, first run</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work
+   IDEA a race sheet: two lanes on one clock, the plain session against the new design's stages
+   PICTURE two time lines on a shared seconds axis, the design's lane broken into its stages
+   COLOUR white ground, deep ink, sea blue for the plain session, signal pink for the design, grey for overhead
+   TYPE Hanken Grotesk 300 display + Hanken Grotesk text
+   LAYOUT title and three figures across the top, the race full width under it; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1620);--ink:light-dark(#0a2540,#e6eef6);--mute:light-dark(#5a6b7d,#9fb0c2);--rule:light-dark(#dde5ee,#24364a);--plain:light-dark(#1f7ac4,#5fb4ff);--unit:light-dark(#d81b60,#ff6f9c);--over:light-dark(#9aa9b9,#5d7186);--soft:light-dark(#f3f7fb,#132232)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1500px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(32px,3.6vw,52px);line-height:1.08;letter-spacing:-.02em;margin:0 0 10px}
+h2{font-size:26px;font-weight:600;letter-spacing:-.01em;margin:0 0 12px;line-height:1.2}
+p{margin:0 0 12px;max-width:72ch}
+.lead{font-size:19px;color:var(--ink)}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px;align-items:end}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.fg b{display:block;font-size:clamp(30px,3vw,44px);font-weight:300;line-height:1;white-space:nowrap}
+.fg span{color:var(--mute);font-size:15px}
+.race{margin-top:30px;border-top:1px solid var(--rule)}
+.lane{display:grid;grid-template-columns:200px minmax(0,1fr) 110px;gap:16px;align-items:center;padding:18px 0;border-bottom:1px solid var(--rule)}
+.lane .nm{font-weight:600}.lane .nm small{display:block;font-weight:400;color:var(--mute);font-size:14px}
+.track{position:relative;height:var(--h,34px)}
+.seg{position:absolute;top:0;height:100%;border-radius:3px;color:#fff;font-size:14px;line-height:1.15;padding:4px 7px;overflow:hidden;white-space:nowrap}
+.seg.p{background:var(--plain)}.seg.u{background:var(--unit)}.seg.o{background:var(--over);color:#0a1724}
+.tot{font-size:26px;font-weight:300;text-align:right;white-space:nowrap}
+.axis{display:grid;grid-template-columns:200px minmax(0,1fr) 110px;gap:16px}
+.ticks{position:relative;height:24px;font-size:13px;color:var(--mute)}
+.ticks i{position:absolute;top:0;transform:translateX(-50%);font-style:normal}
+.ticks i::before{content:"";position:absolute;left:50%;top:-8px;height:6px;border-left:1px solid var(--rule)}
+.key{display:flex;flex-wrap:wrap;gap:18px;margin-top:12px;font-size:15px;color:var(--mute)}
+.key em{display:inline-block;width:14px;height:14px;border-radius:2px;vertical-align:-2px;margin-right:6px}
+.soft{background:var(--soft)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:44px;align-items:start}
+.job{display:grid;grid-template-columns:170px minmax(0,1fr) 150px;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
+.job .nm{font-weight:600;font-size:16px}.job .nm small{display:block;font-weight:400;color:var(--mute);font-size:14px}
+.blocks{display:flex;gap:3px;height:30px;position:relative}
+.blocks div{height:100%;border-radius:2px;background:var(--over);font-size:13px;color:#0a1724;padding:5px 4px;overflow:hidden;white-space:nowrap}
+.blocks div.go{background:var(--unit);color:#fff}
+.blocks div.one{background:repeating-linear-gradient(45deg,var(--over) 0 4px,transparent 4px 8px);border:1px solid var(--over)}
+.verdict{font-size:15px;white-space:nowrap}.verdict.go{color:var(--unit);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600}td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+ul{margin:0;padding-left:20px}li{margin-bottom:8px;max-width:80ch}
+.note{color:var(--mute);font-size:15px}
+@media(max-width:900px){.top,.cols{grid-template-columns:minmax(0,1fr)}.lane,.axis{grid-template-columns:110px minmax(0,1fr) 70px}.job{grid-template-columns:110px minmax(0,1fr)}.job .verdict{grid-column:2}.tot{font-size:20px}}
+@media(max-width:600px){.figs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.seg{font-size:12px;padding:3px 4px}table{font-size:14px}th,td{padding:6px 5px}}
+</style>
+
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>The new design finished the job, but took 2.7 times as long as one plain session</h1>
+      <p class="lead">First real test, run by hand on one job: the Hono code base's seven runtime adapters moved into packages of their own. Both results passed the tests.</p>
+    </div>
+    <div class="figs">
+      <div class="fg"><b>4.5 min</b><span>plain session, whole job</span></div>
+      <div class="fg"><b>12.0 min</b><span>new design, its stages back to back</span></div>
+      <div class="fg"><b>4.2×</b><span>tokens of the new design (3.3 M against 0.8 M)</span></div>
+    </div>
+  </div>
+
+  <div class="race" id="race"></div>
+  <div class="axis"><div></div><div class="ticks" id="ticks"></div><div></div></div>
+  <div class="key"><span><em style="background:var(--plain)"></em>plain session</span><span><em style="background:var(--over)"></em>planning and checks before and after the writing</span><span><em style="background:var(--unit)"></em>the four writers, side by side</span></div>
+  <p class="note" style="margin-top:14px">Seconds from the start of each arm, measured on a quiet machine. Same request, same model (Opus 5.5) and settings, same tests, same machine. The design's lane is the time a program would take to run its stages one after another; run by hand, with my own waits between stages, it took 47 minutes.</p>
+</div></section>
+
+<section class="band soft"><div class="wrap cols">
+  <div>
+    <h2>Why it lost: the planning alone took longer than the whole plain session</h2>
+    <p>The plain session read the job and moved all seven adapters with shell commands in one sweep: 268 seconds, 14 model calls. The new design first spent 437 seconds cutting the job into four pieces and checking the plan. Only then could its four writers start. Each writer then spent 2 to 4 times as long per changed line of code as the plain session, because each piece was too small for its own start-up and reading to pay.</p>
+    <p>Nothing went wrong when the pieces were joined. No writer touched another's files, every piece passed its own tests on the joined code, and the full test run passed the first time, so no repair session was needed.</p>
+  </div>
+  <div>
+    <h2>The design's own forecast, written down before the runs</h2>
+    <div class="scroll"><table>
+      <thead><tr><th></th><th>forecast (likely range)</th><th>measured</th></tr></thead>
+      <tbody>
+        <tr><td>plain session</td><td class="n">12.7 min (10 to 17)</td><td class="n">4.5 min</td></tr>
+        <tr><td>new design</td><td class="n">16.3 min (12 to 23)</td><td class="n">12.0 min</td></tr>
+        <tr><td>speed-up</td><td class="n">0.80 (0.55 to 1.13)</td><td class="n">0.37</td></tr>
+        <tr><td>planning before writing</td><td class="n">6.2 min</td><td class="n">7.3 min</td></tr>
+        <tr><td>writers, slowest</td><td class="n">5.5 min</td><td class="n">3.5 min</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note" style="margin-top:10px">The forecast already said slower. The design's own rule for small jobs would have kept this one as a single plain session. The job turned out far smaller than its estimate: 4.5 minutes, not the half hour it was chosen for.</p>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap cols">
+  <div>
+    <h2>Three of the four jobs tried could not be cut into four pieces</h2>
+    <p>The test called for jobs a plain session should need 25 to 45 minutes for, chosen by a rule written down before any cut was seen. A job runs on only if it cuts into four or more pieces of at least 45 changed places each (the design's smallest size; at the size its measurements give, 149, none of the four would reach four pieces). Each cut was made by a planning session that saw only the request and the code.</p>
+    <p class="note">Bars show each piece to scale by its number of changed places.</p>
+  </div>
+  <div id="jobs"></div>
+</div></section>
+
+<section class="band soft"><div class="wrap cols">
+  <div>
+    <h2>What this shows</h2>
+    <ul>
+      <li>On a job that one plain session does in under five minutes, planning and checking cost more time than four parallel writers can save.</li>
+      <li>Jobs this size rarely split into four pieces (one of four did).</li>
+      <li>Once the shared parts were fixed in advance, four writers working apart joined cleanly.</li>
+      <li>The new design's results were as good as the plain session's: both passed every test, including a second set added because the project's own test command did not run the new code.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>What it does not show</h2>
+    <ul>
+      <li>Jobs of an hour or more, which is what the design is for. None was tested: the job that ran took a plain session 4.5 minutes.</li>
+      <li>More than one job, more than one code base, or a second run of either arm.</li>
+      <li>The design as a program: starting writers automatically, sharing the test slots, starting a writer before all the planning is done.</li>
+      <li>A final read-through of the joined change by a separate model. It was not run, because the full test run passed.</li>
+    </ul>
+    <p class="note" style="margin-top:12px">Whole test: 37 M tokens, 31 M of them the coordinating session. One download, 35 MB of test packages, with your yes.</p>
+  </div>
+</div></section>
+
+<script>
+{
+const MAX=760;
+const lanes=[
+ {nm:'Plain session',sub:'one session, whole job',tot:'268 s',rows:[[[0,268,'p','whole job 268 s']]]},
+ {nm:'New design',sub:'planning, 4 writers, join',tot:'721 s',rows:[
+   [[0,223,'o','plan the cut 223 s'],[223,214,'o','check the plan 214 s'],[437,207,'u','aws-lambda 207 s'],[644,28,'o','join'],[672,49,'o','full test 49 s']],
+   [[437,157,'u','lambda-edge 157 s']],
+   [[437,157,'u','cloudflare, deno 157 s']],
+   [[437,154,'u','netlify, sw, vercel 154 s']]]}
+];
+const pct=x=>(x/MAX*100).toFixed(3)+'%';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('race').innerHTML=lanes.map(l=>`<div class="lane"><div class="nm">${esc(l.nm)}<small>${esc(l.sub)}</small></div><div>${l.rows.map(r=>`<div class="track" style="--h:${l.rows.length>1?'26px':'34px'};margin:3px 0">${r.map(([a,w,k,t])=>`<div class="seg ${k}" style="left:${pct(a)};width:${pct(w)}" title="${esc(t)}">${esc(t)}</div>`).join('')}</div>`).join('')}</div><div class="tot">${esc(l.tot)}</div></div>`).join('');
+document.getElementById('ticks').innerHTML=[0,100,200,300,400,500,600,700].map(t=>`<i style="left:${pct(t)}">${t}${t===700?' s':''}</i>`).join('');
+const jobs=[
+ {nm:'Hono adapters',sub:'328 places',p:[112,50,74,92],v:'4 pieces: ran',go:true},
+ {nm:'Black, one file split',sub:'219 places',p:[70,88,61],v:'3 pieces: stopped'},
+ {nm:'Vue, types on exports',sub:'465 places',p:[165,135,165],v:'3 pieces: stopped'},
+ {nm:'Black, East Asian width',sub:'about 10 places',p:[10],v:'no cut: stopped',one:true}
+];
+const JM=470;
+document.getElementById('jobs').innerHTML=jobs.map(j=>`<div class="job"><div class="nm">${esc(j.nm)}<small>${esc(j.sub)}</small></div><div class="blocks">${j.p.map(n=>`<div class="${j.go?'go':j.one?'one':''}" style="width:${(n/JM*100).toFixed(2)}%">${j.one?'':n}</div>`).join('')}</div><div class="verdict ${j.go?'go':''}">${esc(j.v)}</div></div>`).join('');
+}
+</script>

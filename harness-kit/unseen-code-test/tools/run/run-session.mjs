@@ -9,7 +9,8 @@ usage(`usage: node run-session.mjs <label> <run folder> <request file> [timeout 
   --setting-sources project --settings <generated: WebFetch and WebSearch denied> --permission-mode acceptEdits
   --allowedTools Bash Edit Write, in <run folder>, the request file on standard input (a long request is over the
   command-line limit). Environment variables starting CLAUDE, ANTHROPIC_ or AI_AGENT are removed, except
-  CLAUDE_CONFIG_DIR. The model id defaults to claude-opus-5-5. The timeout defaults to 240 minutes.
+  CLAUDE_CONFIG_DIR; then CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 is set, so that non-interactive mode does not stop
+  background helpers 10 minutes after the main session's last turn (FAULTS.md, entry 34). The model id defaults to claude-opus-5-5. The timeout defaults to 240 minutes.
   The program is "claude" on the PATH, or the file named by CLAUDE_BIN.
   Writes beside the run folder (in its parent folder): <label>.stream.jsonl, <label>.err, session-settings.json, and
   appends one line of record to sessions.jsonl: label, work, session id, spawned and ended (UTC), wall ms, exit,
@@ -29,6 +30,9 @@ const env = {};
 for (const [k, v] of Object.entries(process.env)) if (k === 'CLAUDE_CONFIG_DIR' || !/^(CLAUDE|ANTHROPIC_|AI_AGENT)/i.test(k)) env[k] = v;
 const args = ['-p', '--model', model, '--output-format', 'stream-json', '--verbose', '--strict-mcp-config',
   '--setting-sources', 'project', '--settings', settings, '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', 'Edit', 'Write'];
+// A plain session's helpers go on running while someone watches; non-interactive mode stops them 10 minutes after the main
+// session's last turn unless this ceiling is lifted (the variable the tool's own message names). FAULTS.md, entry 34.
+env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0';
 if (resumeId) args.push('--resume', resumeId);
 const out = fs.openSync(path.join(logs, `${label}.stream.jsonl`), 'w');
 let err = '', buf = '', sid = null, result = null;
