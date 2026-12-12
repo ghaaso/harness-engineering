@@ -1419,3 +1419,11 @@ Done:
 
 Not done: no rerun of B-W2 (his "After the reset" is overtaken by the hand-over; nothing is planned from here); the
 message to his teammate is his to send with the zip.
+
+Later on 13 December he wrote (verbatim): "i loked at it and it doesnt seem to half the formula and mathmatical stuff
+etc and the experiments because thats a major part of it all? u missed it?" Yes: the account described results only.
+Added, written in this session from the sources (no helper; meter 91 %): `4-THE-FORMULAS.md` (both formulas copied
+from their documents with every term's standing and what overturned it, queueing, the pass line from its program, the
+Amdahl rule, the bounds of the counts, the emulator) and `5-THE-EXPERIMENTS.md` (19 experiments, each with question,
+prediction and seal, set-up, data, verdict, limits). The emulator's code and tables are now copied too. The zip is
+rebuilt and sent again; the README points to both. Checkpoint written here at the window line (388 K).

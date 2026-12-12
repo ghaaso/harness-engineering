@@ -1,6 +1,6 @@
 # Index of the records
 
-Copied 2026-12-12 by `make-records.mjs` from the repository (branch `bilal/build`). 1033 files, 23.0 MB. Each row: the copy, the path it was copied from, its first heading. The copies are unchanged; a record that says "read X" means X at the path in the second column, and most of those are copied here too. Records are kept as they were written: where one says something a later record overturned, `kit/1-current-facts-and-plan/KIT-CURRENT-FACTS.md` is the later word for the kit.
+Copied 2026-12-12 by `make-records.mjs` from the repository (branch `bilal/build`). 1046 files, 23.1 MB. Each row: the copy, the path it was copied from, its first heading. The copies are unchanged; a record that says "read X" means X at the path in the second column, and most of those are copied here too. Records are kept as they were written: where one says something a later record overturned, `kit/1-current-facts-and-plan/KIT-CURRENT-FACTS.md` is the later word for the kit.
 
 
 ## kit/1-current-facts-and-plan
@@ -975,6 +975,29 @@ Copied 2026-12-12 by `make-records.mjs` from the repository (branch `bilal/build
 | `kit/8-formula-programs/tables/stress/sweep.md` | `../kit-sandbox/runs2/formula/stress/sweep.md` | Point 1: every value (made by scripts/v2/formula/stress/sweep.mjs) |
 | `kit/8-formula-programs/tables/CEILING.md` | `../kit-sandbox/runs2/CEILING.md` | Ceiling run, 11 December 2026 |
 | `kit/8-formula-programs/tables/ceiling-tables.md` | `../kit-sandbox/runs2/ceiling-tables.md` |  |
+
+## kit/8-formula-programs/emulator
+
+| copy | copied from | first heading |
+|---|---|---|
+| `kit/8-formula-programs/emulator/des.mjs` | `../kit-sandbox/scripts/v2/emulator/des.mjs` |  |
+| `kit/8-formula-programs/emulator/emulate.mjs` | `../kit-sandbox/scripts/v2/emulator/emulate.mjs` |  |
+| `kit/8-formula-programs/emulator/emulator.test.mjs` | `../kit-sandbox/scripts/v2/emulator/emulator.test.mjs` |  |
+| `kit/8-formula-programs/emulator/facts2.mjs` | `../kit-sandbox/scripts/v2/emulator/facts2.mjs` |  |
+| `kit/8-formula-programs/emulator/inputs.mjs` | `../kit-sandbox/scripts/v2/emulator/inputs.mjs` |  |
+| `kit/8-formula-programs/emulator/policies.mjs` | `../kit-sandbox/scripts/v2/emulator/policies.mjs` |  |
+| `kit/8-formula-programs/emulator/shape.mjs` | `../kit-sandbox/scripts/v2/emulator/shape.mjs` |  |
+| `kit/8-formula-programs/emulator/validate.mjs` | `../kit-sandbox/scripts/v2/emulator/validate.mjs` |  |
+
+## kit/8-formula-programs/emulator-results
+
+| copy | copied from | first heading |
+|---|---|---|
+| `kit/8-formula-programs/emulator-results/inputs.md` | `../kit-sandbox/runs2/emulator/inputs.md` | Kit emulator inputs: extractor summary (scripts/v2/emulator/inputs.mjs, 11 December 2026) |
+| `kit/8-formula-programs/emulator-results/results.md` | `../kit-sandbox/runs2/emulator/results.md` | Kit emulator, version 2: configurations against the plain session (11 December 2026) |
+| `kit/8-formula-programs/emulator-results/validation-tables-v2.md` | `../kit-sandbox/runs2/emulator/validation-tables-v2.md` | Validation tables (validate.mjs, 400 draws a line; every emulated figure an estimate) |
+| `kit/8-formula-programs/emulator-results/validation-tables.md` | `../kit-sandbox/runs2/emulator/validation-tables.md` | Validation tables (validate.mjs, 400 draws a line; every emulated figure an estimate) |
+| `kit/8-formula-programs/emulator-results/validation.md` | `../kit-sandbox/runs2/emulator/validation.md` | Kit emulator: validation of RAN against the four logged runs (11 December 2026) |
 
 ## session-tree/1-state-files
 

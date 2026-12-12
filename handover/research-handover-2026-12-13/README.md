@@ -70,11 +70,14 @@ things in the records.
 | `1-WHAT-WE-TRIED.md` | every piece of work in order, each with why, how, and what came out |
 | `2-WHAT-WE-FOUND.md` | the findings one by one, each with how it is known and what it cannot show; then what went wrong in how we worked; then what is not known |
 | `3-HOW-WE-MEASURED.md` | the methods: counted places, judges, the pass line, sealed predictions, the runner, how tokens were counted, the tester |
+| `4-THE-FORMULAS.md` | the mathematics written out: the plain session's pace, the first speed-up formula with every term and what overturned it, queueing for the checks, the final pipeline's formula, the pass line, the Amdahl rule for tasks, how a change cuts (pieces, chains, bounds), the emulator, and what the mathematics can and cannot say |
+| `5-THE-EXPERIMENTS.md` | all 19 experiments of the week, each with its question, its prediction (sealed or not), set-up, what was measured, the result against the prediction, its limits and records |
 | `records/` | copies of the records behind all of it (state files, designs, results, tools, briefs, the packet prepared for your test), by line of work; `records/INDEX.md` lists every copy with its path in the repository |
 | `make-records.mjs` | rebuilds `records/` from the repository (run it from the repository's root) |
 
-Reading order: this file, then `2-WHAT-WE-FOUND.md`, then `1-WHAT-WE-TRIED.md` where you want the detail, then the
-records it points to. For the kit, `records/kit/1-current-facts-and-plan/KIT-CURRENT-FACTS.md` is the single file of
+Reading order: this file, then `2-WHAT-WE-FOUND.md`, then `5-THE-EXPERIMENTS.md` and `4-THE-FORMULAS.md` (the
+experiments and the mathematics, a large part of the work), then `1-WHAT-WE-TRIED.md` where you want the story in
+order, then the records they point to. For the kit, `records/kit/1-current-facts-and-plan/KIT-CURRENT-FACTS.md` is the single file of
 current facts: where an older record says something else, that file is the later word.
 
 ## What is not in this folder, and where it is
