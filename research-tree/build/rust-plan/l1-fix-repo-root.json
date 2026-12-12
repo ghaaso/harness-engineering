@@ -1,0 +1,25 @@
+{
+ "unit": "l1-fix-repo-root",
+ "phase": "B",
+ "level": 1,
+ "kind": "build",
+ "model": "sonnet",
+  "needs": ["base", "l1-gate-2", "l1-fix-window-net-2"],
+ "expected_M": 1.1,
+ "limit_M": 1.5,
+ "basis": "hc1-0110; l1-fix-fences spent 3.10 M of 6.5 M and found this cause; one function in main.rs",
+ "calls": 25,
+ "skills": ["R", "P", "S"],
+ "plan_rows": ["1.4"],
+ "srs_rows": [],
+ "fm_rows": ["FM-02"],
+ "ids": ["C-008 (part d)", "C-046 (part f, on the page)"],
+ "files": [
+  "docs/program/monitor/round9/rust/app/src-tauri/src/main.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p session-tool --locked"
+ ],
+ "oracle": "run.mjs --level 1 --only C-008,C-046 on lane 1: C-008 d and C-046 f pass (a /file request is answered, not refused)",
+ "note": "Added 2026-12-01 by top 29ad3aa8 from l1-fix-fences' hand-back (b469f792, landed). The checks start session-tool.exe with no --repo (targets.json build.args is []), so main.rs takes checks/ as the repository and refuses every /file request (the 48 bytes the gate saw). Make main.rs find the repository root the way today's server does when --repo is absent (the structural fix: the program behaves as today's tool under the same start), not by changing targets.json. main.rs is l1-fix-window-net's until it lands; start from build after that. Check the crate name of the test line against Cargo.toml. No check body, floor or baseline changed (FM-02)."
+}

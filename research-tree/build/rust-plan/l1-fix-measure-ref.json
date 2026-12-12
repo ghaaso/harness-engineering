@@ -1,0 +1,38 @@
+{
+ "unit": "l1-fix-measure-ref",
+ "phase": "B",
+ "level": 1,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l1-fix-measure"
+ ],
+ "expected_M": 0.6,
+ "limit_M": 0.8,
+ "basis": "hc1-0110: two existing scripts run, two files committed, one program rebuilt, one check run; l1-fix-measure (Sonnet) spent 2.20 M on the port itself; limit 1.3 x expected as every row",
+ "calls": 20,
+ "skills": [
+  "R"
+ ],
+ "plan_rows": [
+  "1.1"
+ ],
+ "srs_rows": [],
+ "fm_rows": [
+  "FM-02"
+ ],
+ "ids": [
+  "C-033"
+ ],
+ "files": [
+  "docs/program/monitor/round9/tool/data/links.json",
+  "docs/program/monitor/round9/tool/data/rw.json"
+ ],
+ "tests": [
+  "node -e \"JSON.parse(require('fs').readFileSync('docs/program/monitor/round9/tool/data/links.json'));JSON.parse(require('fs').readFileSync('docs/program/monitor/round9/tool/data/rw.json'))\""
+ ],
+ "oracle": "tool/data/links.json and rw.json are today's output of tool/src/measure/links.mjs and rw.mjs on the copy (run from that folder as data/README.md gives); target-reader's reader.exe is rebuilt from the copy (release, offline) so it carries the measure command; then run.mjs --level 1 --only C-033 passes.",
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by top 87b3053e. owner: r58-0051 (the owner approved regenerating the stored measure answers from today's JavaScript on the current tree; the stored files, 617 links of 2026-11-25, predate the tree and cannot be reproduced). Read rust-handback/l1-fix-measure.md first. Only the two data files change; no check body or other baseline (FM-02). C-033 does not start session-tool.exe; if any run does, set SESSION_TOOL_WINDOW=background first."
+}

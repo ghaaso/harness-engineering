@@ -1,0 +1,25 @@
+{
+ "unit": "l3-loop-rule",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": ["base", "l3-migration-gate-rules", "l3-migration-gate-shell"],
+ "expected_M": 1.0,
+ "limit_M": 1.3,
+ "basis": "hc1-0110: the Node fix of the same rule took about 1 M (r58-0044); limit 1.3 x expected",
+ "calls": 35,
+ "skills": ["R", "M"],
+ "plan_rows": ["3.1"],
+ "srs_rows": [],
+ "fm_rows": ["FM-01", "FM-06"],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/migration_gate/shell.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/migration_gate/shell/",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/migration_gate/rules.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/migration_gate/rules/"
+ ],
+ "tests": ["cd docs/program/monitor/round9/rust && cargo test -p harness-hooks --locked migration_gate"],
+ "lane": "Rust L3",
+ "note": "Added 2026-12-01 by top c067b694 (owner's approve: r58-0044). Port the fixed FM-06 loop rule of the live Node hook (.claude/hooks/migration-gate.mjs in the main checkout, recordCargo and fm06Stuck, about lines 267-281; hand-back fm06-fix.md in the notes folder) to the Rust migration gate, so level 3's parity check (C-051) compares like with like: one series per cargo kind (check, build, clippy, test) in the state, a run's error count appended if above 0, a clean run empties that kind's series, at most 5 kept; refuse the next run of a kind when its last three a, b, c have a > 0, b >= a, c >= b. Tests both ways as the Node tests: pass 0,0,6; clippy 3, test 5, clippy 2; a reset by a clean run; refuse 5,5,5 in one kind and 4,6,6."
+}

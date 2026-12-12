@@ -1,0 +1,56 @@
+{
+ "unit": "fp-K4",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 5,
+ "limit_M": 7.5,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 55,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "9.1"
+ ],
+ "srs_rows": [
+  "R-090",
+  "R-027",
+  "R-073",
+  "R-024",
+  "R-029",
+  "R-092"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-01",
+  "FM-15",
+  "FM-29"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/glue/src/lib.rs",
+  "docs/program/monitor/round9/rust/glue/src/statements.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/wall.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/mod.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_say",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p glue -p picture --locked --all-targets"
+ ],
+ "oracle": "Causes: (a) the header's counts are the page's old rules (a stretch or helper running; the old waiting list, index.html line 275), not the status words the boxes carry (B4: \"2 working\" beside three boxes saying working; RMTA counted as waiting while its box says not known; C-094 on the replay: \"1 session waits for you (UX)\" while no box says it waits); (b) the stale limit is the server's 15 s tick (READ_INTERVAL_MIN 0.25) while data comes on the read cycle, printed rounded (\"limit 0\", B12); (c) dayNames is a table of 7 days from 18 Nov (History \"und\", B10; R-029); (d) on a replay minute before the read, Now takes the reader's status at the read. Repair: the glue gives the page the counts it shows as worked-out facts from the same Known statuses as the boxes (a not-known status counts in no word), with their statements (the session list under each), exported once per update (FM-15) as counts() and statements(); an answer or a stop in place changes that session's status as a page record, so the counts drop by one and Undo restores them (C-007); the answer sheet quotes the ask, marked worked out with its record (R-027); the stale rule's limit is worked out from the data's own read times and shown in the unit it is compared in; day names for any minute; a replay minute uses the status in force then. Turns green with K5's wiring: C-007, C-090 (page half), C-094; B4, B12 on the live page. Expected values from the replay's facts and BUILD-AUDIT.md B4, never from the build's output.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-A-skel-hooks",
+ "copy": "C:/rust-work/units/fp-K4",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "his point 10 on the header; B4, B12; C-007, C-090 page half, C-094; B10 day names",
+ "start_note": "Contract for K5, written first in glue/src/lib.rs (FM-06): exports counts() -> JSON {working:{n,sessions,how},waits:{n,sessions,how}} and statements() (already in statements.rs). K5 renders them and never counts in JavaScript."
+}

@@ -1,0 +1,48 @@
+{
+ "unit": "l2-layout-cards",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-layout-tree"
+ ],
+ "expected_M": 2.24,
+ "limit_M": 2.91,
+ "basis": "hc1-0110: 0.83 x PLAN row 2.1 (28 M) x this group's share of draw.js bytes (lines 365-428: 6,741 bytes)",
+ "calls": 40,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-008",
+  "R-022",
+  "R-024"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-01.picture",
+  "FM-04",
+  "FM-15",
+  "FM-24.wasm"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/cards.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/mod.rs"
+ ],
+ "tests": [
+  "node docs/program/monitor/round9/rust/crates/picture/oracle/cards.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_cards",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_tree",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_hooks"
+ ],
+ "oracle": "node docs/program/monitor/round9/rust/crates/picture/oracle/cards.mjs runs draw.js on the frozen fixture and the 88 layouts of the level-1 layout check (C-020) and writes oracle/expected/cards.json; tests/layout_cards.rs runs the Rust layout with the same text measure and compares s: and op: nodes of every layout, tm: of the opened session, the session boxes; numbers to 1e-6, strings exactly. It fails on the skeleton (empty bodies).",
+ "lane": "Rust L2",
+ "note": "Repair 2026-12-01 (top 7419dcf6): layout_picture in layout/mod.rs calls no section after the wall yet, so cards.rs was untested on build. Wire, in draw.js order, between wall::lay_wall and wall::draw_wall: lines::draw_tree_lines, lines::draw_hook_lines, lines::draw_waiting, then cards::draw_sessions and cards::draw_focus_ops; after wall::draw_wall: group::draw_group, its returned relation string into the header rel field (draw.js relText). lines and group are built at the same time by l2-layout-lines and l2-layout-group, whose rows name only their own file: their stubs add nothing until they land, so layout_tree and layout_hooks must still pass. helpers, files, tracks, labels are wired by their own units or l2-layout-whole."
+}

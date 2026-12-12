@@ -1,0 +1,51 @@
+{
+ "unit": "fp-M5c",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 5,
+ "limit_M": 8,
+ "basis": "r57-0173 (measured builder units of the Rust move); this round's rows with a located cause: fp-M3 4.2, fp-M3b 2.3, fp-M5 7.5 M",
+ "calls": 60,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "2.7"
+ ],
+ "srs_rows": [
+  "R-091",
+  "R-090",
+  "R-028",
+  "R-031"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-04",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/input.rs (Day: a field for each session's files)",
+  "docs/program/monitor/round9/rust/glue/src/lib.rs (only first_page_facts, about line 369, and parse_data, about line 497)",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/boxes.rs (Tree::new: box membership)",
+  "docs/program/monitor/round9/rust/crates/picture/tests/fp_join_boxes.rs (new)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_join_boxes",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_layers",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "R-091, re-cut from fp-M5b (rust-handback/fp-M5b.md): the reader joins a session's files (firstPage[].files, fp-M5 landed) but the picture never receives them: the glue's first_page_facts reads id, starter, status, changes and takes but not files; parse_data's Day and picture Day (input.rs line 19) have no field for them; so the tree sees one session per file and History and the first page draw a joined pair as two boxes (fp-M1: 34bdbece in f0150aac, 89f78c7f in 1b7426f3 float as top boxes). The glue also keys starter and status by the firstPage id (the last file's short id), so the first file of a pair has none. Repair: Day carries each session's files from firstPage[].files; facts reach every file of a session; boxes.rs Tree::new puts a session's files in one box keyed by the session; a file the reader does not join stays its own box (R-090, never a guess from tags or names). Test: fixtures with a joined pair and a three-file chain give one box each on Now and in History; break-it on build.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-gate-3",
+ "copy": "C:/rust-work/units/fp-M5c",
+ "parent": "fp1-0023 (his \"Yes, fix them\" and \"Yes, 745 M\", 2 Dec): R-091 of the verdict in FIRST-PAGE-BUILD-STATE.md",
+ "carries": "R-091 (medium) and two of the 18 floating top boxes",
+ "start_note": "Lands after fp-M7 (both touch glue/src/lib.rs, different functions): wait for fp-M7 in _landed/, merge build, rerun, then the ready file."
+}

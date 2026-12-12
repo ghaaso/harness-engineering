@@ -1,0 +1,40 @@
+{
+ "unit": "fp-M3b",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-M3"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 4,
+ "basis": "r57-0173 (measured builder units of the Rust move); this round's fp-M3 measured 3.8 M for the driver's repair with a page run; one line of one file is less",
+ "calls": 35,
+ "skills": [],
+ "design_skills": [],
+ "plan_rows": [
+  "1.8"
+ ],
+ "srs_rows": [
+  "R-002"
+ ],
+ "fm_rows": [
+  "FM-02",
+  "FM-01"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/behaviour.mjs (only the copy of today's driver before a run, about line 45)",
+  "docs/program/monitor/round9/migration/checks/protected.sha256 (only if behaviour.mjs is listed there)"
+ ],
+ "tests": [
+  "node --check docs/program/monitor/round9/migration/checks/behaviour.mjs"
+ ],
+ "checks": "from docs/program/monitor/round9/migration/checks: node run.mjs --level 2 --only C-001,C-003,C-004,C-024 on a port of its own: the four run to a result and the page run does not stop (run by the helper, not by the lander)",
+ "oracle": "S3, second cause (found by fp-M3, rust-handback/fp-M3.md): behaviour.mjs line 45 copies today's tool/src/shoot.mjs over checks/work/src/shoot.mjs before every run, so the checks' own driver, repaired by fp-M3 under R-002 as approved (fp1-0011), never runs and the old step-button read still stops the run. Repair: the page run uses the checks' own driver where the checks hold one (structurally: the copy skips files the checks keep their own version of, or the run points at work/src directly), citing fp1-0011 as behaviour.mjs line 74 does; no other check id's body changes (FM-02); today's tool/ is not changed.",
+ "lane": "Rust FP cargo",
+ "target": "none (JavaScript)",
+ "copy": "C:/rust-work/units/fp-M3b",
+ "parent": "fp1-0023 (his \"Yes, fix them\" and \"Yes, 745 M\", 2 Dec): S3 of the verdict in FIRST-PAGE-BUILD-STATE.md",
+ "carries": "S3: four checks whose state was unknown (second cause)"
+}

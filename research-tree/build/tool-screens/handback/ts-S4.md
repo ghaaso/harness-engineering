@@ -9,7 +9,7 @@ Starters come from the starter rule over each file plus its app record. The titl
 
 **Tests:** `tests/screens_older.rs`, 4 tests, all fail on cfc5627d and pass now. Two tests were changed: `screens_contract.rs` FILLED and `fp_convert.rs` (strips the three fields). Suites: reader, picture, glue, fmt and clippy all pass.
 
-**Commit:** b0cde0cc on u/ts-S4. Ready file written; landing pending.
+**Commit:** b0cde0cc on u/ts-S4. Landed (lander 18:32 UTC).
 
 **Refusals:** none. **Owner's set-up:** none.
 

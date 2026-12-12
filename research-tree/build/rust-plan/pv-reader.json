@@ -1,0 +1,25 @@
+{
+ "unit": "pv-reader",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": ["base"],
+ "expected_M": 5.5,
+ "limit_M": 7.2,
+ "basis": "RUST-ORCH.md section 11: plan view 22 M in level 2, cut in four (line 115: reader 7.25, view 14, checks 4.4 M)",
+ "calls": 70,
+ "skills": ["R", "M"],
+ "plan_rows": ["plan view (r58-0039; RUST-ORCH.md sections 11 and 13)"],
+ "srs_rows": [],
+ "fm_rows": ["FM-01", "FM-15", "FM-26", "FM-30"],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/reader/src/plan.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/plan.rs",
+  "docs/program/monitor/round9/rust/crates/reader/oracle/plan/"
+ ],
+ "tests": ["cd docs/program/monitor/round9/rust && cargo test -p reader --locked plan"],
+ "oracle": "the Rust reader gives the same plan structure as C:/planview-poc/v2/extract2.mjs and structure.mjs on a frozen transcript fixture copied into crates/reader/oracle/plan/: plan-tool changes in order, the lists and their rewrites, parts, steps with status (done, ticked without starting, dropped, in progress, not reached), step windows by time, the tool calls, files and helpers of each window, session start links (a DAG, several parents kept), back links where work went back",
+ "note": "The spec is the approved second drawing (owner: r58-0039): C:/planview-poc/v2/ (poc.html, HANDBACK.md, extract2.mjs, structure.mjs, data.json), read with research-tree/build/briefs/PLANVIEW-POC-2.md and PLANVIEW-POC.md. The plan view's requirement lines are added by pv-checks.",
+ "lane": "Rust L2"
+}

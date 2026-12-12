@@ -1,0 +1,46 @@
+{
+ "unit": "l3-creep-gate",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "A-time"
+ ],
+ "expected_M": 1,
+ "limit_M": 1.3,
+ "basis": "hc1-0110",
+ "calls": 25,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "3.1"
+ ],
+ "srs_rows": [
+  "R-034",
+  "R-036"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-04",
+  "FM-12",
+  "FM-22",
+  "FM-23",
+  "FM-26",
+  "FM-28"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/creep_gate.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/creep_gate/"
+ ],
+ "tests": [
+  "cargo test -p harness-hooks --locked --message-format short hooks::creep_gate",
+  "node docs/program/monitor/round9/rust/crates/hooks/oracle/run.mjs creep-gate"
+ ],
+ "oracle": "the hook's own test file run against harness-hooks by docs/program/monitor/round9/rust/crates/hooks/oracle/run.mjs creep-gate (redirect.mjs turns each start of node <hook>.mjs into harness-hooks creep-gate): exit 0, the same pass count as under node; then FM-01.hooks on the recorded payloads",
+ "lane": "Rust L3",
+ "note": "Take-over of harness-kit/rust/crates/kit-creep-gate: modules copied under the hook's module, kit_core:: -> crate::shared::, main -> entry"
+}

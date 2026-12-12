@@ -1,0 +1,42 @@
+{
+ "unit": "l1-fix-base-lint",
+ "phase": "B",
+ "level": 1,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l1-gate-2",
+  "pv-view-4"
+ ],
+ "expected_M": 0.9,
+ "limit_M": 1.2,
+ "basis": "hc1-0110: l2-skel-fix 0.35 M and l2-logic-jump 0.85 M, lint repairs of the same size; limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 25,
+ "skills": [
+  "R"
+ ],
+ "plan_rows": [
+  "1.2",
+  "2.2"
+ ],
+ "fm_rows": [
+  "FM-06"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/jump.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/mod.rs",
+  "docs/program/monitor/round9/rust/crates/server/src/settings.rs"
+ ],
+ "tests": [
+  "cargo fmt --all --check",
+  "cargo clippy --workspace --all-targets --locked -- -D warnings"
+ ],
+ "covers": [
+  "FM-base.fmt",
+  "FM-base.clippy"
+ ],
+ "oracle": "node run.mjs --level 1 --only FM-base.fmt,FM-base.clippy from checks/: both exit 0",
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by l1-triage (rust-handback/l1-triage.md) from l1-gate-2's L1-GATE-RESULT.md. At build's tip cargo fmt --check names app/src-tauri/src/main.rs (l1-fix-window-net's), crates/picture/src/logic/jump.rs (14 places) and mod.rs, crates/server/src/settings.rs (3), and two files pv-view-3 holds, crates/server/src/app.rs and glue/src/lib.rs. Clippy failed in the gate's copy on glue/src/lib.rs:23 'field page is never read' (pv-view-3's file; l2-glue rewrote it since). Hence needs pv-view-3 and l1-fix-window-net: run after both land, format and clear clippy in your three files only; any error left in another unit's file is reported, not fixed, and does not count toward FM-06. The gate's copy (7a802a1d) predates l2-glue and l2-glue-2: build's tip (ad96332b) now draws the page through the Wasm glue. Diagnose and test at build's tip, not on the gate's copy. No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file. Top 9f24adc9 (2026-12-01): needs window-net-2 dropped: none of this row's files is main.rs, so it runs beside window-net-2; main.rs's fmt is window-net-2's and repo-root's. Need pv-view-3 replaced by pv-view-4, which continued pv-view-3 unlanded and landed (f27ebfd9), as the top did for pv-view-4's own row."
+}

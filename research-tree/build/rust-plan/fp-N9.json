@@ -1,0 +1,39 @@
+{
+ "unit": "fp-N9",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "fp-N1",
+  "fp-N2"
+ ],
+ "expected_M": 1,
+ "limit_M": 2,
+ "basis": "r57-0173; one command and a commit",
+ "calls": 15,
+ "skills": [
+  "R"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "3.7"
+ ],
+ "srs_rows": [],
+ "fm_rows": [
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/ (rustfmt only, no other change)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo fmt --all --check"
+ ],
+ "oracle": "FM-base.fmt: `cargo fmt --all --check` fails on about 50 hunks in 13 files (app/src-tauri/src/main.rs tests, crates/picture/src/logic/*.rs, crates/server/src/settings.rs, glue/src/lib.rs). Run `cargo fmt --all` once after fp-N1, N2, N3 have landed, from a fresh copy; the diff holds whitespace and line breaks only; commit; the check passes.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target",
+ "copy": "C:/rust-work/units/fp-N9",
+ "carries": "FM-base.fmt",
+ "parent": "fp1-0024 (his \"Yes, one more round\" and \"Yes, I approve\", 887 M, 2 Dec evening): which sessions are on show at Now, the waits, and the six checks that fell since the first round",
+ "not_repaired": "C-041: fp-N3 measured the gap in the server (2 ms poll loop, file check, stream; about 6 ms a hook line), not the reader; on 1 Dec the check timed the first read, not the hook line; not repaired this round (imperceptible, rule 8), listed for him"
+}

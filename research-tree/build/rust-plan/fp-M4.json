@@ -1,0 +1,48 @@
+{
+ "unit": "fp-M4",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [],
+ "expected_M": 4,
+ "limit_M": 6,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's repair round (fp-K1 to fp-K11 with their finish helpers, n 11: median 13.0, mean 15.5, range 1.0 to 36.0 M); sized by the row's causes and files (one cause in one file is the small end: fp-K10 1.0, fp-K5 7.3)",
+ "calls": 50,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "0.8"
+ ],
+ "srs_rows": [
+  "R-009",
+  "R-002"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/camera.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/fp_first_view.rs (new)",
+  "docs/program/monitor/round9/rust/glue/js/glue.js (only the first camera, about lines 155 to 170)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_first_view",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "C-094: at 800 x 600 and 600 x 800 the first waiting box is not on the page when it opens (he uses a pane of about 600 px). Check fp-page.mjs 278 to 300 (judgeReach, pageReach 78); first camera glue.js 161 to 165, camera.rs 46 fit_cam. Likely the first view frames wider than the stage. Repair at the cause: the first view keeps him and the first waiting box inside the stage at any window from 600 px wide, at scale 0.95 or more (R-009), without sideways scroll. Test at 800 x 600 and 600 x 800; break-it on build.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-fix-layout",
+ "copy": "C:/rust-work/units/fp-M4",
+ "parent": "fp1-0023 (his \"Yes, fix them\" and \"Yes, 745 M\", 2 Dec): S1 to S3 and three medium items of the verdict in FIRST-PAGE-BUILD-STATE.md",
+ "carries": "C-094 (medium)",
+ "checks": "from docs/program/monitor/round9/migration/checks: node run.mjs --level 2 --only C-094 on a port of its own (run by the helper, not by the lander)"
+}

@@ -1,0 +1,48 @@
+{
+ "unit": "l1-fix-page-walk",
+ "phase": "B",
+ "level": 1,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l1-gate-2"
+ ],
+ "expected_M": 7.7,
+ "limit_M": 10,
+ "basis": "hc1-0110: l1-repair measured 7.65 M (limit 2.6) for a diagnosis across server, page and driver, the same kind of work; limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 80,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "1.2",
+  "1.4"
+ ],
+ "fm_rows": [
+  "FM-09"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/server/src/http.rs",
+  "docs/program/monitor/round9/rust/crates/server/src/js.rs",
+  "docs/program/monitor/round9/rust/app/src-tauri/front/index.html",
+  "docs/program/monitor/round9/rust/glue/js/glue.js"
+ ],
+ "tests": [
+  "cargo test -p server --locked (through the lane)"
+ ],
+ "covers": [
+  "C-001",
+  "C-002",
+  "C-003",
+  "C-004",
+  "C-024",
+  "FM-09.nonode",
+  "C-013",
+  "C-043"
+ ],
+ "oracle": "node run.mjs --level 1 --only C-001,C-002,C-003,C-004,C-013,C-043,FM-09.nonode from checks/, on a page lane as _page-runs.md gives: the fix page run ends inside its 900 s and each id gives a real PASS. C-024 is in the same cause but passes only when every level-1 check runs (l1-triage.md lists the ones that need other work).",
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by l1-triage (rust-handback/l1-triage.md) from l1-gate-2's L1-GATE-RESULT.md. One cause, on the build only: the page stops answering. The fix group (shoot.mjs, unchanged) hangs on the build at part 3, the minute walk (90 minutes; set, then two requestAnimationFrame each), in all three gate runs (l1-gate, l1-repair, l1-gate-2), while today's tool walks all 90 (checks/work/fix-last-today.txt against fix-last-build.txt in the gate's copy). C-013 (no answer to Runtime.evaluate) and C-043 (no answer to Page.navigate) show the same symptom: the renderer busy or a promise never settled. First find which call never returns on the build (for example a /live push in replay mode, a data shape the page loops on, a request held open), then change only that. The gate's copy (7a802a1d) predates l2-glue and l2-glue-2: build's tip (ad96332b) now draws the page through the Wasm glue. Diagnose and test at build's tip, not on the gate's copy. No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file."
+}

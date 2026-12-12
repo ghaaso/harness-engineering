@@ -1,0 +1,25 @@
+{
+ "unit": "l1-recheck",
+ "phase": "B",
+ "level": 1,
+ "kind": "run",
+ "model": "sonnet",
+ "needs": [
+  "l1-gate-4",
+  "l2-gate-4"
+ ],
+ "expected_M": 0.8,
+ "limit_M": 1,
+ "basis": "hc1-0110: a level run's reading (about 0.5 M) plus four ids, no rebuild; limit 1.3 x expected as every row",
+ "calls": 25,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "1.6"
+ ],
+ "files": [],
+ "tests": [],
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by top 0d47fdb5. One targeted run, nothing committed, nothing landed. l1-gate-4 (75 of 102) had four new failures: C-006, C-011 (slowest frame at 10x 20.7 ms vs 16.8; the level 2 build ran beside it) and C-045, FM-09.install (no installed folder). In this copy at build 544bf657, with no other run on the machine: targets.json already points at l2-gate-4`s build of the same code (C:/rust-work/target-l2-fix-layout) and its installed folder (C:/rust-work/install-test-l2-fix-layout); check that, then `node run.mjs --level 1 --only C-006,C-011,C-045,FM-09.install` from inside checks/, SESSION_TOOL_WINDOW=background. No check body, floor or baseline changed (FM-02)."
+}

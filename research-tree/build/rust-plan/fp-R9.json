@@ -1,0 +1,56 @@
+{
+ "unit": "fp-R9",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-R8"
+ ],
+ "expected_M": 4,
+ "limit_M": 5.5,
+ "basis": "r57-0173 (measured builder units of the Rust move), a share; part 2 after part 1 (1.39 M: found the files the shape crosses)",
+ "calls": 40,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "8.5"
+ ],
+ "srs_rows": [
+  "R-090"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-01",
+  "FM-02",
+  "FM-03",
+  "FM-06"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/reader/src/convert.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/model.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_oracle.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/input.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tree/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/cards.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/jump.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/fp_times.rs",
+  "docs/program/monitor/round9/rust/glue/src/lib.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_times",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked"
+ ],
+ "oracle": "A session whose times are not known (C-090 planted H4) travels from the reader to the page as not known, distinct from open: the reader never writes end null (which the page reads as still running) for it; the page input loads it (a null or not-known start no longer stops the glue reading every session); it is drawn as a box with status not known, never as running and never at a time on History. fp_times.rs plants it and fails on the old shapes (break-it). Every other session reads as before.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target",
+ "copy": "C:/rust-work/units/fp-R9",
+ "parent": "F2 (found by fp-R8)",
+ "start_note": "starts from u/fp-R8 and u/fp-C3 merged into its copy (input.rs and glue/src/lib.rs are fp-C3 files; fp-C3 is finishing); lands after fp-R8 and fp-C3 (coordinator 7205b3b3 00:58)",
+ "part2_note": "Widened (coordinator 7205b3b3 01:15) to the files part 1 named: a session's times are Known from the reader's model to every page reader of start and end (filters start <= now, the History clock, draw_times, jump). tree/mod.rs, cards.rs, layout/mod.rs and glue/src/lib.rs are also files of fp-H1b, fp-T1 and fp-C3, which are finishing (merge and test only): fp-R9 lands after all three and takes their changes in by merging build at the end."
+}

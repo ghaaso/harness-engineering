@@ -1,0 +1,18 @@
+{
+ "unit": "l3-gate",
+ "phase": "B",
+ "level": 3,
+ "kind": "run",
+ "model": "sonnet",
+ "needs": ["base", "A-lanes", "A-scope", "l3-count-gate", "l3-creep-gate", "l3-fanout-gate", "l3-journal-watch", "l3-library-start", "l3-migration-gate-rules", "l3-migration-gate-shell", "l3-owner-report", "l3-plan-gate", "l3-record-guard-calls", "l3-record-guard-paths", "l3-record-guard-shell", "l3-tier-hook", "l3-window-ceiling"],
+ "expected_M": 2.5,
+ "limit_M": 3.3,
+ "basis": "hc1-0110: l1-gate's row (4.4 M) scaled by level 3's page checks (about half of level 1's); limit 1.3 x expected",
+ "calls": 50,
+ "skills": ["M"],
+ "plan_rows": ["3.2"],
+ "files": ["docs/program/monitor/round9/migration/checks/"],
+ "tests": [],
+ "lane": "Rust L3",
+ "note": "Added 2026-12-01 by top c067b694: level 3's gate, the done line of PLAN row 3.2 (run.mjs --level 3 exits 0), run once every level 3 unit has landed. Build harness-hooks in release into its build folder, set targets.json build.hookBin (null today) to it, run `node run.mjs --level 3` from inside checks/ on lane 1, as l1-gate ran level 1. NO change to .claude/settings.json (the switch-over of 3.2 waits on his approve:). No check body, floor or baseline changed (FM-02, r57-0083). Hand back the verdict and every failed check with its line."
+}

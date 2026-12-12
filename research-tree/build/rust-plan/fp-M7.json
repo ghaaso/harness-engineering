@@ -1,0 +1,49 @@
+{
+ "unit": "fp-M7",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 6,
+ "limit_M": 9,
+ "basis": "r57-0173 (measured builder units of the Rust move); this round's rows with a located cause: fp-M3 4.2, fp-M3b 2.3, fp-M5 7.5 M",
+ "calls": 60,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "2.6"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-090",
+  "R-092",
+  "R-031"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-04",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/glue/src/lib.rs (state_json and the ENDED_FOR rule, about line 582)",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/cards.rs (only the first-page box's starter mark)",
+  "docs/program/monitor/round9/rust/glue/tests/ (a new test file)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "S2 and S1, the cause found by fp-M1 on a live read (rust-handback/fp-M1.md): the reader records every start (40 sessions started by other sessions, both records agreeing; 3 by him), but 12 of the 18 floating top boxes are sessions that ended more than 360 minutes ago, which the glue's state_json drops by its ENDED_FOR rule (glue/src/lib.rs line 582), while today's page JavaScript keeps such a session while the reader sends a status (FM-04: same code, different meaning). boxes.rs reads the starter only through that state, so these get no starter and no status ('not known: not given to the page'). Repair: the glue keeps every session the reader sends with its starter and status as today's JavaScript does (read the JavaScript rule and port it exactly); and on a first-page box whose recorded starter is not on show (2 live: started the day before), cards.rs draws 'started by <name>, not on show' as R-090 asks, never a line from him. Also C-092 (found by fp-M6, rust-handback/fp-M6.md; the cut's lines.rs cause was wrong: lines key by data-a = s:<tag>, as the check does): on the replay page no box carries a starter ('not known: the data did not carry it'), so no line is drawn and C-092 finds no ends on s:T7; replay sessions get starters only through the reader's facts in the glue (glue/src/lib.rs lines 668 to 695): find why the replay's facts give none and repair there. Test: a fixture with a session ended 7 hours ago that another session started keeps its starter and status in the state; break-it on build. Glue tests: name the glue crate's test command in the hand-back (the row's tests list picture only).",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-reader",
+ "copy": "C:/rust-work/units/fp-M7",
+ "parent": "fp1-0023 (his \"Yes, fix them\" and \"Yes, 745 M\", 2 Dec): S1 and S2 of the verdict in FIRST-PAGE-BUILD-STATE.md",
+ "carries": "S2 (12 of 18 floating boxes, 2 not on show) and S1 for the same 12"
+}

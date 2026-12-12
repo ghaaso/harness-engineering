@@ -1,0 +1,57 @@
+{
+ "unit": "fp-K6",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [],
+ "expected_M": 5,
+ "limit_M": 7.5,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 55,
+ "skills": [
+  "R",
+  "N",
+  "P"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "9.3"
+ ],
+ "srs_rows": [
+  "R-011",
+  "R-013",
+  "R-041",
+  "R-093",
+  "R-002"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-15",
+  "FM-29",
+  "FM-33",
+  "FM-34"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/views.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/page.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/aim.rs",
+  "docs/program/monitor/round9/rust/crates/server/src/settings.rs",
+  "docs/program/monitor/round9/rust/glue/js/glue.js"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p server --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p server --locked --all-targets"
+ ],
+ "oracle": "Causes: (a) C-001: window.__tool.aim at 16 px beside BR1 says [\"BR1\"], but the wheel step at level 2 answers \"Point at BR1 to go on to its files\" (views.rs since fp-C1a): the step does its own hit test instead of aim's; wanted 3|BR1, as today (shoot.mjs line 243); FM-09.nonode and the behaviour half of FM-01.picture fail on this alone; (b) C-095 and rest 1: Tab reaches no replay control (play, scrub, 1x, 10x) on All sessions and 8 of 38 on Hooks; ArrowRight on a focused box changes the view: arrows must move the focused box (R-013), every box and control takes focus; (c) B11 and C-092: a moved box is not kept across a reload (moved 213 px) and is laid under another box or off the page: a place is kept by box id, a drop is held inside the page and off other boxes; (d) FM-29.grow: freshDrawList passes a subset of the page state (no places, no opened boxes), so a fresh instance differs at element 91 before any growth: the fresh instance gets the whole page state; (e) C-092 glue half: tagEnds guesses line ends from geometry; it reads the ends K7 puts in the draw list. Oracle values from shoot.mjs and fp-page.mjs floors: C-001 11 of 11; C-095 every box and control reached, arrows move s:T7 and bring it back; C-092 its lines end on it after a refresh, a view change and a restart; FM-29.grow equal before and after growth.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-A-skel-layout",
+ "copy": "C:/rust-work/units/fp-K6",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "his points 5 and 6; C-001, C-095, C-092 (glue), B11, FM-29.grow, FM-09.nonode",
+ "start_note": "Lands after fp-K7 (the line ends in the draw list); write against its contract: each line of the draw list names its two box keys as the page keys them (s:<tag>, you, h:<id>)."
+}

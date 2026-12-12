@@ -1,0 +1,29 @@
+{
+ "unit": "pv-view-2",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": ["base", "pv-reader", "pv-view-1", "l2-glue"],
+ "expected_M": 5.5,
+ "limit_M": 7.2,
+ "basis": "RUST-ORCH.md section 11: plan view 22 M in level 2, cut in four (line 115: reader 7.25, view 14, checks 4.4 M)",
+ "calls": 70,
+ "skills": ["R", "N"],
+ "plan_rows": ["plan view (r58-0039; RUST-ORCH.md sections 11 and 13)"],
+ "srs_rows": [],
+ "fm_rows": ["FM-01", "FM-15", "FM-17", "FM-30"],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/planview/draw.rs",
+  "docs/program/monitor/round9/rust/glue/src/planview.rs",
+  "docs/program/monitor/round9/rust/glue/js/planview.js",
+  "docs/program/monitor/round9/migration/checks/run.mjs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib planview::draw",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked planview"
+ ],
+ "oracle": "the plan view in the page: sessions picked on the picture open the group level; a box click goes one level down with the rest hidden and a breadcrumb back up; the step level is the third picture of the first drawing; real screenshots of the running page set beside C:/planview-poc/v2/shot-*.png in the hand-back",
+ "note": "The spec is the approved second drawing (owner: r58-0039): C:/planview-poc/v2/, read with research-tree/build/briefs/PLANVIEW-POC-2.md and PLANVIEW-POC.md. Also (top b4e7d1cc, 2026-12-01): register C-081 to C-086 (written by pv-checks; the checks document's section 3.I) in the checks folder's run.mjs registry, so level 2's gate runs them; add only, drop no id.",
+ "lane": "Rust L2"
+}

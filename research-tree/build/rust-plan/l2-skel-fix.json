@@ -1,0 +1,24 @@
+{
+ "unit": "l2-skel-fix",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": ["base"],
+ "expected_M": 0.4,
+ "limit_M": 0.52,
+ "basis": "hc1-0110",
+ "calls": 20,
+ "skills": ["R"],
+ "plan_rows": ["2.2"],
+ "srs_rows": [],
+ "fm_rows": ["FM-06"],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/jump.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/arrows.rs"
+ ],
+ "tests": ["cd docs/program/monitor/round9/rust && cargo clippy -p picture --all-targets --locked -- -D warnings"],
+ "oracle": "the landing check's own clippy (-p picture --all-targets -D warnings) passes on the skeleton: the unused Helper import in logic/jump.rs and the arithmetic lint in the test at logic/arrows.rs:152 fixed without #[allow]; no function body changed (those are l2-logic-jump's and l2-logic-arrows')",
+ "note": "Added by the top 12a7542f: the skeleton's two clippy errors would fail every landing that touches the picture crate (lander.mjs runs clippy --all-targets -D warnings). Reported by l2-logic-aim's hand-back.",
+ "lane": "Rust L2"
+}

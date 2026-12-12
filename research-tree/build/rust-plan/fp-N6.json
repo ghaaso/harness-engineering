@@ -1,0 +1,48 @@
+{
+ "unit": "fp-N6",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [],
+ "expected_M": 4,
+ "limit_M": 6,
+ "basis": "r57-0173; this round: fp-N2 Sonnet (one cause, one file), fp-N1 15.7 M Opus for the whole of the waits and starters; here one count carried to one note and one header line",
+ "calls": 60,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "8.0"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-090"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/cards.rs (the notes of what is inside a box)",
+  "docs/program/monitor/round9/rust/glue/src/lib.rs (the waits count and the header line only)",
+  "docs/program/monitor/round9/rust/crates/picture/tests/ or docs/program/monitor/round9/rust/glue/tests/ (a new test file)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p glue --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "Live facts: rust-handback/fp-F8d.md and its shots C:/rust-work/units/fp-F8d/shots/ (first-page-600x900.png, first-page-1870x1050.png; the Rust page, server with --front and --repo this checkout, after a full read). Top boxes at 20:55: two whose starters are recorded but not on show (RMTA \"orchestrate: Rust move top after e3838c4f\", started by e3838c4f; FPCA \"orchestrate: first page critique and build plan\", started by 42b26166), each with its \"started by ..., not on show\" tab and no line from him; three he started (55c372a1 \"ML model setup and pipeline handoff\", f0150aac \"Harness engineering remaining work\", 3565f29e \"Postiz repo and chat\"). Header \"14 sessions wait for you\"; box words: \"waits for you\" on two boxes, \"waits inside\" (no number) on four. The fault (design gate 21:05, verdict NO, serious 2): the header says 14 (or 13) sessions wait for you, but the boxes say \"waits for you\" on two and \"waits inside\" with no number on four, so he cannot trace the header count to the boxes. Rule to hold: the number in the header equals what the boxes on show add up to: each top box that itself waits for you counts 1, and the note \"waits inside\" carries its number of waiting sessions inside the box, not the box itself (\"1 waits inside\", \"3 wait inside\"); a waiting session in no box on show is never dropped silently: the header says how many of its count are not on show. The approved picture keeps its words and places (header right, the note after the box word); only the number is added, and it is not cut at narrow widths (fp-N1 found the note dropped at 240 px). Find where the header count and the inside list are made (glue lib.rs about 2510 and the waits count; cards.rs about 370, bx.waits_inside) and make both come from one count, so they cannot drift (a structural rule, not a patch per case). Test: fixtures with nested waits (a box that waits and holds two waiting sessions two levels down; a waiting session whose box is not on show) assert header count = sum of the boxes; the test fails on build (break-it). Before and after screenshots of the first page at 600 x 900 and 1870 x 1050 on his live sessions (server --front of your copy and --repo this checkout), with the counts on the boxes and in the header written in the hand-back. A cause in the reader or in layout/tree or lines.rs: stop that line and say so.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target",
+ "copy": "C:/rust-work/units/fp-N6",
+ "carries": "the header count traced to the boxes (design gate serious 2)",
+ "parent": "fp1-0024 (887 M) and his \"Yes, fix them\" (2 Dec about 21:15): the two serious faults of the 21:05 design gate (coordinator 9704c173)"
+}

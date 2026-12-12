@@ -1,0 +1,28 @@
+{
+ "unit": "l3-gate-3",
+ "phase": "B",
+ "level": 3,
+ "kind": "run",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l3-port-unit-gate",
+  "l3-port-floor-gate"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 3.3,
+ "basis": "hc1-0110: l3-gate's row (2.5 M)",
+ "calls": 50,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "3.2"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/"
+ ],
+ "tests": [],
+ "lane": "Rust L3",
+ "note": "Added 2026-12-01 by top e3838c4f. Level 3 gate again (PLAN row 3.2 done line: run.mjs --level 3 exits 0) after both ports landed (floor-gate dcb702d6, unit-gate; HOOKS 16). Build harness-hooks in release into C:/rust-work/target-l3-gate-3 from this copy, set targets.json build.hookBin to it, run `node run.mjs --level 3` from inside checks/ WITHOUT --lanes (level 3 has no page check; under --lanes its checks would queue behind level 1 and 2 on lane 1, run.mjs laneRefusal). NO change to .claude/settings.json (the switch-over waits on his approve:). No check body, floor or baseline changed (FM-02, r57-0083). Commit L3-GATE-RESULT.md and the targets.json change in this copy."
+}

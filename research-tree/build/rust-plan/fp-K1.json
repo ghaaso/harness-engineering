@@ -1,0 +1,59 @@
+{
+ "unit": "fp-K1",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 6,
+ "limit_M": 9,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 60,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "8.8"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-008",
+  "R-090",
+  "R-091",
+  "R-041"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-01",
+  "FM-04",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tree/mod.rs (all but draw_band, draw_clock)",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/boxes.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/group.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/input.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/common/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/fp_boxes.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/fp_layers.rs (new)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_boxes",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_layers",
+  "cd docs/program/monitor/round9/rust && cargo fmt --check -p picture",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets"
+ ],
+ "oracle": "Cause (read in build): the first page is laid out from the old session tree, whose parent is the retired `parent` field (input.rs Session.parent, tree/mod.rs line 227); the Rust reader no longer sends it (R-031 as changed, fp1-0011), so on live data every session is a root under him. boxes.rs computes the layers from recorded starters but cards.rs draw_sessions only looks its words up there; group.rs writes \"both started by you\" when the tree parent is None (B1). Repair at the cause: the picture Session has no parent field (nothing can read it); the tree on show is box_level(path): one box per session he started (Recorded You) or whose starter is not known or not on show, children only inside an opened box, one level at a time; group.rs says the starter as known (recorded: \"A started B\"; not known: \"starter not known\"; never \"by you\" without Recorded You). Expected values from the facts of shots/first-1870.png and the records named in BUILD-AUDIT.md B2: on that data DCLT, TMBP, ISFT are inside MMSA, CPFT inside DCLT, TTSF and TST3 inside HER2, FPB3 inside FPCA; RMTA and FPCA carry no line from him; fp_layers.rs plants these shapes and fails on build (break-it). Boxes keep their order by root start and do not move when a status word changes (C-029). Also: rustfmt and the two Iterator::skip(1) lines of tests/common/mod.rs (942, 1066) written without skip (FM-base.fmt, FM-02.allow; no allow-list entry). Turns green: FM-base.fmt, FM-02.allow; with K2 and K7: B1, B2, C-029; judged at fp-F8b.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-fix-layout",
+ "copy": "C:/rust-work/units/fp-K1",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "his points 2, 4 and 10; B1, B2; FM-base.fmt, FM-02.allow",
+ "start_note": "The field `parent` goes from the picture only; the reader is untouched. Contract for K2, K7, K8 (write it at the top of tree/mod.rs before the bodies, FM-06): Tree.shown holds box roots of the opened level; Tree node parent is the box parent from recorded starters. The page checks run on a replay with no first-page facts (index.html TOOL_DATA of 24 Nov): K5 remakes it; until then C-013 b (\"BR1 started BR2\") cannot hold on the replay."
+}

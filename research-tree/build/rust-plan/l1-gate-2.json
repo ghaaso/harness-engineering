@@ -1,0 +1,27 @@
+{
+ "unit": "l1-gate-2",
+ "phase": "B",
+ "level": 1,
+ "kind": "run",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l1-repair"
+ ],
+ "expected_M": 5.0,
+ "limit_M": 6.5,
+ "basis": "hc1-0110: l1-gate's row (4.4 M) plus about 0.6 M for the rebuild of the program; limit 1.3 x expected as every row",
+ "calls": 75,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "1.6"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/"
+ ],
+ "tests": [],
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by top ee9c7688 after l1-repair landed (build 72eda727). l1-repair found that the program the gates ran (target-inst, target-server, target-reader) dates from 25 Nov, older than the server sources: rebuild all three from this copy at build's tip into the same build folders, offline (no download: if the bundler wants to fetch anything, stop and say so), and point targets.json pluginDir and frontDir at this copy (the main checkout is not the landing line). Then `node run.mjs --level 1` from inside checks/ on lane 1, the full level. No check body, floor or baseline changed (FM-02, r57-0083). Commit L1-GATE-RESULT.md (exit code, every failed or cannot check with its line, checks that did not run) and the targets.json change in this copy. The next unit (l3-gate-2) waits on this one's landing: the build runs on lane 1 only."
+}

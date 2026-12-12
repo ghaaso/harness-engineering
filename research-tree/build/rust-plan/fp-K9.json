@@ -1,0 +1,43 @@
+{
+ "unit": "fp-K9",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 2.5,
+ "limit_M": 3.75,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 35,
+ "skills": [],
+ "design_skills": [],
+ "plan_rows": [
+  "9.6"
+ ],
+ "srs_rows": [
+  "R-031",
+  "R-008",
+  "R-001"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/data.mjs",
+  "docs/program/monitor/round9/migration/checks/fm-more.mjs",
+  "docs/program/monitor/round9/migration/checks/page.mjs"
+ ],
+ "tests": [
+  "node --test docs/program/monitor/round9/migration/checks/bodies.test.mjs",
+  "node --test docs/program/monitor/round9/migration/checks/floors.test.mjs",
+  "node --test docs/program/monitor/round9/migration/checks/pages.test.mjs"
+ ],
+ "oracle": "Check faults, each changed only under the ruling that names it: (1) C-030 and FM-11.hostile (29 facts missing, all `session X.parent`; the build sends `starter` in its place): R-031 as changed by fp1-0011 makes the parent its one exception, \"replaced by the starter with how it is known, judged against the first-page oracle\"; compareData leaves `parent` out and the starter is judged by FM-01.data/C-090 as now. Any other fact still missing is a reader fault: report it, do not pass it. (2) FM-01.picture, layout half (1637 elements of the 88 frozen JavaScript layouts missing): fp1-0011 remakes the baselines that freeze today's layout; the first-page layouts are judged as fp-B7 judged the Rust tests (property checks from the SRS, retired cases listed), the others against the frozen files. (3) C-021 (229 things of today not on show, the hooks block and hook ids at v0, failed before the round too): first print its full list on build; where a missing item is held in the first page's hooks block with its fold count, R-008 as changed (\"folded into a count\") counts it; any item neither drawn nor folded is a program fault for the coordinator. Break-it: each changed check still fails on a planted case (a session missing; an element dropped; a hook neither drawn nor folded). No check id dropped.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-gate-3",
+ "copy": "C:/rust-work/units/fp-K9",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "C-030, FM-11.hostile, FM-01.picture (layout half), C-021",
+ "start_note": "No cargo. The migration gate takes checks/*.mjs only from build-invariant helpers; cite fp1-0011 in the commit message."
+}

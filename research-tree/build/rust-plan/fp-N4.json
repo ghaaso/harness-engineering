@@ -1,0 +1,35 @@
+{
+ "unit": "fp-N4",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 2,
+ "limit_M": 3,
+ "basis": "r57-0173; this build: fp-M3 4.2 M, fp-M3b 2.3 M (one check file, one cause)",
+ "calls": 30,
+ "skills": [],
+ "design_skills": [],
+ "plan_rows": [
+  "3.6"
+ ],
+ "srs_rows": [
+  "R-001"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/l2-page.mjs (judgeLayouts only)",
+  "docs/program/monitor/round9/migration/checks/protected.sha256 (its line for l2-page.mjs)"
+ ],
+ "tests": [],
+ "oracle": "FM-01.breakit: \"4 breaks caught, missed: a picture element removed (2: node you)\" (fm-more.mjs about 148 to 155 as fp-F8c's copy holds it, commit 50017565; the break drops one element of the Wasm sets, l2-page.mjs dropOne, and counts a catch only if judgeLayouts reports more failures). judgeLayouts did not count a layout without its \"you\" node (not traced). Repair: judgeLayouts fails a layout that lacks any element the approved picture requires (him at the root first), by a structural rule over the element kinds, not one if for \"you\"; nothing it judged before is judged more leniently (FM-02). Run `node run.mjs --level 2 --only FM-01.breakit,C-021` before and after; C-021 must not get worse.",
+ "lane": "none (node only)",
+ "target": "C:/rust-work/target-l2-gate-3 (read only, the built pair)",
+ "copy": "C:/rust-work/units/fp-N4",
+ "carries": "FM-01.breakit",
+ "parent": "fp1-0024 (his \"Yes, one more round\" and \"Yes, I approve\", 887 M, 2 Dec evening): which sessions are on show at Now, the waits, and the six checks that fell since the first round"
+}

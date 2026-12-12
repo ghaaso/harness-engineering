@@ -1,0 +1,30 @@
+{
+ "unit": "l2-gate-4",
+ "phase": "B",
+ "level": 2,
+ "kind": "run",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-gate-3",
+  "l1-fix-regress",
+  "l1-fix-contract",
+  "l2-fix-layout"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 3.3,
+ "basis": "hc1-0110: l2-gate-3's row (2.5 M) for a level run with one rebuild; limit 1.3 x expected as every row",
+ "calls": 50,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "2.4"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/"
+ ],
+ "tests": [],
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top 0d47fdb5. The last full level 2 run (PLAN row 2.4 done line: run.mjs --level 2 exits 0) on build ab805122, after l1-fix-regress, l1-fix-contract (glue page keeps today`s page contract; background window 1870 x 1050) and l2-fix-layout (C-047 c, --remap-path-prefix) landed. Disk is the binding limit: NO new build folder, no copy of one. Rebuild offline from this copy into C:/rust-work/target-l2-fix-layout (built from l2-fix-layout`s commit, the same sources and flags). Install that build`s NSIS installer silently into C:/rust-work/install-test-l2-fix-layout (our own program, a test folder; under Git Bash the installer needs MSYS_NO_PATHCONV=1 for /S and /D=). Set EVERY targets.json build field the level reads to this copy`s build (exe, serverExe, readerCmd, measureCmd, logFile, installer, installedDir, pluginDir, frontDir; hookBin stays C:/rust-work/target-l3-gate-3). Run `node run.mjs --level 2 --lanes 4` from inside checks/, SESSION_TOOL_WINDOW=background. The level 1 re-run (l1-gate-4) shares lane 1 through the lane queue: ids that did not run because lane 1 was never free are run again with --only once it is. Expected still failing (owner items, not repairs): C-033, C-034, C-041, C-047 a/b/e, C-048/049, FM-01.picture (stored data regenerated after the frozen sets), C-004 (1 overlap in 24 samples), FM-09.nonode, FM-02.allow, FM-03, FM-05/06/07/27, FM-16, FM-25, FM-26. No check body, floor or baseline changed (FM-02, r57-0083). Commit L2-GATE-RESULT.md (each id: held or the first error line; what changed against l2-gate-3) and targets.json in this copy."
+}

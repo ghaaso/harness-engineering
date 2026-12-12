@@ -1,0 +1,52 @@
+{
+ "unit": "l2-layout-core",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base"
+ ],
+ "expected_M": 3,
+ "limit_M": 3.9,
+ "basis": "hc1-0110: draw.js lines 1-60 and 733-741 (6,445 bytes, 2.14 M) plus the draw list encoder and decoder, new code with no JavaScript bytes (0.9 M, estimated at the same rate on about 2.5 KB)",
+ "calls": 50,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [
+  "R-008",
+  "R-010",
+  "R-040",
+  "R-055"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-01.picture",
+  "FM-04",
+  "FM-15",
+  "FM-24.wasm",
+  "FM-30"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/draw.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/text.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/shapes.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/parts.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/hits.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/error.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/input.rs"
+ ],
+ "tests": [
+  "node docs/program/monitor/round9/rust/crates/picture/oracle/core.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_core",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib layout::"
+ ],
+ "oracle": "node docs/program/monitor/round9/rust/crates/picture/oracle/core.mjs runs draw.js on the frozen fixture and the 88 layouts of the level-1 layout check (C-020) and writes oracle/expected/core.json; tests/layout_core.rs runs the Rust layout with the same text measure and compares the header facts of all 88 layouts, partIsFile and partHasFile on every part, quietGaps on the day; the draw list by its own unit tests (encode, decode, a bad entry is an error); numbers to 1e-6, strings exactly. It fails on the skeleton (empty bodies).",
+ "lane": "Rust L2"
+}

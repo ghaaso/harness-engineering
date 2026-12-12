@@ -1,0 +1,47 @@
+{
+ "unit": "l3-fix-hook-table",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l3-gate-2"
+ ],
+ "expected_M": 1.3,
+ "limit_M": 1.7,
+ "basis": "hc1-0110: l3-library-start measured 1.30 M for a 3,173-byte hook; got-reminder.mjs is 2,475 bytes, plus three table entries; limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 30,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "3.1"
+ ],
+ "srs_rows": [
+  "R-034"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-03",
+  "FM-09"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/mod.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/got_reminder.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/hypothesis_gate.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/owner_guard.rs"
+ ],
+ "tests": [
+  "cargo test -p harness-hooks --locked --message-format short hooks::got_reminder",
+  "cargo test -p harness-hooks --locked --message-format short hooks::tests"
+ ],
+ "covers": [
+  "C-051 (1 of its 61 differing runs: got-reminder on the UserPromptSubmit payload)",
+  "FM-01.hooks (1 of its 57)"
+ ],
+ "oracle": "node run.mjs --level 3 --only C-051,FM-01.hooks from checks/: no differing run for got-reminder; hypothesis-gate and owner-guard end exactly as before this row (exit 1 and the same line as an unknown name); the two cases of .claude/hooks/got-reminder.test.mjs as Rust unit tests whose expected values come from the JavaScript hook run on the same inputs (never from the Rust)",
+ "lane": "Rust L3",
+ "note": "Added 2026-12-01 by l3-triage (rust-handback/l3-triage.md) from l3-gate-2's L3-GATE-RESULT.md, diagnosed at build's tip (39ca254c). Cause of 49 of C-051's 61 differing runs: three hooks wired in .claude/settings.json are not in the program, so `harness-hooks <name>` ends with exit 1 (unknown name) where the Node hook lets through: hypothesis-gate (30 runs), owner-guard (18), got-reminder (1). PLAN.md step 3.1 lists the ten hooks of .claude/hooks of its day and the migration hook; these three were wired after it (2026-11-25 and 26), and R-034 and C-051 hold every hook. This row: port got-reminder (UserPromptSubmit; METHOD_RE matched with std, no regex crate, FM-26; the note text word for word), add the three names to HOOKS in mod.rs and replace its doc line 'Hooks wired in settings that are not in this table stay JavaScript', and create hypothesis_gate.rs and owner_guard.rs with an entry that ends exactly as an unknown name ends today, so the two port rows hold only their own module files. No stub words in those entries (FM-03: no todo!, unimplemented!, 'not implemented'). No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file. Files: hypothesis_gate.rs and owner_guard.rs are created here as entries only and pass to l3-fix-hypothesis-gate and l3-fix-owner-guard on landing (both need this row, so no two units hold them at once, as the skeleton A-skel-hooks handed its files to the l3 units)."
+}

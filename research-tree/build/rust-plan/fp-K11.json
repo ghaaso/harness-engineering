@@ -1,0 +1,44 @@
+{
+ "unit": "fp-K11",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-K3"
+ ],
+ "expected_M": 3,
+ "limit_M": 4.5,
+ "basis": "r57-0173 (measured builder units of the Rust move), a share; this build's repairs measured 0.24 to 14.39 M",
+ "calls": 40,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "9.8"
+ ],
+ "srs_rows": [
+  "R-090"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/reader/src/",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_first_read.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked"
+ ],
+ "oracle": "C-043: the program's start to the first page within today's time (1405 ms by the check's baseline; the level-2 run measured 1705 ms). Measure first where the first read spends its time (fp-K10 measured the read step at 270 ms warm, 1.9 s cold on the fixture); repair that cause in the reader. The reader's output on the real fixture stays byte-identical (C:/rust-work/fixtures/20261201T1802Z-fp, as fp-R9 showed with cmp) and every fp_oracle and fp_status test still passes: nothing not known turns into a value to save time.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target",
+ "copy": "C:/rust-work/units/fp-K11",
+ "parent": "F9 (the repair round, fp1-0017; found by fp-K10)",
+ "start_note": "Starts from build once fp-K3 has landed (fp-K3 changed status.rs and convert.rs). No other repair row writes the reader."
+}

@@ -1,0 +1,30 @@
+{
+ "unit": "l2-gate-2",
+ "phase": "B",
+ "level": 2,
+ "kind": "run",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-gate",
+  "l2-fix-glue-page",
+  "l2-fix-planview-lint",
+  "l2-fix-protected-hash"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 3.3,
+ "basis": "hc1-0110: l3-gate-2 (2.5 M) for a level run with one rebuild; limit 1.3 x expected as every row",
+ "calls": 45,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "2.4"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/"
+ ],
+ "tests": [],
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top e3838c4f. Level 2 re-run of only the ids that failed at l2-gate (runs/last-level2.json, L2-GATE-RESULT.md) after l2-fix-glue-page, l2-fix-planview-lint and l2-fix-protected-hash landed (l2-triage-run.md: C-005, C-007, C-046 overlap or fixed; C-006, C-012, C-025 re-run after the glue page). Rebuild the window offline from this copy into C:/rust-work/target-l2-gate-2 (warm copy of target-l2-fix-glue-page), point targets.json at this copy, run `node run.mjs --level 2 --lanes 4 --only <the failing ids>` from inside checks/, SESSION_TOOL_WINDOW=background. l1-gate-3 shares lane 1 through the lane queue at the same time: start your run as soon as the build is done; ids that did not run because lane 1 was never free are run again once it is. Expected still failing (owner items, not repairs): C-033 (frozen tree), C-047 a, FM-05/06/07/27, C-034, C-048/049, the scan reads of l2-triage-scan.md; C-084, C-085 (l2-fix-planview-content). For C-012 log window.innerWidth beside b if the check prints it. No check body, floor or baseline changed (FM-02, r57-0083). Commit L2-GATE-RESULT.md (each id: held or the first error line; what changed against l2-gate) and targets.json in this copy."
+}

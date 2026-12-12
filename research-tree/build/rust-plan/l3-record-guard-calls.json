@@ -1,0 +1,50 @@
+{
+ "unit": "l3-record-guard-calls",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "A-time",
+  "l3-record-guard-paths",
+  "l3-record-guard-shell"
+ ],
+ "expected_M": 3.9,
+ "limit_M": 5.1,
+ "basis": "hc1-0110",
+ "calls": 47,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "3.1"
+ ],
+ "srs_rows": [
+  "R-034",
+  "R-036"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-04",
+  "FM-12",
+  "FM-22",
+  "FM-23",
+  "FM-26",
+  "FM-28",
+  "FM-08"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/calls.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/calls/",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/mod.rs"
+ ],
+ "tests": [
+  "cargo test -p harness-hooks --locked --message-format short hooks::record_guard",
+  "node docs/program/monitor/round9/rust/crates/hooks/oracle/run.mjs record-guard"
+ ],
+ "oracle": "the hook's own test file run against harness-hooks by docs/program/monitor/round9/rust/crates/hooks/oracle/run.mjs record-guard (redirect.mjs turns each start of node <hook>.mjs into harness-hooks record-guard): exit 0, the same pass count as under node; then FM-01.hooks on the recorded payloads (its oracle file is selftest.mjs)",
+ "lane": "Rust L3",
+ "note": "Rule family: git, PowerShell, inline code, questions, and entry (record-guard.mjs lines 801-1095)"
+}

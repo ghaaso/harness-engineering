@@ -1,0 +1,42 @@
+{
+ "unit": "l2-fin-checks",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "l2-fix-protected-hash-2"
+ ],
+ "expected_M": 4.6,
+ "limit_M": 6,
+ "basis": "hc1-0110 for the form (limit 1.3 x expected); the expected figure from the spend measured 2026-12-01 (count-session.mjs): 7.2 M for 12 scan ids, 8.2 M for 4 ids with fixtures, 17.4 M for one program repair with page runs",
+ "calls": 70,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "0.4"
+ ],
+ "fm_rows": [
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/fm.mjs",
+  "docs/program/monitor/round9/migration/checks/fm-more.mjs",
+  "docs/program/monitor/round9/migration/checks/misc.mjs",
+  "docs/program/monitor/round9/migration/checks/budgets.json",
+  "docs/program/monitor/round9/migration/checks/baseline.json",
+  "docs/program/monitor/round9/migration/checks/bodies.test.mjs",
+  "docs/program/monitor/round9/migration/checks/floors.test.mjs"
+ ],
+ "tests": [],
+ "covers": [
+  "C-048",
+  "C-049",
+  "FM-26.size",
+  "FM-14.load",
+  "C-041"
+ ],
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top 47fc0cb4 for the finishing round the owner allowed (r58-0055). Check-side leftovers (r58-0055). (1) C-048/049 need Windows Sandbox, which needs admin rights and a reboot; the owner prefers another route with the same result. CHECKS.md F-10 already names a fallback on the same PC (a second user account; that needs admin and a password, which no session may type). Build the fallback that proves the same without either: when WindowsSandbox.exe is absent, run in a clean environment: a fresh empty profile (USERPROFILE, APPDATA, LOCALAPPDATA, TEMP in a new empty folder), PATH holding only the Windows system folders (so no node, no python), the installer run by one command into a fresh folder, the program started by one command, its window found within C-043's floor; C-049's sample project (two hooks, two made-up transcripts, one hook log) shown with two sessions and two hooks; and, for what a clean machine would lack, every DLL the installed programs import is one a clean Windows 11 ships (read the import tables; no VC runtime or other redistributable). The value line says 'clean environment, not a clean machine' so the difference stays visible; with Sandbox present the Sandbox route runs as before. (2) FM-26.size appends a size entry to budgets.json, a protected file, during a run (fm-more.mjs ~161), so a later FM-02.hash sees it changed: write run output under work/, never into a protected file. (3) FM-14.load: 'no baseline: C-041 has no value in baseline.json': find why the baseline step never wrote it and make it (the baseline is today's tool measured, as run.mjs --baseline does). (4) C-041: the first of five timed runs never finishes, on today's tool too: find why (a cold start, a port, a wait) and repair the check so it times what its rule says. Nothing to build: targets.json points at C:/rust-work/target-l2-fix-layout and hookBin C:/rust-work/target-l3-gate-3; do not rebuild them. Not drive.mjs, page.mjs, behaviour.mjs, cases.mjs, run.mjs (held by l2-fin-live-driver). Common rules and the owner's words: research-tree/build/briefs/RUST-FINISH.md (r58-0055)."
+}

@@ -1,0 +1,45 @@
+{
+ "unit": "l2-fix-planview-lint",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-gate"
+ ],
+ "expected_M": 0.8,
+ "limit_M": 1.04,
+ "basis": "hc1-0110: l2-skel-fix 0.35 M and l2-logic-jump 0.85 M, lint repairs of the same size (as l1-fix-base-lint, 0.9 M for three files); here two places in two files plus the picture crate's plan-view tests; limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 20,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1",
+  "2.4"
+ ],
+ "srs_rows": [],
+ "fm_rows": [
+  "FM-04",
+  "FM-base"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/planview/draw.rs",
+  "docs/program/monitor/round9/rust/glue/tests/planview.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && rustfmt --check --edition 2024 glue/tests/planview.rs crates/picture/src/planview/draw.rs",
+  "cargo test -p picture --locked --message-format short planview",
+  "cargo test -p glue --locked --test planview --no-run",
+  "cargo clippy -p picture -p glue --all-targets --locked -- -D warnings"
+ ],
+ "covers": [
+  "FM-04.grep (its one match at build's tip)",
+  "FM-base.fmt (the two places in glue/tests/planview.rs; the rest of FM-base.fmt is l1-fix-base-lint's)"
+ ],
+ "oracle": "node run.mjs --level 2 --lanes 4 --only FM-04.grep,FM-base.fmt from checks/: FM-04.grep 0 matches; FM-base.fmt names no file of this row (it holds once l1-fix-base-lint has landed too)",
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by l2-triage-scan (rust-handback/l2-triage-scan.md) from l2-gate's L2-GATE-RESULT.md, diagnosed at build's tip (e43b8827). Causes: (1) FM-04.grep: crates/picture/src/planview/draw.rs:1336 `let lh = (size * 1.3).round();` uses f64::round outside js.rs (the FM-04 rule: ported and new picture code uses the js.rs helpers); write `js::round(size * 1.3)` (draw.rs already imports `crate::layout::js`). size is positive, so the value does not change (f64::round and Math.round differ only at negative halves); the picture crate's plan-view tests must give the same results. (2) FM-base.fmt: rustfmt reformats glue/tests/planview.rs at lines 89 (the `.find(|p| ...)` closure) and 97 (the `.map(|c| if matches!(...))` closure); run rustfmt on that file only. pv-view-4 wrote both files and has landed; nothing else in either file. Do not touch jump.rs, logic/mod.rs, server/src/settings.rs (l1-fix-base-lint), app/src-tauri/src/main.rs (l1-fix-window-net-2) or build.rs, front/ (l2-fix-glue-page). Leave planview.rs's Command::new(\"node\") (line 241) as it is: it is the test's JavaScript oracle (FM-01) and its FM-09 reading is for the top (l2-triage-scan.md); deleting or skipping that test would lower FM-02.count. No check body, floor, baseline or allow list changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file."
+}

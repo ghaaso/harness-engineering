@@ -1,0 +1,49 @@
+{
+ "unit": "fp-R7",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-R6b"
+ ],
+ "expected_M": 2.0,
+ "limit_M": 2.6,
+ "basis": "r57-0173 (measured builder units of the Rust move), a small share: one dropped case in snapshot.rs and formatting",
+ "calls": 30,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "8.1"
+ ],
+ "srs_rows": [
+  "R-090"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-01",
+  "FM-02",
+  "FM-03",
+  "FM-06"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/reader/src/snapshot.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/app_records.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/status.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_app_records.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_status.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_status_changes.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_oracle.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked",
+  "cd docs/program/monitor/round9/rust && cargo fmt -p reader --check"
+ ],
+ "oracle": "The reader half of C-090 (as fp-R6b ran it) finds no lie: the planted session H4, which has no dated record, is in the reader's output with its status not known, never dropped and never given a value; a test in fp_oracle.rs names it. app_records.rs, status.rs and the three status tests change by formatting only (cargo fmt), shown by a diff with whitespace ignored. Made to fail once (FM-01.breakit).",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target",
+ "copy": "C:/rust-work/units/fp-R7",
+ "parent": "F2 (found by fp-R6b)"
+}

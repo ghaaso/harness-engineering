@@ -1,0 +1,6 @@
+# ts-S13 hand-back: screen 08 find
+
+Done: `logic/find.rs` (closeness: same 1, starts-with 0.8, one or two letters wrong 0.6; weights title 3, his first message 2, a brief or unknown starter 1.5, last report 1; a hit needs two typed words, one if one), `screens/find.rs` (five closest, why each matched, scope, what was not searched, a plain line when nothing matches), `screen-find.js` (box, arrows, Enter, Esc, `/`), find in BUILT. Ties keep the data's order (the contract has no last-record time). Fields read are the contract's `find` texts; none missing.
+Tests: new ones in `tests/screen_find.rs`, `logic/find.rs`, `screen-find.test.mjs` (the old "find is not built" assertion changed). picture and glue suites, the three node tests, fmt, clippy pass. Commit 0a4a18f7 on u/ts-S13; ready file written, landing pending when written.
+Not done: `logic/jump.rs` left as is (hooks and files still jump there; the old box stays on its button, `/` now opens Find); `screens.js` router also lets a new query replace the Find entry (beyond the BUILT line; index.html untouched). The 'five hits of 08' were not run on the real fixture, only planted and synthetic data.
+Refusals: none. Owner set-up: none. Tokens: about 3.3 M.

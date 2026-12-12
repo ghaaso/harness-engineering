@@ -1,0 +1,28 @@
+{
+ "unit": "l1-gate-3",
+ "phase": "B",
+ "level": 1,
+ "kind": "run",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l1-fix-repo-root",
+  "l2-fix-glue-page"
+ ],
+ "expected_M": 5,
+ "limit_M": 6.5,
+ "basis": "hc1-0110: l1-gate's row (4.4 M) plus about 0.6 M for the rebuild of the program; limit 1.3 x expected as every row",
+ "calls": 75,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "1.6"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/"
+ ],
+ "tests": [],
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by top e3838c4f. Level 1 full gate (PLAN row 1.6) after l1-fix-repo-root, l1-fix-base-lint, l1-fix-window-net-2 and l2-fix-glue-page landed. Rebuild the three programs offline from this copy into C:/rust-work/target-l1-gate-3 (warm copy of target-l1-gate-2), point targets.json at this copy, run `node run.mjs --level 1 --lanes 4` from inside checks/. With the build as target every check runs on lane 1 (run.mjs laneRefusal), so lanes 2 to 4 take nothing; l2-gate-2 runs a short re-run on lane 1 at the same time through the same lane queue: ids that come back did not run or lane 1 was never free are run again once lane 1 is free. No check body, floor or baseline changed (FM-02, r57-0083). Commit L1-GATE-RESULT.md (exit code, every failed or cannot check with its line, checks that did not run, the clock) and targets.json in this copy."
+}

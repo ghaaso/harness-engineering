@@ -1,0 +1,50 @@
+{
+ "unit": "fp-K3",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 3,
+ "limit_M": 4.5,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 40,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "9.0"
+ ],
+ "srs_rows": [
+  "R-092",
+  "R-090",
+  "R-027",
+  "R-041"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-01",
+  "FM-04"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/reader/src/status.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/convert.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_status.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_status_changes.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader --locked --all-targets"
+ ],
+ "oracle": "Cause (status.rs status_at): `past = at_ms < read_ms` where read_ms is the newest dated record of any session. On live data sessions write records during the 4 to 8 s read, so the read's own time counts as past and every status that rests on the app's summary becomes \"not known: no record by then\" (at_ms = the read's time) on some reads and not others (B3: 10 to 15 of 19 flip; waits 1 to 5). Repair at the cause: the status at the read is computed as the latest state (never past); a time is past only when it is before the time the read was made, never by comparing with other sessions' records; changes() uses the same rule. Test: the fixture plus one record dated 5 s after `now` in another session leaves every status equal to the fixture's (fails on build); two reads of the same files give the same words; History at a past minute keeps not known where no record is dated by then (fp_status_changes as before).",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target",
+ "copy": "C:/rust-work/units/fp-K3",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "his point 10 (a status the next read withdraws), point 6; B3"
+}

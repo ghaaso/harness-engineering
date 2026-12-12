@@ -1,0 +1,46 @@
+{
+ "unit": "fp-P6",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "fp-B3"
+ ],
+ "expected_M": 3.0,
+ "limit_M": 3.9,
+ "basis": "r57-0173 (measured builder units of the Rust move), a share: two layout faults found by fp-B7's property checks",
+ "calls": 40,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "8.2"
+ ],
+ "srs_rows": [
+  "R-007",
+  "R-022",
+  "R-090"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tree/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/lines.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/cards.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --tests",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib"
+ ],
+ "oracle": "fp-B7's property checks NameWhole, FiveWords (layout_cards), FewerLines (layout_lines) and layout_whole pass with every other picture test: first-page pills show the whole name and a status word, or a card is drawn where a pill cannot; the line counts of Hooks and One session meet R-007. Works in a copy that merges u/fp-B7 (which carries fp-P2 to fp-P4); its landing carries all of them into build.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-fix-layout",
+ "copy": "C:/rust-work/units/fp-P6",
+ "parent": "F3 (found by fp-B7)"
+}

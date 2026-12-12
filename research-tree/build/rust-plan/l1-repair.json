@@ -1,0 +1,28 @@
+{
+ "unit": "l1-repair",
+ "phase": "B",
+ "level": 1,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l1-gate"
+ ],
+ "expected_M": 2.0,
+ "limit_M": 2.6,
+ "basis": "hc1-0110: the four repairs of this run (0.5 to 0.6 M each) x about 3.5 for a diagnosis across server and checks; limit 1.3 x expected as every row",
+ "calls": 50,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "0.4"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/drive.mjs",
+  "docs/program/monitor/round9/migration/checks/targets.json"
+ ],
+ "tests": [],
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by top c067b694 from l1-gate's hand-back (rust-handback/l1-gate.md, its copy's L1-GATE-RESULT.md): (1) feed() in checks/drive.mjs crashed the whole level run with undici's assert(!this.paused) while reading /live, so every check after C-029 never ran; (2) C-027, C-029 (and in R0 against today's tool C-027, C-041, C-044): 'the live page showed no data in 90 s', on today's tool too, so likely the driver or fixture, not the build; (3) C-024: targets.json build.logFile is null, the check's input is empty. Fix the cause, change no check body (FM-02); a check's floor or baseline is not changed (his approve:, r57-0083). Done when `node run.mjs --level 1 --only C-024,C-027,C-029,C-041,C-044` runs to the end without a crash and each gives a real PASS or FAIL, with the evidence in the hand-back."
+}

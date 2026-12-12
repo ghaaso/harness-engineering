@@ -1,0 +1,51 @@
+{
+ "unit": "l2-fix-glue-page",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l2-gate"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 3.3,
+ "basis": "hc1-0110: l1-fix-quiet-window (one build.rs or main.rs cause plus an offline window rebuild) at about 2 M; limit 1.3 x expected as every row",
+ "calls": 60,
+ "skills": [
+  "N",
+  "P",
+  "R"
+ ],
+ "plan_rows": [
+  "2.3"
+ ],
+ "srs_rows": [],
+ "fm_rows": [
+  "FM-15",
+  "FM-20",
+  "FM-29",
+  "FM-30",
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/app/src-tauri/build.rs",
+  "docs/program/monitor/round9/rust/app/src-tauri/front/wasm/",
+  "docs/program/monitor/round9/rust/app/src-tauri/front/index.html",
+  "docs/program/monitor/round9/rust/app/src-tauri/tauri.conf.json"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && CARGO_TARGET_DIR=C:/rust-work/target-l2-fix-glue-page cargo build --release -p session-tool --locked --offline"
+ ],
+ "covers": [
+  "C-081..C-086 (no window.__tool.plan)",
+  "FM-15.calls",
+  "FM-20.ready",
+  "FM-29.grow",
+  "FM-30.errors",
+  "likely C-013, C-042, C-043 (page did not answer or did not change)"
+ ],
+ "oracle": "targets.json in this copy pointed at this copy's rebuilt exe and front; node run.mjs --level 2 --lanes 4 --only C-081,C-082,C-083,C-084,C-085,C-086,FM-15.calls,FM-20.ready,FM-29.grow,FM-30.errors,C-013,C-042,C-043 from checks/: the first ten hold; for the last three say hold or the first error line; git diff of front/index.html against build is empty after the build",
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top 9f24adc9 from l2-gate's L2-GATE-RESULT.md (findings 1 and 2). Cause, structural: build.rs rewrites front/index.html from round9/tool/index.html whenever the tool page is in the tree, so every window build replaces l2-glue-2's glue page (the committed front/index.html, which loads /wasm/glue.js and the plan view) with the plain tool page; and front/wasm holds picture.js and picture_bg.wasm but not glue.js or planview.js (the server serves them from glue/js/ by include_bytes in crates/server/src/app.rs). Fix the build so the committed glue page is the page the window serves and no build ever rewrites a tracked file (read it, never write it; if a repository path must be put in, do it at serve time or into OUT_DIR), and so front/wasm gets glue.js and planview.js from glue/js/ at build (one source, never a hand copy that can drift). l1-fix-window-net-2 holds main.rs at the same time: do not touch main.rs; if the fix needs main.rs, stop and report. Its copy shows front/index.html modified by its own build: after this lands, any later landing that changes front/index.html is a fault. No check body, floor or baseline changed (FM-02). Every start of session-tool.exe sets SESSION_TOOL_WINDOW=background."
+}

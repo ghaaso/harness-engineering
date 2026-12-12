@@ -1,0 +1,39 @@
+{
+ "unit": "l1-fix-relay",
+ "phase": "B",
+ "level": 1,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l1-gate-2"
+ ],
+ "expected_M": 2.6,
+ "limit_M": 3.4,
+ "basis": "hc1-0110: one script and its test, as l3-loop-rule (2.56 M) and l3-count-gate (2.63 M); limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 40,
+ "skills": [
+  "M",
+  "P",
+  "W"
+ ],
+ "plan_rows": [
+  "1.5"
+ ],
+ "fm_rows": [],
+ "files": [
+  "docs/program/monitor/round9/rust/plugin/hooks/relay.mjs",
+  "docs/program/monitor/round9/rust/plugin-test/relay.test.mjs",
+  "docs/program/monitor/round9/rust/crates/server/src/answer.rs"
+ ],
+ "tests": [
+  "node --test docs/program/monitor/round9/rust/plugin-test/relay.test.mjs",
+  "cargo test -p server --locked"
+ ],
+ "covers": [
+  "C-047 (part a, three of four findings)"
+ ],
+ "oracle": "node run.mjs --level 1 --only C-047 from checks/: no hit for \"inside\", no call of $.clock.now or $.ui.log. C-047 passes only with the owner's approve: on $.session.id (l1-triage.md); without it the check still fails on that call alone.",
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by l1-triage (rust-handback/l1-triage.md) from l1-gate-2's L1-GATE-RESULT.md. C-047 a: the relay mod (owner: r57-0086) may call only $.clock.every, $.clock.after, $.http.fetch, $.prompt.submit and $.turn.abort. It calls $.clock.now (timings in its report to /relay/report), $.ui.log (two notices) and $.session.id (to ask /relay?session=<id>), and its comment on line 16 holds the word inside, an identifier of today's logic. Remove the word, the timings (answer.rs takes the report without them) and the log calls. Leave $.session.id in place: the relay cannot ask for its own session's items without it; that needs his approve:, not a workaround. The gate's copy (7a802a1d) predates l2-glue and l2-glue-2: build's tip (ad96332b) now draws the page through the Wasm glue. Diagnose and test at build's tip, not on the gate's copy. No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file. Skills P and W added 2026-12-01 by top 29ad3aa8: PLAN.md step 1.5 names P, W (the migration gate refused the start without W)."
+}

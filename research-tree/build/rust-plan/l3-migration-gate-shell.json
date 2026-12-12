@@ -1,0 +1,45 @@
+{
+ "unit": "l3-migration-gate-shell",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "A-time"
+ ],
+ "expected_M": 3.2,
+ "limit_M": 4.2,
+ "basis": "hc1-0110",
+ "calls": 38,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "3.1"
+ ],
+ "srs_rows": [
+  "R-034",
+  "R-036"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-04",
+  "FM-12",
+  "FM-22",
+  "FM-23",
+  "FM-26",
+  "FM-28"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/migration_gate/shell.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/migration_gate/shell/"
+ ],
+ "tests": [
+  "cargo test -p harness-hooks --locked --message-format short hooks::migration_gate::shell"
+ ],
+ "oracle": "unit tests in the module whose expected values come from the JavaScript function run on the same inputs (never from the Rust); the hook's whole test file (oracle/run.mjs migration-gate) is the oracle of the unit that writes entry",
+ "lane": "Rust L3",
+ "note": "Rule family: shell writes, FM-05, git, the floor gate (migration-gate.mjs lines 210-309, 399-500)"
+}

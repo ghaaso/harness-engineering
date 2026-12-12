@@ -1,0 +1,52 @@
+{
+ "unit": "fp-N1",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 12,
+ "limit_M": 18,
+ "basis": "r57-0173 (measured builder units of the Rust move); this build: fp-M1 10.7 M (a live trace through reader and picture, limit 18 M), fp-M7 12.4 M with its finishes",
+ "calls": 90,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "2.9"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-028",
+  "R-090",
+  "R-092",
+  "R-009"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-04",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/glue/src/lib.rs",
+  "docs/program/monitor/round9/rust/glue/tests/ (a new test file)",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/ (boxes.rs, cards.rs, group.rs, lines.rs, wall.rs, mod.rs; not tree/mod.rs)",
+  "docs/program/monitor/round9/rust/crates/picture/tests/ (a new test file)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked"
+ ],
+ "oracle": "Live facts (rust-handback/fp-N0.md, a full read, counts unchanged 15 s to 300 s): the data holds 48 sessions: quiet 9, waits for you 13, finished 24, abandoned 2; 44 with a recorded starter, 4 without; roots he started: 55c372a1 \"ML model setup and pipeline handoff\" (15 descend), f0150aac \"Harness engineering remaining work\" (19), 34bdbece (1), 3565f29e \"Postiz repo and chat\" (1); two chains end at starters not in the data (e3838c4f with 5, 42b26166 with 7). The page (fp-N0 shots/first-page-1870x1050.png) draws 6 top boxes RMTA, RMT2, STL1, MBT5, PRAC, FPOM, each with a solid line from him, though RMTA and FPOM were started by sessions (fp-K1 oracle: RMTA carries no line from him); the header says \"nothing waits for you\"; no box says \"waits for you\" or \"waits inside\"; no dashed line back to him (R-001). Find at the cause which sessions are top boxes at Now and why the 13 waits never reach the header count, the box word, the dashed line back, or the \"waits inside\" word on a folded box (the approved picture first-page-v3-approved.png shows each). Rule to hold (R-001, R-090, fp-K1): a line from him only for a start recorded as his; a session whose starter is recorded but not on show carries the not-on-show mark (fp-M7 cards.rs); a folded box says \"waits inside\" when a session inside it waits. C-007 and C-094 (the replay: \"0 sessions wait for you\", waiting 0 to 0) are likely the same cause: show it or say they differ. A cause in the reader (crates/reader) is not yours: stop that line and say so. Test: fixtures with the shapes of these facts (a root he started holding a waiting session two levels down; a session started by a session not on show) fail on build (break-it). Before and after screenshots of the first page at 1870 x 1050 and 600 x 900 on his live sessions. Turns green: C-007, C-094; judged at fp-F8d.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-fix-layout",
+ "copy": "C:/rust-work/units/fp-N1",
+ "carries": "which sessions are on show at Now, and the waits (header, box word, dashed line, waits inside); C-007, C-094",
+ "parent": "fp1-0024 (his \"Yes, one more round\" and \"Yes, I approve\", 887 M, 2 Dec evening): which sessions are on show at Now, the waits, and the six checks that fell since the first round"
+}

@@ -1,0 +1,53 @@
+{
+ "unit": "fp-K7",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-K1"
+ ],
+ "expected_M": 4,
+ "limit_M": 6,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 45,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "9.4"
+ ],
+ "srs_rows": [
+  "R-007",
+  "R-006",
+  "R-001",
+  "R-090"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-01",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/lines.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/draw.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_lines",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_say",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets"
+ ],
+ "oracle": "Cause: lines are drawn as bare paths: they carry no ends (the glue guesses them, C-092: \"no line ends on s:T7\"), the dashed \"waits\" line back to him is still drawn although R-007 as changed removes it, and straight segments run through other boxes, so RMTA-TTSF and FPCA-CPFT read as joined by a dashed line (B5, point 10). Repair: a line is drawn only for started (recorded), took over (worked out, dashed), a failure and the picked file's links; no dashed line back to him; no line crosses a box it does not join (route or end); each line in the draw list carries its two ends' keys. Test: on BUILD-AUDIT.md B5's shapes no line crosses a box (0), every line's ends name the boxes it joins; fails on build.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target",
+ "copy": "C:/rust-work/units/fp-K7",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "his point 10 on lines; B5; C-092 (layout half)",
+ "start_note": "Starts on fp-K1 landing (lines run on the layer tree); C:/rust-work/target is fp-K3's, which lands first."
+}

@@ -1,0 +1,146 @@
+<title>Rust Move Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column; verdict, three levels as a built/proven strip, one stacked bar chart, then causes and the plan */
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#1b2230; --muted:#5b6577; --line:#dde1e8;
+  --accent:#2f5bd3; --coord:#d98a1c; --good:#1f8a4c; --bad:#c23b32; --wait:#8a93a3;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161d; --panel:#1a2029; --fg:#e6e9ef; --muted:#a0a9b8; --line:#2c3442;
+  --accent:#7ea0ff; --coord:#f0a945; --good:#4cc283; --bad:#f07068; --wait:#7d8696; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161d; --panel:#1a2029; --fg:#e6e9ef; --muted:#a0a9b8; --line:#2c3442;
+  --accent:#7ea0ff; --coord:#f0a945; --good:#4cc283; --bad:#f07068; --wait:#7d8696; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 56px}
+main{max-width:1000px;margin:0 auto;display:grid;gap:36px}
+h1,h2{font-family:var(--display);font-weight:600;text-wrap:balance;margin:0}
+h1{font-size:2rem;line-height:1.2}
+h2{font-size:1.3rem;margin-bottom:12px}
+p{margin:0;max-width:70ch}
+.muted{color:var(--muted)}
+.verdict{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:8px;padding:20px 24px;display:grid;gap:10px}
+.verdict p.big{font-size:1.2rem;font-weight:500;max-width:none}
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:760px){.levels{grid-template-columns:1fr}}
+.lv{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px;display:grid;gap:10px;align-content:start}
+.lv h3{font-family:var(--display);font-size:1.05rem;margin:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:.8rem;font-weight:600;letter-spacing:.03em;padding:3px 10px;border-radius:999px;border:1.5px solid currentColor}
+.ok{color:var(--good)} .no{color:var(--bad)} .run{color:var(--wait)}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px 20px;display:grid;gap:14px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:.9rem;color:var(--muted)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.row{display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr) 4.5rem;gap:12px;align-items:center}
+@media (max-width:640px){.row{grid-template-columns:minmax(0,1fr) 4rem}.row .bar{grid-column:1 / -1;grid-row:2}}
+.row .lab{font-size:.92rem;min-width:0}
+.row .lab small{display:block;color:var(--muted);font-size:.8rem}
+.bar{display:flex;height:22px;background:var(--bg);border-radius:3px;overflow:hidden}
+.bar span{display:block;height:100%}
+.c{background:var(--coord)} .h{background:var(--accent)}
+.num{font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+.total{border-top:1px solid var(--line);padding-top:12px}
+.causes{display:grid;gap:14px}
+.cause{display:grid;grid-template-columns:2.2rem minmax(0,1fr);gap:12px;align-items:start}
+.cause b.n{font-family:var(--display);font-size:1.3rem;color:var(--accent)}
+.cause h3{margin:0 0 4px;font-size:1.02rem}
+.two{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px;display:grid;gap:6px;align-content:start}
+.card h3{margin:0;font-size:1rem}
+ul{margin:0;padding-left:1.2rem;display:grid;gap:8px;max-width:72ch}
+</style>
+
+<main>
+  <header style="display:grid;gap:8px">
+    <h1>Rust move review</h1>
+    <p class="muted">1 December 2026, about 02:30 your time. Counted from every coordinator's and helper's own record.</p>
+  </header>
+
+  <section class="verdict">
+    <p class="big">The building is nearly done, and that part went fast. Proving it is stuck. Running the build has cost about as much as the building itself.</p>
+    <p>Keep the work. Change how the rest is run: it is now a short chain of check, fix, check, and it needs one coordinator, not a relay of them.</p>
+  </section>
+
+  <section>
+    <h2>Where the three levels stand</h2>
+    <div class="levels">
+      <div class="lv">
+        <h3>Level 1: the program with its own window</h3>
+        <div class="chips"><span class="chip ok">Built</span><span class="chip no">Not proven</span></div>
+        <p>Its final check failed, but it checked a copy of the program six days old, and then the checker itself crashed. The crash is fixed. The check is running again now on a fresh build.</p>
+      </div>
+      <div class="lv">
+        <h3>Level 2: the picture in Rust</h3>
+        <div class="chips"><span class="chip ok">Mostly built</span><span class="chip run">3 pieces left</span></div>
+        <p>All 88 test layouts draw the same as today's picture. The connecting piece is being built now; the plan view's drawing and the last checks follow it.</p>
+      </div>
+      <div class="lv">
+        <h3>Level 3: the hooks in Rust</h3>
+        <div class="chips"><span class="chip ok">Built</span><span class="chip no">Not proven</span></div>
+        <p>Every hook was matched against its JavaScript version on recorded cases. The final check crashed on the same checker fault as level 1 and has not run since.</p>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:12px">So the work is not stuck at level 1. All three levels are built, or nearly. What nobody can say yet is whether any of them passes.</p>
+  </section>
+
+  <section class="chart">
+    <h2 style="margin:0">Where the tokens went: 473 M, planned 264 M</h2>
+    <div class="legend">
+      <span><i class="sw c"></i>Coordinators (directing, re-reading their history)</span>
+      <span><i class="sw h"></i>Helpers (building, checking)</span>
+    </div>
+    <div class="row"><div class="lab">Level 1 alone<small>24 to 30 Nov</small></div>
+      <div class="bar"><span class="c" style="width:46.8%"></span><span class="h" style="width:52.4%"></span></div><div class="num">130 M</div></div>
+    <div class="row"><div class="lab">Planning the fast run<small>30 Nov afternoon</small></div>
+      <div class="bar"><span class="c" style="width:10.8%"></span></div><div class="num">14 M</div></div>
+    <div class="row"><div class="lab">Preparation<small>before the first piece</small></div>
+      <div class="bar"><span class="c" style="width:26.9%"></span><span class="h" style="width:39.0%"></span></div><div class="num">86 M</div></div>
+    <div class="row"><div class="lab">Building 45 pieces<small>under 2 hours, 20 at once</small></div>
+      <div class="bar"><span class="c" style="width:14.3%"></span><span class="h" style="width:70.7%"></span></div><div class="num">111 M</div></div>
+    <div class="row"><div class="lab">Checks and repairs<small>2 hours, 5 coordinators</small></div>
+      <div class="bar"><span class="c" style="width:53.6%"></span><span class="h" style="width:46.3%"></span></div><div class="num">131 M</div></div>
+    <p class="total">Coordinators took 200 M of the 473 M, 42 %. These counts include text re-read from cache. On your weekly meter, everything since Monday's reset, your own work included, is 13 % of the week.</p>
+  </section>
+
+  <section>
+    <h2>Why it costs this much</h2>
+    <div class="causes">
+      <div class="cause"><b class="n">1</b><div><h3>Coordinators re-read their whole history on every step</h3>
+        <p>Eleven coordinators so far. Each step re-reads 120 to 240 thousand tokens of history, and a new coordinator took over every 30 to 60 minutes. In the checks-and-repairs phase, directing the work cost more than doing it. Our own earlier measurement named this as the biggest cost; this run cut the helpers' costs, not the coordinators'.</p></div></div>
+      <div class="cause"><b class="n">2</b><div><h3>Our own rules stopped correct work</h3>
+        <p>One rule stopped six builders that were doing nothing wrong. Other rules refused harmless text, a correct "nothing to change" result, and the format of your own approvals. Each refusal cost a repair, a coordinator round, and often a question to you. In the reports I relayed, no rule caught a fault the tests would have missed.</p></div></div>
+      <div class="cause"><b class="n">3</b><div><h3>The final check can't be trusted yet</h3>
+        <p>It crashed partway, it tested an old build, its record of today's tool is missing 3 of 13 measures, and a failed check still counted as done. Two runs of it have not given you one clear pass or fail.</p></div></div>
+      <div class="cause"><b class="n">4</b><div><h3>Builders ran 2 to 4 times their budgets</h3>
+        <p>The budgets were set from earlier jobs that were smaller than these. This matters less than the first three causes.</p></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>On time</h2>
+    <p>The plan said about two hours. Planning and preparation took about 4 hours 40 minutes before the first piece was built. The building took under two hours, as designed. Checks and repairs have run two hours since then, and no level has passed yet.</p>
+  </section>
+
+  <section>
+    <h2>Right track?</h2>
+    <div class="two">
+      <div class="card"><h3 class="ok">The product: yes</h3><p>Rust was chosen on a fair comparison. Nearly everything is built, and the parts already compared with today's tool match it. Throwing it away now would waste the most.</p></div>
+      <div class="card"><h3 class="ok">Building in parallel: yes</h3><p>45 pieces were built and merged in under two hours, 20 at a time. That part did what it was designed to do.</p></div>
+      <div class="card"><h3 class="no">Everything around the building: no</h3><p>The relay of coordinators, rules that refuse correct work, and a checker that can't be trusted. Together they cost as much as the building, and they are why the work is slow now.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>How the rest should run</h2>
+    <ul>
+      <li><b>One coordinator, one helper at a time.</b> What's left is a chain: fresh build, check, fix, check. That can't be done in parallel, so a tree of coordinators adds cost and saves no time.</li>
+      <li><b>Make the checker trustworthy first.</b> Build fresh (running now). A failed check must no longer count as done. Then run the three levels' checks one after another.</li>
+      <li><b>No new rules during the run.</b> Fix the three rules that refuse harmless text, or set them to warn only. That needs your approval.</li>
+      <li><b>Expected cost to finish:</b> about 80 M counted tokens, roughly 3 % of your week. This is my estimate, not a measurement.</li>
+    </ul>
+  </section>
+</main>

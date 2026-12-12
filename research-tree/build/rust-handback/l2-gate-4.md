@@ -1,0 +1,3 @@
+# l2-gate-4 hand-back
+Exit 1: 74 of 99 automatic checks hold (25 fail), 5 person checks pending. Commit 6ce6746d in the copy (L2-GATE-RESULT.md, targets.json, runs). Rebuilt offline into target-l2-fix-layout, installed into install-test-l2-fix-layout. The first start waited 40 min for lane 1 behind l1-gate-4 and ran nothing; the second start is the result.
+Against l2-gate-3: newly holding C-010, C-012, C-017, C-018, C-041. Newly failing: FM-02.hash ("1 protected files changed (docs/program/monitor/round9/rust/.cargo/config.toml)", l2-fix-layout's change, needs an owner record). C-047 c now holds; a ("relay.mjs calls $.session.id") and e fail. C-021, C-027 (1071 px) still fail. Expected owner items fail as listed. Unstaged: budgets.json, shots/2 pngs. No hook refusals.

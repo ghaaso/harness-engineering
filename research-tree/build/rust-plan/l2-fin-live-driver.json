@@ -1,0 +1,46 @@
+{
+ "unit": "l2-fin-live-driver",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "l2-fix-protected-hash-2"
+ ],
+ "expected_M": 4.6,
+ "limit_M": 6,
+ "basis": "hc1-0110 for the form (limit 1.3 x expected); the expected figure from the spend measured 2026-12-01 (count-session.mjs): 7.2 M for 12 scan ids, 8.2 M for 4 ids with fixtures, 17.4 M for one program repair with page runs",
+ "calls": 70,
+ "skills": [
+  "R",
+  "P",
+  "S",
+  "M"
+ ],
+ "plan_rows": [
+  "1.4",
+  "1.2"
+ ],
+ "fm_rows": [
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/server/src/",
+  "docs/program/monitor/round9/rust/app/src-tauri/src/",
+  "docs/program/monitor/round9/migration/checks/drive.mjs",
+  "docs/program/monitor/round9/migration/checks/page.mjs",
+  "docs/program/monitor/round9/migration/checks/behaviour.mjs",
+  "docs/program/monitor/round9/migration/checks/cases.mjs",
+  "docs/program/monitor/round9/migration/checks/run.mjs",
+  "docs/program/monitor/round9/migration/checks/pages.test.mjs",
+  "docs/program/monitor/round9/migration/checks/run.test.mjs"
+ ],
+ "tests": [],
+ "covers": [
+  "C-042",
+  "C-013",
+  "C-043"
+ ],
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top 47fc0cb4 for the finishing round the owner allowed (r58-0055). Three checks nobody has looked at. C-042: a new helper must show on the picture within 40 s; nothing changed within 60 s. C-013: did not run (no answer to Runtime.evaluate). C-043: did not run (no answer to Page.navigate; its floor is the median of five starts against today's). First find out, for each, whether the program or the check's page driver is at fault: run the id alone on a quiet lane, watch what the window and the driver do, compare with today's tool (--target today). A program fault (the live tail, the refresh, the window not answering) is repaired in crates/server or app/src-tauri/src; a driver fault (a wait, a wrong target, a port) in the driver files of this row (r58-0055 names these three ids). Use C:/rust-work/target-l2-fix-layout's programs as they are for running; only if a program change is needed, build into C:/rust-work/target-pv-view-2 (existing; the first build there is long). Not fm.mjs, fm-more.mjs, misc.mjs, budgets.json, baseline.json (held by l2-fin-checks). Common rules and the owner's words: research-tree/build/briefs/RUST-FINISH.md (r58-0055)."
+}

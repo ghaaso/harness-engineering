@@ -1,0 +1,39 @@
+{
+ "unit": "pv-view-4",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "pv-reader",
+  "pv-view-1",
+  "l2-glue-2"
+ ],
+ "expected_M": 1.2,
+ "limit_M": 1.5,
+ "basis": "hc1-0110; pv-view-3 spent 8.49 M on the larger part; this is one test file and one label",
+ "calls": 30,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [],
+ "fm_rows": [
+  "FM-01",
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/glue/tests/planview.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/planview/draw.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked planview",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib planview::draw"
+ ],
+ "oracle": "glue's planview test 5 of 5 at the tip of u/pv-view-4 (from u/pv-view-3); the band label at the session level no longer overlaps its text (a screenshot beside C:/rust-work/pv3-shots/ in the hand-back); picture tests still 7 of 7; then a ready file lands pv-view-3's work and this together",
+ "note": "Added 2026-12-01 by top 29ad3aa8 from pv-view-3's hand-back (99d92202, no ready file): the glue test is 4 of 5 because it reads crates/reader/oracle/plan/expected.json (no command lines; one file for 5fad4d6f, which continues in e2d4eef2); the two session files read together give 0 differences. Fix the test's data path in the test, never the oracle's expected file, a check body, floor or baseline (FM-02). If the fix needs another file, stop and report it. Needs as pv-view-3 (it continues pv-view-3 unlanded, as pv-view-3 continued pv-view-2); skill N added: PLAN.md step 2.1 names R, N."
+}

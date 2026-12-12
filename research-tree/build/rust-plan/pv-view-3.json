@@ -1,0 +1,32 @@
+{
+ "unit": "pv-view-3",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": ["base", "pv-reader", "pv-view-1", "l2-glue-2"],
+ "expected_M": 3.8,
+ "limit_M": 5.0,
+ "basis": "hc1-0110; pv-view-2 spent 11.02 M on the larger part (draw.rs, planview.rs, planview.js, C-081..086 registered)",
+ "calls": 55,
+ "skills": ["R", "N"],
+ "plan_rows": ["2.1"],
+ "srs_rows": [],
+ "fm_rows": ["FM-01", "FM-15", "FM-17", "FM-30"],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/planview/draw.rs",
+  "docs/program/monitor/round9/rust/glue/src/planview.rs",
+  "docs/program/monitor/round9/rust/glue/js/planview.js",
+  "docs/program/monitor/round9/rust/glue/src/lib.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/plan.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/plan.rs",
+  "docs/program/monitor/round9/rust/crates/server/src/app.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib planview::draw",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked planview",
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked plan"
+ ],
+ "oracle": "the plan view in the page: sessions picked on the picture open the group level; a box click goes one level down with the rest hidden and a breadcrumb back up; the step level is the third picture of the first drawing; C-081 to C-086 pass; real screenshots of the running page set beside C:/planview-poc/v2/shot-*.png in the hand-back",
+ "note": "Added 2026-12-01 by top 068d8da6: finishes pv-view-2 (its hand-back, commit becba46a, not landed: glue 4 of 5, C-084 17 differences in step status and name, C-085 143 differences because the reader keeps command descriptions, not command lines; no `pub mod planview;` in glue lib.rs because that file was l2-glue-2's; no /plan.json route; no screenshots). Its copy starts from u/pv-view-2 with build merged after l2-glue-2 lands. Fix the causes, not the checks: no check body, floor or baseline changed (FM-02)."
+}

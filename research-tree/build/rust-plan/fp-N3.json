@@ -1,0 +1,43 @@
+{
+ "unit": "fp-N3",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 4,
+ "limit_M": 6,
+ "basis": "r57-0173; this build: fp-K11 (the first read measured and repaired in the reader, output byte-identical), fp-K10 1.0 M",
+ "calls": 50,
+ "skills": [
+  "R"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "3.5"
+ ],
+ "srs_rows": [
+  "R-040",
+  "R-044"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-08",
+  "FM-14"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/reader/src/",
+  "docs/program/monitor/round9/rust/crates/reader/tests/ (a new test file)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "C-041 held before the first repair round and fails now: \"to the event: median 9 of (9, 9, 9, 9, 9), today slowest 3 of (3, 3, 3, 2, 3); to the page: median 25 of (22, 25, 24, 25, 25), today slowest 21\" (ms; check page.mjs 526 to 560: 12 hook lines 500 ms apart, append to event read from the server log, append to page by __tool.state().calls). Likely more reader work per read since then (e35b119a join as a chain, f81f33f3 recorded state from its date, 68321a5a files joined, 5df908f5 ended sessions kept), not traced. Measure where the time of one hook line goes (reader, server, glue) on a live read; repair in the reader only, its output byte-identical before and after on his live sessions (diff of /data.json at one instant, or the reader on a frozen copy); a cause outside the reader: stop that line and say so. Run `node run.mjs --level 2 --only C-041` from the checks folder before and after.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-reader",
+ "copy": "C:/rust-work/units/fp-N3",
+ "carries": "C-041",
+ "parent": "fp1-0024 (his \"Yes, one more round\" and \"Yes, I approve\", 887 M, 2 Dec evening): which sessions are on show at Now, the waits, and the six checks that fell since the first round"
+}

@@ -1,0 +1,2 @@
+# fp-N9 hand-back
+Cause: unformatted code in two files (app/src-tauri/src/main.rs, crates/server/src/settings.rs); the other files named in the row were already formatted by fp-N1/N2/N4. Ran `cargo fmt --all` once; `git diff -w --stat` showed 2 files, 18 insertions, 4 deletions, all line joins and breaks. Committed in C:/rust-work/units/fp-N9. `cargo fmt --all --check` exits 0. No build or tests run (the lander runs them). FM-base.fmt turns green. Ready file written. Open: nothing.

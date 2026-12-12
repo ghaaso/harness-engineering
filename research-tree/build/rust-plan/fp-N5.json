@@ -1,0 +1,47 @@
+{
+ "unit": "fp-N5",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 9,
+ "limit_M": 13,
+ "basis": "r57-0173 (measured builder units of the Rust move); this round: fp-N1 15.7 M (top boxes and starter tabs, layout and glue, a live trace), fp-M1 10.7 M; one cause in the wrap and its lines",
+ "calls": 80,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "3.9"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-090"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tree/mod.rs (the wrapped rows under a parent)",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/lines.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/ (a new test file)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked"
+ ],
+ "oracle": "Live facts: rust-handback/fp-F8d.md and its shots C:/rust-work/units/fp-F8d/shots/ (first-page-600x900.png, first-page-1870x1050.png; the Rust page, server with --front and --repo this checkout, after a full read). Top boxes at 20:55: two whose starters are recorded but not on show (RMTA \"orchestrate: Rust move top after e3838c4f\", started by e3838c4f; FPCA \"orchestrate: first page critique and build plan\", started by 42b26166), each with its \"started by ..., not on show\" tab and no line from him; three he started (55c372a1 \"ML model setup and pipeline handoff\", f0150aac \"Harness engineering remaining work\", 3565f29e \"Postiz repo and chat\"). Header \"14 sessions wait for you\"; box words: \"waits for you\" on two boxes, \"waits inside\" (no number) on four. The fault (design gate 21:05, verdict NO, serious 1): at 600 px the wrapped layout puts RMTA and FPCA, whose starters are not on show, in the first row right under him; his trunk runs down between them and its branch line runs under that row with arrows into the second and third rows (his three boxes), so the two not-on-show sessions read as the starters of the boxes below: a start shown that is not recorded (his point 10 in research-tree/build/briefs/TOOL-REVIEW-2026-12-01.md, R-001, R-090). Rule to hold, at every width (600 px and 1870 px both): a line from him ends only at a box whose start is recorded as his, and no line from him runs between, under or along a box it does not end at, so that no box can be read as on that line; boxes with no line from him (starter not on show or not known) stand clear of every line from him (for example in rows after the rows his line reaches, or outside the span of his branch). Find the cause in how the wrap orders boxes into rows and routes the trunk; repair it there, by a structural rule over boxes with and without a line from him, never one if for this case. Keep the approved picture (docs/program/monitor/round9/first-page-poc/first-page-v3-approved.png): him on top, his boxes on his line, the starter tab as fp-N1 made it. Test: fixtures with the shape of these facts (two top boxes with starters not on show and three of his, at max width 600 and at 1870) assert geometrically, for every line from him, that no box it does not end at lies between its segments and their arrow ends or touches them; the test fails on build (break-it). Before and after screenshots of the first page at 600 x 900 and 1870 x 1050 on his live sessions (server --front of your copy and --repo this checkout). A cause outside your files (cards.rs, glue): stop that line and say so.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-fix-layout",
+ "copy": "C:/rust-work/units/fp-N5",
+ "carries": "the branch lines of the wrapped layout (design gate serious 1)",
+ "parent": "fp1-0024 (887 M) and his \"Yes, fix them\" (2 Dec about 21:15): the two serious faults of the 21:05 design gate (coordinator 9704c173)"
+}

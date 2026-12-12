@@ -1,0 +1,46 @@
+{
+ "unit": "l3-record-guard-paths",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "A-time"
+ ],
+ "expected_M": 4,
+ "limit_M": 5.2,
+ "basis": "hc1-0110",
+ "calls": 48,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "3.1"
+ ],
+ "srs_rows": [
+  "R-034",
+  "R-036"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-04",
+  "FM-12",
+  "FM-22",
+  "FM-23",
+  "FM-26",
+  "FM-28",
+  "FM-08"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/protect.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/protect/"
+ ],
+ "tests": [
+  "cargo test -p harness-hooks --locked --message-format short hooks::record_guard::protect"
+ ],
+ "oracle": "unit tests in the module whose expected values come from the JavaScript function run on the same inputs (never from the Rust); the hook's whole test file (oracle/run.mjs record-guard) is the oracle of the unit that writes entry",
+ "lane": "Rust L3",
+ "note": "Rule family: paths and what is protected, file tools (record-guard.mjs lines 58-357); real paths through shared::guard only (FM-22)"
+}

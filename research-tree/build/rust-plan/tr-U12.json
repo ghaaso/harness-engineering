@@ -1,0 +1,26 @@
+{
+ "unit": "tr-U12",
+ "phase": "B",
+ "level": "repair",
+ "kind": "run",
+ "model": "sonnet",
+ "needs": ["tr-U5", "tr-U9", "tr-U11"],
+ "expected_M": 4,
+ "limit_M": 6,
+ "basis": "r57-0173; TOOL-REPAIR-STATE.md units table, U12",
+ "skills": ["R"],
+ "srs_rows": ["R-043", "R-044", "R-058"],
+ "fm_rows": ["FM-10"],
+ "files": [
+  "the Wasm pair (app/src-tauri/front/wasm/picture.js, picture_bg.wasm) rebuilt once and app/src-tauri/picture.stamp renewed; nothing else"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p session-tool --locked --test stamp"
+ ],
+ "oracle": "the stamp test passes on the rebuilt pair; the whole suite (fmt, clippy, test, test --release) passes on the joined head in the unit's copy",
+ "lane": "Rust cargo",
+ "target": "C:/rust-work/target-tr-U5",
+ "copy": "C:/rust-work/units/tr-U12",
+ "parent": "r58-1010 (cap 150 M), r58-1007 (code tests only), r58-1011",
+ "note": "closing run; target folder reused from tr-U5 (cold build avoided), nothing deleted"
+}

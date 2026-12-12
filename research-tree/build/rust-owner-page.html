@@ -1,0 +1,101 @@
+<title>Rust Move Status</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: one column of three level bars, then two short lists; readable at 1870 px, light first */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #1d2430; --muted: #5b6575; --line: #dde2ea;
+  --hold: #2f8f5b; --fail: #c4553d; --wait: #8792a4; --accent: #2b5fae; --amber: #a8701c;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #14181f; --panel: #1c222b; --fg: #e6eaf0; --muted: #9aa5b5; --line: #2c3440;
+  --hold: #4fb37c; --fail: #e0735a; --wait: #4a5566; --accent: #79a6ea; --amber: #9a6a1f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #14181f; --panel: #1c222b; --fg: #e6eaf0; --muted: #9aa5b5; --line: #2c3440;
+  --hold: #4fb37c; --fail: #e0735a; --wait: #4a5566; --accent: #79a6ea; --amber: #9a6a1f; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 17px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 56px; }
+main { max-width: 1100px; margin: 0 auto; display: grid; gap: 28px; }
+h1 { font-size: 1.9rem; font-weight: 600; margin: 0; text-wrap: balance; }
+h2 { font-size: 1.15rem; font-weight: 600; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.lead { font-size: 1.15rem; margin: 6px 0 0; max-width: 70ch; }
+.levels { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; display: grid; gap: 18px; }
+.lvl { display: grid; grid-template-columns: 13rem 1fr 14rem; gap: 16px; align-items: center; }
+.lvl .name { font-weight: 600; }
+.lvl .name small { display: block; font-weight: 400; color: var(--muted); font-size: .9rem; }
+.bar { display: flex; height: 26px; border-radius: 5px; overflow: hidden; background: var(--wait); }
+.bar .h { background: var(--hold); } .bar .f { background: var(--fail); }
+.fig { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: .98rem; }
+.fig b { color: var(--hold); font-weight: 500; }
+.fig s { color: var(--muted); }
+.key { display: flex; gap: 20px; color: var(--muted); font-size: .9rem; flex-wrap: wrap; }
+.key span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+.key span.plain::before { display: none; }
+.tl { display: flex; height: 44px; border-radius: 5px; overflow: hidden; gap: 2px; }
+.tl > div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: .85rem; font-weight: 500; white-space: nowrap; overflow: hidden; min-width: 0; padding: 0 4px; }
+.tl > .idle { color: var(--fg); background: repeating-linear-gradient(135deg, var(--line) 0 6px, transparent 6px 12px); border: 1px solid var(--line); }
+.verdict { border-left: 4px solid var(--accent); padding: 4px 0 4px 16px; max-width: 75ch; }
+ol, ul { margin: 0; padding-left: 1.3rem; display: grid; gap: 10px; max-width: 80ch; }
+li .tag { font-family: var(--mono); font-size: .85rem; color: var(--accent); margin-right: 6px; }
+code { font-family: var(--mono); font-size: .9rem; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; overflow-wrap: anywhere; }
+section { min-width: 0; }
+@media (max-width: 700px) { .lvl { grid-template-columns: 1fr; gap: 6px; } }
+</style>
+<main>
+  <header>
+    <h1>Rust move: where it stands</h1>
+    <p class="lead">The closing round is done. The program is rebuilt and installed, and its window is open on your screen. Every level now holds all but a few checks. No level passes yet: five checks still fail, listed below. Nothing is pushed.</p>
+  </header>
+
+  <section class="levels" aria-label="Results by level">
+    <div class="lvl"><div class="name">The window<small>level 1</small></div>
+      <div class="bar" title="95 hold, 4 fail"><div class="h" style="width:96.0%"></div><div class="f" style="width:4.0%"></div></div>
+      <div class="fig"><b>95</b> of 99 hold <s>89</s></div></div>
+    <div class="lvl"><div class="name">Window and page<small>level 2</small></div>
+      <div class="bar" title="92 hold, 4 fail"><div class="h" style="width:95.8%"></div><div class="f" style="width:4.2%"></div></div>
+      <div class="fig"><b>92</b> of 96 hold <s>84</s></div></div>
+    <div class="lvl"><div class="name">The hooks<small>level 3</small></div>
+      <div class="bar" title="55 hold, 1 fails"><div class="h" style="width:98.2%"></div><div class="f" style="width:1.8%"></div></div>
+      <div class="fig"><b>55</b> of 56 hold <s>48</s></div></div>
+    <div class="key"><span style="--c:var(--hold)">holds</span><span style="--c:var(--fail)">fails</span><span class="plain">Struck-out figures are from before this round. These are full runs of every check. The three checks you dropped are no longer counted, so the totals are a little smaller.</span></div>
+  </section>
+
+  <section>
+    <h2>Is it good enough</h2>
+    <div class="verdict">Close. It runs, it installs, and nearly every check holds. Two of the five failures are speed against today's tool: hook messages show up later, and start-up is a hair slower. The other three are about drawing and were not looked into. Your nine review points and the new first page are separate work and are not in these numbers.</div>
+  </section>
+
+  <section>
+    <h2>What still fails</h2>
+    <ul>
+      <li><b>Hook messages reach the tool later</b> (all three levels): about 0.09 seconds, against at most 0.007 for today's tool. The cause is known and is in the program: it looks at the hook logs only ten times a second. It was not repaired, because this round could repair only the checks.</li>
+      <li><b>Too many arrows move at once</b> in one view (levels 1 and 2): six where four are allowed. It held after its own repair this afternoon but failed in the full run. Not looked into.</li>
+      <li><b>The side-pane check finds no pane that fits</b> (levels 1 and 2). Not looked into.</li>
+      <li><b>Start-up takes 1.44 seconds</b>, against today's slowest 1.43 (level 1).</li>
+      <li><b>One smoothness check</b> fails at level 2. Not looked into.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>What this round did</h2>
+    <ul>
+      <li>The three checks you dropped are shown as accepted and are no longer counted.</li>
+      <li>Six checks that failed because of a fault in the checks themselves now hold. The hook tests run under the current Node version, today's hooks run in the right folder, and the picture check waits long enough for the page to load.</li>
+      <li>Three items missing from the screen and the extra 67 px of page height had one cause: text was measured 10 to 25 % wider than the real font. The page now uses the font's real widths, and those checks hold.</li>
+      <li>Labels no longer sit on a box while it moves.</li>
+      <li>Windows Sandbox is no longer needed: the two clean-machine checks now run another way, and they hold.</li>
+      <li>The page's generated code was rebuilt once (two rebuilds gave identical files), and the list of protected files was renewed.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>For your information</h2>
+    <ul>
+      <li>This closing step used about 26 M of the 30 M you gave. The closing repair piece alone used 16.6 M against its 9.5 M limit. The weekly meter read 31 % when the last piece started.</li>
+      <li>A new reference timing for the hook-message check was measured but not saved. Saving it needs your word.</li>
+      <li>While your window is open, the checks cannot run, because they need the same single window.</li>
+      <li>Nothing is pushed. No level passed, so nothing was added to the move's branch.</li>
+    </ul>
+  </section>
+</main>

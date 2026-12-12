@@ -7,7 +7,7 @@
 
 **Tests:** 16 new Rust tests, 19 new node tests, and the old BUILT line in `screens.test.mjs` updated. The stubs gave only "not known", so every test of a drawn fact fails on the old code. Passing: fmt, clippy `-D warnings`, the picture and glue suites, and the three node suites.
 
-**Commit:** 3d9c64f4 on u/ts-S12. Ready file written.
+**Commit:** 3d9c64f4 on u/ts-S12. Landed (`_landed/ts-S12` exists, no conflict).
 
 **Not done:** the picture's group titles ("A helper was started without the kind of job...") and its "labels it refused" column. The data holds neither, so a group is titled by the hook's name. No page screenshot was taken.
 

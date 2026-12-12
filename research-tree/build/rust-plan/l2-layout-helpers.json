@@ -1,0 +1,49 @@
+{
+ "unit": "l2-layout-helpers",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-layout-lines"
+ ],
+ "expected_M": 2.71,
+ "limit_M": 3.52,
+ "basis": "hc1-0110: 0.83 x PLAN row 2.1 (28 M) x this group's share of draw.js bytes (lines 464-532 without 472-473: 8,162 bytes)",
+ "calls": 40,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [
+  "R-002",
+  "R-008"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-01.picture",
+  "FM-04",
+  "FM-15",
+  "FM-24.wasm"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/helpers.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/mod.rs"
+ ],
+ "tests": [
+  "node docs/program/monitor/round9/rust/crates/picture/oracle/helpers.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_helpers",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_tree",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_hooks",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_lines",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_cards",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_group"
+ ],
+ "oracle": "node docs/program/monitor/round9/rust/crates/picture/oracle/helpers.mjs runs draw.js on the frozen fixture and the 88 layouts of the level-1 layout check (C-020) and writes oracle/expected/helpers.json; tests/layout_helpers.rs runs the Rust layout with the same text measure and compares level 2 with one session: hp:, lab:helpers, lab:parts, p: nodes and r.lines in full; numbers to 1e-6, strings exactly. It fails on the skeleton (empty bodies).",
+ "lane": "Rust L2",
+ "note": "Wiring 2026-12-01 (top 7419dcf6): layout_picture in layout/mod.rs calls tree, wall, lines, cards, draw_wall and group so far (wired by the l2-layout-cards repair). This unit also wires, in draw.js order, the rest of the chain, whose stubs add nothing until their units land: helpers::lay_helpers, lay_parts, draw_helpers (level 2, one session opened; placed where draw.js places that section), files::lay_files and draw_files, tracks::draw_tracks, labels::draw_file_labels (level 3), the result of draw_file_labels into the header sel. One unit wires the chain because each later section reads what the one before it returns and every unit would otherwise insert at the same place (w1-0403). Regression: the five landed layout tests must still pass."
+}

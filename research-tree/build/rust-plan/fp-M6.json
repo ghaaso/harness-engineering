@@ -1,0 +1,47 @@
+{
+ "unit": "fp-M6",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [],
+ "expected_M": 3,
+ "limit_M": 5,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's repair round (fp-K1 to fp-K11 with their finish helpers, n 11: median 13.0, mean 15.5, range 1.0 to 36.0 M); sized by the row's causes and files (one cause in one file is the small end: fp-K10 1.0, fp-K5 7.3)",
+ "calls": 45,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "1.0"
+ ],
+ "srs_rows": [
+  "R-007",
+  "R-090"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/lines.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/layout_lines.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_lines",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_say",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "C-092 \"no line ends on s:T7\". Check fp-page.mjs 66 to 76 (pageLines reads data-from and data-to), 197, 220 to 232. Line ends come from session_key at lines.rs 145 (s:<tag>) while boxes are keyed s:<id> (cards.rs 1005): likely they differ where a session's tag and id differ. Repair: one key for a session everywhere (the box's), every drawn line's ends name boxes on the page; test with a session whose tag differs from its id; break-it on build.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-fix-layout",
+ "copy": "C:/rust-work/units/fp-M6",
+ "parent": "fp1-0023 (his \"Yes, fix them\" and \"Yes, 745 M\", 2 Dec): S1 to S3 and three medium items of the verdict in FIRST-PAGE-BUILD-STATE.md",
+ "carries": "C-092 (medium)",
+ "start_note": "Shares its target folder with fp-M4 (cargo's lock serialises them; both are short).",
+ "checks": "from docs/program/monitor/round9/migration/checks: node run.mjs --level 2 --only C-092 on a port of its own (run by the helper, not by the lander)"
+}

@@ -1,0 +1,44 @@
+{
+ "unit": "l2-fix-wasm-pair",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-fix-glue-page",
+  "l2-fix-planview-content"
+ ],
+ "expected_M": 1,
+ "limit_M": 1.3,
+ "basis": "hc1-0110: l2-fix-planview-lint (0.8 M, two files, crate tests) plus one wasm-bindgen run; limit 1.3 x expected as every row",
+ "calls": 25,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [],
+ "fm_rows": [
+  "FM-02",
+  "FM-26"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/app/src-tauri/front/wasm/picture.js",
+  "docs/program/monitor/round9/rust/app/src-tauri/front/wasm/picture_bg.wasm",
+  "docs/program/monitor/round9/rust/glue/src/lib.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked planview",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p glue --all-targets --locked -- -D warnings"
+ ],
+ "covers": [
+  "front/wasm in step with crates/picture after l2-fix-planview-content",
+  "C-047 e (the name section; the copied doc comment)"
+ ],
+ "oracle": "the Wasm pair regenerated from this copy (wasm32 release, wasm-bindgen --remove-name-section, the same wasm-bindgen version as Cargo.lock) differs from a second regeneration by nothing; node run.mjs --level 2 --only C-047 from checks/ names neither the name section nor \"measure\" (a and the glue.js identifiers are owner items)",
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top e3838c4f. l2-fix-planview-content (rust-handback/l2-fix-planview-content.md) changed crates/picture/src/planview but the committed Wasm pair in front/wasm (picture.js, picture_bg.wasm) was built before it, so the page keeps the old step numbering. l2-triage-run.md: the pair was made without --remove-name-section, and wasm-bindgen copied a doc comment of glue/src/lib.rs (line about 1290, \"...the measured links.\") into picture.js. Regenerate the pair from this copy offline with --remove-name-section; for the comment, fix the cause, not the word: keep doc comments of exported items out of the shipped JS if wasm-bindgen allows it, else reword that comment. Do not touch build.rs, front/index.html, main.rs, glue/js/ or any check body, floor, baseline or allow list (FM-02). The \"schedule\" and \"inside\" hits in glue.js are an owner item (C-047 e against R-030), not this row."
+}

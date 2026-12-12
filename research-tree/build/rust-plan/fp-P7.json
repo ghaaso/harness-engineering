@@ -1,0 +1,47 @@
+{
+ "unit": "fp-P7",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "fp-B8"
+ ],
+ "expected_M": 2.2,
+ "limit_M": 3,
+ "basis": "r57-0173 (measured builder units of the Rust move), a small share: one width fault found by fp-T1's finish",
+ "calls": 35,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "8.6"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-008",
+  "R-022"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tree/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/cards.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --tests",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib"
+ ],
+ "oracle": "glue test every_layout_of_the_88_draws_through_the_glue_and_fits passes (layout 6 was 869.32 px against 816 after fp-P6 made every box a card): at a narrow width a card keeps its whole name and status word by wrapping the name inside the card, never by widening the row past the width (no sideways scroll, N15, I5); NameWhole, FiveWords and every other picture test still pass; no test changed.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-fix-layout",
+ "copy": "C:/rust-work/units/fp-P7",
+ "parent": "F3 (found by fp-T1's finish)",
+ "start_note": "starts from u/fp-T1 merged into its copy (ready, not landed: its own glue test fails on this fault); its landing carries fp-T1 (coordinator 7205b3b3 01:30)"
+}

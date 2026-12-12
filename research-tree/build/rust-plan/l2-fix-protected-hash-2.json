@@ -1,0 +1,39 @@
+{
+ "unit": "l2-fix-protected-hash-2",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "l2-fix-fm-scans",
+  "l2-fix-picture-ref",
+  "l2-fix-misc-checks"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 3.3,
+ "basis": "hc1-0110: l2-fix-protected-hash spent 0.94 M; three --only runs without a rebuild about 0.5 M each (l1-recheck); limit 1.3 x expected as every row",
+ "calls": 45,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "0.4",
+  "2.4"
+ ],
+ "fm_rows": [
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/protected.sha256",
+  "docs/program/monitor/round9/migration/checks/targets.json",
+  "docs/program/monitor/round9/migration/checks/GATE-5-ONLY-RESULT.md"
+ ],
+ "tests": [],
+ "covers": [
+  "FM-02.hash",
+  "the changed ids of r58-0054 at levels 1 to 3"
+ ],
+ "oracle": "node run.mjs --level 2 --only FM-02.hash from checks/ at build's tip: '0 protected files changed'; each line's hash equals the one certutil -hashfile <file> SHA256 prints for the same file (an independent second hash, not the check's own code)",
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top 47fc0cb4 (owner items o and r58-0054). Part 1, at build's tip (l2-fix-fm-scans, l2-fix-picture-ref, l2-fix-misc-checks landed): renew checks/protected.sha256 by the same format and file list as l2-fix-protected-hash.json's note (read it), including checks/allow-list.txt (new) and rust/.cargo/config.toml (its --remap-path-prefix change, C-047 c, approved by the owner as item o). Before hashing, verify the floors are not weakened exactly as that note says (lint table L, profiles, toolchain 1.100.0); the check-body changes since 544bf657 are the three units' approved ones (their hand-backs in research-tree/build/rust-handback/); if anything else changed a listed file, stop and report. Part 2, on a quiet machine (no other run.mjs, cargo or session-tool.exe): set targets.json as build's (target-l2-fix-layout, install-test-l2-fix-layout, hookBin C:/rust-work/target-l3-gate-3) plus build.measureCmd taking --repo \"{repo}\" --home \"{home}\" (l2-fix-misc-checks' hand-back); if hookBin is older than crates/hooks' last change, rebuild into target-l3-gate-3 (no new folder). Then, SESSION_TOOL_WINDOW=background, from checks/: --level 1 --only C-047,FM-02.hash; --level 2 --only FM-01.picture,FM-01.breakit,FM-02.hash,FM-02.allow,FM-03.grep,FM-05.refuse,FM-06.loop,FM-07.class,FM-27.count,FM-09.grep,FM-09.nonode,FM-16.allow,FM-20.csp,FM-25.grep,FM-26.size,C-033,C-034,C-047; --level 3 --only FM-01.hooks,FM-02.hash,FM-02.allow,FM-03.grep,FM-05.refuse,FM-06.loop,FM-07.class,FM-27.count,FM-09.grep,FM-16.allow,FM-25.grep,FM-26.size,FM-26.tree,C-033,C-047 (an id a level does not have is skipped; say which). Write GATE-5-ONLY-RESULT.md: each id per level, held or its first error line, and against the last full run. Expected still failing (listed, not repaired, rule 8): FM-06.loop (a real event in the main log), FM-09.grep (the hook starts the JS checks), FM-27.count (no firstCleanBuildMs), FM-01.picture through C-004, C-047 e at level 2. Commit protected.sha256, targets.json and the result. No check body, floor or baseline changed (FM-02)."
+}

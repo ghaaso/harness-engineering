@@ -1,0 +1,43 @@
+{
+ "unit": "l1-fix-regress",
+ "phase": "B",
+ "level": 1,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l1-gate-3"
+ ],
+ "expected_M": 3,
+ "limit_M": 3.9,
+ "basis": "hc1-0110: l2-fix-glue-page (2.5 M, one structural cause and an offline window rebuild) plus the triage of nine ids; limit 1.3 x expected as every row",
+ "calls": 60,
+ "skills": [
+  "R",
+  "N",
+  "S"
+ ],
+ "plan_rows": [
+  "1.4"
+ ],
+ "srs_rows": [],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-22"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/glue/",
+  "docs/program/monitor/round9/rust/app/src-tauri/",
+  "docs/program/monitor/round9/rust/crates/picture/src/",
+  "docs/program/monitor/round9/rust/crates/reader/src/measure.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p glue --all-targets --locked -- -D warnings"
+ ],
+ "oracle": "cd docs/program/monitor/round9/migration/checks && node run.mjs --level 1 --lanes 4 --only C-010,C-012,C-017,C-018,C-021,C-025,C-027,C-029,FM-22.grep  (targets.json pointed at this copy`s build in a working change not committed): every id holds",
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by top 1e12e9ae. Regressions: these level 1 ids held at l1-gate-2 and fail at l1-gate-3 (copy at 978f7436; its L1-GATE-RESULT.md, landed in build, has each first error line): C-010 (a failure pane without its what-it-failed-on, time or session text), C-012 (b: 0, wanted 1), C-017 (states differ from the baseline: build opens level 3 with BR1 where the baseline is level 1, nothing open), C-018 (state().links gives no counts for the picked file), C-021 (3 things of today not on show), C-025 (6 arrows in the air, cap 4; fails at level 2 too), C-027 (page height 1071 px, baseline 1004), FM-22.grep (2 matches: crates/picture/src/planview/draw.rs:1194, crates/reader/src/measure.rs:723); C-029 (largest move 620 px, was 106.6 at l1-gate-2) also worse. Landed between l1-gate-2 and l1-gate-3: l2-fix-glue-page (the window now serves the plan view; glue.js, planview.js, glue lib.rs), l2-fix-planview-lint, l2-fix-protected-hash, l1-fix-repo-root, l1-fix-window-net-2; since then l2-fix-planview-content and l2-fix-wasm-pair (build 93bc0461). Find the common structural cause (most likely the glue page`s change to what the level 1 page shows and how it starts) and repair it there, never one id at a time. Rebuild the window offline into C:/rust-work/target-l1-fix-regress (warm copy of target-l1-gate-3); regenerate the Wasm pair only if picture changes (as l2-fix-wasm-pair: --remove-name-section, wasm-bindgen 0.2.130). No check body, floor or baseline changed (FM-02, r57-0083)."
+}

@@ -1,0 +1,552 @@
+<title>Review Ideas Compared</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one change moves left to right through five stations; each idea is a chip under its station,
+   its standing shown by shape and colour; one detail panel beside the flow; the plan and the figures follow. */
+:root{
+  --paper:#f3f5f9; --surface:#ffffff; --ink:#17202e; --ink-2:#4a576a; --line:#d2d8e2;
+  --accent:#1d4ed8;
+  --ahead:#0b7558; --level:#55647a; --behind:#bf3f0a; --open:#6a3bd2; --skip:#7f8a9c;
+  --font:"IBM Plex Sans",system-ui,"Segoe UI",Roboto,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0f141c; --surface:#171e29; --ink:#e7ecf3; --ink-2:#a0adbf; --line:#2c3748;
+    --accent:#86a8ff;
+    --ahead:#45c9a2; --level:#a3b3c8; --behind:#ff8f55; --open:#b79aff; --skip:#7c899c;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0f141c; --surface:#171e29; --ink:#e7ecf3; --ink-2:#a0adbf; --line:#2c3748;
+  --accent:#86a8ff;
+  --ahead:#45c9a2; --level:#a3b3c8; --behind:#ff8f55; --open:#b79aff; --skip:#7c899c;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:400 15.5px/1.5 var(--font)}
+.wrap{max-width:1740px;margin:0 auto;padding-block:28px 64px;
+  padding-left:max(clamp(16px,3vw,44px),env(safe-area-inset-left,0px));
+  padding-right:max(clamp(16px,3vw,44px),env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:44px}
+h1,h2,h3,p,dl,dd,ul{margin:0}
+h1{font:600 31px/1.15 var(--font);text-wrap:balance}
+h2{font:600 21px/1.2 var(--font)}
+h3{font:600 16px/1.25 var(--font)}
+.eyebrow{font:500 12.5px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.top{display:flex;flex-direction:column;gap:14px}
+.verdict{display:flex;flex-direction:column;gap:10px;max-width:92ch;font-size:17px;line-height:1.5}
+.verdict strong{font-weight:600}
+.hint{color:var(--ink-2);font-size:14.5px}
+.sec{display:flex;flex-direction:column;gap:16px}
+.sechead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+
+/* standing marks: shape as well as colour */
+.mark{flex:none;display:inline-block;width:11px;height:11px;border-radius:50%}
+.mark.ahead{background:var(--ahead)}
+.mark.level{border:2px solid var(--level)}
+.mark.behind{background:var(--behind);border-radius:2px;transform:rotate(45deg)}
+.mark.open{border:2px solid var(--open);border-radius:2px}
+.mark.skip{height:3px;border-radius:2px;background:var(--skip)}
+
+.legend{display:flex;flex-wrap:wrap;gap:8px}
+.leg{display:inline-flex;align-items:center;gap:9px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;
+  background:var(--surface);color:var(--ink);font:500 14px/1.2 var(--font);cursor:pointer}
+.leg .n{font:500 13.5px/1 var(--mono);color:var(--ink-2)}
+.leg:hover{border-color:var(--ink-2)}
+.leg[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
+.leg:focus-visible,.chip:focus-visible,.preset:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.mapgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(340px,1fr);gap:30px;align-items:start}
+.mapleft{display:flex;flex-direction:column;gap:26px;min-width:0}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
+.station{position:relative;display:flex;flex-direction:column;gap:9px;padding-top:12px;border-top:2px solid var(--line);min-width:0}
+.station:not(:last-child)::after{content:"";position:absolute;top:-6px;right:-11px;width:9px;height:9px;
+  border-top:2px solid var(--line);border-right:2px solid var(--line);transform:rotate(45deg)}
+.station .sub{color:var(--ink-2);font-size:13.5px;margin-top:-6px}
+.chips{display:flex;flex-direction:column;gap:7px}
+.other{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:2px solid var(--line)}
+.other .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:7px}
+.chip{display:flex;align-items:flex-start;gap:9px;width:100%;text-align:left;padding:8px 10px;min-width:0;
+  border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);
+  font:500 14px/1.3 var(--font);cursor:pointer}
+.chip .mark{margin-top:3.5px}
+.chip .mark.skip{margin-top:7.5px}
+.chip:hover{border-color:var(--ink-2)}
+.chip.ahead{background:color-mix(in srgb,var(--ahead) 9%,var(--surface))}
+.chip.behind{background:color-mix(in srgb,var(--behind) 11%,var(--surface));border-color:color-mix(in srgb,var(--behind) 50%,var(--line))}
+.chip.open{background:color-mix(in srgb,var(--open) 9%,var(--surface))}
+.chip.skip{border-style:dashed;color:var(--ink-2)}
+.chip[aria-pressed="true"]{border-color:var(--accent);border-style:solid;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 32%,transparent)}
+body[data-filter] .chip{opacity:.28}
+body[data-filter="ahead"] .chip.ahead,body[data-filter="level"] .chip.level,body[data-filter="behind"] .chip.behind,
+body[data-filter="open"] .chip.open,body[data-filter="skip"] .chip.skip{opacity:1}
+
+.detail{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px;min-width:0;
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+.detail .standing{display:flex;align-items:center;gap:9px;font:500 13px/1.2 var(--mono);letter-spacing:.03em;text-transform:uppercase}
+.detail h3{font-size:21px;line-height:1.2}
+.detail .from{color:var(--ink-2);font-size:14.5px}
+.detail dl{display:flex;flex-direction:column;gap:12px}
+.detail dt{font:500 12px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin-bottom:3px}
+.detail dd{font-size:15.5px}
+.tag{display:inline-block;font:500 11.5px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;
+  padding:3px 6px;border:1px solid var(--line);border-radius:4px;color:var(--ink-2);margin-right:7px;vertical-align:1px}
+.c-ahead{color:var(--ahead)}.c-level{color:var(--level)}.c-behind{color:var(--behind)}.c-open{color:var(--open)}.c-skip{color:var(--skip)}
+
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:14px;row-gap:14px}
+.step{display:grid;grid-template-rows:subgrid;grid-row:span 4;row-gap:9px;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 16px 14px}
+.step .no{font:500 12.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.step h3{font-size:17px}
+.step p{font-size:14.5px}
+.step dl{display:flex;flex-direction:column;gap:7px;padding-top:9px;border-top:1px solid var(--line)}
+.step dt{font:500 11.5px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.step dd{font-size:14px}
+
+.pays{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:30px;align-items:start;
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+.ctl{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ctl label{font-weight:500}
+.ctl input[type=range]{width:100%;accent-color:var(--accent)}
+.pval{font:600 23px/1 var(--font);font-variant-numeric:tabular-nums}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.preset{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font:500 13.5px/1.2 var(--font);cursor:pointer}
+.preset:hover{border-color:var(--ink-2)}
+.fixed{color:var(--ink-2);font-size:14px;display:flex;flex-direction:column;gap:3px}
+.out{display:flex;flex-direction:column;gap:14px;min-width:0}
+.out .line{font-size:17px;line-height:1.45}
+.out .line b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{position:relative;height:14px;border-radius:7px;background:color-mix(in srgb,var(--ink-2) 16%,var(--surface))}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:7px;background:var(--accent)}
+.bar u{position:absolute;top:-5px;bottom:-5px;left:16.667%;width:2px;background:var(--ink)}
+.barlab{display:flex;justify-content:space-between;gap:12px;color:var(--ink-2);font-size:13px;margin-top:-6px}
+.note{color:var(--ink-2);font-size:14px}
+
+.figs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
+.fig{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:2px solid var(--line);min-width:0}
+.fig .v{font:600 25px/1.1 var(--font);font-variant-numeric:tabular-nums}
+.fig p{font-size:14.5px}
+.fig .basis{color:var(--ink-2);font-size:13px}
+.limits{display:flex;flex-direction:column;gap:7px;padding-left:20px;max-width:100ch}
+.limits li{font-size:15px}
+footer{color:var(--ink-2);font-size:13.5px;max-width:110ch;border-top:1px solid var(--line);padding-top:14px}
+
+@media (max-width:1180px){
+  .mapgrid{grid-template-columns:minmax(0,1fr)}
+  .detail{position:static}
+  .steps{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+  .figs{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+}
+@media (max-width:860px){
+  .flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .station:not(:last-child)::after{display:none}
+  .pays{grid-template-columns:minmax(0,1fr)}
+  h1{font-size:26px}
+  .verdict{font-size:16px}
+}
+@media (max-width:520px){
+  .flow{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">8 December 2026 &middot; comparison and plan &middot; nothing built or run</div>
+    <h1>Reviews: the thread, the site and the harness</h1>
+    <div class="verdict">
+      <p><strong>The harness covers more of this than it seems.</strong> Of 29 ideas in the thread and on the site, it already holds 17 as firmly or more firmly: reviews are limited by a hook, they are blind, and a fault has to be shown. It is behind on 5, and all 5 come from two missing parts: <strong>nothing decides when a review is due, and nothing counts what reviews find.</strong> The plan builds those two.</p>
+      <p>Your sense that reviews are poor value is right for some kinds of work and wrong for others, by the harness's own records. That spread is why the decision has to be computed for each kind of work.</p>
+    </div>
+    <div class="legend" id="legend" role="group" aria-label="Standing of each idea. Select one to highlight it."></div>
+  </header>
+
+  <section class="sec" id="map">
+    <div class="sechead">
+      <h2>Idea map</h2>
+      <span class="hint">The path of one change, left to right. Select an idea to see who said it, what the harness has, and what the plan does.</span>
+    </div>
+    <div class="mapgrid">
+      <div class="mapleft">
+        <div class="flow" id="flow"></div>
+        <div class="other">
+          <h3>Other things in the thread and on the site</h3>
+          <div class="chips" id="other"></div>
+        </div>
+      </div>
+      <aside class="detail" id="detail" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <section class="sec" id="plan">
+    <div class="sechead">
+      <h2>Plan</h2>
+      <span class="hint">Five steps. None is started. Step 1 sets the numbers for step 2; steps 3 and 4 stand alone; step 5 is an experiment.</span>
+    </div>
+    <div class="steps">
+      <article class="step">
+        <div class="no">Step 1</div>
+        <h3>The review ledger</h3>
+        <p>Count every review already on record: the kind of work, its tokens, its findings, and how many of them were real.</p>
+        <dl>
+          <div><dt>Done when</dt><dd>Each kind of work has a hit rate and a figure for tokens per real fault.</dd></div>
+          <div><dt>Needs from you</dt><dd>Your go. Reading only; no review is run.</dd></div>
+        </dl>
+      </article>
+      <article class="step">
+        <div class="no">Step 2</div>
+        <h3>A gate that says when a review is due</h3>
+        <p>When a unit lands, a script reads the change and answers one of two: land on the check alone, or one blind review first.</p>
+        <dl>
+          <div><dt>Done when</dt><dd>Replayed over the recorded build, it asks for a review on each of the 7 units later found faulty and says how many other reviews it would have skipped.</dd></div>
+          <div><dt>Needs from you</dt><dd>Step 1, then your go.</dd></div>
+        </dl>
+      </article>
+      <article class="step">
+        <div class="no">Step 3</div>
+        <h3>Findings in a fixed form</h3>
+        <p>Each finding is a row with the run that shows it. A script checks the form, feeds the ledger, and marks a finding fixed when its repair lands.</p>
+        <dl>
+          <div><dt>Done when</dt><dd>Its tests pass with the existing verdicts as input.</dd></div>
+          <div><dt>Needs from you</dt><dd>Your go.</dd></div>
+        </dl>
+      </article>
+      <article class="step">
+        <div class="no">Step 4</div>
+        <h3>Yardstick lock and stop rule</h3>
+        <p>A builder cannot quietly loosen the tests that judge it. A second breaking verdict on one piece sends it back to its plan.</p>
+        <dl>
+          <div><dt>Done when</dt><dd>Test cases for both pass.</dd></div>
+          <div><dt>Needs from you</dt><dd>Your go.</dd></div>
+        </dl>
+      </article>
+      <article class="step">
+        <div class="no">Step 5</div>
+        <h3>The reviewer measured</h3>
+        <p>Plant known faults and count what a reviewer catches. Change one thing at a time: the brief, the effort, the model family.</p>
+        <dl>
+          <div><dt>Done when</dt><dd>A catch rate for each arm.</dd></div>
+          <div><dt>Needs from you</dt><dd>Your word (it is an experiment), a cap, and your decision on whether any code may be shown outside this account.</dd></div>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec" id="pays">
+    <div class="sechead">
+      <h2>When a review pays</h2>
+      <span class="hint">The arithmetic behind step 2.</span>
+    </div>
+    <div class="pays">
+      <div class="ctl">
+        <label for="chance">Chance that a finished unit holds a real fault</label>
+        <div class="pval"><span id="pv">35</span> %</div>
+        <input type="range" id="chance" min="2" max="60" step="1" value="35">
+        <div class="presets">
+          <button type="button" class="preset" data-p="35">Harness tooling: 35 %</button>
+          <button type="button" class="preset" data-p="12">Product pull requests: 12 %</button>
+        </div>
+        <div class="fixed">
+          <span><span class="tag">measured</span>One blind review: 10.6 M tokens, the middle of 16 reviews.</span>
+          <span><span class="tag">measured</span>One unit built: 32.3 M tokens, the middle of 16 units.</span>
+          <span><span class="tag">measured</span>Both chances on the buttons: 7 of 20 units, 6 of 50 pull requests.</span>
+        </div>
+      </div>
+      <div class="out">
+        <p class="line">A review pays only if a missed fault would cost more than <b id="xm">30 M</b> tokens to put right later. That is <b id="xu">0.9</b> of one unit's build.</p>
+        <div class="bar" aria-hidden="true"><i id="barfill" style="width:15.6%"></i><u></u></div>
+        <div class="barlab"><span>The mark is one unit of build</span><span id="barend">scale: up to 6 units</span></div>
+        <p class="note"><span class="tag">illustration</span>The inputs are measured; the rule is arithmetic, not a test. What a missed fault really costs here has not been measured. It grows with the work stacked on the faulty unit, which is why step 2 reads what depends on a change.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="figures">
+    <div class="sechead">
+      <h2>Figures from the harness's records</h2>
+      <span class="hint">All measured on this PC's projects.</span>
+    </div>
+    <div class="figs">
+      <div class="fig"><div class="v">10.6 M</div><p>tokens for one blind review of a build unit. The unit it checks cost 32.3 M to build, so a review is about a third on top.</p><span class="basis">The middle of 16 reviews and of 16 units.</span></div>
+      <div class="fig"><div class="v">7 of 20</div><p>finished units of the harness's own tooling were later found faulty, 5 of them seriously. In the product it was 6 of 50 pull requests.</p><span class="basis">Counted from the recorded reviews.</span></div>
+      <div class="fig"><div class="v">6 of 7</div><p>of those faulty units were shown by running a stronger check. All 7 had passed their own tests.</p><span class="basis">The whole suite on the joined code, broken copies, probes.</span></div>
+      <div class="fig"><div class="v">13 of 17</div><p>findings in one review here were not breaking. They were listed and left.</p><span class="basis">One review of seven enforcement pieces.</span></div>
+      <div class="fig"><div class="v">31 of 1,279</div><p>helper starts were refused by the hook that limits reviews.</p><span class="basis">Counted today from the hook's log, 23 November to 8 December.</span></div>
+    </div>
+  </section>
+
+  <section class="sec" id="limits">
+    <h2>Limits of this comparison</h2>
+    <ul class="limits">
+      <li>Nothing was built or run. What the plan saves in tokens is not known until step 1 exists.</li>
+      <li>The thread's figures and the site's figures are their authors' own and were not checked. Two comments are cut off in the screenshots.</li>
+      <li>The site is the description of one person's own tool. Its pages on workflow, tokens, verification and memory were read in full; 16 more were scanned by keyword; about 120 others (schools, accessibility hardware, games, 3D) were not opened.</li>
+      <li>The harness's hit rates come from three bodies of work that were counted in different ways.</li>
+      <li>The quality-control sources named for step 2, and the notes on reviewers that fail together, have not been read at source yet. No number rests on them.</li>
+    </ul>
+  </section>
+
+  <footer>Sources: the r/ClaudeCode thread you started (15 screenshots, comments two days old), the site axon.cat as read on 8 December 2026, and the harness's own records and hooks. The record behind this page, with every source and record number, is the markdown file of the same date beside it in the program documents.</footer>
+</div>
+
+<script>
+(function(){
+  var ST = {
+    ahead: 'Harness ahead',
+    level: 'Level',
+    behind: 'They are ahead: in the plan',
+    open: 'Open: needs a measurement',
+    skip: 'Not taken'
+  };
+  var GROUPS = [
+    {id:'before', name:'Before a review', sub:'automatic checks'},
+    {id:'due', name:'Is a review due?', sub:'who decides, and on what'},
+    {id:'review', name:'The review', sub:'who reviews, and how'},
+    {id:'act', name:'Acting on findings', sub:'what is believed and repaired'},
+    {id:'learn', name:'Learning from results', sub:'what feeds the next decision'}
+  ];
+  var IDEAS = [
+    {g:'before', st:'ahead', t:'Automatic checks first', from:'The site; sparetokens_ai',
+     theirs:'Run what costs no model tokens before any reviewer: the tests, a syntax check before a file is written, a crawler that walks the screens. A rename or a small screen change is covered by the tests, so it gets no review.',
+     ours:'Every unit passes the check when it lands, and the hooks have their own test files.',
+     ev:['measured','7 finished units of the harness\'s own tooling were later found faulty. All 7 had passed their own tests. 6 were shown by running something stronger (the whole suite on the joined code, deliberately broken copies, probes), 1 by a model check.'],
+     plan:'Nothing to add. It is why step 2 puts the whole-suite check before any review.'},
+    {g:'before', st:'level', t:'Rules held as code', from:'The site',
+     theirs:'A rule lives in code outside the model\'s window, with examples that must pass and near misses that must be refused, so a long conversation cannot push it out.',
+     ours:'The same: hooks with test files. A repair lands with a case that fails on the old code.',
+     plan:'Nothing to add.'},
+    {g:'before', st:'level', t:'Small, safe edits', from:'The site',
+     theirs:'The model may not edit a file it has not read. It sends small patches, not whole files, and every change has a rollback copy.',
+     ours:'This comes with the edit tool the sessions already use, and git keeps the earlier state.',
+     plan:'Nothing to add.'},
+
+    {g:'due', st:'behind', t:'The harness decides when', from:'Ok-Form1598, Simple-Bedroom5606, RE-call, Starks1293, sparetokens_ai; the site',
+     theirs:'The agent never decides whether its own work needs a review. A hook reads the change when the work stops. Sign-in, payments, data migrations, deletions, concurrency, or more than a few hundred lines: review first. Small and low risk: straight through. The site flags any file that changes by more than 40 % and starts its debate only when it detects a conflict.',
+     ours:'A written rule: review only if the result can change what is done next. The harness\'s own table of rules says no script can make that judgment. So a review happens by your ruling, by a plan, or by the agent\'s own view.',
+     ev:['measured','The hit rate differs a lot by kind of work: 7 of 20 units of harness tooling, 6 of 50 product pull requests. One rule for all work is wrong either way.'],
+     plan:'Step 2 builds the missing gate, with its numbers taken from step 1.'},
+    {g:'due', st:'level', t:'Risky work reviewed early', from:'Starks1293',
+     theirs:'Two tiers. Anything that touches credentials or posts publicly gets a security reviewer and a specialist before code is written. Everything else is built, then gets one fresh review of the change at the end, with no panel.',
+     ours:'Plans and briefs are reviewed before a build. A unit is reviewed before other work is stacked on it, the rest once at the end. Used in the build; recorded as a hypothesis.',
+     plan:'Kept. Step 2 turns what is stacked on a unit into an input.'},
+    {g:'due', st:'skip', t:'Review every piece', from:'vpanyushenko',
+     theirs:'When work runs unattended, every issue gets reviewers. His own figures: 3.9 review rounds on average, 30 at worst, 7 in 100 issues pass the first round, and reviews are 8 % of his cost.',
+     ours:'You ruled this out as a blanket rule after it ate a round of screen work.',
+     plan:'Not taken. His figures show the pattern your rule stops. They are his own report and were not checked.'},
+
+    {g:'review', st:'level', t:'Reviewer works blind', from:'Simple-Bedroom5606',
+     theirs:'The reviewer gets the change and the written requirement, never the author\'s reasoning, or it tends to agree.',
+     ours:'The same: a fresh context and none of the builders\' conclusions.',
+     plan:'Nothing to add.'},
+    {g:'review', st:'level', t:'Breaking faults only', from:'Simple-Bedroom5606, Ok-Form1598',
+     theirs:'Ask only for faults that break a stated requirement, which stops invented edge cases. An aggressive brief makes a reviewer overstate (a story told in the thread, not checked).',
+     ours:'The same standard: breaking faults with real consequences. The rest is listed and left.',
+     ev:['measured','In one review here, 13 of 17 findings were not breaking.'],
+     plan:'Nothing to add.'},
+    {g:'review', st:'level', t:'Every finding shown', from:'sparetokens_ai',
+     theirs:'Nobody acts on a finding until it comes with a reproduction: a failing test or a concrete input.',
+     ours:'The same, in the reviewer\'s brief: each fault is shown by a run, or by the code path and the input that reaches it. It is a convention. No script checks a verdict for it.',
+     plan:'Step 3 makes it a fixed form that a script checks.'},
+    {g:'review', st:'ahead', t:'A limit on rounds', from:'Simple-Bedroom5606; vpanyushenko',
+     theirs:'Cap the review at one round by instruction, or let the lead agent decide after three.',
+     ours:'A hook refuses a review of unchanged work, two reviews at once, a review of a review, a third review of one piece, and a repair round on findings that are not breaking.',
+     ev:['counted today','From the hook\'s log: 1,279 helper starts checked since 23 November, 31 refused.'],
+     plan:'Nothing to add. The thread does this by prompt; the harness does it by a hook.'},
+    {g:'review', st:'open', t:'A reviewer from another school', from:'loxai; vpanyushenko; against it: Ok-Form1598',
+     theirs:'loxai: never the same model for building and reviewing, because the same training gives the same blind spots. vpanyushenko builds with one model family and reviews with another, chosen by his own side-by-side trial. Ok-Form1598 disagrees: a fresh context is enough now, and a different harness matters more than a different model.',
+     ours:'The reviewer is the same family in a fresh context under a different brief.',
+     ev:['measured','Reviewers of the same family did find real faults here (7 of 20 units), so the claim that such a review has little value does not hold for this work. Whether another family would find other faults has not been measured.'],
+     plan:'Step 5 measures it with planted faults. It needs your word, and your decision on whether any code may be shown outside this account.'},
+    {g:'review', st:'skip', t:'Three temperatures', from:'loxai',
+     theirs:'A wide, creative pass at a high temperature, pruned by a strict pass at a low one, settled by a middle one.',
+     ours:'These sessions cannot set a temperature. For designs, the same shape without it is the graph-of-thoughts method: many candidates, each scored, then combined.',
+     plan:'Not taken. The site\'s own later page says raw temperature adds noise, and uses separate roles instead.'},
+
+    {g:'act', st:'skip', t:'A second agent confirms', from:'RE-call',
+     theirs:'Findings pass through a second agent whose only job is to check each one against the code before a person sees it. The comment is cut off in the screenshot.',
+     ours:'Not done, by rule: no review of a review.',
+     plan:'Not taken. The showing inside each finding does the same job without a second model.'},
+    {g:'act', st:'ahead', t:'Claims tested before fixing', from:'Ok-Form1598',
+     theirs:'Tell the building session to argue the reviewer\'s claims at their strongest before believing them.',
+     ours:'Stronger: a repair lands with a test that fails on the old code. A finding that is not real cannot be repaired this way.',
+     plan:'Nothing to add.'},
+    {g:'act', st:'level', t:'Minor findings parked', from:'vpanyushenko',
+     theirs:'Findings get one of four grades. The lowest are opened as a later issue, not fixed now.',
+     ours:'Two grades: breaking or not. The rest become open items for later.',
+     plan:'Nothing to add.'},
+    {g:'act', st:'behind', t:'Second failure: back to the plan', from:'Technical_Eye_2390',
+     theirs:'If round two still finds something major, stop the loop and read the design yourself. The plan was probably wrong, and another round will not fix that.',
+     ours:'A third review is refused. The refusal does not send the piece back to its plan.',
+     ev:['observed','In your web application a second review broke or narrowed a repair again in 2 of 5 slices. Second rounds do find things; the signal is a second breaking verdict.'],
+     plan:'Step 4 adds the route and records it.'},
+    {g:'act', st:'behind', t:'Most telling test first', from:'The site',
+     theirs:'When builder and reviewer disagree, run first the test whose result would move belief the most.',
+     ours:'The yes-or-no form of it: run only what can change what is done next. There is no ordering.',
+     plan:'Step 3 lists findings by whether their truth changes what is built next. The site\'s formula needs probabilities nobody has.'},
+
+    {g:'learn', st:'behind', t:'A ledger of what reviews find', from:'Technical_Eye_2390, sparetokens_ai; the site',
+     theirs:'One line per finding: where, when, fixed or dismissed. After a few weeks the file shows where reviews work. Places where the last ten reviews fixed nothing stop being reviewed; places that keep producing fixes get a second reviewer. Count findings raised against findings reproduced, for each kind of change. The site turns a friction that repeats into a rule.',
+     ours:'Each review\'s result is written as a prose record. There is no table and nothing reads it back. The raw material is richer than anyone\'s in the thread; it is not counted.',
+     ev:['computed','Ten clean reviews in a row happen by chance 28 % of the time where 12 in 100 changes hold a fault, and 1.3 % of the time where 35 in 100 do. Ten is not the right run for every kind of work.'],
+     plan:'Step 1 builds the table from what is already recorded. Step 3 keeps it filling itself.'},
+    {g:'learn', st:'open', t:'The reviewer measured', from:'The harness\'s own records; nobody in the thread',
+     theirs:'Nobody in the thread or on the site measures how good the reviewer is.',
+     ours:'Recorded as an idea: plant known faults and count what the reviewer catches. Reviewers here have measured the tests that way. The reviewer itself never was.',
+     plan:'Step 5.'},
+
+    {g:'other', st:'behind', t:'Tests locked from their builder', from:'The site; Ok-Form1598',
+     theirs:'While the builder works, the tests and the benchmark are read-only, so no loop can loosen its own assertions. In the thread: a change that edits the test beside the code it changed always gets a review.',
+     ours:'In one build only: a list of protected files with their hashes, changed only on your approval.',
+     plan:'Step 4 makes it general. Loosening a named test is flagged and makes a review due; adding tests stays free.'},
+    {g:'other', st:'level', t:'No review starts itself', from:'The site',
+     theirs:'The site\'s reviewer once switched itself on and ran a review nobody asked for. It is now off unless set up, and stops if its reviewer is missing.',
+     ours:'The hook, and the rule that no round of work starts without your word.',
+     plan:'Nothing to add.'},
+    {g:'other', st:'level', t:'A lead agent', from:'vpanyushenko',
+     theirs:'One lead agent orchestrates, with its own issue list. He puts it at 7 % of his spend.',
+     ours:'A coordinating session under the orchestration rules. In the kit job it took 21 % of the tokens.',
+     ev:['not like for like','His share is by price. Ours is by tokens, with cached reads counted in full.'],
+     plan:'Nothing here. Coordinator tokens are a separate, known topic.'},
+    {g:'other', st:'level', t:'No waiting on the person', from:'vpanyushenko; the site',
+     theirs:'If he does not answer in time the agent builds its recommended option, and he agrees with it more than 80 % of the time; meanwhile it works on another issue. The site picks the recommended option after 60 idle seconds, and stops a build loop at a target or a loop limit.',
+     ours:'Stricter: design questions are not put to you at all. Only approvals, caps and facts are asked.',
+     plan:'Nothing to add.'},
+    {g:'other', st:'level', t:'Screenshots for screen work', from:'vpanyushenko',
+     theirs:'The building agent takes screenshots so he can compare before and after.',
+     ours:'The same: screens are built with real screenshots and shown to you early. Your look is the review.',
+     plan:'Nothing to add.'},
+    {g:'other', st:'ahead', t:'Context kept small', from:'The site',
+     theirs:'Send slices of files and short folder summaries, and digest the conversation when it passes a fatigue line.',
+     ours:'A hook refuses calls past the session\'s window line, work is handed to a fresh session through files, and the context tree is designed for exactly this.',
+     plan:'Nothing to add.'},
+    {g:'other', st:'level', t:'Memory that keeps the raw log', from:'The site',
+     theirs:'The raw log is never deleted, digests sit on top, a withdrawn belief is marked and kept, and a new rule is accepted only after checks.',
+     ours:'The same: the journal is only added to, the board is generated from it, and a correction is a new record.',
+     plan:'Nothing to add.'},
+    {g:'other', st:'level', t:'Cheaper models by kind of job', from:'The site; vpanyushenko',
+     theirs:'Routine work goes to local or cheap models. The lead agent may change a worker\'s model by rule.',
+     ours:'Routes from kind of job to model, held by a hook.',
+     plan:'Nothing to add.'},
+    {g:'other', st:'open', t:'Old rules re-examined', from:'The site',
+     theirs:'During its nightly digest the site picks the oldest, most relied-on habit and asks whether a newer capability makes it obsolete.',
+     ours:'Rules are added and seldom retired. Wrong refusals by the gates are noted by hand.',
+     plan:'Not in the five steps. A count of wrong refusals from the gates\' logs would say whether it matters.'},
+    {g:'other', st:'skip', t:'One-turn protocol, compressed code', from:'The site',
+     theirs:'A person picks the files for each turn and the model answers once with patches. Code is written in a compressed style. The site states that this saves most of the tokens.',
+     ours:'A different kind of tool: the sessions here find their own files.',
+     plan:'Not taken. No method stands behind the figures, several of its benchmark pages are scripted demonstrations, and compressed code costs every later reader.'}
+  ];
+
+  var el = function(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; };
+  var selected = 3;
+
+  function chip(idea, i){
+    var b = el('button', 'chip ' + idea.st);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', i === selected ? 'true' : 'false');
+    b.dataset.i = i;
+    b.appendChild(el('span', 'mark ' + idea.st));
+    b.appendChild(el('span', null, idea.t));
+    b.title = ST[idea.st];
+    b.addEventListener('click', function(){ select(i); });
+    return b;
+  }
+
+  function renderMap(){
+    var flow = document.getElementById('flow');
+    GROUPS.forEach(function(g){
+      var s = el('div', 'station');
+      s.appendChild(el('h3', null, g.name));
+      s.appendChild(el('div', 'sub', g.sub));
+      var c = el('div', 'chips');
+      IDEAS.forEach(function(idea, i){ if(idea.g === g.id) c.appendChild(chip(idea, i)); });
+      s.appendChild(c);
+      flow.appendChild(s);
+    });
+    var other = document.getElementById('other');
+    IDEAS.forEach(function(idea, i){ if(idea.g === 'other') other.appendChild(chip(idea, i)); });
+  }
+
+  function block(dl, label, text, tag){
+    var d = el('div');
+    d.appendChild(el('dt', null, label));
+    var dd = el('dd');
+    if(tag){ dd.appendChild(el('span', 'tag', tag)); }
+    dd.appendChild(document.createTextNode(text));
+    d.appendChild(dd);
+    dl.appendChild(d);
+  }
+
+  function renderDetail(){
+    var idea = IDEAS[selected];
+    var box = document.getElementById('detail');
+    box.textContent = '';
+    var st = el('div', 'standing c-' + idea.st);
+    st.appendChild(el('span', 'mark ' + idea.st));
+    st.appendChild(el('span', null, ST[idea.st]));
+    box.appendChild(st);
+    box.appendChild(el('h3', null, idea.t));
+    box.appendChild(el('div', 'from', 'From: ' + idea.from));
+    var dl = el('dl');
+    block(dl, 'In the thread or on the site', idea.theirs);
+    block(dl, 'In the harness', idea.ours);
+    if(idea.ev) block(dl, 'Evidence here', idea.ev[1], idea.ev[0]);
+    block(dl, 'What the plan does', idea.plan);
+    box.appendChild(dl);
+  }
+
+  function select(i){
+    selected = i;
+    document.querySelectorAll('.chip').forEach(function(b){ b.setAttribute('aria-pressed', String(+b.dataset.i === i)); });
+    renderDetail();
+    // On a narrow screen the panel sits below the map: bring it into view after a choice.
+    if(window.matchMedia && window.matchMedia('(max-width:1180px)').matches){
+      var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.getElementById('detail').scrollIntoView({block:'nearest', behavior: calm ? 'auto' : 'smooth'});
+    }
+  }
+
+  function renderLegend(){
+    var lg = document.getElementById('legend');
+    Object.keys(ST).forEach(function(k){
+      var n = IDEAS.filter(function(x){ return x.st === k; }).length;
+      var b = el('button', 'leg');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', 'false');
+      b.appendChild(el('span', 'mark ' + k));
+      b.appendChild(el('span', null, ST[k]));
+      b.appendChild(el('span', 'n', String(n)));
+      b.addEventListener('click', function(){
+        var on = document.body.dataset.filter === k;
+        if(on){ delete document.body.dataset.filter; } else { document.body.dataset.filter = k; }
+        lg.querySelectorAll('.leg').forEach(function(x){ x.setAttribute('aria-pressed', 'false'); });
+        if(!on) b.setAttribute('aria-pressed', 'true');
+      });
+      lg.appendChild(b);
+    });
+  }
+
+  // When a review pays: break-even cost of a missed fault = review tokens / chance.
+  var REVIEW_M = 10.6, UNIT_M = 32.3, MAX_UNITS = 6;
+  function pays(){
+    var p = +document.getElementById('chance').value;
+    var x = REVIEW_M / (p / 100);
+    var u = x / UNIT_M;
+    document.getElementById('pv').textContent = String(p);
+    document.getElementById('xm').textContent = Math.round(x) + ' M';
+    document.getElementById('xu').textContent = u < 10 ? u.toFixed(1) : String(Math.round(u));
+    document.getElementById('barfill').style.width = (Math.min(u / MAX_UNITS, 1) * 100).toFixed(1) + '%';
+    document.getElementById('barend').textContent = u > MAX_UNITS ? 'past the end of the scale (6 units)' : 'scale: up to 6 units';
+  }
+
+  renderLegend();
+  renderMap();
+  renderDetail();
+  document.getElementById('chance').addEventListener('input', pays);
+  document.querySelectorAll('.preset').forEach(function(b){
+    b.addEventListener('click', function(){ document.getElementById('chance').value = b.dataset.p; pays(); });
+  });
+  pays();
+})();
+</script>

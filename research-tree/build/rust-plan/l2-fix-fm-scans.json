@@ -1,0 +1,51 @@
+{
+ "unit": "l2-fix-fm-scans",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l2-gate-4"
+ ],
+ "expected_M": 3,
+ "limit_M": 3.9,
+ "basis": "hc1-0110: l2-checks-1 1.63 M for a set of check bodies; ten ids in two files here, about twice; limit 1.3 x expected as every row",
+ "calls": 60,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "0.4",
+  "2.4"
+ ],
+ "fm_rows": [
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/fm.mjs",
+  "docs/program/monitor/round9/migration/checks/fm-more.mjs",
+  "docs/program/monitor/round9/migration/checks/crates-allow.txt",
+  "docs/program/monitor/round9/migration/checks/allow-list.txt",
+  "docs/program/monitor/round9/migration/checks/budgets.json",
+  "docs/program/monitor/round9/migration/checks/bodies.test.mjs",
+  "docs/program/monitor/round9/migration/checks/floors.test.mjs"
+ ],
+ "tests": [],
+ "covers": [
+  "FM-05.refuse",
+  "FM-06.loop",
+  "FM-07.class",
+  "FM-27.count",
+  "FM-02.allow",
+  "FM-03.grep",
+  "FM-25.grep",
+  "FM-20",
+  "FM-09.grep",
+  "FM-16.allow",
+  "FM-26.size",
+  "FM-26.tree"
+ ],
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top 47fc0cb4 for the owner's items (b) and (d) of RUST-OWNER-REPORT-2026-12-01.md. (b) FM-05/06/07/27 read .claude/logs/migration-gate.jsonl and run .claude/hooks/migration-gate.test.mjs under the copy's root, where neither the log nor the hook in force is: the hook that runs is the main checkout's (the sessions run there). Make the bodies find the main checkout once, in one place (e.g. git rev-parse --git-common-dir of the copy, or a targets.json field), and read its log and its migration-gate.mjs/.test.mjs there. (d) Scan checks read wider than their rules: base 11288a0c has no rust/ files, so every line counts as added. Read each rule in the migration's failure-mode table and make the body count what the rule names: FM-02.allow against a checks/allow-list.txt of the allowed lines (file missing today; each entry with its reason), FM-03 likewise, FM-25 so that 'wasm-unsafe-eval', which FM-20 requires, is not counted against it, FM-09.grep counts calls (process starts of node), not .mjs file names, FM-16: add wasm-bindgen to crates-allow.txt as the plan says, FM-26.size: a size cap with a computed basis (r57-0002; today picture_bg.wasm is 1,158,715 bytes, session-tool.exe 12,863,488, the page 1,475,043; derive the cap from what the floor protects, write the basis beside it in budgets.json), FM-26.tree: budgets.json has no hooksTree number (level 3): add it with its basis. Levels: FM ids run at 2 and 3; test both. Approved by the owner 2026-12-01 (r58-0054: check-body and baseline changes for these items are his approved changes, FM-02, r57-0083); change nothing outside this row's files and nothing beyond these items. Repair at the structural cause, never one if-statement per case. Do NOT renew protected.sha256: a later row (l2-fix-protected-hash-2) renews every changed line once all repairs have landed; FM-02.hash failing in your own test is expected. No new build folder and no copy of one (disk binds): point targets.json, as a working change you do not commit, at C:/rust-work/target-l2-fix-layout (level 1 and 2) and hookBin C:/rust-work/target-l3-gate-3 as build's targets.json already does. Each id's test: node run.mjs --level <n> --only <ids> from checks/ in your copy, SESSION_TOOL_WINDOW=background; page checks share lane 1, so run them alone."
+}

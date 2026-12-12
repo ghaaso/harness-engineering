@@ -1,0 +1,49 @@
+{
+ "unit": "fp-T1",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-P5"
+ ],
+ "expected_M": 1.5,
+ "limit_M": 2,
+ "basis": "r57-0173 (measured builder units of the Rust move), a small share: one field on truth::Statement and its callers",
+ "calls": 25,
+ "skills": [
+  "R"
+ ],
+ "plan_rows": [
+  "7.7"
+ ],
+ "srs_rows": [
+  "R-090"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-01"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/truth/src/lib.rs",
+  "docs/program/monitor/round9/rust/glue/src/statements.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/draw.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/lines.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/cards.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/fp_say.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p truth --locked",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_say"
+ ],
+ "oracle": "C-090 reads each page statement as { text, how, record, about?: { session, fact, value? } }: truth::Statement gains about (session, fact, value), set where the page says a starter or a status, and statements_json writes it; the K1 and G planted cases are then judged on the page. Made to fail once (FM-01.breakit).",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-pv-view-2",
+ "copy": "C:/rust-work/units/fp-T1",
+ "parent": "F1b (gap found by fp-P5)",
+ "start_note": "starts from u/fp-P3 merged into its copy (committed, not yet landed: it lands inside fp-B7); lands after fp-B7 (coordinator a746bbe8 00:18)"
+}

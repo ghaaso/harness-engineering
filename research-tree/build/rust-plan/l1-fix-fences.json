@@ -1,0 +1,39 @@
+{
+ "unit": "l1-fix-fences",
+ "phase": "B",
+ "level": 1,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l1-gate-2"
+ ],
+ "expected_M": 5,
+ "limit_M": 6.5,
+ "basis": "hc1-0110: fence work measured at relay 6.37 M and l3-record-guard-paths 5.97 M; here two faults in one file; limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 60,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "1.3"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-19"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/server/src/guard.rs"
+ ],
+ "tests": [
+  "cargo test -p server --locked"
+ ],
+ "covers": [
+  "C-008",
+  "C-046 (part f)"
+ ],
+ "oracle": "node run.mjs --level 1 --only C-008,C-046 from checks/, on a page lane as _page-runs.md gives: C-008 parts a to e hold; C-046 part f, the code shim started once with exactly the path and line (parts a, b, c hold now; part d is l1-fix-window-net's)",
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by l1-triage (rust-handback/l1-triage.md) from l1-gate-2's L1-GATE-RESULT.md. One cause: the /file and /open fences answer differently from today's server. C-008 d: tool/data/links.json (13.3 MB) gives 48 bytes, a refusal, where today gives the first 300,000 bytes and a line saying it is cut (MAX_FILE refuses instead of cutting); a folder lists no names; a .md heading keeps its #; a .mjs file has no line numbers. Compare guard.rs's replies with tool/server.mjs on the same requests (FM-01); the page draws from the reply. C-046 f: code_exe() runs the Code.exe it finds beside code.cmd, so the recording code shim first on the PATH never runs; today runs code -g. Keep names with & | ; harmless (part f tests exactly that) while starting the code found first on the PATH. If the page side of C-008 needs index.html, set needs l1-fix-page-walk and say so. The gate's copy (7a802a1d) predates l2-glue and l2-glue-2: build's tip (ad96332b) now draws the page through the Wasm glue. Diagnose and test at build's tip, not on the gate's copy. No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file."
+}

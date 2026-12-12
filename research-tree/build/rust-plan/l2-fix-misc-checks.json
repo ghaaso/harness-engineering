@@ -1,0 +1,45 @@
+{
+ "unit": "l2-fix-misc-checks",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l2-gate-4"
+ ],
+ "expected_M": 2,
+ "limit_M": 2.6,
+ "basis": "hc1-0110: l2-checks-2 1.14 M and l2-checks-1 1.63 M for check-side work; four ids in three files; limit 1.3 x expected as every row",
+ "calls": 45,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "0.4",
+  "2.4"
+ ],
+ "fm_rows": [
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/misc.mjs",
+  "docs/program/monitor/round9/migration/checks/data.mjs",
+  "docs/program/monitor/round9/migration/checks/page.mjs",
+  "docs/program/monitor/round9/migration/checks/make-fixture.mjs",
+  "docs/program/monitor/round9/migration/checks/run.mjs",
+  "docs/program/monitor/round9/migration/checks/fixed-now.mjs",
+  "docs/program/monitor/round9/migration/checks/shift-now.mjs",
+  "docs/program/monitor/round9/migration/checks/pages.test.mjs",
+  "docs/program/monitor/round9/migration/checks/run.test.mjs",
+  "C:/rust-work/oracle/"
+ ],
+ "tests": [],
+ "covers": [
+  "C-047",
+  "C-033",
+  "C-034"
+ ],
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top 47fc0cb4 for the owner's items (j) and (c)/(i). C-047 a: the plugin's fault list (modFaults) is checked against r57-0086 but not yet against r58-0049: read both records (bash library/lookup.sh -f <id> in the main checkout) and make the body hold the plugin to them. C-047 b: picture.js (the generated Wasm glue) is counted as a source file: count only source files, by the rule's meaning, not by a name list. C-033: '201 of today's link or read/write facts missing': the measureCmd side needs a frozen tree to compare with today, as C-034 and FM-01 already use frozen data; make a frozen tree under C:/rust-work/oracle/ (its own folder, a sha256 line for it) and point both sides at it. C-034 needs a fixture made just after midnight (the day boundary): make it with make-fixture.mjs / shift-now.mjs as the other fixtures are made, under C:/rust-work/oracle/, and point C-034 at it. C-048/049 (Windows Sandbox) are not yours: the owner switches it on. Levels: C-047 and C-033 run at 2 and 3, C-034 at 2; test those. Approved by the owner 2026-12-01 (r58-0054: check-body and baseline changes for these items are his approved changes, FM-02, r57-0083); change nothing outside this row's files and nothing beyond these items. Repair at the structural cause, never one if-statement per case. Do NOT renew protected.sha256: a later row (l2-fix-protected-hash-2) renews every changed line once all repairs have landed; FM-02.hash failing in your own test is expected. No new build folder and no copy of one (disk binds): point targets.json, as a working change you do not commit, at C:/rust-work/target-l2-fix-layout (level 1 and 2) and hookBin C:/rust-work/target-l3-gate-3 as build's targets.json already does. Each id's test: node run.mjs --level <n> --only <ids> from checks/ in your copy, SESSION_TOOL_WINDOW=background; page checks share lane 1, so run them alone."
+}

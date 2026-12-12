@@ -1,0 +1,45 @@
+{
+ "unit": "l2-layout-files",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-layout-lines",
+  "l2-layout-helpers"
+ ],
+ "expected_M": 2.92,
+ "limit_M": 3.8,
+ "basis": "hc1-0110: 0.83 x PLAN row 2.1 (28 M) x this group's share of draw.js bytes (lines 587-664: 8,794 bytes)",
+ "calls": 45,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [
+  "R-019",
+  "R-032",
+  "R-008"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-01.picture",
+  "FM-04",
+  "FM-15",
+  "FM-24.wasm"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/files.rs"
+ ],
+ "tests": [
+  "node docs/program/monitor/round9/rust/crates/picture/oracle/files.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_files"
+ ],
+ "oracle": "node docs/program/monitor/round9/rust/crates/picture/oracle/files.mjs runs draw.js on the frozen fixture and the 88 layouts of the level-1 layout check (C-020) and writes oracle/expected/files.json; tests/layout_files.rs runs the Rust layout with the same text measure and compares level 3: fold: and p: nodes, anchors.file, r.lines in full; numbers to 1e-6, strings exactly. It fails on the skeleton (empty bodies).",
+ "lane": "Rust L2",
+ "note": "Needs l2-layout-helpers (added 2026-12-01 by top 7419dcf6): lay_files reads the helpers that lay_helpers returns, and helpers wires the files calls into layout/mod.rs."
+}

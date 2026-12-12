@@ -1,0 +1,18 @@
+{
+ "unit": "par-windows",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": ["base"],
+ "expected_M": 6.0,
+ "limit_M": 8.0,
+ "basis": "the owner's cap of 2026-12-02 (his 'Yes, 8 M', weekly meter 73 %): several copies of the program for the window checks, a re-run of only the failed checks, one proving run",
+ "calls": 150,
+ "skills": ["R", "P", "S"],
+ "plan_rows": [],
+ "files": ["docs/program/monitor/round9/migration/checks/", "docs/program/monitor/round9/rust/"],
+ "tests": [],
+ "lane": "Rust L2",
+ "note": "Added 2026-12-02 by top 0d47fdb5 on the owner's word ('if that change would help, then do it'). Why: every page check with the build as target runs on lane 1 (run.mjs laneRefusal; drive.mjs 'Lanes': one copy of the program can run, its one-copy port 7449), so levels 1 and 2 queue on one window (40 min wait, RUST-OWNER-REPORT item h, p). Deliver: (1) the program can run as several copies at once, each with its own one-copy port, server port, debug port and data folder, chosen by the lane (a setting for checks only; the normal start keeps one copy); (2) drive.mjs gives each lane-page slot its own copy of the build as a real window, and run.mjs lets build page checks run on slots 2 to 4; QUIET checks (frame and timing floors) still run alone on lane 1 with nothing else running; (3) run.mjs --failed-from <result file> re-runs only the ids that failed there; (4) one proving run: level 2 --lanes 4 against the build, the wall time against l2-gate-4's and the same held/failed ids (a check that changes result only by lane is a fault of this unit). No check body, floor or baseline changed (FM-02, r57-0083). Disk: 40 GB free; at most one new build folder, delete none."
+}

@@ -1,0 +1,44 @@
+{
+ "unit": "l3-fix-clone",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l3-gate-2"
+ ],
+ "expected_M": 1.3,
+ "limit_M": 1.7,
+ "basis": "hc1-0110: measured spends of the smallest Opus units, l1-fix-relay 1.00 M and l3-library-start 1.30 M (one function and its tests, as here); limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 30,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "3.1"
+ ],
+ "srs_rows": [
+  "R-034",
+  "R-036"
+ ],
+ "fm_rows": [
+  "FM-01"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/shared/context.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/main.rs"
+ ],
+ "tests": [
+  "cargo test -p harness-hooks --locked --message-format short shared::context",
+  "cargo test -p harness-hooks --locked"
+ ],
+ "covers": [
+  "C-051 (12 of its 61 differing runs: tier-hook on every Agent and start_session payload, 8 decisions and 4 reasons)",
+  "FM-01.hooks (8 of its 57 differing runs, the same tier-hook runs)"
+ ],
+ "oracle": "node run.mjs --level 3 --only C-051,FM-01.hooks from checks/: no differing run left for the 11 hooks the program holds (window-ceiling, tier-hook, record-guard, plan-gate, count-gate, fanout-gate, creep-gate, migration-gate, owner-report, journal-watch, library-start: 166 runs); the 49 runs of hypothesis-gate, owner-guard and got-reminder are the other rows'. The Rust hooks' log lines land in the temp copy's .claude/logs, not beside the program. In a worktree copy part b of C-051 will name those logs: the Node side runs the hooks of the main checkout, whose path settings.json names (see the note); that is the gate's setting, not a fault of this row.",
+ "lane": "Rust L3",
+ "note": "Added 2026-12-01 by l3-triage (rust-handback/l3-triage.md) from l3-gate-2's L3-GATE-RESULT.md, diagnosed at build's tip (39ca254c; the hooks crate is unchanged since the gate's ad96332b). Cause: run as `harness-hooks <name>` with no --clone=, find_clone in context.rs takes the nearest folder above the program holding .claude/hooks/tier-routes.json, else the program's own folder. The checks (and Claude Code after step 3.2) start the program from outside any clone (C:/rust-work/target-*/release), so the tier hook finds no routes file and refuses every helper start ('the routes file .claude/hooks/tier-routes.json cannot be read'), and every hook writes its log beside the program (C:/rust-work/target-l3-gate-2/release/.claude/logs holds count-gate, creep-gate, fanout-gate, journal-watch, library-start, migration-gate and owner-report logs), which breaks R-036. The JavaScript hook reads beside its own script, the .claude/hooks folder the settings command names, which is $CLAUDE_PROJECT_DIR/.claude/hooks; Claude Code sets CLAUDE_PROJECT_DIR for every hook and the check sets it to its temp copy. Measured: the same 166 runs with --clone=<temp copy> give 166 of 166 equal decisions, exit codes, reasons and standard output. So: without --clone=, take the clone from CLAUDE_PROJECT_DIR when it holds the mark, before the program's own folders; --clone= and kit mode unchanged. Read the environment in main.rs or Context::new; keep from_parts free of the environment so its tests stay pure. Once the clone is found, hooks that read clone files (library/INDEX.md, OWNERS.json, the journal) read them for the first time in the check: if a run of a hook other than tier-hook then differs, stop and report it with the run; do not edit that hook's files. No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file."
+}

@@ -1,0 +1,48 @@
+{
+ "unit": "l3-port-unit-gate",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l3-fix-hypothesis-gate",
+  "l3-fix-owner-guard"
+ ],
+ "expected_M": 9,
+ "limit_M": 11.7,
+ "basis": "hc1-0110: hook ports at about 0.26 M per kilobyte of JavaScript (l3-plan-gate 6.79 M for 25.8 KB, l3-fanout-gate 5.00 M for 20.4 KB); here 31 KB; limit 1.3 x expected as every row; level 3 cap 117 M by his word \"Yes, +5 M\" (2026-12-01)",
+ "calls": 90,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "3.1"
+ ],
+ "srs_rows": [
+  "R-034"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-04",
+  "FM-09",
+  "FM-26",
+  "FM-28"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/unit_gate.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/unit_gate/",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/mod.rs"
+ ],
+ "tests": [
+  "cargo test -p harness-hooks --locked --message-format short hooks::unit_gate"
+ ],
+ "covers": [
+  "C-051 (the runs of unit-gate)",
+  "FM-01.hooks (the runs of unit-gate)"
+ ],
+ "oracle": "node run.mjs --level 3 --only C-051,FM-01.hooks from checks/: no differing run for unit-gate; the cases of .claude/hooks/unit-gate.test.mjs as Rust unit tests whose expected values come from the JavaScript hook run on the same inputs (never from the Rust)",
+ "lane": "Rust L3",
+ "note": "Added 2026-12-01 by top 9f24adc9 from l3-fix-hypothesis-gate's hand-back: C-051 cannot pass while unit-gate (a hook of this run, wired in the main checkout's settings) has no Rust port. Port .claude/hooks/unit-gate.mjs whole (its refusals, passes and endings exactly), as hypothesis-gate was ported (read rust-handback/l3-fix-hypothesis-gate.md and its files as the pattern); reuse shared/ and record_guard pub parts, never start node (FM-09), std, serde, serde_json and thiserror only (FM-26). In mod.rs only this hook's registration line(s). l3-port-floor-gate runs at the same time on its own files: never touch them; if mod.rs conflicts at landing, merge build into this copy and keep both lines. No check body, floor or baseline changed (FM-02)."
+}

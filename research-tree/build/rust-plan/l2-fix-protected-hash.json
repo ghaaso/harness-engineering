@@ -1,0 +1,37 @@
+{
+ "unit": "l2-fix-protected-hash",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l2-gate"
+ ],
+ "expected_M": 1.2,
+ "limit_M": 1.6,
+ "basis": "hc1-0110: l1-fix-picture-oracle 1.2 M expected, l2-checks-2 1.14 M and l2-checks-1 1.63 M, check-side work of the same size (one data file, no code); limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 25,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "0.4",
+  "2.4"
+ ],
+ "fm_rows": [
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/protected.sha256"
+ ],
+ "tests": [
+  "node docs/program/monitor/round9/migration/checks/run.mjs --level 2 --only FM-02.hash"
+ ],
+ "covers": [
+  "FM-02.hash (did not run at levels 1, 2 and 3: 'not built: checks/protected.sha256 is missing')"
+ ],
+ "oracle": "node run.mjs --level 2 --only FM-02.hash from checks/ at build's tip: '0 protected files changed'; each line's hash equals the one certutil -hashfile <file> SHA256 prints for the same file (an independent second hash, not the check's own code)",
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by l2-triage-setup (rust-handback/l2-triage-setup.md) from l2-gate's L2-GATE-RESULT.md. Cause: FAILURE-MODES.md FM-02 names CK/protected.sha256 and the rule 'lints, profiles, checks, oracle and SRS belong to the plan', but no step ever wrote the file, so FM-02.hash has not run at any level. By the plan it is the check builder's file (PLAN.md step 0.4, migration/checks/, build-invariant Opus), never a code builder's. Write it at build's tip, not in the gate's copy (that copy's targets.json was pointed at itself). Format the body reads (fm.mjs, FM-02.hash): one line per file, '<sha256 hex>  <path relative to the repository root>', the file's bytes as checked out (core.autocrlf is false, the files are -text). Lines: docs/program/monitor/round9/rust/Cargo.toml, rust/rust-toolchain.toml, rust/.cargo/config.toml (no clippy.toml exists; add its line if one appears); migration/SRS.md, CHECKS.md, FAILURE-MODES.md; every git-tracked file under migration/checks/ except targets.json and config.json (each gate run points them, make-fixture writes config.json), L1/L2/L3-GATE-RESULT.md and README.md (records), runs/, shots/, work/ and protected.sha256 itself. The body hashes whole files, so Cargo.toml is hashed whole (stricter than FM-02's 'the two tables'; the plan gives Cargo.toml to the coordinator, PLAN.md 'Where things live'): whoever the plan lets change a listed file renews its line in the same commit. Before hashing, verify you do not bless a weakened floor: Cargo.toml's [workspace.lints.*] equal FAILURE-MODES.md table L (each name, deny, unsafe_code forbid) and its [profile.*] as FAILURE-MODES.md and PLAN.md give them; rust-toolchain.toml pins 1.100.0; git log of each listed file since f3fbccaa shows no change by a code builder; if any differs, stop and report, hash nothing. budgets.json is listed: if the top's F6 run (firstCleanBuildMs, see the hand-back) lands after this row, that run renews budgets.json's line. No check body, floor value or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file."
+}

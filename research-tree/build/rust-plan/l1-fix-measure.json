@@ -1,0 +1,40 @@
+{
+ "unit": "l1-fix-measure",
+ "phase": "B",
+ "level": 1,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l1-gate-2",
+  "l2-checks-3"
+ ],
+ "expected_M": 2,
+ "limit_M": 2.6,
+ "basis": "hc1-0110: a port of 7,577 bytes of JavaScript (links.mjs, rw.mjs), as l2-layout-tree 1.97 M and l2-logic-views 1.74 M; limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 45,
+ "skills": [
+  "R"
+ ],
+ "plan_rows": [
+  "1.1"
+ ],
+ "fm_rows": [
+  "FM-01"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/reader/src/measure.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/main.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/lib.rs",
+  "docs/program/monitor/round9/migration/checks/targets.json"
+ ],
+ "tests": [
+  "cargo test -p reader --locked"
+ ],
+ "covers": [
+  "C-033"
+ ],
+ "oracle": "node run.mjs --level 1 --only C-033 from checks/: every link pair of today's links.json and every (session, part, read or write) of today's rw.json is in the build's",
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by l1-triage (rust-handback/l1-triage.md) from l1-gate-2's L1-GATE-RESULT.md. C-033 did not run: the program has no measure command (targets.json build.measureCmd, printing {links, rw} as JSON). Port tool/src/measure/links.mjs (3,254 bytes) and rw.mjs (4,323 bytes) into the reader as a subcommand and set build.measureCmd. targets.json is held by l2-checks-3 (running): hence needs l2-checks-3; edit only the measureCmd field after it lands. The gate's copy (7a802a1d) predates l2-glue and l2-glue-2: build's tip (ad96332b) now draws the page through the Wasm glue. Diagnose and test at build's tip, not on the gate's copy. No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file."
+}

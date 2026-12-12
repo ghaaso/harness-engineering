@@ -1,0 +1,38 @@
+{
+ "unit": "fp-M3",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 3,
+ "limit_M": 5,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's repair round (fp-K1 to fp-K11 with their finish helpers, n 11: median 13.0, mean 15.5, range 1.0 to 36.0 M); sized by the row's causes and files (one cause in one file is the small end: fp-K10 1.0, fp-K5 7.3)",
+ "calls": 40,
+ "skills": [],
+ "design_skills": [],
+ "plan_rows": [
+  "0.7"
+ ],
+ "srs_rows": [
+  "R-002"
+ ],
+ "fm_rows": [
+  "FM-02",
+  "FM-01"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/work/src/shoot.mjs",
+  "docs/program/monitor/round9/migration/checks/protected.sha256 (only if shoot.mjs is listed there)"
+ ],
+ "tests": [
+  "node --check docs/program/monitor/round9/migration/checks/work/src/shoot.mjs"
+ ],
+ "oracle": "S3. The page run's driver checks/work/src/shoot.mjs lines 250 to 259 (section \"2. the step buttons\") still clicks #l2 and #l3 and reads document.getElementById(\"l2\").textContent; R-002 as approved (fp1-0011) removed those step buttons (index.html 197 to 205 holds #jumpb and #chips), as behaviour.mjs 74, fm-more.mjs 122 and fp-page.mjs 355 already record. The unguarded read throws and the run stops, so C-001, C-003, C-004 and C-024 did not run. Repair: that section follows R-002 as approved as those three files did (the step goes through the one step button the header keeps, or the section is retired with its reason), cites fp1-0011, and no check body of another id changes (FM-02). A missing element is reported as that check's failure, never a stop of the whole run.",
+ "lane": "Rust FP cargo",
+ "target": "none (JavaScript)",
+ "copy": "C:/rust-work/units/fp-M3",
+ "parent": "fp1-0023 (his \"Yes, fix them\" and \"Yes, 745 M\", 2 Dec): S1 to S3 and three medium items of the verdict in FIRST-PAGE-BUILD-STATE.md",
+ "carries": "S3: four checks whose state was unknown",
+ "checks": "from docs/program/monitor/round9/migration/checks: node run.mjs --level 2 --only C-001,C-003,C-004,C-024 on a port of its own (the four run to a result, pass or fail, and the page run does not stop) (run by the helper, not by the lander)"
+}

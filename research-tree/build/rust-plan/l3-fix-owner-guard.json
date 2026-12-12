@@ -1,0 +1,60 @@
+{
+ "unit": "l3-fix-owner-guard",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l3-gate-2",
+  "l3-fix-clone",
+  "l3-fix-hook-table"
+ ],
+ "expected_M": 11.5,
+ "limit_M": 15,
+ "basis": "hc1-0110: record-guard (65.8 KB, the source owner-guard copies its paths and lexer from) measured 20.8 M in three units (calls 4.57, paths 5.97, shell 10.23 M); owner-guard is 66.6 KB, of which about 25 KB copies record-guard's path and lexer code that the Rust record_guard modules already hold, leaving about 40 KB, as the migration gate's 44.5 KB at 11.43 M; limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 90,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "3.1"
+ ],
+ "srs_rows": [
+  "R-034"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-04",
+  "FM-09",
+  "FM-12",
+  "FM-22",
+  "FM-26",
+  "FM-28"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/owner_guard.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/owner_guard/",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/mod.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/shell.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/shell/lexer.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/shell/text.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/shell/judge.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/calls.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/calls/code.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/protect.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/record_guard/protect/repo.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/mod.rs"
+ ],
+ "tests": [
+  "cargo test -p harness-hooks --locked --message-format short hooks::owner_guard"
+ ],
+ "covers": [
+  "C-051 (18 of its 61 differing runs: owner-guard on every PreToolUse payload of Write, Edit and Bash)",
+  "FM-01.hooks (18 of its 57)"
+ ],
+ "oracle": "node run.mjs --level 3 --only C-051,FM-01.hooks from checks/: no differing run for owner-guard, so C-051 and FM-01.hooks pass with the three other l3-fix rows landed; the 17 cases of .claude/hooks/owner-guard.test.mjs as Rust unit tests whose expected values come from the JavaScript hook run on the same inputs (never from the Rust; OWNER_GUARD_PR_AUTHOR stands in for gh as there)",
+ "lane": "Rust L3",
+ "note": "Added 2026-12-01 by l3-triage (rust-handback/l3-triage.md) from l3-gate-2's L3-GATE-RESULT.md, diagnosed at build's tip (39ca254c). BEYOND CAP: past level 3's 23.5 M for rows when ranked by failures fixed per M (l3-triage.md). Cause: the hook is not in the program (l3-fix-hook-table's note). Port .claude/hooks/owner-guard.mjs whole: OWNERS.json and who has what, Write/Edit/MultiEdit/NotebookEdit paths, shell and PowerShell writes, git branch and push rules, gh pr author, inline code calls, and its fail-open endings. The paths (real, canonical, locate) and the lexer are copied from record-guard.mjs: compare each copied function with record-guard.mjs and, where it is the same, call the pub Rust items of hooks::record_guard (shell::lex, protect::canonical) instead of a second copy; do not edit record_guard's files (if an item you need is not pub, stop and report). git and gh run as processes, as record_guard does (Command::new(\"git\")); never node (FM-09). std, serde, serde_json and thiserror only (FM-26). owner_guard.rs is created by l3-fix-hook-table and passes to this row on its landing. No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file. Widened 2026-12-01 by top 87b3053e after the first builder stopped (rust-handback/l3-fix-owner-guard.md: owner-guard.mjs shares the lexer, locate, expand, operands, optionsOf, psParams, splitArgs, evalArg, CALL_RE, EXEC_RE, checkCode and canonical with record-guard.mjs, and the Rust record_guard already routes hit, git, ps and code through its World trait, but those modules are private). Chosen: reuse, not a second copy of about 1,900 lines (two copies of one parser drift apart, a failure the hooks exist to prevent, and the copy costs more tokens). The record_guard files listed are changed only narrowly: make the modules and the items owner_guard needs pub(crate), keep body and sep reachable (a lex form that returns them, the existing pub lex unchanged), add World::gh with a default of None, let check_code take a World, expose the main checkout (Repo). record_guard behaves exactly as before: its own tests (cargo test -p harness-hooks record_guard) pass unchanged and its C-051 ids hold as before. Landing repair (top 87b3053e, 2026-12-01): the landing failed only on hooks/mod.rs test the_entries_awaiting_their_ports_end_as_an_unknown_name, which lists owner-guard as awaiting its port; its list becomes [\"hypothesis-gate\"] (one line), nothing else in mod.rs."
+}

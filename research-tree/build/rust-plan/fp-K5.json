@@ -1,0 +1,53 @@
+{
+ "unit": "fp-K5",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [],
+ "expected_M": 5,
+ "limit_M": 7.5,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 55,
+ "skills": [
+  "N",
+  "P"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "9.2"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-002",
+  "R-009",
+  "R-017",
+  "R-094",
+  "R-056"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-19",
+  "FM-20",
+  "FM-33"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/app/src-tauri/front/index.html"
+ ],
+ "tests": [
+  "node --test docs/program/monitor/round9/migration/checks/fp-page.test.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked"
+ ],
+ "oracle": "Causes, read in index.html: the header is still the ladder \"All sessions | Hooks | One session | Its files\" with Wider and Narrower (line 194; B8); the picture's click handler (lines 660 to 662) splits every [data-ev] as a failure tag kind|session|hooks, so the chevron \"open|<id>\" throws (B7); the header wraps to three rows with a full-width red failure banner (rest 3), which also takes height from the side panel (C-008: 3 panes fit, wanted 4; to be confirmed by C-008 alone after the change); waiting is blue #1463dd (rest 4); no key for recorded, worked out, not known (rest 5). Repair to the approved header (first-page-v3-approved.png, page.html): one row: the switch All sessions | Hooks, one step button that says where it goes, the waits count at the right in the one accent colour (amber), Jump; failures on their boxes, no banner; a small key of the three marks; the chevron opens what that session started (R-001), a failure tag opens what failed; no text cut with an ellipsis at 1870 or 600; the counts and statements from K4's exports (window.__tool.counts(), window.__tool.statements()), nothing counted here. The replay data (TOOL_DATA, line 227) carries no first-page facts, so on every page check every starter and status is not known: remake it with the build's reader on the replay's own fixture only if that gives the same sessions, replayStart and replayEnd; otherwise stop and report (C-094, C-013 b then need a ruling). Screenshots at 1870 and 600 before and after.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-gate-3",
+ "copy": "C:/rust-work/units/fp-K5",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "his points 7 and 8, the approved header; B7, B8, B9 (header), rest 3, rest 4, rest 5, C-008, C-090 wiring",
+ "start_note": "No cargo build of the app; glue tests only. Lands after fp-K4 (its exports); the replay data is judged with the layer tree at fp-F8b."
+}

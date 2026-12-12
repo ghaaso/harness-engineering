@@ -1,0 +1,29 @@
+{
+ "unit": "l2-gate-3",
+ "phase": "B",
+ "level": 2,
+ "kind": "run",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-gate-2",
+  "l2-fix-planview-content",
+  "l2-fix-wasm-pair"
+ ],
+ "expected_M": 2.5,
+ "limit_M": 3.3,
+ "basis": "hc1-0110: l2-gate-2 (2.5 M) for a level run with one rebuild; limit 1.3 x expected as every row",
+ "calls": 50,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "2.4"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/"
+ ],
+ "tests": [],
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top 1e12e9ae. The full level 2 run (PLAN row 2.4 done line: run.mjs --level 2 exits 0) after l2-fix-planview-content and l2-fix-wasm-pair landed (build 93bc0461). Rebuild the window offline from this copy into C:/rust-work/target-l2-gate-3 (warm copy of target-l2-gate-2). Install that build`s NSIS installer silently into C:/rust-work/install-test-l2-3 (our own program, a test folder) so C-047 runs. Set EVERY targets.json build field the level reads to this copy`s build (exe, serverExe, readerCmd, measureCmd, logFile, installer, installedDir, pluginDir, frontDir; hookBin stays C:/rust-work/target-l3-gate-3). Run `node run.mjs --level 2 --lanes 4` from inside checks/, SESSION_TOOL_WINDOW=background. A level 1 repair (l1-fix-regress) and a level 3 re-run share lane 1 through the lane queue: ids that did not run because lane 1 was never free are run again with --only once it is. Expected still failing (owner items, not repairs): C-033, C-034, C-047 b/c, C-048/049, FM-02.allow, FM-03, FM-05/06/07/27, FM-09, FM-16, FM-25, FM-26. No check body, floor or baseline changed (FM-02, r57-0083). Commit L2-GATE-RESULT.md (each id: held or the first error line; what changed against l2-gate-2) and targets.json in this copy."
+}

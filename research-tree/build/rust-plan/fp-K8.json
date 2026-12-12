@@ -1,0 +1,59 @@
+{
+ "unit": "fp-K8",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-K1",
+  "fp-K3",
+  "fp-K4"
+ ],
+ "expected_M": 4.5,
+ "limit_M": 6.75,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 50,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "9.5"
+ ],
+ "srs_rows": [
+  "R-028",
+  "R-029",
+  "R-009",
+  "R-090",
+  "R-091"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-01"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tree/mod.rs (whole since fp-K1 landed at 12:06: draw_band, draw_clock, place_bands, lay_normal; coordinator f25daee4, 12:25)",
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/clock.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/logic/query.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/fp_history.rs (new)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_history",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_tree",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets"
+ ],
+ "oracle": "Cause: History draws the old flat tree, every session at once in rows by start (37 boxes at 1870, 53 at 600), a second file as its own box (HERW), wider than the pane at 600 (C-015: 0.95, scrolls 273 px; C-023: history v1 at 800 x 600 45 px), times out of order, and a band \"nothing ran for 19 h 17 min\" over hours whose sessions were not read (B10). R-028 as changed: the same boxes as Now (K1's levels), drawn larger, one level at a time; status at a past time from records dated by then. Repair: History draws box_level at its minute; one box per session (R-091); the clock in order; a band says what the records hold (no record read in that stretch is not \"nothing ran\"); no sideways scroll at 600 and 800 x 600. Test fails on build.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-A-skel-hooks",
+ "copy": "C:/rust-work/units/fp-K8",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "his point 9; B10, B9 (History at 600), C-015, C-023",
+ "start_note": "Starts when fp-K1, fp-K3 and fp-K4 have landed (same file as K1; status changes of K3; day names of K4)."
+}

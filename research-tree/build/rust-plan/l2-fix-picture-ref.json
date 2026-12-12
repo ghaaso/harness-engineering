@@ -1,0 +1,36 @@
+{
+ "unit": "l2-fix-picture-ref",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l2-gate-4"
+ ],
+ "expected_M": 1.2,
+ "limit_M": 1.6,
+ "basis": "hc1-0110: l1-fix-picture-oracle 1.2 M expected, one data file remade; limit 1.3 x expected as every row",
+ "calls": 30,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "0.4",
+  "2.4"
+ ],
+ "fm_rows": [
+  "FM-02"
+ ],
+ "files": [
+  "C:/rust-work/oracle/l2-sets.json",
+  "docs/program/monitor/round9/migration/checks/oracle.sha256"
+ ],
+ "tests": [],
+ "covers": [
+  "FM-01.picture",
+  "FM-01.breakit"
+ ],
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top 47fc0cb4 for the owner's item (l): a new reference for the picture check. FM-01.picture finds 16 of 88 frozen layout elements missing in the Wasm sets because the stored data (links.json) was regenerated in d72b5862 (r58-0051) after C:/rust-work/oracle/l2-sets.json was frozen; on the old data the Wasm sets match exactly. Remake the frozen JavaScript element sets from today's JavaScript on today's data with the tool that made them (l2-baselines.mjs --sets, run B1; read its header), keep the old file beside it as l2-sets.before-r58-0054.json, and renew l2-sets.json's line in checks/oracle.sha256 if it has one. Before writing, confirm the 16 differences are the new data's elements (today's JavaScript draws them), not a Wasm fault: list them in the hand-back. Test: --level 2 --only FM-01.picture,FM-01.breakit. Approved by the owner 2026-12-01 (r58-0054: check-body and baseline changes for these items are his approved changes, FM-02, r57-0083); change nothing outside this row's files and nothing beyond these items. Repair at the structural cause, never one if-statement per case. Do NOT renew protected.sha256: a later row (l2-fix-protected-hash-2) renews every changed line once all repairs have landed; FM-02.hash failing in your own test is expected. No new build folder and no copy of one (disk binds): point targets.json, as a working change you do not commit, at C:/rust-work/target-l2-fix-layout (level 1 and 2) and hookBin C:/rust-work/target-l3-gate-3 as build's targets.json already does. Each id's test: node run.mjs --level <n> --only <ids> from checks/ in your copy, SESSION_TOOL_WINDOW=background; page checks share lane 1, so run them alone."
+}

@@ -1,0 +1,30 @@
+{
+ "unit": "l1-fix-quiet-window",
+ "phase": "B",
+ "level": 1,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": ["base", "l1-gate-2"],
+ "expected_M": 1.2,
+ "limit_M": 1.6,
+ "basis": "hc1-0110: l1-fix-relay (Opus) spent 1.00 M on one launcher change; this is one start option in main.rs plus one line in the checks' runner; limit 1.3 x expected as every row",
+ "calls": 30,
+ "skills": ["R", "P", "S"],
+ "plan_rows": ["1.4"],
+ "srs_rows": [],
+ "fm_rows": ["FM-02"],
+ "ids": ["every check that starts session-tool.exe (drive.mjs, fm-more.mjs, behaviour.mjs, misc.mjs C-043)"],
+ "files": [
+  "docs/program/monitor/round9/rust/app/src-tauri/src/main.rs",
+  "docs/program/monitor/round9/migration/checks/run.mjs",
+  "docs/program/monitor/round9/migration/checks/targets.json"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p session-tool --locked",
+  "cd docs/program/monitor/round9/rust && rustfmt --check --edition 2024 app/src-tauri/src/main.rs",
+  "node --test docs/program/monitor/round9/migration/checks/run.test.mjs"
+ ],
+ "oracle": "With SESSION_TOOL_WINDOW=background, the program's window opens with its whole rectangle outside every monitor, never as the foreground window, not in the taskbar, and a second start does not bring it forward; WebView2 still renders (the debugging port lists a page; a CDP screenshot is not blank) and C-043's MainWindowTitle wait still finds it. Without the variable the window opens as today. Then one run of `run.mjs --level 1 --only C-001,C-043` on a page lane (CHECKS_LANE_LABEL=l1-fix-quiet-window) gives the same pass/fail as before the change and no window is seen on screen during it.",
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by top 026c0c8c. owner: r58-0050 (the owner: the program's window pops up on his screen every 2 minutes during builders' and checks' runs; every such start must open no visible window while WebView2 still renders and the debugging port still works). Mechanism: the program honours the environment variable SESSION_TOOL_WINDOW=background: the window is created at a position outside every monitor, not focused (shown without activation), skipped in the taskbar, and bring_forward does not show or focus it in that mode; keep the page rendering (if WebView2 throttles an off-screen window, keep it running through the window's own options or browser arguments, merged with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS so the checks' --remote-debugging-port survives). A hidden (visible=false) window is not the fix: WebView2 may stop rendering and C-043 looks for a main window title. The checks: run.mjs sets SESSION_TOOL_WINDOW=background in its own environment at start unless it is already set, so every check and child it starts inherits it; also add \"env\": {\"SESSION_TOOL_WINDOW\": \"background\"} to targets.json build (drive.mjs and fm-more.mjs pass b.env). This changes only how the program is started (owner: r58-0050); no check body, floor or baseline changes. Before your page run, rebuild the program the checks start (targets.json build.exe, C:/rust-work/target-inst) from your copy the way rust-handback/l1-gate-2.md gives, so later runs carry the change. main.rs: l1-fix-window-net handed back unfinished with uncommitted browser_args() work in its own copy; do not read or touch that copy; this unit lands first and window-net's successor builds on it."
+}

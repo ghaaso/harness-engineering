@@ -1,0 +1,29 @@
+{
+ "unit": "l1-gate-4",
+ "phase": "B",
+ "level": 1,
+ "kind": "run",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l1-gate-3",
+  "l1-fix-regress",
+  "l1-fix-contract"
+ ],
+ "expected_M": 5,
+ "limit_M": 6.5,
+ "basis": "hc1-0110: l1-gate's row (4.4 M) plus about 0.6 M for the rebuild of the program; limit 1.3 x expected as every row",
+ "calls": 75,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "1.6"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/"
+ ],
+ "tests": [],
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by top 1e12e9ae. The last full level 1 run (PLAN row done line: run.mjs --level 1 exits 0) after l1-fix-regress and l1-fix-contract landed (the glue page keeps today`s page contract; background window 1870 x 1050). Rebuild the three programs offline from this copy into C:/rust-work/target-l1-gate-4 (warm copy of target-l1-fix-contract). Set EVERY targets.json build field level 1 reads to this copy`s build (exe, serverExe, readerCmd, measureCmd, logFile, installer, installedDir, pluginDir, frontDir; hookBin stays C:/rust-work/target-l3-gate-3). Run `node run.mjs --level 1 --lanes 4` from inside checks/, SESSION_TOOL_WINDOW=background; lane 1 is shared through the lane queue with the level 2 run; ids that did not run because lane 1 was never free are run again with --only once it is. No check body, floor or baseline changed (FM-02, r57-0083). Commit L1-GATE-RESULT.md (each id: held or the first error line; what changed against l1-gate-3) and targets.json in this copy."
+}

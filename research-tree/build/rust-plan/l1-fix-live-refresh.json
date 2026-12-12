@@ -1,0 +1,46 @@
+{
+ "unit": "l1-fix-live-refresh",
+ "phase": "B",
+ "level": 1,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l1-gate-2"
+ ],
+ "expected_M": 4,
+ "limit_M": 5.2,
+ "basis": "hc1-0110: twice the largest Sonnet build unit measured (l2-layout-tree 1.97 M) for a diagnosis on the live path; about half of l1-repair (7.65 M); limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 60,
+ "skills": [
+  "R"
+ ],
+ "plan_rows": [
+  "1.1",
+  "1.2"
+ ],
+ "fm_rows": [
+  "FM-01"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/server/src/live.rs",
+  "docs/program/monitor/round9/rust/crates/server/src/tail.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/convert.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/snapshot.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/transcript.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/lines.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/paths.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/model.rs"
+ ],
+ "tests": [
+  "cargo test -p server --locked",
+  "cargo test -p reader --locked"
+ ],
+ "covers": [
+  "C-029",
+  "C-042"
+ ],
+ "oracle": "node run.mjs --level 1 --only C-029,C-042 from checks/, on a page lane as _page-runs.md gives: C-029 every node moved <= 0.5 px; C-042 the new helper shows within 40 s",
+ "lane": "Rust L1",
+ "note": "Added 2026-12-01 by l1-triage (rust-handback/l1-triage.md) from l1-gate-2's L1-GATE-RESULT.md. One cause, the live re-read. C-029: a re-read with nothing changed moved s:c448ee79 106.6 px over 25 nodes; new data came after 25.9 s, so the re-read ran and gave different data. It held in l1-repair on the stale 25 Nov program and fails on the rebuilt one. C-042: a helper start appended to a transcript was not on the picture in 60 s. Compare the reader's output before and after the added empty session file (an empty file counted as a session, or a changed order or clock, moves every node), and check whether the watcher (live.rs scan and its walk depth) sees a line appended to an existing or subagent transcript. Parity with today's reader (FM-01): the fix gives today's answer. If the move comes from the Wasm layout at build's tip, stop and report. The gate's copy (7a802a1d) predates l2-glue and l2-glue-2: build's tip (ad96332b) now draws the page through the Wasm glue. Diagnose and test at build's tip, not on the gate's copy. No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file."
+}

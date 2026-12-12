@@ -1,0 +1,4 @@
+# fp-M5: hand-back
+Cause, live read: the two today pairs (HERW 34bdbece + HER2 f0150aac; TMBP + TMB2) ARE joined by join_files (firstPage files [34bdbece, f0150aac]). History draws two boxes because the page's `sessions` stay one per file (convert.rs to_tool_data) and the picture's tree boxes them (tree/mod.rs); it never reads firstPage[].files. Not my files; merging in snapshot.rs would fail C-030 (R-031). Open for a picture or convert row.
+Join fault found and repaired in snapshot.rs: a session of three files (live 8cc1608b, 08ef62f2, 7a07b86e) stayed three: pairs only, and the window measured from the middle file (11 min). Now a chain tied by fork/clear records and the app record, no time; a file two files claim joins neither (R-090).
+Tests: lib 96, fp_join 4, fp_snapshot 9, fp_oracle 6 pass; clippy clean; fmt. Break-it on build: fp_join 2 of 4 fail. Commit e35b119a. Tokens 7.5 M (over the 7 M line).

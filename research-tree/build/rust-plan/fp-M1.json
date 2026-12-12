@@ -1,0 +1,59 @@
+{
+ "unit": "fp-M1",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [],
+ "expected_M": 13,
+ "limit_M": 18,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's repair round (fp-K1 to fp-K11 with their finish helpers, n 11: median 13.0, mean 15.5, range 1.0 to 36.0 M); sized by the row's causes and files (one cause in one file is the small end: fp-K10 1.0, fp-K5 7.3)",
+ "calls": 90,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "0.5"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-031",
+  "R-090",
+  "R-007"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-03",
+  "FM-11",
+  "FM-12"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/reader/src/starter.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/transcript.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/app_records.rs",
+  "docs/program/monitor/round9/rust/crates/reader/src/convert.rs (only the starter part: starter_of_member and the index it reads, about lines 670 to 712)",
+  "docs/program/monitor/round9/rust/crates/reader/tests/fp_starters.rs (new)",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/boxes.rs (layers, box_level_at)",
+  "docs/program/monitor/round9/rust/crates/picture/tests/fp_layers.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked --test fp_starters",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_layers",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p reader --locked --all-targets -- -D warnings",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "S2. On his live sessions (fp-F8b, 13:41) sessions that other sessions started float as 18 top boxes in a grid: the reader gives no starter, or the starter is not on show. The app records the start: <LOCALAPPDATA>/Claude-Data/<profile>/claude-code-sessions/<a>/<b>/local_<id>.json field spawnedFrom.sessionId (an app id local_..., not a transcript id; the record's cliSessionId is the transcript id), also startChain.firstSessionId and depth; 221 of 290 records have it, written at creation. The transcript's line 1 (type derived-from) holds sessions[0] {type, id, via: launch, started}, id the starter's transcript id. The reader reads both (convert.rs 681 to 709 starter_of_member, transcript.rs 749 to 762, app_records.rs 180), yet the starters are not known on live data: find why for each of the 18 on a live read (id mapping local_ to cli, which record is read, starter hidden), then repair at the structural cause. A started session hangs under its starter; where the starter is recorded but not on show, the page says so as R-090 asks (never a line from him). Test: on a fixture built from the shapes of these records (no message text), every recorded start is a starter with its place; break-it on build.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-reader",
+ "copy": "C:/rust-work/units/fp-M1",
+ "parent": "fp1-0023 (his \"Yes, fix them\" and \"Yes, 745 M\", 2 Dec): S1 to S3 and three medium items of the verdict in FIRST-PAGE-BUILD-STATE.md",
+ "carries": "S2: his points 2 and 4 on live data",
+ "start_note": "Lands first among the reader rows; fp-M2 merges it before its ready file (convert.rs)."
+}

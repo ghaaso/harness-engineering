@@ -1,0 +1,3 @@
+# l2-gate-3 hand-back
+Exit 1: 70 of 99 automatic checks hold (29 fail), 5 person checks pending. Window, server and reader rebuilt offline, installer run into install-test-l2-3, so C-047 ran. Commit 216d8ffe in the copy (L2-GATE-RESULT.md, targets.json).
+Against l2-gate-2: newly holding C-084, C-085. Newly failing (held before): C-004 (2 of 3 as wanted, WRONG frames), C-010 ("what it failed on" empty), C-012 (b: 0| wanted 1|), C-017 (10 states differ), C-018 (state().links gives no counts), C-021 (3 of today's things not on show), C-027 (page 1071 px, today 1004), C-041 (to the page: a run did not finish), FM-01.picture (16 elements missing in Wasm layouts), FM-09.nonode (reader exits 0 without node). C-047 a, c, e fail. Expected owner items still fail. No hook refusal.

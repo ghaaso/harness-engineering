@@ -1,0 +1,56 @@
+{
+ "unit": "fp-F8",
+ "phase": "B",
+ "level": "fp",
+ "kind": "run",
+ "model": "sonnet",
+ "needs": [
+  "fp-R6b",
+  "fp-R5b",
+  "fp-P1",
+  "fp-P5",
+  "fp-C1a",
+  "fp-C1b",
+  "fp-C2",
+  "fp-C3",
+  "fp-H1b",
+  "fp-H2a",
+  "fp-H2b",
+  "fp-B2",
+  "fp-B3",
+  "fp-B4",
+  "fp-L",
+  "fp-B5",
+  "fp-R7",
+  "fp-B8",
+  "fp-R8",
+  "fp-R9",
+  "fp-P7"
+ ],
+ "expected_M": 5.5,
+ "limit_M": 8.3,
+ "basis": "computed: r58-0058's closing unit, 16.6 M for a rebuild, an install and three level runs, divided by 3 (FIRST-PAGE-ORCH.md (c))",
+ "skills": [],
+ "plan_rows": [
+  "4.8"
+ ],
+ "lane": "Rust FP cargo",
+ "files": [
+  "docs/program/monitor/round9/rust/app/src-tauri/front/ (the Wasm pair, rebuilt once)",
+  "docs/program/monitor/round9/migration/checks/protected.sha256",
+  "docs/program/monitor/round9/migration/checks/runs/"
+ ],
+ "checks": "run.mjs --level 2 and --level 1 with fp-L's lanes; every first-page check holds and no id that held in runs/last-level1.json and last-level2.json (copied at the start) falls; ids in accepted.json stay as they are",
+ "tests": [],
+ "closing_checks": [
+  "node --test docs/program/monitor/round9/migration/checks/pages.test.mjs (fp-B6's landing test; longer than the lander's 300 s under load, so run once here)",
+  "the closing_checks of the rows of fp-C2, fp-C1b, fp-C3, fp-H1b (assembled-page checks moved from their landings)"
+ ],
+ "copy": "C:/rust-work/units/fp-F8",
+ "needs_before_cut": [
+  "fp-F4",
+  "fp-F5",
+  "fp-L"
+ ],
+ "carried_in": "fp-B6 inside the landing of fp-C1b; fp-B7 inside the landing of fp-B8; fp-P2 inside the landing of fp-B8; fp-P3 inside the landing of fp-B8; fp-P4 inside the landing of fp-B8; fp-P6 inside the landing of fp-B8 (each branch checked to be an ancestor of build, coordinator 7205b3b3 01:13; kit-unit writes no landing line for a unit already in build); fp-T1 inside the landing of fp-P7"
+}

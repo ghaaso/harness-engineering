@@ -1,0 +1,41 @@
+{
+ "unit": "fp-N2",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [],
+ "expected_M": 4,
+ "limit_M": 6,
+ "basis": "r57-0173; this build: fp-M4 5 M (camera, one cause in two files), fp-K5 7.3 M (index.html)",
+ "calls": 50,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "3.4"
+ ],
+ "srs_rows": [
+  "R-009",
+  "R-002"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/app/src-tauri/front/index.html"
+ ],
+ "tests": [],
+ "oracle": "Two checks that held before the first repair round and fail now (fp-F8c runs/fp-F8c-level2.json): C-023 \"9 of 68 states scroll sideways (v2 BR1 | 800x600 | panel 19 px; v3 BR1 briefs | 800x600 | panel 4 px; history v1 | 800x600 | panel 101 px)\", check page.mjs 436, probe 290 (#stage scrollWidth against clientWidth); likely the side panel sized by --side from side.offsetWidth (index.html about 1496, fp-K5 commit 4e33ec70), not traced. C-012 \"d1: 2|HAP (wanted 1|); d2: 2|HAP\" (page.mjs 200 to 216: the wheel at stage left + 170, BR2 bottom - 20 now lands on HAP): likely the page moved under the cursor (C-027 page height 1071 against 1004 today), from the header or layout (07a5aafa, 4e33ec70), not traced. Confirm each cause first; repair in index.html only; a cause in the picture or glue is not yours (fp-N1 holds them): stop that line and say so. Run `node run.mjs --level 2 --only C-023,C-012,C-027` from the checks folder before and after.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target",
+ "copy": "C:/rust-work/units/fp-N2",
+ "carries": "C-023, C-012",
+ "parent": "fp1-0024 (his \"Yes, one more round\" and \"Yes, I approve\", 887 M, 2 Dec evening): which sessions are on show at Now, the waits, and the six checks that fell since the first round"
+}

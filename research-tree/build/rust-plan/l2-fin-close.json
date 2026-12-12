@@ -1,0 +1,24 @@
+{
+ "unit": "l2-fin-close",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": ["l2-fin-live-driver", "l2-fin-labels-arrows", "l2-fin-checks", "l2-fin-page-panel"],
+ "expected_M": 7.5,
+ "limit_M": 9.5,
+ "basis": "hc1-0110 for the form (limit 1.3 x expected); expected from the spend counted 2026-12-01 with count-session.mjs: 7.2 M for 12 scan ids, 8.2 M for 4 ids with fixtures; this row has 4 check repairs with page runs, one regeneration and one hash renewal",
+ "calls": 110,
+ "skills": ["M", "N"],
+ "plan_rows": ["0.4", "2.4"],
+ "fm_rows": ["FM-02", "FM-26"],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/",
+  "docs/program/monitor/round9/rust/app/src-tauri/front/"
+ ],
+ "tests": [],
+ "covers": ["accepted list r58-0056", "C-050", "C-051", "FM-01.hooks", "C-041", "FM-14.load", "FM-01.picture", "C-004", "FM-09.nonode", "front/wasm pair", "protected.sha256"],
+ "oracle": "node run.mjs --level <n> --only <ids> from checks/ for every id of section B, against this copy's own build: each holds or its first error line is named with its cause; FM-02.hash '0 protected files changed' and certutil -hashfile agrees on every line; two regenerations of the Wasm pair differ by nothing",
+ "lane": "Rust L2",
+ "note": "Added 2026-12-01 by top b680340f: the closing unit of the finishing round (r58-0055, r58-0056, r58-0057). The task is section B of 'Hand-over from 47fc0cb4' in research-tree/build/RUST-TOP-STATE.md (main checkout), steps 1 to 4 and the first part of 5, in this order: (1) an accepted list read by run.mjs: FM-06.loop, FM-27.count, FM-09.grep shown as accepted with the owner record r58-0056 and not counted; all other ids count. (2) C-050: run.mjs gives Node 24 a folder instead of the hook test files and reads a count format Node 24 no longer prints (line about 128); C-051 and FM-01.hooks: misc.mjs runHook rewrites the hooks-folder path to the scratch folder whatever root the settings name (rust-handback/l3-fin-hooks.md). (3) C-041: page.mjs feedDelays appends hook lines before the program's first read is over; wait for the /live tick with reading false, then measure C-041's baseline again (named by the owner's round, r58-0055); FM-14.load at level 1 ('a line never reached the page during the read'): same cause or not. (4) FM-01.picture's run stops before the labels ('after a reload with level=2 the page has no #err element'): find why; then C-004, FM-01.picture, FM-09.nonode get their verdict on the page (the label repair is in build, rust-handback/l2-fin-labels-arrows.md). (5a) Last, after every other change: regenerate the Wasm pair once as l2-fix-wasm-pair did (wasm32 release, wasm-bindgen 0.2.130 --remove-name-section) and commit it; renew checks/protected.sha256 by the format and file list of l2-fix-protected-hash-2 (row and hand-back), the accepted list included, with certutil as the second hash; floors, profiles and toolchain 1.100.0 unchanged. Build for your own page runs into C:/rust-work/target-l2-gate-3 (yours alone); NOT target-l2-fix-layout (it serves the owner's page until the runs). targets.json points at your build as a working change you do not commit. A cause in crates/ is reported with its place, not edited. Repairs only for these ids; anything else found is listed in the hand-back. Common rules: research-tree/build/briefs/RUST-FINISH.md."
+}

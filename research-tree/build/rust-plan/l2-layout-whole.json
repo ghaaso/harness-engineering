@@ -1,0 +1,65 @@
+{
+ "unit": "l2-layout-whole",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-layout-core",
+  "l2-layout-tree",
+  "l2-layout-hooks",
+  "l2-layout-lines",
+  "l2-layout-cards",
+  "l2-layout-helpers",
+  "l2-layout-group",
+  "l2-layout-files",
+  "l2-layout-tracks"
+ ],
+ "expected_M": 0.6,
+ "limit_M": 0.78,
+ "basis": "hc1-0110 rate, estimate: one run of the whole oracle and small fixes of order between sections (no JavaScript bytes of its own)",
+ "calls": 25,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-008",
+  "R-010"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-01.picture",
+  "FM-04",
+  "FM-15",
+  "FM-24.wasm",
+  "FM-17.wbg"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tree/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tree/rails.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/wall.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/lines.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/cards.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/helpers.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/group.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/files.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tracks.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/labels.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/draw.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/text.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/shapes.rs"
+ ],
+ "tests": [
+  "node docs/program/monitor/round9/rust/crates/picture/oracle/whole.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_whole"
+ ],
+ "oracle": "node docs/program/monitor/round9/rust/crates/picture/oracle/whole.mjs runs draw.js on the frozen fixture and the 88 layouts of the level-1 layout check (C-020) and writes oracle/expected/whole.json; tests/layout_whole.rs runs the Rust layout with the same text measure and compares everything draw.js returns, all 88 layouts, in order: nodes, lines, over, bb, anchors, boxes, keep, header; numbers to 1e-6, strings exactly. It fails on the skeleton (empty bodies).",
+ "lane": "Rust L2"
+}

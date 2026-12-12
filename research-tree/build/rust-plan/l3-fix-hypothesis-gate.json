@@ -1,0 +1,49 @@
+{
+ "unit": "l3-fix-hypothesis-gate",
+ "phase": "B",
+ "level": 3,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l3-gate-2",
+  "l3-fix-clone",
+  "l3-fix-hook-table"
+ ],
+ "expected_M": 8,
+ "limit_M": 10.4,
+ "basis": "hc1-0110: hook ports measured at about 0.26 M per kilobyte of JavaScript for hooks of 20 to 45 KB (l3-plan-gate 6.79 M for 25.8 KB, l3-fanout-gate 5.00 M for 20.4 KB, the migration gate 11.43 M for 44.5 KB in two units); here 25.5 KB of hook plus the ledger of tools/check-got.mjs (20.5 KB, only what ledger() uses); limit 1.3 x expected as every row (builders have run 2 to 3 times their limits)",
+ "calls": 75,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "plan_rows": [
+  "3.1"
+ ],
+ "srs_rows": [
+  "R-034"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-04",
+  "FM-09",
+  "FM-26",
+  "FM-28"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/hypothesis_gate.rs",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/hypothesis_gate/",
+  "docs/program/monitor/round9/rust/crates/hooks/src/hooks/mod.rs"
+ ],
+ "tests": [
+  "cargo test -p harness-hooks --locked --message-format short hooks::hypothesis_gate"
+ ],
+ "covers": [
+  "C-051 (30 of its 61 differing runs: hypothesis-gate on every PreToolUse payload of Write, Edit, Bash, Agent and start_session)",
+  "FM-01.hooks (30 of its 57)"
+ ],
+ "oracle": "node run.mjs --level 3 --only C-051,FM-01.hooks from checks/: no differing run for hypothesis-gate; the 20 cases of .claude/hooks/hypothesis-gate.test.mjs as Rust unit tests whose expected values come from the JavaScript hook run on the same inputs (never from the Rust)",
+ "lane": "Rust L3",
+ "note": "Added 2026-12-01 by l3-triage (rust-handback/l3-triage.md) from l3-gate-2's L3-GATE-RESULT.md, diagnosed at build's tip (39ca254c). Cause: the hook is not in the program (l3-fix-hook-table's note). Port .claude/hooks/hypothesis-gate.mjs whole: the four refusals, the full-read test on the session's own transcript (shared/transcript.rs reads transcripts as window-ceiling does), the form check, the passes and their ruling records, and point 4's ledger. The ledger comes from tools/check-got.mjs, which the hook imports: port what ledger() uses into hypothesis_gate/ (never start node, FM-09), and keep the JavaScript's ending when that file is missing in the clone ('tools/check-got.mjs cannot be loaded: ...'), as journal_watch.rs keeps journal-rules.mjs's. The write detection of shell commands: reuse record_guard's pub lexer (hooks::record_guard::shell::lex) where it matches the JavaScript; do not edit record_guard's files. std, serde, serde_json and thiserror only (FM-26). hypothesis_gate.rs is created by l3-fix-hook-table and passes to this row on its landing. No check body, floor or baseline changed (FM-02, r57-0083). If the cause sits in a file another row or a running unit holds, stop and report it; do not edit that file. Added by top 87b3053e (2026-12-01): hooks/mod.rs test the_entries_awaiting_their_ports_end_as_an_unknown_name lists the hooks still awaiting a port; l3-fix-owner-guard's landing removes owner-guard from it. After owner-guard has landed, merge build into this copy, then delete that test (no hook awaits a port then); nothing else in mod.rs."
+}

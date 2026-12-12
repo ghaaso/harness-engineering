@@ -1,0 +1,5 @@
+# A-skel-logic hand-back
+Done: picture/src/logic/ (mod.rs plus calls, query, camera, aim, views, page, jump, clock, arrows; types, signatures, empty bodies, an oracle test each); oracle/harness.cjs and oracles.cjs run today's app.js on the frozen fixture and wrote the eight <group>.json files (all run clean). rust/glue/ (Cargo.toml with wasm-bindgen =0.2.130, src/lib.rs: start with panic hook, update, frame, input, state; js/glue.js with views()); glue added to workspace members. Nine rows: l2-logic-{calls,query,camera,aim,views,jump,clock,arrows} 11.6 M, l2-glue 5.8 M.
+Not done: cargo check/clippy/test never ran (QUIET stayed up; call budget spent). The server's CSP header is left to l2-glue.
+Refusal: "migration gate (floors and done): this command may write checks/run.mjs; change the floor check with Write or Edit, so the hook can see that no check id is dropped." The row now names the check ids only.
+Tokens: no helper transcript with "build-invariant: piece A-skel-logic" in its description

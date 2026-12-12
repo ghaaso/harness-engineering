@@ -1,0 +1,50 @@
+{
+ "unit": "l2-checks-3",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "A-lanes",
+  "l2-checks-1",
+  "l2-checks-2",
+  "l2-glue",
+  "l2-glue-2"
+ ],
+ "expected_M": 3.3,
+ "limit_M": 4.3,
+ "basis": "hc1-0110",
+ "calls": 55,
+ "skills": [
+  "M"
+ ],
+ "plan_rows": [
+  "2.0"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-003",
+  "R-010",
+  "R-040"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-15",
+  "FM-29"
+ ],
+ "files": [
+  "docs/program/monitor/round9/migration/checks/l2-page.mjs",
+  "docs/program/monitor/round9/migration/checks/l2-page.test.mjs",
+  "docs/program/monitor/round9/migration/checks/fm-more.mjs",
+  "docs/program/monitor/round9/migration/checks/behaviour.mjs",
+  "docs/program/monitor/round9/migration/checks/targets.json",
+  "docs/program/monitor/round9/migration/checks/README.md"
+ ],
+ "tests": [
+  "node --test docs/program/monitor/round9/migration/checks/l2-page.test.mjs"
+ ],
+ "oracle": "the floors of rows FM-15 and FM-29 written into the tests (at most 3 calls a frame; equal to a fresh instance; -0 and NaN); then on the built page (run P1 of _page-runs.md, and G2 and G4 at the gate): FM-15.calls and FM-29.grow exit 0 on the build and exit 1 on damagedCopy 'calls' and 'stale'; FM-01.breakit exits 0 with the picture break caught (dropOne); run.mjs --list keeps every id",
+ "lane": "Rust L2",
+ "note": "Need l2-glue-2 added 2026-12-01 by top ee9c7688: the oracle runs on the built page, which l2-glue did not wire (its hand-back)."
+}

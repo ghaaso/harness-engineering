@@ -1,0 +1,48 @@
+{
+ "unit": "l2-fix-planview-content",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l2-fix-glue-page",
+  "l2-fix-planview-lint"
+ ],
+ "expected_M": 3,
+ "limit_M": 3.9,
+ "basis": "hc1-0110: l2-fix-glue-page (2.5 M, one structural cause and an offline window rebuild) plus the plan-view oracle reading; limit 1.3 x expected as every row",
+ "calls": 60,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [],
+ "fm_rows": [
+  "FM-01",
+  "FM-02"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/planview/",
+  "docs/program/monitor/round9/rust/crates/reader/src/plan.rs",
+  "docs/program/monitor/round9/rust/crates/reader/tests/plan.rs",
+  "docs/program/monitor/round9/rust/crates/reader/oracle/plan/",
+  "docs/program/monitor/round9/rust/glue/src/planview.rs",
+  "docs/program/monitor/round9/rust/glue/js/planview.js"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib planview::",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked planview",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p glue --all-targets --locked -- -D warnings"
+ ],
+ "oracle": "targets.json in this copy pointed at this copy rebuilt exe and front; node run.mjs --level 2 --lanes 4 --only C-081,C-082,C-083,C-084,C-085,C-086 from checks/: all six hold",
+ "note": "Added 2026-12-01 by top e3838c4f. From l2-fix-glue-page hand-back: with the glue page served, C-084 fails with 9 differences from the transcript (time-order edges not drawn) and C-085 with 2 items missing from the step (a command not shown; 25 s shown where the transcript has 27 s). The checks are checks/pv-plan.mjs planLies and stepLies (C-084: every step drawn with its status, written order and order in time both drawn, apart; C-085: every file, command and helper of the step, time within 1 s, tokens). Find where each difference arises (the reader plan.rs that builds the plan from the transcript, the plan view drawing in picture/src/planview, or the glue) and repair the cause there, structurally, not one case at a time. Do not touch build.rs, front/ (l2-fix-glue-page), main.rs, or any check body, floor or baseline (FM-02). Every start of session-tool.exe sets SESSION_TOOL_WINDOW=background.",
+ "lane": "Rust L2",
+ "covers": [
+  "C-084",
+  "C-085"
+ ]
+}

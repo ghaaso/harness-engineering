@@ -1,0 +1,47 @@
+{
+ "unit": "fp-B8",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-B3"
+ ],
+ "expected_M": 1.8,
+ "limit_M": 2.5,
+ "basis": "r57-0173 (measured builder units of the Rust move), a small share; part 2 after part 1 (2.91 M: loader and the 4-path test done)",
+ "calls": 25,
+ "skills": [
+  "R"
+ ],
+ "plan_rows": [
+  "8.3"
+ ],
+ "srs_rows": [
+  "R-007",
+  "R-022",
+  "R-090"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-01",
+  "FM-02",
+  "FM-03",
+  "FM-06"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/tests/common/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/lines.rs (its tests module only)"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --tests",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib"
+ ],
+ "oracle": "Every picture test passes on the merged code of fp-P2 to fp-P4, fp-B7 and fp-P6: (1) first_page_inputs gives each drawn session of a layout its starter and status from fp-input.json facts (a session the layout draws that the old state lacked gets a state entry from its facts); a session with no facts stays not known and FiveWords still fails on a planted one (break-it); (2) lines.rs inline test: 4 paths (bus, you to p, the stem merged with a solid leg, b dashed), nothing for c and d, one dashed; no starter line dropped (the stem still reaches b). No other check changed.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-fix-layout",
+ "copy": "C:/rust-work/units/fp-B8",
+ "parent": "F1b (found by fp-P6)",
+ "start_note": "starts from u/fp-P6 merged into its copy (it carries fp-B7 and fp-P2 to fp-P4); its landing carries all of them into build (coordinator 7205b3b3 00:50)",
+ "part2_note": "Checks that compare with draw.js output (the parity cases, and FewerLines whose bound is draw.js line count) run on the state draw.js ran on; checks whose expected values come from the facts alone (FiveWords, NameWhole, starter lines) run on the full facts. Like with like; no check dropped (coordinator 7205b3b3 01:00)."
+}

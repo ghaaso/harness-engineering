@@ -1,0 +1,47 @@
+{
+ "unit": "fp-K10",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [],
+ "expected_M": 3,
+ "limit_M": 4.5,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 40,
+ "skills": [
+  "R",
+  "M"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "9.7"
+ ],
+ "srs_rows": [
+  "R-042",
+  "R-045"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-08",
+  "FM-14"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/server/src/live.rs",
+  "docs/program/monitor/round9/rust/crates/server/src/app.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p server --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p server --locked --all-targets"
+ ],
+ "oracle": "C-041 held before and fails: a hook line reaches the event in a median 96 ms against today's slowest 6 (to the page 116 against 21); C-043 start 1705 against 1405 ms (failed before too). Suspected cause, to be shown first by timing from outside (FM-08) on the fixture: the hook event and the first draw wait behind the read, which grew with the first-page facts (app records, starters, status changes). Repair at the cause found: a hook line goes out on its own path, never behind a read (FM-14); the first data is drawn without waiting for work the first page does not need. Floors as C-041 and C-043 state, against today in the same run.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-gate-3",
+ "copy": "C:/rust-work/units/fp-K10",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "C-041, C-043",
+ "start_note": "If the timing shows another cause, repair that and say so; no new target folder."
+}

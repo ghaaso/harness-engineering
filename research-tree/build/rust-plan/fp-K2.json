@@ -1,0 +1,53 @@
+{
+ "unit": "fp-K2",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "fp-K1"
+ ],
+ "expected_M": 3.5,
+ "limit_M": 5.25,
+ "basis": "r57-0173 (measured builder units of the Rust move) and this build's measured repairs (fp-P6 3.03, fp-R7 2.94, fp-R8 2.09, fp-P7 1.06, fp-C3 repair 0.24, fp-B8 4.90, fp-T1 8.57, fp-R9 14.39 M; median 2.99, mean 4.65)",
+ "calls": 45,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [
+  "ux-designer"
+ ],
+ "plan_rows": [
+  "8.9"
+ ],
+ "srs_rows": [
+  "R-001",
+  "R-009",
+  "R-041",
+  "R-040"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-02",
+  "FM-03",
+  "FM-06",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/cards.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_cards",
+  "cd docs/program/monitor/round9/rust && cargo test -p glue --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets"
+ ],
+ "oracle": "Cause: a card carries a tag chip, a step line, helper counts with dots and failure chips (about 300 x 110 to 370 x 155 px), and its width follows text that changes every minute (\"quiet 58 min\"), so rows rewrap and boxes move (C-029: 1130.6 px) and the row is wider than a 600 px pane (B9: scroll width 604 to 668). The approved picture (first-page-v3-approved.png) and his words on version 1 (\"The boxes do not need to be so big ... too much information\"): a box shows its name and one status word; waiting is the one accent colour (amber, as in page.html of first-page-poc), never blue; a question not known is not drawn (no empty quotes, B6); a starter not known carries the not-known mark (italic grey, as index.html text.nk). draw_sessions draws the box roots K1 gives. Width from the name alone, so nothing moves when a word changes. Holds: at 600 px no sideways scroll on the first page; every name whole; layout_cards and the 88 layouts lay out; before and after screenshots at 1870 and 600 px by the builder.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-fix-layout",
+ "copy": "C:/rust-work/units/fp-K2",
+ "parent": "fp-K0 (the repair round, his yes fp1-0017)",
+ "carries": "rest 2, rest 4 (picture fills), rest 5 (marks on the box), B6, B9 (first page at 600), C-029; frames to be judged",
+ "start_note": "Starts on fp-K1 landing (same target folder; draws K1's box roots). Frames (C-006, C-011, C-013 e, slowest 20.7 to 22.5 ms against 16.8) were measured at 85 % CPU with the audit beside the run; the smaller box cuts the draw list; fp-F8b judges them again on a quiet machine."
+}

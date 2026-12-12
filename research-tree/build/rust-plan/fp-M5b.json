@@ -1,0 +1,49 @@
+{
+ "unit": "fp-M5b",
+ "phase": "B",
+ "level": "fp",
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "fp-M5"
+ ],
+ "expected_M": 4,
+ "limit_M": 6,
+ "basis": "r57-0173 (measured builder units of the Rust move); this round's fp-M5 measured 7.5 M for the join with a live read; this row has its cause located and one file",
+ "calls": 45,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "design_skills": [],
+ "plan_rows": [
+  "1.9"
+ ],
+ "srs_rows": [
+  "R-091",
+  "R-090",
+  "R-028",
+  "R-031"
+ ],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-15"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/tree/mod.rs",
+  "docs/program/monitor/round9/rust/crates/picture/tests/fp_history.rs"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test fp_history",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_tree",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture --locked --all-targets -- -D warnings"
+ ],
+ "oracle": "R-091, second cause (found by fp-M5 on a live read, rust-handback/fp-M5.md): the reader joins a fork or clear pair (firstPage[].files lists both, e.g. HERW 34bdbece with HER2 f0150aac, TMBP with TMB2), but the page's sessions stay one per file (convert.rs to_tool_data, kept so for R-031 and C-030) and the picture's tree boxes each file, never reading firstPage[].files, so History draws one session as two boxes. Repair in the tree: a session's box gathers every file firstPage lists for it (one box, its files inside), keyed by the session, never a second box for a joined file; a file firstPage does not join stays its own box (R-090). Test: a fixture with a joined pair and a three-file chain gives one History box each; break-it on build.",
+ "lane": "Rust FP cargo",
+ "target": "C:/rust-work/target-l2-gate-3",
+ "copy": "C:/rust-work/units/fp-M5b",
+ "parent": "fp1-0023 (his \"Yes, fix them\" and \"Yes, 745 M\", 2 Dec): R-091 of the verdict in FIRST-PAGE-BUILD-STATE.md",
+ "carries": "R-091 (medium), second cause"
+}

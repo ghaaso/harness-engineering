@@ -1,0 +1,43 @@
+{
+ "unit": "l2-layout-group",
+ "phase": "B",
+ "level": 2,
+ "kind": "build",
+ "model": "sonnet",
+ "needs": [
+  "base",
+  "l2-layout-hooks"
+ ],
+ "expected_M": 1.97,
+ "limit_M": 2.56,
+ "basis": "hc1-0110: 0.83 x PLAN row 2.1 (28 M) x this group's share of draw.js bytes (lines 534-585: 5,930 bytes)",
+ "calls": 35,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [
+  "R-013",
+  "R-014",
+  "R-008"
+ ],
+ "fm_rows": [
+  "B",
+  "FM-01.picture",
+  "FM-04",
+  "FM-15",
+  "FM-24.wasm"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/layout/group.rs"
+ ],
+ "tests": [
+  "node docs/program/monitor/round9/rust/crates/picture/oracle/group.mjs",
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --test layout_group"
+ ],
+ "oracle": "node docs/program/monitor/round9/rust/crates/picture/oracle/group.mjs runs draw.js on the frozen fixture and the 88 layouts of the level-1 layout check (C-020) and writes oracle/expected/group.json; tests/layout_group.rs runs the Rust layout with the same text measure and compares level 2 with several sessions: lab:rel, lab:helpers, hg:, lab:parts, p: nodes and the relation sentence; numbers to 1e-6, strings exactly. It fails on the skeleton (empty bodies).",
+ "lane": "Rust L2"
+}

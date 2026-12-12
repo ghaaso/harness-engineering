@@ -1,0 +1,47 @@
+{
+ "unit": "l2-fix-layout",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": [
+  "base",
+  "l2-gate-3",
+  "l1-fix-contract"
+ ],
+ "expected_M": 3,
+ "limit_M": 3.9,
+ "basis": "hc1-0110: l1-fix-regress (60 calls, a structural cause and an offline rebuild); limit 1.3 x expected as every row",
+ "calls": 60,
+ "skills": [
+  "R",
+  "N"
+ ],
+ "plan_rows": [
+  "2.1"
+ ],
+ "srs_rows": [],
+ "fm_rows": [
+  "FM-01",
+  "FM-02",
+  "FM-09"
+ ],
+ "files": [
+  "docs/program/monitor/round9/rust/crates/picture/src/",
+  "docs/program/monitor/round9/rust/app/src-tauri/front/wasm/",
+  "docs/program/monitor/round9/rust/crates/reader/src/",
+  "docs/program/monitor/round9/rust/.cargo/"
+ ],
+ "tests": [
+  "cd docs/program/monitor/round9/rust && cargo test -p picture --locked --lib",
+  "cd docs/program/monitor/round9/rust && cargo test -p reader --locked",
+  "cd docs/program/monitor/round9/rust && cargo clippy -p picture -p reader --all-targets --locked -- -D warnings"
+ ],
+ "oracle": "cd docs/program/monitor/round9/migration/checks && node run.mjs --level 2 --lanes 4 --only FM-01.picture,FM-09.nonode,C-004,C-047  (targets.json pointed at this copy`s build in a working change not committed): FM-01.picture, FM-09.nonode, C-004 hold; C-047 c holds",
+ "note": "Added 2026-12-01 by top 1e12e9ae. New level 2 failures at l2-gate-3 (build 93bc0461; L2-GATE-RESULT.md in checks/ has each first error line): FM-01.picture (16 elements of the 88 frozen JavaScript layouts missing in the Wasm ones, e.g. the label `Briefs: names 33 files · 6 name it`; the 36 behaviour checks fail), C-004 (2 of 3, WRONG frames, label overlaps in History at 60x), FM-09.nonode (the reader exits 0 without node on the PATH), and C-047 c (a C:UsersUser build path inside session-tool.exe: --remap-path-prefix in rust/.cargo/config.toml). Since 93bc0461 l1-fix-regress and l1-fix-contract landed (both rebuilt the Wasm pair; page contract, background window 1870 x 1050): check first whether each id still fails on build`s tip, then repair what does at its structural cause (likely a label the Wasm layout drops that the JS layout keeps), never one id at a time. C-047 a and e are owner items: do not change them. Rebuild offline into C:/rust-work/target-l2-fix-layout (warm copy of target-l1-gate-4 if it exists, else target-l1-fix-contract); regenerate the Wasm pair if picture changes (--remove-name-section, wasm-bindgen 0.2.130). No check body, floor or baseline changed (FM-02, r57-0083).",
+ "lane": "Rust L2",
+ "covers": [
+  "C-084",
+  "C-085"
+ ]
+}

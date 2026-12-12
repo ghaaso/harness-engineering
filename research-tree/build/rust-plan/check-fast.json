@@ -1,0 +1,18 @@
+{
+ "unit": "check-fast",
+ "phase": "B",
+ "level": 2,
+ "kind": "build-invariant",
+ "model": "opus",
+ "needs": ["par-windows"],
+ "expected_M": 4.0,
+ "limit_M": 5.0,
+ "basis": "the owner's cap of 2026-12-02 (his 'Yes, 5 M', weekly meter 77 %) after the par-windows run measured where lane 1's 3338 s went",
+ "calls": 120,
+ "skills": ["R", "P", "S"],
+ "plan_rows": [],
+ "files": ["docs/program/monitor/round9/migration/checks/"],
+ "tests": [],
+ "lane": "Rust L2",
+ "note": "Measured in the par-windows level 2 run (lane logs C:/Users/User/AppData/Local/Temp/checks-lanes-XVlG4u, log-checks-17908-q21.txt): phase Q 3338 s = about 520 s waiting for lane 1 held by another run, C-044 701 s (a fixed 10-minute memory watch, run after everything else), C-043 628 s (five starts timed out on a broken page), C-041 119 s, C-048/049 126 s each, five live-page checks 90 s each waiting for data that never came. The owner said 'do it' to shortening this. Deliver: (1) C-044 runs in phase P on its own lane with its own copy of the program, beside the page checks (memory is per process; its floor, median and largest working set against today's largest in the same run, is unchanged); (2) when the page run has already stopped on an uncaught page error, every check that needs the page (live-page waits, C-043 timed starts, C-041) fails at once with that first error instead of waiting out its limit; (3) the lane queue reports how long a run waited for lane 1 and which run held it. No floor or baseline changes; the check-body changes are his word of 2026-12-02 ('do it'), and the hash list is renewed for them through the owner record that par-windows' drive.mjs change also needs. Proof: --only C-041,C-043,C-044,C-048,C-049 and the five live-page ids, before and after, on the same build."
+}
