@@ -1409,8 +1409,12 @@ Done:
   paths or data taken from his own session logs (the two timed-run state files on unseen code, the judge script for A
   and B, the job lists and constants of the kit algorithm, the kit-speed measurement files and outputs, two data files
   of the session tool's first page); browser profiles left by check runs; downloaded teaching material; the landing
-  scripts' local folders; the teammate's `work/` folder; a stray page at the root. The live snapshot of the session
-  tool stays modified and uncommitted.
+  scripts' local folders; the teammate's `work/` folder; a stray page and a stray probe at the root. The session
+  tool's live snapshot (tracked before; no private path in it) went in with the tool's commit. Not committed: the 17
+  migration and Rust files under `docs/program/monitor/round9/` (the migration gate refuses them while the level
+  checks fail).
+- Commits on `bilal/build`, 13 December: 7f4c7631 rules and hooks, 5e198f19 kit, 6fb34dd1 session tree, 638ee8a1
+  session tool, fa028c35 other records, fd2952bd the hand-over; then this line's commit and the push.
 - In the repository the hand-over folder holds the account, the script and the index; the copies are in the zip only.
 
 Not done: no rerun of B-W2 (his "After the reset" is overtaken by the hand-over; nothing is planned from here); the
