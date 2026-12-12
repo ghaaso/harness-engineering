@@ -1,0 +1,181 @@
+[
+  {
+    "title": "Protocol model: invariant failures across baseline scheduler alternatives",
+    "kind": "Model check",
+    "setup": "The original protocol model checked 5,163 scheduled parts across two- and three-field fault spaces and several scheduler designs. 5,154 parts completed; 9 were memory-bounded. The run explored 3,428,126,811 states and 10,658,670,803 transitions, using 53,447 CPU-seconds.",
+    "outcome": "Failures were widespread and mechanism-specific: live-process admission violated Slots; alarm loss violated NoDeadlock and AlwaysCanResolve; epoch fencing violated NoStaleAccepted and liveness; reconcile violated Slots and OneSessionPerAttempt; watcher-lock variants violated SingleWatcher and NoFalseSuspicion. The selected DF2-K2-R1 and DF2-K3-R1 configurations had all 14 properties hold in their complete runs, unlike the weaker alternatives.",
+    "limits": "This is a finite-state abstraction, not execution of the real scheduler. Nine A-FENCE-CE parts remained BOUNDED at the 6 GB cap, so those properties were undecided. The result summary records exit code 1 despite zero failed tool runs because model properties were refuted. A later audit corrected a related summary: the initial count said five failed properties but the run actually refuted seven; use the corrected count when quoting that audit.",
+    "sources": [
+      "research-tree/model/results/SUMMARY.md",
+      "docs/program/evidence/harness-method-status-2026-11-18/testing-evidence.md#model-run-correction"
+    ],
+    "status": "Mixed"
+  },
+  {
+    "title": "As-built fence model exposed lost results, duplicate starts, and stale coordinators",
+    "kind": "Model check",
+    "setup": "The scripts as built were translated into a finite-state model with two concurrent fields, two injected faults, and restart limit R=1. The model separated child start from transcript binding and checked admission, commit, READY, and coordinator fencing invariants.",
+    "outcome": "Counterexamples showed a child result can be fenced before it is recorded; two sessions can start for one attempt when transcript visibility lags; the same race can exceed N_max=2 with three live child processes; and an old coordinator can start a child after hand-over because the session-tool start is unfenced. The counterexamples identify concrete orderings rather than test failures in the checker.",
+    "limits": "The model is an abstraction of the built scripts and the stale-coordinator trace was later judged to contain an artifact: it planned from the live table instead of the stale status.json snapshot available to the real coordinator. The genuine lag/duplicate-start defect remains. No script was changed in the research round.",
+    "sources": [
+      "research-tree/model/as-built/CEX-fence.md",
+      "research-tree/model/as-built/FIDELITY-3.md#CE",
+      "research-tree/FAULTS-AND-FIXES.md"
+    ],
+    "status": "Mixed"
+  },
+  {
+    "title": "As-built wake scheduler: a split alarm arm can leave no wake source",
+    "kind": "Model check",
+    "setup": "A two-field wake-group model included missed turn ends, lost process lists, unreadable alarm records, healthy slow calls, pause gaps, and alarm supersession. The final joint as-built configuration remained bounded; wake properties were also checked in complete fault parts.",
+    "outcome": "A one-step counterexample exists: reconcile detects a missing alarm and plans start-alarm, then the coordinator turn dies before the separate start step. With neither watcher nor alarm running, NoDeadlock and AlwaysCanResolve fail. Joint model checking also found NoFalseSuspicion failures at 6 to 8 steps under short-pause / unavailable-list scenarios, and wake-chain/alarm bounds failed in several parts.",
+    "limits": "AB-WAKE-ALL was BOUNDED as a whole and had only four maximal parts run; a part that holds is not proof for the whole configuration. The model has documented gaps: alarm timing is optimistic, it does not let the coordinator ignore an alarm-missing act except via a turn death, and some wake configs use true session liveness. These are model results, not live pilot incidents.",
+    "sources": [
+      "research-tree/model/as-built/CEX-wake.md#4-counterexamples",
+      "research-tree/model/as-built/FIDELITY-3.md#M1",
+      "research-tree/notes/section17-draft-2026-11-17.md#2-the-mechanisms-modelled-as-built"
+    ],
+    "status": "Failed"
+  },
+  {
+    "title": "Fence-fix checks: outcome logging and READY preservation",
+    "kind": "Model check",
+    "setup": "The fence-fix ablation compared the unchanged model with FX-OUT plus its required FX-PLAN step 1, under two fields and two faults. The complete configuration was checked to 2,500 MB; a 400 MB run was also attempted.",
+    "outcome": "FX-OUT-PLAN completed at 5,682,597 states and 41.5 seconds, with ReadyNotDiscarded, NoStaleAccepted, all D7 properties, both added properties, and all four liveness properties holding. Removing FX-OUT produced ReadyNotDiscarded at step 6. Removing the planner dependency produced liveness counterexamples at steps 8 and 17.",
+    "limits": "The attempted 400 MB full run was BOUNDED; the holding result is the later 2,500 MB completion. Atomic hook writes are assumed in the model; tampering and unparsable hook records are out of scope. Fixes were model designs only and were not implemented in this round.",
+    "sources": [
+      "research-tree/model/as-built/ABLATION-fence.md#1-per-fix",
+      "research-tree/model/results-as-built/fixes-fence/FX-OUT-PLAN-2500.json",
+      "research-tree/model/results-as-built/fixes-fence/FX-OUT-X.json"
+    ],
+    "status": "Positive"
+  },
+  {
+    "title": "Fence-fix checks: close protocol repairs a READY child that otherwise blocks progress",
+    "kind": "Model check",
+    "setup": "FX-CLOSE was checked with the held-stop verification correction, commit reconciliation disabled, and the required FX-CGATE/FX-PLAN dependencies. The complete run used a 1,500 MB cap; ablations removed FX-CLOSE or the owner-end planner subflag.",
+    "outcome": "The fixed configuration completed at 4,151,883 states; SlotsProc and SlotsR10 plus the other checked properties held. Without FX-CLOSE, AlwaysCanResolve failed at step 5 and EventuallyResolves at step 17. With FX_PLAN_OWNEREND off, liveness failed at steps 7 and 28 after repeated unconfirmed stop verifies left an owner-held row.",
+    "limits": "An earlier run without AB_NO_COMMIT_RECONCILE failed because the design model had a COMMIT-means-committed oracle that no script implements; that failure was explicitly classified as a model gap, not a design result. The corrected result remains a model check, not a live scheduler trial.",
+    "sources": [
+      "research-tree/model/as-built/ABLATION-fence.md#FX-CLOSE",
+      "research-tree/model/results-as-built/fixes-fence/FX-CLOSE.json",
+      "research-tree/model/results-as-built/fixes-fence/FX-CLOSE-X.json",
+      "research-tree/model/results-as-built/fixes-fence/FX-CLOSE-NOOWNEREND.json"
+    ],
+    "status": "Positive"
+  },
+  {
+    "title": "Coordinator start gate: corrected snapshot model restores stale-writer invariants",
+    "kind": "Model check",
+    "setup": "FX-CGATE checked the coordinator gate with the stale coordinator reading the last status.json snapshot, under the two-field, two-fault design. The full run used 2,000 MB; its ablation was also run at 400 MB.",
+    "outcome": "The fixed configuration completed at 8,290,758 states and held TwoCoordinatorsAct, StaleWrites, Slots, OneSessionPerAttempt, and the checked liveness properties. Removing FX-CGATE yielded counterexamples: TwoCoordinatorsAct and StaleWrites at step 7, OneSessionPerAttempt at 8, Slots at 9, and OneWriterPerAttempt at 10.",
+    "limits": "The old 7-step counterexample against an earlier model was corrected because it let the stale coordinator plan from the live table; the corrected snapshot makes the duplicate start trace longer and real to the modeled read permissions. The full ablation run is bounded at 400 MB; its counterexamples are still real traces within that bound.",
+    "sources": [
+      "research-tree/model/as-built/ABLATION-fence.md#FX-CGATE",
+      "research-tree/model/results-as-built/fixes-fence/FX-CGATE-2000.json",
+      "research-tree/model/results-as-built/fixes-fence/FX-CGATE-X.json",
+      "research-tree/model/as-built/FIDELITY-3.md#CE"
+    ],
+    "status": "Corrected"
+  },
+  {
+    "title": "Attempt claim lease: safety depends on the measured first-call timing bound",
+    "kind": "Model check",
+    "setup": "FX-CLAIM plus FX-CGATE and FX-PLAN were checked with 43 fault parts. The selected reading assumes a start lease longer than transcript lag and time to a child's first tool call; a separate variant removed that timing bound.",
+    "outcome": "Under the bounded-delay reading, all 43 parts completed (40 at 1,500 MB, three at 3,000 MB) and Slots, OneSessionPerAttempt, RestartLimit, NoChargeWithoutFault, OneWriterPerAttempt, D7 properties, and four liveness properties held. Without the bound, Slots and NoChargeWithoutFault failed at step 8. Removing FX-CLAIM under the bounded reading produced a step-16 Slots counterexample.",
+    "limits": "The timing premise is not measured: the protocol says the pilot must measure transcript lag and time to first tool call. One earlier step-21 failure was a model tombstone bug and was fixed; do not report it as a design failure. This is a conditional proof in the abstraction, not evidence that real call delays meet the lease.",
+    "sources": [
+      "research-tree/model/as-built/ABLATION-fence.md#FX-CLAIM",
+      "research-tree/model/results-as-built/fixes-fence/FX-CLAIM-parts.json",
+      "research-tree/model/results-as-built/fixes-fence/FX-CLAIM-rparts-3000.json",
+      "research-tree/model/results-as-built/fixes-fence/FX-CLAIM-II-400.json",
+      "research-tree/model/results-as-built/fixes-fence/FX-CLAIM-X-400.json",
+      "research-tree/notes/r3-changes.md#PROBE-5"
+    ],
+    "status": "Mixed"
+  },
+  {
+    "title": "Planner ablations: omitting start-wait or owner-end handling strands work",
+    "kind": "Model check",
+    "setup": "FX-PLAN was checked as a dependency in the claim, outcome-log, and close configurations; targeted ablations disabled step 1, start-wait, or owner-end handling.",
+    "outcome": "FX-PLAN held in the three complete dependent configurations. Without planner step 1, AlwaysCanResolve and EventuallyResolves failed at steps 3 and 10. Without start-wait, they failed at steps 4 and 20 because the transcript appeared before claim and the row stayed started. Without owner-end handling, AlwaysCanResolve failed at step 7 after an unconfirmed zombie stop.",
+    "limits": "The check shows dependency value, not that FX-PLAN alone fixes an as-built defect: the model explicitly notes it is only shown needed through the other fixes. The fix code itself was not built. One run was complete only for the targeted part (2,523,662 states); do not generalize it to unrun schedules.",
+    "sources": [
+      "research-tree/model/as-built/ABLATION-fence.md#FX-PLAN",
+      "research-tree/model/results-as-built/fixes-fence/FX-PLAN-X-cd2.json",
+      "research-tree/model/results-as-built/fixes-fence/FX-PLAN-NOSTARTWAIT-cd2.json",
+      "research-tree/model/results-as-built/fixes-fence/FX-CLOSE-NOOWNEREND.json"
+    ],
+    "status": "Mixed"
+  },
+  {
+    "title": "Wake fixes jointly: re-alert revision repairs one-shot due acts, but full scheduler still fails",
+    "kind": "Model check",
+    "setup": "The as-built wake model checked wake fixes under two-field fault parts, including lost wakes, process-list outages, omitted acts, pauses, and a healthy slow call. FX-W4 was compared with revision 5 re-alert (FXW-4R); each was ablated, and FXW-ALL combined ten of thirteen planned fixes.",
+    "outcome": "The candidate FX-W4 was BOUNDED at 3,000 MB and failed its liveness target in its tested fault parts; the revision-5 re-alert FXW-4R held in five maximal parts. FXW-ALL still produced NoFalseSuspicion at step 8, WakeSourceAlive at step 1, WakeChainBounded at 13, AlarmsBounded at 12, and other counterexamples; its 2,579,912-state whole run was BOUNDED. A one-shot act-due ablation alone failed EventuallyResolves at step 13.",
+    "limits": "Only ten of thirteen wake fixes were in FXW-ALL, and the joint run predates final design. Whole-run properties that were not refuted are undecided, not holds. The five parts are not a complete proof across the configuration. Several model fidelity gaps remain, including alarm timing, stop verification, and process-list treatment.",
+    "sources": [
+      "research-tree/model/as-built/ABLATION-wake.md",
+      "research-tree/model/results-as-built/fixes-wake/FXW-ALL.json",
+      "research-tree/model/results-as-built/fixes-wake/FXW-4R-parts.json",
+      "research-tree/model/results-as-built/fixes-wake/FXW-4-parts.json",
+      "research-tree/model/results-as-built/fixes-wake/FXW-5.json"
+    ],
+    "status": "Mixed"
+  },
+  {
+    "title": "Final targeted model pass: orphan close and endturn variants checked, joint proof still absent",
+    "kind": "Model check",
+    "setup": "A final pass ran targeted configurations FN-R5-DEAD, FN-R5, FN-OUT-CLOSE, FN-JOIN-WSTART and variants with fault parts, up to 400 seconds each, after model corrections for held stop verification and snapshot state.",
+    "outcome": "The notes say the final pass supports the orphan rule and endturn rule in their targeted parts, and shows the FX-OUT plus FX-CLOSE pair complete at K2. FN-JOIN-WSTART checks watcher restart while a start lease expires. These findings are reported without a fresh fidelity-review verdict; they are narrower than a fully joint scheduler proof.",
+    "limits": "No complete run of the joint as-built configuration, with or without all fixes, exists. AB-ALL stopped BOUNDED at 2,858,368 states; estimated full space was roughly 110 million states or more. The final-pass checks were not attacked or independently reviewed, and some checks required by the protocol were not run.",
+    "sources": [
+      "research-tree/notes/section17-draft-2026-11-17.md#final-modelling-pass",
+      "research-tree/model/results-as-built/final/FN-R5.json",
+      "research-tree/model/results-as-built/final/FN-OUT-CLOSE-K2.json",
+      "research-tree/model/results-as-built/final/FN-JOIN-WSTART.json",
+      "research-tree/model/results-as-built/final/FN-JOIN-WSTART-1F.json"
+    ],
+    "status": "Descriptive"
+  },
+  {
+    "title": "Trusted scripts build and end-to-end checks before field use",
+    "kind": "Build test",
+    "setup": "The trusted-base scripts were built in 31 stages. The recorded gate ran the suite and end-to-end checks against the merged tree revision.",
+    "outcome": "The board records 965 tests passing with zero failures and 232 of 232 end-to-end checks passing. A later skeleton build slice S0.5 measured per-file groups: 242 tests had 235 pass and 7 not-run; replace/status 113 had 109 pass and 4 not-run; watch 69 had 65 pass and 4 not-run; guard-hook 20 had 17 pass and 3 not-run; selftest shards 31 had 29 pass and 2 not-run. The not-run cases were app-dependent checks, not successful tests.",
+    "limits": "Passing unit/e2e tests do not establish scheduler correctness; the later model checks found invariant failures in the scripts. The S0.5 tests exercised a skeleton with stubs and marked fixes not-built, and they ran on a separate slice/commit. Do not combine these test totals as one run.",
+    "sources": [
+      "research-tree/START-HERE.md#where-it-stands",
+      "research-tree/notes/section17-draft-2026-11-17.md#build",
+      "research-tree/build/units/S0.5/result.md#tests"
+    ],
+    "status": "Mixed"
+  },
+  {
+    "title": "Research-tree pilot and runtime measurements remain unrun",
+    "kind": "Audit",
+    "setup": "The protocol defines an internal pilot to measure call costs, context windows, hand-over timing, transcript lag, time to first child tool call, error rates, fault injection escape rates, and tree-level outcomes before the first research leaves run.",
+    "outcome": "The research-tree board explicitly marks the pilot and first tree run as not done. The model's start-lease timing assumption, hand-over thresholds, context cutoffs, and several watcher parameters remain guesses pending the pilot. This audit records a missing measurement; it does not claim a null effect or successful operation.",
+    "limits": "No runtime data were available to estimate real scheduler latency, context peaks, per-leaf costs, fault rates, or pilot quality. Any numeric pilot projection in planning documents is an estimate, not an observed experiment. No model training was performed as part of these checks.",
+    "sources": [
+      "research-tree/START-HERE.md#where-it-stands",
+      "research-tree/START-HERE.md#not-done",
+      "docs/program/RESEARCH-TREE-PROTOCOL-v2-2026-11-16.md#10-what-must-exist-before-the-pilot-field-runs",
+      "docs/program/RESEARCH-TREE-PROTOCOL-v2-2026-11-16.md#11-what-the-pilot-measures",
+      "research-tree/build/PILOT-PLAN.md#measured-in-the-pilot-not-fixed-before"
+    ],
+    "status": "Untested"
+  },
+  {
+    "kind": "Audit",
+    "limits": "The top-session value is a measured context reading and hand-over event, not a pilot outcome or evidence that the full protocol context thresholds are optimal. S0.5 readings refer to a different build task and are not pooled with the top-session run. Token totals and orchestrator cost are omitted here.",
+    "status": "Descriptive",
+    "title": "Top-session context monitor triggered a hand-over at its measured window boundary",
+    "outcome": "The session reached 197 K against the 195 K line on 2026-11-24 and handed work to a successor session. Separately, the S0.5 build log records helper context readings of 314.3 K at a checkpoint and 247.8 K for its successor, showing that child context windows were tracked as distinct measurements.",
+    "sources": [
+      "research-tree/build/TOP9-STATE.md#Top-session-9",
+      "research-tree/build/units/S0.5/result.md#Tokens"
+    ],
+    "setup": "During top-session research-tree tracking, the coordinator was monitored against a derived 195 K context window line; progress and the successor brief were recorded in TOP9-STATE."
+  }
+]

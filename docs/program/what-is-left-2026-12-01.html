@@ -1,0 +1,175 @@
+<title>What's left to build</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one verdict line, then a map of five work areas as columns; each item is a small chip, coloured by state, that opens for detail. */
+:root {
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --ink: #18202c;
+  --muted: #5a6577;
+  --line: #d8dee7;
+  --accent: #1f5f8b;
+  --done: #6b7686;      --done-bg: #eef1f4;
+  --run: #1d64c2;       --run-bg: #e6effb;
+  --next: #127a4a;      --next-bg: #e3f4ea;
+  --plan: #a35f00;      --plan-bg: #fcf1df;
+  --fix: #b23a48;       --fix-bg: #fbe8ea;
+  --unk: #7b8494;       --unk-bg: transparent;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161d; --panel: #1a2029; --ink: #e6ebf2; --muted: #9aa5b6; --line: #2c3542; --accent: #7fb6e0;
+    --done: #a3adbb; --done-bg: #222a35; --run: #8db8f2; --run-bg: #1a2a42; --next: #6fd29f; --next-bg: #15322a;
+    --plan: #f0b35c; --plan-bg: #3a2c16; --fix: #f08b97; --fix-bg: #3c1f25; --unk: #8f99a9; --unk-bg: transparent;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161d; --panel: #1a2029; --ink: #e6ebf2; --muted: #9aa5b6; --line: #2c3542; --accent: #7fb6e0;
+  --done: #a3adbb; --done-bg: #222a35; --run: #8db8f2; --run-bg: #1a2a42; --next: #6fd29f; --next-bg: #15322a;
+  --plan: #f0b35c; --plan-bg: #3a2c16; --fix: #f08b97; --fix-bg: #3c1f25; --unk: #8f99a9; --unk-bg: transparent;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1560px; margin: 0 auto; padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 22px; }
+header { display: grid; gap: 6px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.1; margin: 0; text-wrap: balance; }
+.verdict { font-size: clamp(16px, 1.4vw, 19px); max-width: 70ch; margin: 4px 0 0; }
+.verdict strong { color: var(--next); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 11px; height: 11px; border-radius: 3px; display: inline-block; border: 1.5px solid currentColor; }
+.s-done { color: var(--done); background: var(--done-bg); }
+.s-run { color: var(--run); background: var(--run-bg); }
+.s-next { color: var(--next); background: var(--next-bg); }
+.s-plan { color: var(--plan); background: var(--plan-bg); }
+.s-fix { color: var(--fix); background: var(--fix-bg); }
+.s-unk { color: var(--unk); background: var(--unk-bg); }
+.legend .dot.s-unk { border-style: dashed; }
+
+.map { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; align-items: start; }
+.lane { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 8px; min-width: 0; }
+.lane.focus { border: 2px solid var(--next); padding: 13px; }
+.lane h2 { font-family: var(--display); font-weight: 600; font-size: 18px; margin: 0 0 2px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.lane h2 small { font-family: var(--mono); font-weight: 400; font-size: 11px; color: var(--next); letter-spacing: .05em; text-transform: uppercase; }
+
+details.chip { border-left: 4px solid currentColor; border-radius: 6px; min-width: 0; }
+details.chip.s-unk { border: 1.5px dashed currentColor; border-left-width: 4px; }
+details.chip > summary { list-style: none; cursor: pointer; padding: 7px 10px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+details.chip > summary::-webkit-details-marker { display: none; }
+details.chip > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip .name { color: var(--ink); font-weight: 600; font-size: 14px; }
+.chip .state { font-size: 12px; white-space: nowrap; font-weight: 500; }
+.chip .state::after { content: " +"; opacity: .6; }
+details[open].chip .state::after { content: " \2212"; }
+.chip .more { color: var(--ink); font-size: 13.5px; padding: 0 10px 10px; display: grid; gap: 6px; }
+.chip .more p { margin: 0; }
+
+.next { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; gap: 10px; }
+.next h2 { font-family: var(--display); font-weight: 600; font-size: 21px; margin: 0; }
+.next ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; max-width: 95ch; }
+.next p { margin: 0; color: var(--muted); max-width: 95ch; }
+.foot { font-size: 13px; color: var(--muted); max-width: 110ch; }
+@media (prefers-reduced-motion: no-preference) { details.chip > summary { transition: background .15s; } details.chip > summary:hover { background: color-mix(in srgb, currentColor 8%, transparent); } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Harness engineering &middot; 1 December 2026, evening</div>
+    <h1>What's left to build</h1>
+    <p class="verdict"><strong>Next is the B+ tree pilot.</strong> It was fully set up on 24 November and never started, because the improvement round went first. Three things stand before it (below). Besides it, the big unbuilt pieces are kit v2, your half of the file-finding pipeline, and some leftovers.</p>
+    <div class="legend" aria-label="Colour key">
+      <span><i class="dot s-done"></i>Done</span>
+      <span><i class="dot s-run"></i>Running now</span>
+      <span><i class="dot s-next"></i>Ready, waits on you</span>
+      <span><i class="dot s-plan"></i>Designed, not built</span>
+      <span><i class="dot s-fix"></i>Left over</span>
+      <span><i class="dot s-unk"></i>Could not find</span>
+    </div>
+  </header>
+
+  <section class="map" aria-label="Work areas">
+    <div class="lane focus">
+      <h2>B+ tree <small>next</small></h2>
+      <details class="chip s-done"><summary><span class="name">Control scripts</span><span class="state">built</span></summary>
+        <div class="more"><p>Built with all thirteen fixes; its test suite passes and the coordination was model-checked. It is on your working line. It has never run for real.</p></div></details>
+      <details class="chip s-next" open><summary><span class="name">The pilot</span><span class="state">set up, not started</span></summary>
+        <div class="more"><p>One research field (self-correction against outside checks), 12 questions, its run folder, safety rules and coordinator record were all made on 24 November, and you gave the go.</p><p>Then you put the improvement round first. The run's queue and store are empty: it never began.</p></div></details>
+      <details class="chip s-plan"><summary><span class="name">Repair round after it</span><span class="state">sized later</span></summary>
+        <div class="more"><p>The known gaps: a coordinator cannot answer an idle child or tell it to go on, some hooks have no timeouts or miss merges, and about a thousand evidence files have no hook protecting them. Sized from what the pilot finds. After it, the tree can go to the shared branch.</p></div></details>
+      <details class="chip s-plan"><summary><span class="name">Parallel work inside the tree</span><span class="state">open</span></summary>
+        <div class="more"><p>Node by node inside the tree. Asked for earlier, never designed in detail.</p></div></details>
+    </div>
+
+    <div class="lane">
+      <h2>Harness kit</h2>
+      <details class="chip s-done"><summary><span class="name">Kit v1</span><span class="state">built</span></summary>
+        <div class="more"><p>The rules, hooks and commands for a second person, all in Rust, built on 25 November.</p></div></details>
+      <details class="chip s-fix"><summary><span class="name">Kit v1 leftovers</span><span class="state">3 items</span></summary>
+        <div class="more"><p>This PC still runs the old JavaScript hooks, not the Rust ones. The effort check is not built. The kit has never run in a live session or on a Mac.</p></div></details>
+      <details class="chip s-done"><summary><span class="name">Kit v2 design</span><span class="state">handed over</span></summary>
+        <div class="more"><p>How the kit runs a whole job, from the request to the result: the two designs combined into one pipeline, with its picture. Handed to your partner to build and test.</p></div></details>
+      <details class="chip s-plan"><summary><span class="name">Kit v2 build and tests</span><span class="state">partner's</span></summary>
+        <div class="more"><p>Nothing built. The first thing to build and measure: does a worker started from prepared material finish sooner? Everything else hangs on that answer. Last step: paired runs against stock Claude Code on your repositories and three others.</p></div></details>
+      <details class="chip s-plan"><summary><span class="name">Numbers for the parallel-work rule</span><span class="state">not measured</span></summary>
+        <div class="more"><p>How many sessions at once, reserves and thresholds. 37 measurements are listed; none has run. Also unknown: whether a Fable session moves the all-models meter.</p></div></details>
+    </div>
+
+    <div class="lane">
+      <h2>File-finding model</h2>
+      <details class="chip s-run"><summary><span class="name">Data pipeline</span><span class="state">partner, pushed today</span></summary>
+        <div class="more"><p>Your partner's store, loader and checks for the training data, built from git alone. Pushed today; her first check passed on six local repositories. No pull request yet.</p></div></details>
+      <details class="chip s-plan"><summary><span class="name">The pipeline, your half</span><span class="state">designed</span></summary>
+        <div class="more"><p>The index, six ways to find candidate files, the learned ranker, the reader, the cut by cost, and the hooks that hand the files to the agent. Designed on 1 December; not passed by you; nothing trained.</p></div></details>
+      <details class="chip s-plan"><summary><span class="name">Pilot of the data</span><span class="state">after her counts</span></summary>
+        <div class="more"><p>30 repositories, to set the data's size before the training run.</p></div></details>
+      <details class="chip s-plan"><summary><span class="name">Training run</span><span class="state">3 cards, 8 hours</span></summary>
+        <div class="more"><p>The pipeline, the graph models and the plain baselines compared on the same new data and on repositories none of them trained on. One card per family.</p></div></details>
+    </div>
+
+    <div class="lane">
+      <h2>Session tool</h2>
+      <details class="chip s-run"><summary><span class="name">First page</span><span class="state">being built</span></summary>
+        <div class="more"><p>The picture you approved (version 3), being built in the Rust tool now, aimed at two to three hours.</p></div></details>
+      <details class="chip s-fix"><summary><span class="name">Rust move leftovers</span><span class="state">5 checks fail</span></summary>
+        <div class="more"><p>All three levels ran in full today; none passes every check. Left: how fast the live view updates, an arrow count, panes, start time, smoothness. The move is not committed on its own branch yet.</p></div></details>
+    </div>
+
+    <div class="lane">
+      <h2>Record book and housekeeping</h2>
+      <details class="chip s-unk"><summary><span class="name">Stack Overflow fill</span><span class="state">not found</span></summary>
+        <div class="more"><p>Not in this repository, not on any branch here or on GitHub, not in the record book. Probably still on your partner's machine. I can't tell how far it is.</p></div></details>
+      <details class="chip s-unk"><summary><span class="name">Knowledge store pipeline</span><span class="state">see note</span></summary>
+        <div class="more"><p>The only pipeline of hers I can see is the data pipeline above, a store built from git. If that is the one you mean, its first check passed. The older knowledge store design from the FixFlow days was never built.</p></div></details>
+      <details class="chip s-fix"><summary><span class="name">Uncommitted work</span><span class="state">commit soon</span></summary>
+        <div class="more"><p>The records of 30 November and today, three new hooks with their tests, the kit's design files and many state files are not committed.</p></div></details>
+      <details class="chip s-fix"><summary><span class="name">Record book front page</span><span class="state">out of date</span></summary>
+        <div class="more"><p>It still names the plan of 24 November as next and lists nothing after 25 November.</p></div></details>
+      <details class="chip s-fix"><summary><span class="name">Open pull requests</span><span class="state">3</span></summary>
+        <div class="more"><p>Your working line, the kit's parallel work, and your partner's board checker (open since 20 November).</p></div></details>
+      <details class="chip s-plan"><summary><span class="name">Quality check on our own bugs</span><span class="state">not approved</span></summary>
+        <div class="more"><p>The stronger check against the ten bugs our own fixes created, planned on 24 November and never approved.</p></div></details>
+    </div>
+  </section>
+
+  <section class="next" aria-labelledby="next-h">
+    <h2 id="next-h">Before the B+ tree pilot can start</h2>
+    <ol>
+      <li><strong>Bring its research brief in line with your 25 November research rules.</strong> It was written before them: nothing in it asks for mechanisms or teaching material first, so as set up it would test a way of researching you have since ruled out.</li>
+      <li><strong>Your go and token limit again.</strong> The earlier go and limit were for last week. It was sized at about 420 M tokens. The weekly meter is at 46 % and resets on 7 December.</li>
+      <li><strong>Your two acts:</strong> switch on the safety task that watches the run, and open the Fable coordinator in the run folder.</li>
+    </ol>
+    <p>Its scripts have not changed since it was set up, so nothing needs copying again.</p>
+  </section>
+
+  <p class="foot">Read from the project's files, git, GitHub and the app's session list this evening, not from memory. Not read in full: the pilot's research brief (searched by word), the running sessions' conversations. Your partner's code was not run. Parked by you and not listed above: the graph transformer for a long-lived worker's context (to test after the kit runs) and the 24 GB university card. The full record with its sources is saved beside this page's source in the repository.</p>
+</div>

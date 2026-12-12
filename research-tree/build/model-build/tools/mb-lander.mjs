@@ -76,7 +76,8 @@ async function loop() {
       const t0 = Date.now(), r = await new Promise(res => { let out = ''; const p = spawn(bin, ['land', unit, '--project', project], { cwd: project }); p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d); p.on('close', c => res({ code: c, out })); p.on('error', e => res({ code: 70, out: String(e) })); });
       const result = r.code === 0 ? 'landed' : r.code === 1 ? 'undone' : r.code === 2 ? 'conflict' : r.code === 5 ? 'no result, undone' : 'failed';
       fs.writeFileSync(`${copies}/${r.code === 0 ? '_landed' : '_failed'}/${unit}`, r.code === 0 ? tail(r.out, 5) + '\n' : `exit ${r.code} (${result})\n${tail(r.out, 40)}\n`);
-      fs.rmSync(mk); emit({ ev: 'land', unit, exit: r.code, result, waited_s: Math.round((t0 - m) / 1000), ran_s: Math.round((Date.now() - t0) / 1000) });
+      const gaps = r.code === 0 ? (() => { const x = sh(process.execPath, [`${ROOT}/tools/record-gaps.mjs`, 'landing', unit, '--repo', ROOT, '--json'], { cwd: ROOT, timeout: 120000 }); try { const o = JSON.parse(x.stdout); return { handbacks: o.handbacks, unrecorded: o.unrecorded }; } catch { return { record_check: 'no-result' }; } })() : {};
+      fs.rmSync(mk); emit({ ev: 'land', unit, exit: r.code, result, ...gaps, waited_s: Math.round((t0 - m) / 1000), ran_s: Math.round((Date.now() - t0) / 1000) });
       console.log(`${unit}: exit ${r.code} (${result})\n${tail(r.out, 8)}`);
     }
     if (once || fs.existsSync(`${copies}/_stop`)) break;
