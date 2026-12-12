@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const Mustache = require('../lib/index.js');
+
+const USAGE = 'usage: mustache-lint [options] <template-file>...';
+const HELP = [USAGE, '', 'options:', '  --quiet               do not print the "ok" lines', '  --format text|json    one line of text, or one JSON object, for each file',
+  '  --tags "<open> <close>"  the delimiters', '  --recursive, -r       search directories for *.mustache files', '  --check-filters       report filters that are not registered',
+  '  --vars                list the variables of each template that parses', '  --summary             print a last line with the counts', '  --help'].join('\n');
+const fail = (status, message) => { console.error(message); process.exit(status); };
+
+const opt = { format: 'text' };
+const targets = [];
+const args = process.argv.slice(2);
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === '--help') { console.log(HELP); process.exit(0); }
+  if (['--quiet', '--check-filters', '--vars', '--summary'].includes(a)) opt[a.slice(2)] = true;
+  else if (a === '--recursive' || a === '-r') opt.recursive = true;
+  else if (a === '--format' || a === '--tags') {
+    if (i + 1 >= args.length) fail(64, 'mustache: option "' + a + '" needs a value');
+    opt[a.slice(2)] = args[++i];
+  } else if (a === '-' || !a.startsWith('--')) targets.push(a);
+  else fail(64, 'mustache: unknown option "' + a + '"');
+}
+if (opt.format !== 'text' && opt.format !== 'json') fail(64, 'mustache: invalid --format value "' + opt.format + '"');
+let tags;
+if (opt.tags !== undefined) {
+  tags = /^(\S+) (\S+)$/.exec(opt.tags) && opt.tags.split(' ');
+  if (!tags) fail(64, 'mustache: invalid --tags value');
+}
+if (!targets.length) fail(64, USAGE);
+
+// the files to check: the arguments, with the directories of --recursive replaced by the .mustache files below them
+function expand(target) {
+  if (target === '-' || !opt.recursive || !fs.existsSync(target) || !fs.statSync(target).isDirectory()) return [target];
+  return fs.readdirSync(target).sort().flatMap((name) => {
+    const full = target.replace(/\/$/, '') + '/' + name;
+    return fs.statSync(full).isDirectory() ? expand(full) : name.endsWith('.mustache') ? [full] : [];
+  });
+}
+function unknownFilter(tokens) {
+  for (const t of tokens) {
+    if (['name', '&', '#', '^'].includes(t[0]) && t[1].includes('|') && !t[1].startsWith('repeat ')) {
+      for (const part of t[1].split('|').slice(1)) {
+        const name = part.trim().split(/\s+/)[0];
+        if (!Object.prototype.hasOwnProperty.call(Mustache.registry.filters, name)) return name;
+      }
+    }
+    const inner = Array.isArray(t[4]) ? unknownFilter(t[4]) : undefined;
+    if (inner !== undefined) return inner;
+  }
+  return undefined;
+}
+function check(text) {
+  try {
+    const tokens = Mustache.parse(text, tags);
+    const name = opt['check-filters'] ? unknownFilter(tokens) : undefined;
+    if (name !== undefined) return { ok: false, code: 'UNKNOWN_FILTER', message: 'mustache: unknown filter "' + name + '"' };
+    return { ok: true, vars: opt.vars ? Mustache.variablesOf(text, tags) : undefined };
+  } catch (e) {
+    return { ok: false, code: e.code, message: e.message, line: e.line, column: e.column };
+  }
+}
+
+let bad = 0;
+let count = 0;
+for (const file of targets.flatMap(expand)) {
+  const label = file === '-' ? '<stdin>' : file;
+  let text;
+  try {
+    text = fs.readFileSync(file === '-' ? 0 : file, 'utf8');
+  } catch (e) {
+    console.error('mustache: cannot read "' + label + '"');
+    process.exit(66);
+  }
+  count += 1;
+  const r = check(text);
+  if (!r.ok) bad += 1;
+  if (opt.format === 'json') {
+    if (r.ok && opt.quiet) continue;
+    console.log(JSON.stringify(r.ok ? { file: label, ok: true, vars: r.vars } : { file: label, ok: false, code: r.code, message: r.message, line: r.line, column: r.column }));
+  } else if (!r.ok) console.log(label + ': ' + r.message);
+  else {
+    if (!opt.quiet) console.log(label + ': ok');
+    if (r.vars) console.log(label + ': vars ' + (r.vars.length ? r.vars.join(', ') : '(none)'));
+  }
+}
+if (opt.summary) console.log(opt.format === 'json' ? JSON.stringify({ summary: { files: count, failed: bad } }) : count + ' files, ' + bad + ' failed');
+process.exit(bad ? 1 : 0);

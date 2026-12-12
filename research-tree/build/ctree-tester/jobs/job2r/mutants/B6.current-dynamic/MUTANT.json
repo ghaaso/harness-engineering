@@ -1,0 +1,6 @@
+{
+  "type": "subst",
+  "file": "lib/ext/render-file.js",
+  "from": "if (text === null) throw new MustacheError('FILE_NOT_FOUND', 'file not found: \"' + file + '\"');",
+  "to": "{ if (text === null) { const E = Error; throw Object.assign(new E('mustache: file not found: \"' + file + '\"'), { code: 'FILE_NOT_FOUND' }); } }"
+}

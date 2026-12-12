@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const Mustache = require('../lib/index.js');
+
+const USAGE = 'usage: mustache-json [options] <template-file> <data.json>';
+const HELP = [USAGE, '', 'options:', '  --mode <name>          output mode', '  --tags "<open> <close>"  delimiters', '  --partials <dir>       partial <name> is <dir>/<name>.mustache',
+  '  --out <file>           write the result to a file', '  --var <name>=<text>    set a top-level string', '  --var-json <name>=<json>  set a top-level value',
+  '  --strict, --strict-all, --standalone-comments, --json-errors, --help, --version'].join('\n');
+const fail = (status, message) => { console.error(message); process.exit(status); };
+
+const args = process.argv.slice(2);
+const opt = {};
+const sets = [];
+const files = [];
+const WITH_VALUE = ['--mode', '--partials', '--out', '--tags', '--var', '--var-json'];
+const FLAGS = ['--strict', '--strict-all', '--json-errors', '--standalone-comments'];
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === '--help') { console.log(HELP); process.exit(0); }
+  if (a === '--version') { console.log('mustache-json ' + Mustache.version); process.exit(0); }
+  if (WITH_VALUE.includes(a)) {
+    if (i + 1 >= args.length) fail(64, 'mustache: option "' + a + '" needs a value');
+    const v = args[++i];
+    if (a === '--var' || a === '--var-json') {
+      const eq = v.indexOf('=');
+      if (eq < 1) fail(64, 'mustache: invalid ' + a + ' "' + v + '"');
+      sets.push({ name: v.slice(0, eq), text: v.slice(eq + 1), json: a === '--var-json' });
+    } else opt[a.slice(2)] = v;
+  } else if (FLAGS.includes(a)) opt[a.slice(2)] = true;
+  else if (a === '-' || !a.startsWith('--')) files.push(a);
+  else fail(64, 'mustache: unknown option "' + a + '"');
+}
+if (files.length !== 2) fail(64, USAGE);
+if (files[0] === '-' && files[1] === '-') fail(64, 'mustache: standard input can be used for one file only');
+let tags;
+if (opt.tags !== undefined) {
+  tags = /^(\S+) (\S+)$/.exec(opt.tags) && opt.tags.split(' ');
+  if (!tags) fail(64, 'mustache: invalid --tags value');
+}
+
+function read(file) {
+  try {
+    return fs.readFileSync(file === '-' ? 0 : file, 'utf8');
+  } catch (e) {
+    return fail(66, 'mustache: cannot read "' + file + '"');
+  }
+}
+const template = read(files[0]);
+const raw = read(files[1]);
+let data;
+try {
+  data = JSON.parse(raw);
+} catch (e) {
+  console.error('mustache: invalid JSON in "' + files[1] + '"');
+  process.exit(65);
+}
+if (sets.length) {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) fail(65, 'mustache: --var needs a JSON object in "' + files[1] + '"');
+  for (const s of sets) {
+    try {
+      data[s.name] = s.json ? JSON.parse(s.text) : s.text;
+    } catch (e) {
+      fail(65, 'mustache: invalid JSON in --var-json "' + s.name + '"');
+    }
+  }
+}
+
+const config = {};
+if (opt.mode) config.mode = opt.mode;
+if (tags) config.tags = tags;
+if (opt['strict-all']) config.strict = { variables: true, sections: true, partials: true };
+else if (opt.strict) config.strict = true;
+if (opt['standalone-comments']) config.comments = { standalone: true };
+let partials;
+if (opt.partials) {
+  partials = (name) => {
+    if (!/^[\w.-]+$/.test(name) || name.startsWith('.')) return '';
+    try {
+      return fs.readFileSync(path.join(opt.partials, name + '.mustache'), 'utf8');
+    } catch (e) {
+      return '';
+    }
+  };
+}
+let out;
+try {
+  out = Mustache.render(template, data, partials, Object.keys(config).length ? config : undefined);
+} catch (e) {
+  fail(1, opt['json-errors'] ? JSON.stringify({ code: e.code, message: e.message, line: e.line, column: e.column }) : e.message);
+}
+if (opt.out) {
+  try {
+    fs.writeFileSync(opt.out, out);
+  } catch (e) {
+    fail(73, 'mustache: cannot write "' + opt.out + '"');
+  }
+} else process.stdout.write(out);

@@ -154,12 +154,25 @@ What was learned is written as entries in `docs/program/learning/MECHANISMS-TRIA
 - Stage 0 was written as a brief (`research-tree/build/briefs/CTREE-TESTER-STAGE-0-2026-12-11.md`) and offered to him
   as a session he can start (Opus, kind orchestrate, cap 75 M). Nothing is started. The plan's files, the pass file
   and the brief are not committed; the journal line is staged.
+- 11 Dec, after his start of the offered session: the build's coordinators (three in turn) reported through the day,
+  and this session passed each report on to him in a line. It sent the build one note (queued, not confirmed read):
+  futures run one after another may miss the prompt cache, so the first calls after a copy point are to be measured
+  and stage 1 priced at the meter's weights too. The build committed the plan's six files unchanged (5189ef45).
+- Stage 0 reported finished. Checked here: the result file's last line is DONE and the plan's hash is unchanged. Read
+  here: its opening summary, its proving and probe sections, and its headings; the rest of it only for the report to
+  him. Its conclusion: the tester works end to end (copying works, a copy reads the donor's cache, all four futures
+  ran, no check dropped); job one is too short (6.6 K of window a feature against the plan's basis of about 30 K a
+  step) and is resized before stage 1 is asked for.
+- This session stops here, near its cap: about 14 M of 15 M tokens (an estimate: 10.58 M counted, then about 0.3 M a
+  request). The build's sessions report to him directly.
 
 ## What waits for the owner (the pass is given; nothing below it is his ruling yet)
 
 1. Given on 11 December 2026: the pass of the hypothesis (ruling r58-1019; a change to the file voids it).
-2. Stage 0: building the tester and its shake-down, about 50 M tokens expected, cap 75 M. Offered to him on
-   11 December as a session he can start; his start is his word for it and for the cap. Not started.
+2. Stage 0: started by him on 11 December from the offered session (cap 75 M) and reported finished the same day. Its
+   state and result are `research-tree/build/CTREE-TESTER-BUILD-STATE.md` and
+   `research-tree/build/ctree-tester/STAGE-0-RESULT.md`. What follows it (the resized first job, stage 1 and its cap)
+   waits for his word there.
 3. One outside open-source library for the second job, named with source and size when it is chosen.
 4. Each run and its cap: the first campaign on Opus (about 0.6 B, priced again after the shake-down); the second on a
    model with a 1,000,000 window (about 0.8 B); the whole-job test.
@@ -167,5 +180,11 @@ What was learned is written as entries in `docs/program/learning/MECHANISMS-TRIA
 6. A shared branch for the tester's files and results.
 7. On the build side: the repairs to the hand-over (what a fresh window is given; the drain, the restart, the forced
    entry), and who builds them.
+
+## After the close (11 December 2026)
+
+- He asked here for the state of all the work (the kit, the positions and graph work, the session tree). Answered from the newest state and result files of each line, nothing rerun. Counted before that answer: 14.95 M of the 15 M cap (once per message id).
+- He then typed "go". Passed on verbatim, with what it does not give (no cap named; stage 1 a separate word and cap), to the latest coordinator of the tester build (session b724b70d) for the next piece listed in STAGE-0-RESULT.md, and to the coordinator of the formula work (session b22e5b93) to weigh for its next stage. Each names its size to him before spending. Nothing was started from here.
+- This session is past its cap on those two direct messages of his: about 16 M (an estimate: the count above, then about 0.15 M a request).
 
 DONE
