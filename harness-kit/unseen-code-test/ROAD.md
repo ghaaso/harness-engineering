@@ -140,4 +140,16 @@ The isolation of the sessions (a container, a virtual machine or a separate user
 go, your repositories and jobs, your languages' images, the order of your set-up, the name of your branch, and
 anything these pages do not list.
 
+## Added after the seal (12 December 2026): prices, helpers, and step 2's first run here
+
+- **The prices of steps 0, 2 and 5 can be about twice as high.** A plain session that starts helpers of its own
+  spent 1.43 M tokens a minute here (30.7 M for a run of 21.5 minutes) [m, one run], against the 0.60 M a minute the
+  prices above use. Set your caps for about 1.5 M a minute.
+- **Helpers**: leave them as Claude Code ships them, the same in the anchor and in your jobs, and write in each run
+  sheet how many helper sessions the timed session started (its transcript shows the calls). A run with helpers
+  and one without are not compared with each other.
+- **Step 2 has now run here once on code the models have not seen**: 1.50 s a counted place on a job of 758 places,
+  finished, the judge passing (`FINDINGS.md`, its added section). The anchor's 1.34 s was measured on 11 December in a
+  run whose tokens a minute were half as high.
+
 DONE

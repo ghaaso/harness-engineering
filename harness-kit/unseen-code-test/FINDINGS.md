@@ -79,4 +79,21 @@ your test is on your own code.
 | a plan took 1.6 to 2.1 times the formula's head time | a mismatch of units; in counted places about 1.1 times [c] |
 | nothing predicts a plain session's pace before a job, an open issue | answered on paper: the job starts as one plain session and is split on its own measured pace; untested |
 
+## Added after the seal: the first run on code the models have not seen (12 December 2026)
+
+Found on the owner's PC after `PREDICTIONS.md` was sealed; the predictions are left as they were written.
+
+- One plain session was timed on one of the owner's own test jobs (758 counted places, two trees in two languages,
+  the end's tests given), 12 December, 17:13 to 17:35 UTC. It finished by itself in 21.5 minutes with every judge
+  test passing: **1.50 s a counted place** [m, one run, one job]. On well-known code the paces were 1.34 and 2.23 s.
+  So on this job the session was as fast on code it had never seen as on well-known code. The reading that the
+  earlier paces were paces of recall is not supported by this run: do not expect your own code to be slower by itself.
+- The session started three helper sessions of its own. That is how Claude Code ships and it was left on. Its tokens
+  were **30.7 M for 21.5 minutes, 1.43 M a minute**, about twice the 0.51 to 0.71 M a minute measured on 11 December.
+- Its time: 65 % in the model's own work (thinking and writing edits), 34 % in commands, almost all of it test runs.
+- By the rule of the road's step 2 that job is undecided: its pace is below its line (2.1 s), but within the range
+  two plain runs of one job have differed by.
+- What this does not show: one run on one job; code written mostly by Claude sessions, so its habits are the
+  models' own; documents describing the work lay in the base; lint and type checks were outside the judge.
+
 DONE
