@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -165,6 +165,10 @@ test('steps under data2 need the data pass; model2 and rented machines need both
   assert.equal(run(root, 'Bash', { command: 'ssh root@1.2.3.4 nvidia-smi' }).code, 2);
   assert.equal(run(root, 'Bash', { command: 'runpodctl create pod' }).code, 2);
   pass(root, 'MODEL-HYPOTHESIS-1.md', 'r58-0100', doc([block('M1')]));
+  // mb-G0 (owner r58-0071): the DATA and MODEL passes no longer open model2 or a rented machine; the card design and
+  // the specification do (this case's last two lines said the opposite until 2 Dec: see G0-NOTES.md).
+  assert.equal(w2('C:/research-runs/model2/train.py').code, 2);
+  passBoth(root);
   assert.equal(w2('C:/research-runs/model2/train.py').code, 0);
   assert.equal(run(root, 'Bash', { command: 'rsync -a x host:/y' }).code, 0);
 });
@@ -249,4 +253,75 @@ test('an Edit is judged on the text it would leave', () => {
   const r = run(root, 'Edit', { file_path: hyp(root), old_string: 'Not reached by a graph of thoughts: a test fixture.\n', new_string: '' });
   assert.equal(r.code, 2); assert.match(r.err, /first 40 lines/);
   assert.equal(run(root, 'MultiEdit', { file_path: hyp(root), edits: [{ old_string: 'Not reached by a graph of thoughts: a test fixture.', new_string: 'Search: search-none' }] }).code, 2);
+});
+
+// ---- mb-G0 (2026-12-02; owner r58-0071): the card design and the specification open the model root ----
+const CARD = 'one-model/COMPARISON-PLAN-HYPOTHESIS-2026-12-02.md';
+const SPEC = 'one-model/BUILD-SPEC-HYPOTHESIS-2026-12-02.md';
+function passBoth(root, which = [CARD, SPEC], ruling = 'r58-0100') {
+  mkdirSync(join(root, 'docs/program/hypotheses/one-model'), { recursive: true });
+  for (const f of which) pass(root, f, ruling, doc([block('M1')]));
+}
+const modelSteps = (root) => [
+  ['write', run(root, 'Write', { file_path: 'C:/research-runs/model2/train.py', content: 'x' })],
+  ['shell', run(root, 'Bash', { command: 'python C:\\research-runs\\model2\\train.py' })],
+  ['helper', run(root, 'Agent', { description: 'build: Model mb-X', prompt: 'write under research-tree/build/model2/' })],
+  ['rented', run(root, 'Bash', { command: 'runpodctl create pod' })],
+];
+test('mb-G0: the model root and a rented machine stay closed without both passes or with one, and open with both', () => {
+  const { root, tp } = setup(); writeT(tp, []);
+  pass(root, 'DATA-HYPOTHESIS-1.md');
+  for (const [k, r] of modelSteps(root)) { assert.equal(r.code, 2, k); assert.match(r.err, /no docs\/program\/hypotheses\/one-model\/COMPARISON-PLAN/, k); }
+  passBoth(root, [CARD]);
+  for (const [k, r] of modelSteps(root)) { assert.equal(r.code, 2, k); assert.match(r.err, /BUILD-SPEC-HYPOTHESIS-2026-12-02\.md yet/, k); assert.doesNotMatch(r.err, /COMPARISON-PLAN/, k); }
+  const { root: r2, tp: t2 } = setup(); writeT(t2, []);
+  passBoth(r2, [SPEC]);
+  for (const [k, r] of modelSteps(r2)) { assert.equal(r.code, 2, k); assert.match(r.err, /COMPARISON-PLAN-HYPOTHESIS-2026-12-02\.md yet/, k); }
+  passBoth(root, [SPEC]);
+  for (const [k, r] of modelSteps(root)) assert.equal(r.code, 0, k + ': ' + r.err);
+});
+test('mb-G0: a stale hash or a ruling that is not the owner\'s keeps the model root closed', () => {
+  const { root, tp } = setup(); writeT(tp, []);
+  passBoth(root);
+  const step = () => run(root, 'Write', { file_path: 'C:/research-runs/model2/a.py', content: 'x' });
+  assert.equal(step().code, 0);
+  appendFileSync(hyp(root, SPEC), '\none more line\n');
+  let r = step(); assert.equal(r.code, 2); assert.match(r.err, /BUILD-SPEC-HYPOTHESIS-2026-12-02\.md has changed since its pass/);
+  passBoth(root, [SPEC]);
+  assert.equal(step().code, 0);
+  passBoth(root, [CARD], 'r58-0101');
+  r = step(); assert.equal(r.code, 2); assert.match(r.err, /COMPARISON-PLAN-HYPOTHESIS-2026-12-02\.md names ruling "r58-0101", which is not an owner ruling/);
+  passBoth(root, [CARD], 'r99-9999');
+  assert.match(step().err, /not an owner ruling/);
+});
+test('mb-G0: the model root inside a unit copy or the model build\'s clone is held the same: closed without both passes, open with them', () => {
+  const { root, tp } = setup(); writeT(tp, []);
+  const steps = () => [
+    run(root, 'Write', { file_path: 'C:/model-build/units/mb-GMODEL/research-tree/build/model2/train.py', content: 'x' }),
+    run(root, 'Edit', { file_path: 'C:\\model-build\\repo\\research-tree\\build\\model2\\a.py', old_string: 'a', new_string: 'b' }),
+    run(root, 'Bash', { command: 'cd C:/model-build/units/mb-GMODEL && python research-tree/build/model2/train.py' }),
+  ];
+  pass(root, 'DATA-HYPOTHESIS-1.md');
+  for (const r of steps()) { assert.equal(r.code, 2); assert.match(r.err, /one-model\/COMPARISON-PLAN/); }
+  passBoth(root, [CARD]);
+  for (const r of steps()) assert.equal(r.code, 2);
+  passBoth(root, [SPEC]);
+  for (const r of steps()) assert.equal(r.code, 0, r.err);
+});
+test('mb-G0: the data root is untouched: the two model passes do not open it, the data pass does', () => {
+  const { root, tp } = setup(); writeT(tp, []);
+  passBoth(root);
+  const step = () => run(root, 'Write', { file_path: join(root, 'research-tree/build/data2/a.py'), content: 'x' });
+  const r = step(); assert.equal(r.code, 2); assert.match(r.err, /no docs\/program\/hypotheses\/DATA-HYPOTHESIS/); assert.doesNotMatch(r.err, /one-model/);
+  pass(root, 'DATA-HYPOTHESIS-1.md');
+  assert.equal(step().code, 0);
+});
+test('mb-G0: in this checkout the card design and the specification have valid passes', async (t) => {
+  const real = resolve(here, '..', '..');
+  if (!existsSync(join(real, 'docs/program/hypotheses', CARD))) { t.skip('not run inside the repository'); return; }
+  globalThis.HYPOTHESIS_GATE_IMPORT = true;
+  const g = await import(new URL('./hypothesis-gate.mjs', import.meta.url).href);
+  const reqs = g.requirementsOf({ roots: ['model2'], rented: true });
+  assert.deepEqual(reqs.map((r) => r.file), ['docs/program/hypotheses/' + CARD, 'docs/program/hypotheses/' + SPEC]);
+  for (const r of reqs) { const s = g.requirementState(real, r); assert.equal(s.ok, true, r.file + ': ' + s.fault); }
 });

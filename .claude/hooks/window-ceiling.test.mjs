@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+process.env.WINDOW_CEILING_STRICT = '1'; // the version-1 coordinator cases; the live hook runs loosened (2026-12-02)
 const here = dirname(fileURLToPath(import.meta.url));
 const HOOK = join(here, process.argv[2] || 'window-ceiling.mjs');
 const ROOT = resolve(here, '..', '..').replace(/\\/g, '/');
@@ -378,6 +379,63 @@ ok(r.code === 0 && r.out === '', 'v3: a Fable helper at 341 K passes (its line i
 transcript(join(PROJ, SESS, 'subagents', `agent-${AGFB}.jsonl`), helperCtx(222), { side: true, model: FABLE }); // 899.8 K
 r = run(pre(parentSmall, 'Bash', { command: 'npm test' }, { agent_id: AGFB }));
 ok(r.code === 2 && new RegExp(`helper's line of 882 K \\(Fable: the compaction cap only, ${FID}\\)`).test(r.err), 'v3: a Fable helper past the cap (920 K - 10 x 3.8 K = 882 K) is refused', `${r.code} ${r.err}`);
+
+// ---- version 4 (2026-12-02, r58-0074): one session's own line, the designer of the session-tree round two ----
+// Its own calls on its own transcript (<id>.jsonl), in the Fable form: hard line max(920 K - 10 g, 750 K), the warning
+// 10 calls before it. Every other session, its helpers and a transcript not its own keep their lines; an internal
+// error still lets the call pass. In this repository's JavaScript hook only, not in the kit's program.
+if (!RUST) {
+  const OID = 'r58-0074';
+  const DES = '9337d7a9-2c82-42d3-ad4f-f5f907964c6e';
+  const NOTDES = '9337d7a9-2c82-42d3-ad4f-f5f907964c6f'; // the same first 8 characters, another session
+  const big = (m) => [...orient, ...work(m, 30000)]; // large steps: 170 K + 30 K a call; own g = 30 K once m >= 18
+  const desPre = (tp, tool, input, more = {}) => pre(tp, tool, input, { session_id: DES, ...more });
+  const tpDes = join(PROJ, `${DES}.jsonl`);
+  transcript(tpDes, big(18), { model: FABLE }); // 710 K; the cap line would be 920 K - 10 x 30 K = 620 K
+  s = show(tpDes);
+  ok(s.form === 'fable' && s.own === OID && near(s.hard, 750000, 1) && near(s.warn, 450000, 1), 'v4: the designer at 30 K a call: hard line 750 K (not the cap line 620 K), warning 10 calls before it (450 K)', `${s.hardK} ${s.warnK} ${s.own}`);
+  r = run(desPre(tpDes, 'Bash', { command: 'npm test' }));
+  ctxNote = ''; try { ctxNote = JSON.parse(r.out).hookSpecificOutput.additionalContext; } catch {}
+  ok(r.code === 0 && new RegExp(`checkpoint 450 K, hard line 750 K \\(Fable: this session's own line, at least 750 K, ${OID}\\)`).test(ctxNote), 'v4: the designer at 710 K passes with the usual notice, naming its own line and the ruling', `${r.code} ${r.err} ${r.out}`);
+  ok(lastLog().own === OID && lastLog().line === 750000 && lastLog().decision === 'notice', 'v4: the log marks its call with "own" and the line 750 K', JSON.stringify(lastLog()));
+  const tpNot = join(PROJ, `${NOTDES}.jsonl`);
+  transcript(tpNot, big(18), { model: FABLE });
+  r = run(pre(tpNot, 'Bash', { command: 'npm test' }, { session_id: NOTDES }));
+  ok(r.code === 2 && /line of 620 K \(Fable: the compaction cap only, r58-0001\)/.test(r.err) && lastLog().own === undefined, 'v4: another session at the same 710 K keeps its line (620 K) and is refused', `${r.code} ${r.err}`);
+  r = run(desPre(tpNot, 'Bash', { command: 'npm test' }));
+  ok(r.code === 2 && /line of 620 K/.test(r.err), "v4: the designer's id on a transcript that is not <its id>.jsonl gets no own line", `${r.code} ${r.err}`);
+  const AGD = 'd35d35d35d35d35d3';
+  transcript(join(PROJ, DES, 'subagents', `agent-${AGD}.jsonl`), big(18), { side: true, model: FABLE }); // 710 K
+  r = run(desPre(tpDes, 'Bash', { command: 'npm test' }, { agent_id: AGD }));
+  ok(r.code === 2 && /helper's line of 620 K/.test(r.err), "v4: a helper of the designer keeps its own line (620 K)", `${r.code} ${r.err}`);
+  transcript(tpDes, big(20), { model: FABLE }); // 770 K
+  r = run(desPre(tpDes, 'Bash', { command: 'npm test' }));
+  ok(r.code === 2 && new RegExp(`line of 750 K \\(Fable: this session's own line, at least 750 K, ${OID}\\)`).test(r.err) && new RegExp(`\\(r57-0008, r57-0056, r58-0001, ${OID}\\)`).test(r.err) && r.err.trim().split('\n').length === 1, 'v4: the designer past 750 K: an ordinary call is refused in one line naming its line and the ruling', r.err);
+  r = run(desPre(tpDes, 'Write', { file_path: ROOT + '/research-tree/build/CONTEXT-TREE-ROUND2-STATE.md', content: 'x' }));
+  ok(r.code === 0, 'v4: the designer past 750 K: its hand-over passes', r.err);
+  const tpDesSmall = join(PROJ, 'small', `${DES}.jsonl`);
+  transcript(tpDesSmall, main(260), { model: FABLE }); // 768 K at 2.3 K a call: the cap line 897 K is the higher
+  r = run(desPre(tpDesSmall, 'Bash', { command: 'npm test' }));
+  ok(r.code === 0 && r.out === '' && lastLog().line === 897000 && lastLog().own === OID, 'v4: at small steps the higher cap line (897 K) holds: the own line never lowers it', `${r.code} ${r.err} ${JSON.stringify(lastLog())}`);
+  const tpDesOpus = join(PROJ, 'opus', `${DES}.jsonl`);
+  transcript(tpDesOpus, main(78)); // Opus, 349 K
+  r = run(desPre(tpDesOpus, 'Bash', { command: 'npm test' }));
+  ok(r.code === 2 && /line of 345 K/.test(r.err) && lastLog().own === undefined, "v4: the designer's id on Opus: Opus's own rule (345 K), no own line", `${r.code} ${r.err}`);
+  const SET_800 = join(T, 'settings-fable-800.json');
+  writeFileSync(SET_800, JSON.stringify({ modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 400000 }, [FABLE]: { autoCompactWindow: 800000 } } }));
+  const tpDesCap = join(PROJ, 'cap', `${DES}.jsonl`);
+  transcript(tpDesCap, big(18), { model: FABLE }); // 710 K; a Fable window of 800 K compacts at 736 K, cap line 436 K
+  r = run(desPre(tpDesCap, 'Bash', { command: 'npm test' }), { WINDOW_CEILING_SETTINGS: SET_800 });
+  ok(r.code === 2 && /line of 436 K \(Fable: the compaction cap only/.test(r.err), 'v4: with the compaction point (736 K) below 750 K the own line is skipped: the cap line holds', `${r.code} ${r.err}`);
+  // an internal error still lets the call pass: a damaged state file for the designer's transcript, past its line
+  const tpDesErr = join(PROJ, 'err', `${DES}.jsonl`);
+  transcript(tpDesErr, big(20), { model: FABLE }); // 770 K
+  mkdirSync(join(LOGDIR, 'window-ceiling-state'), { recursive: true });
+  writeFileSync(join(LOGDIR, 'window-ceiling-state', `proj-${DES}.json`), JSON.stringify({ v: 2, path: tpDesErr, off: 0, n: 0, lastId: null, seg: 0, boundary: false, segN: 0, segFirst: 0, segF: 0, segLast: 0, first17: [], recent: 'damaged', model: '' }));
+  r = run(desPre(tpDesErr, 'Bash', { command: 'npm test' }));
+  const errLine = JSON.parse(logTxt().trim().split('\n').pop());
+  ok(r.code === 0 && r.out === '' && errLine.decision === 'allow' && /^error: /.test(errLine.note || ''), 'v4: an internal error on the designer\'s call (a damaged state file at 770 K): the call passes, the error is logged', `${r.code} ${r.err} ${JSON.stringify(errLine)}`);
+} else console.log("skip  version 4 (one session's own line), 12 cases: in this repository's JavaScript hook only, not in the kit's program");
 
 // ---- kit mode (harness kit, 2026-11-25): --harness-kit "--project=<folder>"; the project is the root ----
 // Its state files name the coordinator; its .harness/ holds the hand-over; its .claude/logs the log. The project is

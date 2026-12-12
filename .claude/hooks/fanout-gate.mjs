@@ -205,7 +205,8 @@ function meterCheck(objs, tuId, st) {
     }
   });
   if (!reading) return 'read the meter (get_usage) in a message before this start, then start in a later message (rule 5, r57-0615)';
-  if (reading.idx < lastWave) return 'the last meter reading came before the previous wave of starts: read it again before this wave (rule 5)';
+  // Loosened 2026-12-02 (the owner: "if the gates are too extremely strict loosen them up"): a reading younger than
+  // SPAN_MIN counts for every wave started since it; the age and line checks below still hold (lastWave kept for the log).
   if (!curMsg && !objs.slice(reading.resIdx + 1).some((o) => o.type === 'api-request' || (o.type === 'assistant' && o.message.id !== reading.msg))) {
     return 'no request has gone out since the meter reading, so the reading is in the same message as this start (r57-0615): start in a later message';
   }

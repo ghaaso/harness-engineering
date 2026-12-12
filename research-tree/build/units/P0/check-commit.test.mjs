@@ -30,7 +30,7 @@ try {
   const commit = (cwd, msg) => spawnSync('git', [...ID, 'commit', '-q', '-m', msg], { cwd, encoding: 'utf8' });
   const put = (root, rel, text) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text); };
   const J = 'library/journal/2026-11-19/r57.jsonl';
-  const rec = (id) => JSON.stringify({ id, kind: 'fact', status: 'measured', claim: 'test record' }) + '\n';
+  const rec = (id) => JSON.stringify({ id, kind: 'fact', status: 'measured', claim: 'test record', handles: ['test'] }) + '\n';
   mkdirSync(main);
   g(main, 'init', '-q');
   put(main, 'recovered/a.txt', 'a\n'); put(main, 'docs/program/evidence/x.md', 'x\n'); put(main, J, rec('r57-0001')); put(main, 'notes.md', 'n\n');
@@ -73,7 +73,7 @@ try {
     mkdirSync(join(main, 'library', 'journal', '2026-11-20'), { recursive: true }); g(main, 'mv', J, 'library/journal/2026-11-20/r57.jsonl');
   }, /never deleted or renamed/);
   refused(main, 'T8 main: a valid record appended by hand, not through tools/journal.mjs, is refused', () => { appendFileSync(join(main, J), rec('r57-0003')); g(main, 'add', '-A'); }, /not written by node tools.journal.mjs/);
-  spawnSync('node', [join(main, 'tools', 'journal.mjs'), '--append', '--date', '2026-11-19', '--prefix', 'r57'], { cwd: main, input: JSON.stringify({ kind: 'fact', status: 'measured', claim: 'test record' }), encoding: 'utf8' }); g(main, 'add', '-A');
+  spawnSync('node', [join(main, 'tools', 'journal.mjs'), '--append', '--date', '2026-11-19', '--prefix', 'r57'], { cwd: main, input: JSON.stringify({ kind: 'fact', status: 'measured', claim: 'test record', handles: ['test'] }), encoding: 'utf8' }); g(main, 'add', '-A');
   expect('main: a valid journal record appended through tools/journal.mjs commits', commit(main, 'append'), true);
 
   // worktree cut from the base, which has no tools/ and no migration/
@@ -86,7 +86,7 @@ try {
   put(wt, J, rec('r57-0009')); g(wt, 'add', '-A');
   expect('A9 worktree: a changed journal line is refused', commit(wt, 'x'), false, /only added to/, /MODULE_NOT_FOUND|Cannot find module/);
   g(wt, 'reset', '-q', '--hard');
-  spawnSync('node', [join(main, 'tools', 'journal.mjs'), '--append', '--date', '2026-11-19', '--prefix', 'r57'], { cwd: wt, input: JSON.stringify({ kind: 'fact', status: 'measured', claim: 'test record' }), encoding: 'utf8' }); g(wt, 'add', '-A');
+  spawnSync('node', [join(main, 'tools', 'journal.mjs'), '--append', '--date', '2026-11-19', '--prefix', 'r57'], { cwd: wt, input: JSON.stringify({ kind: 'fact', status: 'measured', claim: 'test record', handles: ['test'] }), encoding: 'utf8' }); g(wt, 'add', '-A');
   expect('A9 worktree: a valid journal record appended through tools/journal.mjs commits', commit(wt, 'append'), true);
   put(wt, 'notes2.md', 'n\n'); g(wt, 'add', '-A');
   expect('A9 worktree: an ordinary new file commits', commit(wt, 'new note'), true);

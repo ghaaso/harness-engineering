@@ -30,6 +30,15 @@ and trying to build something new here." They are rule 9 of `CLAUDE.md`. What we
    a new session reads both files in full before it designs or judges a model.
 7. **For the owner: the view and the argument.** What is being built, how, and why each choice follows. Test results
    are inputs to that, not the report.
+8. **Teaching material as wide as the task** (added by the owner on 2026-12-02). Teaching material is useful, and
+   approved, only when its scope is equal to or greater than the scope of the task it serves. Read here as: it covers
+   every part the task has to decide, at the task's depth or deeper; a text on one slice of the task does not count as
+   its teaching material, however good. Material that meets this needs no yes from the owner, its download included:
+   the session goes ahead and writes the source, the size and why the scope fits into its state file. His words:
+   "the scope of the teaching learning material should be equivalent or greater than the scope of the actual task at
+   hand. Only then will the teaching material will be useful and be approved, okay? And if it is the scope is
+   equivalent or greater, then you don't need me to say yes, go for it. Okay, you can just take care of that on your
+   own."
 
 ## The mistakes behind them (each one called out by the owner in the week of 2026-11-23)
 

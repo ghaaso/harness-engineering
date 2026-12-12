@@ -65,6 +65,18 @@
 // hopefully". So the fixed 500 K line of version 2 is gone: a Fable transcript is held only by the compaction cap,
 // hard line A - K g (0.92 of the window less K calls; 920 K - 10 g on the 1M window), warning K calls before it at the
 // checkpoint's g. It is still not judged by W* or the checkpoint form; every other model as in version 1.
+//
+// Version 4, 2026-12-02, ruling r58-0074. The owner: "Raise the window guard for one session only: the designer of the
+// session-tree round two" ... "For this one session set the hard line at 750 K, with the usual warning before it. Every
+// other session keeps the rule it has." SESSION_LINES maps a full Claude Code session id to that session's own line;
+// its one entry is the designer (app session local_ff06297f-90c5-4ca6-a8d2-16fd842fc80c; transcript
+// 9337d7a9-2c82-42d3-ad4f-f5f907964c6e.jsonl, checked 2026-12-02: its first prompt is the designer's start, its model
+// claude-fable-5-2). For a call that carries that id on its own transcript (<id>.jsonl; never a helper, whose calls
+// carry agent_id and are judged by their own files; never a successor, which has its own id), in the Fable form, the
+// hard line is max(A - K g, 750 K) and the warning K calls before it at the same g: it only raises the line, so with
+// small steps the cap's own line, where higher, still holds. It is skipped if 750 K is not below the compaction point A.
+// It ends with that session, since no other call carries the id. Logged with "own" (the ruling id), named in the
+// notice and the refusal. The fail-open rule, the hand-over calls and the test scale are unchanged.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, readdirSync, openSync, readSync, closeSync, fstatSync, renameSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join, basename } from 'node:path';
@@ -87,6 +99,16 @@ const BUILD = process.env.WINDOW_CEILING_BUILD || resolve(root, 'research-tree',
 // A Fable transcript: only the compaction cap holds it (version 3; version 2, r57-0098, had a fixed 500 K line).
 const FABLE_ID = 'r58-0001';
 export const isFable = (model) => String(model || '').toLowerCase().startsWith('claude-fable');
+// One session's own line (version 4, OWN_ID): a full Claude Code session id -> its hard line. Read on every call.
+const OWN_ID = 'r58-0074';
+export const SESSION_LINES = Object.freeze({
+  // the designer of the session-tree round two: app session local_ff06297f-90c5-4ca6-a8d2-16fd842fc80c, "tree-designer"
+  '9337d7a9-2c82-42d3-ad4f-f5f907964c6e': Object.freeze({ hard: 750_000, ruling: OWN_ID }),
+});
+export function ownLine(session) {
+  const id = String(session || '').toLowerCase();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) && Object.prototype.hasOwnProperty.call(SESSION_LINES, id) ? SESSION_LINES[id] : null;
+}
 
 const kfmt = (x) => (Number.isFinite(x) ? `${Math.round(x / 1000)} K` : 'none');
 function log(o) {
@@ -174,8 +196,9 @@ function windowFor(model) {
   const fam = Object.keys(WINDOW_BY_FAMILY).find((f) => String(model).toLowerCase().includes(f));
   return fam ? { window: WINDOW_BY_FAMILY[fam], from: 'family' } : { window: null, from: 'unknown' };
 }
-// kind: 'helper', 'coordinator' or 'session' (any other main session).
-export function lines(s, kind) {
+// kind: 'helper', 'coordinator' or 'session' (any other main session). session: the full id of a main session whose
+// transcript this is (version 4), else nothing.
+export function lines(s, kind, session) {
   const ctx = s.segLast;
   const { window } = windowFor(s.model);
   const A = window ? COMPACT_AT * window : Infinity;
@@ -188,6 +211,13 @@ export function lines(s, kind) {
   out.g = gC; out.hard = hardC; out.warn = warnC;
   if (isFable(s.model)) { // version 3 (FABLE_ID): only the compaction cap, A - K g; no W*, no fixed line
     out.form = 'fable';
+    // version 4 (OWN_ID): a session named in SESSION_LINES gets at least its own line, never a helper, and only while
+    // that line is below the compaction point; the warning stays K calls before the hard line at the same g
+    const own = kind === 'helper' ? null : ownLine(session);
+    if (own && own.hard < A) {
+      out.own = own.ruling; out.ownLine = own.hard;
+      if (own.hard > hardC) { out.hard = own.hard; out.warn = own.hard - K * gC; }
+    }
     return out;
   }
   if (kind !== 'coordinator') return out;
@@ -197,7 +227,11 @@ export function lines(s, kind) {
   const gWork = work > 0 ? (ctx - F) / work : null;
   const Wstar = gWork !== null && gWork > 0 ? F + Math.sqrt(2 * R * gWork) : Infinity;
   out.F = F; out.R = R; out.Wstar = Wstar;
-  if (Wstar + K * gWork < hardC) { out.g = gWork; out.hard = Wstar + K * gWork; }
+  // Loosened 2026-12-02 (the owner: "if the gates are too extremely strict loosen them up a bit so we can get this done"):
+  // W* is now the warning only; a coordinator's hard line is the checkpoint line A - K g like every other session, because
+  // hand-overs at W* stalled rounds that a child could not restart (first-page fix round, 2026-12-02).
+  // WINDOW_CEILING_STRICT=1 keeps the old hard line at W* (the test file sets it for its version-1 cases).
+  if (process.env.WINDOW_CEILING_STRICT === '1' && Wstar + K * gWork < hardC) { out.g = gWork; out.hard = Wstar + K * gWork; }
   out.warn = Math.min(Wstar, warnC);
   return out;
 }
@@ -337,7 +371,7 @@ if (main && argv[0] === '--test-off') {
 if (main && argv[0] === '--show') {
   const kind = ['helper', 'coordinator'].includes(argv[2]) ? argv[2] : 'session';
   const s = readTranscript(resolve(argv[1]), kind === 'helper', false);
-  const l = lines(s, kind);
+  const l = lines(s, kind, kind === 'helper' ? null : basename(argv[1]).replace(/\.jsonl$/i, ''));
   process.stdout.write(JSON.stringify({ ...l, warnK: kfmt(l.warn), hardK: kfmt(l.hard), WstarK: kfmt(l.Wstar) }) + '\n');
   process.exit(0);
 }
@@ -371,19 +405,21 @@ try {
   // Both forms are silent below the coordinator's warning line (it is the lower), so the state files are read only
   // above it. A Fable transcript gets the same line whatever its kind (r57-0098); the kind still sets the texts.
   const sc = testScale(j, Date.now());
-  let kind = rec.agent ? 'helper' : 'coordinator', l = lines(s, kind), by = null;
+  // version 4: a session's own line is looked up only for a main session on its own transcript, <session id>.jsonl
+  const sid = !rec.agent && typeof j.session_id === 'string' && basename(path).toLowerCase() === j.session_id.toLowerCase() + '.jsonl' ? j.session_id : null;
+  let kind = rec.agent ? 'helper' : 'coordinator', l = lines(s, kind, sid), by = null;
   if (!rec.agent && l.ctx >= l.warn * (sc || 1)) {
     by = isCoordinator(j.session_id);
-    if (!by) { kind = 'session'; l = lines(s, kind); }
+    if (!by) { kind = 'session'; l = lines(s, kind, sid); }
   }
   if (sc) { l.hard *= sc; l.warn *= sc; }
   const base = { ...rec, src, ctx: l.ctx, warn: Math.round(l.warn) || null, line: Math.round(l.hard) || null,
     g: Math.round(l.g), gFrom: l.gFrom, kind, ...(by ? { by } : {}), ...(kind === 'coordinator' && l.Wstar !== undefined ? { W: Number.isFinite(l.Wstar) ? Math.round(l.Wstar) : null } : {}),
-    model: l.model, ...(l.form ? { form: l.form } : {}), ...(sc ? { test: sc } : {}) };
+    model: l.model, ...(l.form ? { form: l.form } : {}), ...(l.own ? { own: l.own } : {}), ...(sc ? { test: sc } : {}) };
   const who = kind === 'coordinator' ? 'hand-over' : 'checkpoint';
   const fable = l.form === 'fable';
-  const ids = fable ? `r57-0008, r57-0056, ${FABLE_ID}` : 'r57-0008, r57-0056';
-  const fnote = !fable ? '' : ` (Fable: the compaction cap only, ${FABLE_ID})`;
+  const ids = fable ? `r57-0008, r57-0056, ${FABLE_ID}${l.own ? ', ' + l.own : ''}` : 'r57-0008, r57-0056';
+  const fnote = !fable ? '' : l.own ? ` (Fable: this session's own line, at least ${kfmt(l.ownLine)}, ${l.own})` : ` (Fable: the compaction cap only, ${FABLE_ID})`;
   if (l.ctx >= l.hard) {
     const ok = handoverCall(j);
     if (ok) { log({ ...base, decision: 'allow', why: ok }); process.exit(0); }

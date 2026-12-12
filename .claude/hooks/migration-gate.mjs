@@ -35,11 +35,17 @@
 //     bringing changes to them unless the incoming tip's files have a pass token at their level and the current branch did
 //     not change them too (then: merge --no-commit and commit, which runs the gate); a git pull. Escape for the in-session
 //     forms: "owner: r57-NNNN" (status owner) in the command.
+//     Scope (r58-0037, 2026-11-30): rule 3 applies only while the branch committed or merged into is bilal/rust-move,
+//     bilal/build or main (PROTECTED); on `build` and `u/*` (the kit's landing lines, RUST-ORCH.md section 12) and on any
+//     other branch or a detached HEAD, commits, merges and pulls pass it. The branch is read at the checkout the command
+//     runs in (git -C and cd followed); a git checkout or switch earlier in the same command sets it, and one whose target
+//     cannot be read counts as protected. `--gate --level n` by hand runs on any branch (it makes the merge pass tokens).
 //  4. Routes. A migration start on Fable (r57-0082); a start whose kind is not one PLAN.md gives its step (build may be
 //     raised to build-invariant, the trial's Opus retry). Kind against model: the tier hook.
 //  5. Failure modes caught at the call (FAILURE-MODES.md; the rest run inside checks/run.mjs): FM-05.refuse, a migration
 //     caller's git stash, reset --hard, checkout --, clean, restore . or cargo clean; FM-06.loop, a cargo check, build,
-//     clippy or test after two runs in a row without fewer error lines (the counts come from PostToolUse); FM-07.class, an
+//     clippy or test after two runs of that kind in a row without fewer error lines, counting only runs with errors (a
+//     clean run resets the kind's series; the counts come from PostToolUse; r58-0044); FM-07.class, an
 //     Edit or Write of a .rs file after cargo output showed an environment error (LNK, os error 5 or 32, Access is denied),
 //     until C:/rust-work/preflight.json is newer and passed; FM-02.allow and FM-03.grep, a Write or Edit of a .rs file under
 //     rust/ that adds a line with #[allow( #[expect( #[ignore .skip( todo! unimplemented! "not implemented" "similarly"
@@ -161,7 +167,13 @@ const stateOf = (key) => jread(join(STATE, `caller-${key}.json`)) || {};
 const saveState = (key, s) => { try { mkdirSync(STATE, { recursive: true }); writeFileSync(join(STATE, `caller-${key}.json`), JSON.stringify(s)); } catch {} };
 
 // ---- owner records ----------------------------------------------------------------------------------------------------
-const OWNER_LINE = /^[\s>*#/-]*owner:\s*(r57-\d{4})\b/gim, OWNER_CMD = /(?:^|[\s"'#(])owner:\s*(r57-\d{4})\b/gim;
+// r5\d: r57 and later ruling prefixes (owner: r58-0040, 2026-11-30); the record must still exist with status owner.
+// Widened 2026-12-01 (helper W1, for fp1-0011):
+// owner: fp1-0013
+// Any journal id (a series name, a dash, four digits, as tools/journal.mjs writes them). A record still counts only if
+// it is found in the journal with status owner, in a day folder of 2026-11-24 or later. Every id that passed before
+// still passes; no record passes without status owner.
+const OWNER_LINE = /^[\s>*#/-]*owner:\s*([a-z][a-z0-9]{0,7}-\d{4})\b/gim, OWNER_CMD = /(?:^|[\s"'#(])owner:\s*([a-z][a-z0-9]{0,7}-\d{4})\b/gim;
 export function ownerRecord(texts, re = OWNER_LINE) {
   const ids = new Set();
   for (const t of texts) for (const m of String(t || '').matchAll(new RegExp(re.source, re.flags))) ids.add(m[1].toLowerCase());
@@ -257,6 +269,20 @@ export function shellWrites(cmd, cwd) {
 }
 export const FM05 = /\bgit\b(?:\s+(?:-c\s+\S+|--git-dir(?:=|\s+)\S+|--work-tree(?:=|\s+)\S+|--no-pager|-p|--paginate))*\s+(?:stash\b|reset\b[^\n;&|]*\s--hard\b|checkout\b[^\n;&|]*\s--(?=\s|$)|clean\b|restore\b[^\n;&|]*\s\.(?=\s|$|\/))|\bcargo\s+(?:\+\S+\s+)?clean\b/i;
 const CARGO = /\bcargo\s+(?:\+\S+\s+)?(check|build|clippy|test)\b/i;
+// FM-06 (r58-0044): one series per cargo command kind (check, build, clippy, test), in st.cargoErr[kind]. A run with
+// errors appends its count; a clean run (0 errors) empties that kind's series. Refused: the next run of a kind whose
+// series ends in three error runs a, b, c with b >= a and c >= b (two runs in a row without fewer errors after errors).
+// The old mixed series st.cargo is no longer read.
+export function recordCargo(st, kind, errors) {
+  const all = st.cargoErr && typeof st.cargoErr === 'object' && !Array.isArray(st.cargoErr) ? st.cargoErr : {};
+  all[kind] = errors > 0 ? [...(Array.isArray(all[kind]) ? all[kind] : []), errors].slice(-5) : [];
+  st.cargoErr = all; return st;
+}
+export function fm06Stuck(st, kind) {
+  const s = st && st.cargoErr && Array.isArray(st.cargoErr[kind]) ? st.cargoErr[kind] : [];
+  const c = s.slice(-3);
+  return c.length === 3 && c[0] > 0 && c[1] >= c[0] && c[2] >= c[1] ? c : null;
+}
 
 // ---- git ----------------------------------------------------------------------------------------------------------
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000, maxBuffer: 64 << 20 });
@@ -276,11 +302,16 @@ const PASSES = join(STATE, 'passes.jsonl');
 const hasPass = (key, L) => read(PASSES).split('\n').some((l) => { try { const o = JSON.parse(l); return o.key === key && o.level === L; } catch { return false; } });
 const addPass = (key, L, top) => { mkdirSync(STATE, { recursive: true }); appendFileSync(PASSES, JSON.stringify({ t: Date.now(), key, level: L, top }) + '\n'); };
 const started = (top, extra = []) => existsSync(join(top, RUST, 'Cargo.toml')) || extra.some((f) => low(f) === RUST + '/cargo.toml');
+// Rule 3's scope (r58-0037): the branches a migration commit or merge is gated on. '' = a detached HEAD; null = unknown.
+export const PROTECTED = new Set(['bilal/rust-move', 'bilal/build', 'main']);
+const branchOf = (top) => (gitTry(top, ['symbolic-ref', '--short', '-q', 'HEAD']) || '').trim();
+export const inScope = (branch) => branch === null || PROTECTED.has(branch);
 
 // The floor gate on the staged migration files (pre-commit, or by hand). Returns [exit code, message].
 export function gate(cwd, levelArg) {
   const top = (gitTry(cwd, ['rev-parse', '--show-toplevel']) || '').trim();
   if (!top) return [0, 'not a git checkout'];
+  if (!levelArg) { const b = branchOf(top); if (!inScope(b)) return [0, `outside the gated branches: ${b || 'a detached HEAD'} (the gate holds bilal/rust-move, bilal/build and main)`]; }
   const staged = lines(git(top, ['diff', '--cached', '--name-only']));
   const area = staged.filter(inArea);
   if (!levelArg && !area.length) return [0, 'the commit touches no migration file'];
@@ -394,10 +425,11 @@ export function shellDecision(cmd, cwd, caller, st) {
   const text = String(cmd || ''), related = { v: false };
   const why = (() => {
     if (caller.migration && FM05.test(text)) { related.v = true; return 'FM-05: git stash, reset --hard, checkout --, clean, restore . and cargo clean destroy other helpers\' work in the shared tree; refused for migration builders.'; }
-    if (CARGO.test(text)) {
+    const cm = text.match(CARGO);
+    if (cm) {
       related.v = true;
-      const c = (st.cargo || []).slice(-3);
-      if (c.length === 3 && c[1] >= c[0] && c[2] >= c[1] && c[2] > 0) return `FM-06: the last cargo runs left ${c.join(', ')} errors, two runs in a row without fewer; stop and report, a restart from the brief with the error added beats more repair.`;
+      const kind = cm[1].toLowerCase(), c = fm06Stuck(st, kind);
+      if (c) return `FM-06: the last cargo ${kind} runs left ${c.join(', ')} errors, two runs in a row without fewer; stop and report, a restart from the brief with the error added beats more repair.`;
     }
     const hits = shellWrites(text, cwd);
     if (hits.length) related.v = true;
@@ -415,17 +447,37 @@ export function shellDecision(cmd, cwd, caller, st) {
   })();
   return { why, related: related.v };
 }
+// The branch a `git checkout` or `git switch` moves to: a name, '' (detached), null (cannot be read: counts as protected),
+// or undefined (the call switches nothing, as `git checkout <rev> -- <file>`).
+export function switchTarget(sub, args, top) {
+  const words = String(args || '').replace(/["']/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (sub === 'checkout' && words.includes('--')) return undefined;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (['-b', '-B', '-c', '-C', '--orphan'].includes(w)) return words[i + 1] || null;
+    if (/^--(?:orphan|create|force-create)=/.test(w)) return w.split('=')[1] || null;
+    if (w === '--detach' || w === '-d') return '';
+  }
+  if (words.includes('-') || words.some((w) => /^@\{-\d+\}$/.test(w))) return null; // the previous branch: not read here
+  const t = words.find((w) => !w.startsWith('-'));
+  if (!t) return undefined;
+  return gitTry(top, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + t]) ? t : null;
+}
 function gitDecision(text, cwd0, related) {
   if (!/\bgit\b/.test(text) || !/\b(?:commit|merge|pull)\b/.test(text)) return null;
   let cwd = cwd0;
+  const assumed = new Map(); // checkout top -> the branch a checkout or switch earlier in this command moves it to
+  const topAt = (glob, cwdNow) => { const gc = glob.match(/-C\s+["']?([^"'\s]+)/); return (gitTry(gc ? absOf(gc[1], cwdNow) : cwdNow, ['rev-parse', '--show-toplevel']) || '').trim(); };
   for (const seg0 of text.replace(/\\/g, '/').split(/\r?\n|;|&&|\|\||\|/)) {
     const seg = seg0.trim();
     const cd = seg.match(/^(?:cd|pushd|set-location|sl)\s+(?:-\w+\s+)?["']?([^"'\s]+)/i); if (cd) { cwd = absOf(cd[1], cwd); continue; }
+    const co = seg.match(/\bgit\b((?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]))*)\s+(checkout|switch)\b(.*)$/);
+    if (co) { const t = topAt(co[1], cwd); if (t) { const b = switchTarget(co[2], co[3], t); if (b !== undefined) assumed.set(low(t), b); } continue; }
     const m = seg.match(/\bgit\b((?:\s+(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?|-[a-zA-Z]))*)\s+(commit|merge|pull)\b(.*)$/);
     if (!m) continue;
     const glob = m[1], sub = m[2], args = m[3];
-    const gc = glob.match(/-C\s+["']?([^"'\s]+)/); const at = gc ? absOf(gc[1], cwd) : cwd;
-    const top = (gitTry(at, ['rev-parse', '--show-toplevel']) || '').trim(); if (!top) continue;
+    const top = topAt(glob, cwd); if (!top) continue;
+    if (!inScope(assumed.has(low(top)) ? assumed.get(low(top)) : branchOf(top))) continue; // rule 3's scope (r58-0037)
     const escape = ownerRecord([seg], OWNER_CMD);
     if (sub === 'commit') {
       const staged = lines(gitTry(top, ['diff', '--cached', '--name-only']));
@@ -473,7 +525,7 @@ if (process.argv[2] === '--gate') {
   const li = process.argv.indexOf('--level'); const L = li > 0 ? Number(process.argv[li + 1]) : 0;
   let res; try { res = gate(process.cwd(), [1, 2, 3].includes(L) ? L : 0); } catch (e) { res = [0, 'error, let through: ' + String((e && e.message) || e).slice(0, 160)]; }
   log({ ev: 'gate', decision: res[0] ? 'deny' : 'allow', why: res[1], cwd: process.cwd() });
-  if (res[0]) process.stderr.write(res[1] + '\n'); else if (L || !/touches no|not started|not a git/.test(res[1])) process.stderr.write('migration gate: ' + res[1] + '\n');
+  if (res[0]) process.stderr.write(res[1] + '\n'); else if (L || !/touches no|not started|not a git|outside the gated/.test(res[1])) process.stderr.write('migration gate: ' + res[1] + '\n');
   process.exit(res[0]);
 }
 if (process.argv[2] === '--context') { process.stdout.write(contextBlock() + '\n'); process.exit(0); }
@@ -504,7 +556,7 @@ try {
     const caller = callerOf(j), r = j.tool_response;
     const out = typeof r === 'string' ? r : r && typeof r === 'object' ? [r.stdout, r.stderr, r.output, r.content].filter((x) => typeof x === 'string').join('\n') : '';
     const errors = (out.match(/^\s*(?:\S+:\d+:\d+:\s+)?error(?:\[E\d{4}\])?:/gm) || []).length;
-    const st = stateOf(caller.key); st.cargo = [...(st.cargo || []), errors].slice(-5); saveState(caller.key, st);
+    const st = stateOf(caller.key); recordCargo(st, m[1].toLowerCase(), errors); saveState(caller.key, st);
     const envLine = (out.match(/.*(?:LNK\d{4}|linker .link\.exe. not found|os error (?:5|32)\b|failed to link or copy|Access is denied).*/i) || [])[0];
     if (envLine) { try { mkdirSync(STATE, { recursive: true }); writeFileSync(join(STATE, 'env.json'), JSON.stringify({ t: Date.now(), line: envLine.slice(0, 200), caller: caller.key })); } catch {} }
     log({ ...rec, ev: 'cargo', sub: m[1].toLowerCase(), errors, env: !!envLine, caller: caller.key });

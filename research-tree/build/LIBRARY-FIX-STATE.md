@@ -135,3 +135,16 @@ restores. Total: 108 M for the sessions and about 6 M for coordination, asked as
 - Wave 2, meter 14:25 UTC: five hours 23 %, week 29 %. R6 takes R3's note on the P0 commit-check test and R1's note on
   the kit-unit landers. R7's limit rises from 20 to 22 M to take R2's 110 unread documents first; the round's sum stays
   inside 115 M (57.5 + 10 + 22 + 8 + 5 + coordination).
+- Wave 2 started: R6 local_7ed92397 (lib2-r6), R7 local_66bf13ef (lib2-r7). The top session appended R5's 29 drafts
+  (rulings r58-0090 to r58-0099 and r58-1000 to r58-1004, the plateau and Rust-folder rulings with his words found in
+  his messages of 2026-11-25 and 2026-11-30; adjudications r58-0800 to r58-0803; replacements r58-0115 to r58-0118,
+  r58-0400, r58-0605, r58-0606, r58-0700) and r58-0119 (the counted costs); commit 8f511738 with the Fable audit and
+  this file. Left for the top session: pointers from the memory entries and CLAUDE.md rules to the ruling ids
+  (`round2/lib2-r5-map.md`); R2's notes for the top session (`lib2-r2.md`); installing the start hook after R6.
+- Wave 2 back. R7 21.76 M (limit 22), commit 131a78c6: depth share in the measure (15.4 % of figures held, was 13.6 %),
+  463 records (ld), R2's unread documents read; the blind sample's second match and the lowest-depth backfill not run.
+  R6 8.06 M (limit 10), NOT finished: the owner rejected its tool call at 15:25 UTC, a second run of
+  `tools/journal.test.mjs` (the first took about 10 minutes and failed one case, the board check after an append). Its
+  work is uncommitted in the shared checkout (`tools/board.mjs` and test, `tools/journal.mjs` and test, `.gitignore`,
+  `library/INDEX.md`, `library/JOURNAL-FILES.md` staged for removal, the P0 test). No hand-back. Held until the owner
+  says whether it resumes. Round 2 so far: 87.31 M of sessions against the 115 M cap, coordination not counted.

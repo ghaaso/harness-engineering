@@ -1,0 +1,52 @@
+{
+  "record": "fp1-0003",
+  "source": "library record fp1-0003 (the owner's word of 2026-11-24, docs/program/monitor/NEXT-ROUND-8.md section 5 with his words (m)); fp1-0002 (2026-12-01: record and enforce the table, and run the skills against an approved picture too); fp1-0004 (Impeccable keeps its only-when-called flag; he runs /impeccable himself). His words: docs/program/monitor/round9/first-page-poc/OWNER-WORDS-2026-12-01-EVENING.md.",
+  "read_by": ".claude/hooks/design-gate.mjs",
+  "skills_folder": "~/.claude/skills",
+  "cases": {
+    "picture": {
+      "when": "a picture, prototype or page drawn for the owner's look, before a build",
+      "skills": ["ux-designer", "ui-ux-pro-max", "web-design-guidelines", "impeccable"],
+      "ordered": false
+    },
+    "build": {
+      "when": "a built UI shown to him after a build, once",
+      "skills": ["ux-audit", "design-review"],
+      "ordered": true
+    }
+  },
+  "default_case": "picture",
+  "skills": {
+    "ux-designer": {
+      "use": "Nielsen, the laws of UX, information architecture, data visualisation, while drawing",
+      "loaded_by": ["skill-call", "read"],
+      "files": ["SKILL.md"]
+    },
+    "ui-ux-pro-max": {
+      "use": "only as a look-up of UX guidelines and chart types, never its style catalogue; its data tables read directly, no Python, no script",
+      "loaded_by": ["read"],
+      "files": ["data/ux-guidelines.csv", "data/charts.csv"]
+    },
+    "web-design-guidelines": {
+      "use": "the checklist while drawing",
+      "loaded_by": ["skill-call", "read"],
+      "files": ["SKILL.md"]
+    },
+    "impeccable": {
+      "use": "critique and distill, on the designer's own pictures before they are shown",
+      "loaded_by": ["owner-command"],
+      "command": "/impeccable"
+    },
+    "ux-audit": {
+      "use": "after a build: clicks and watches the live page before a verdict",
+      "loaded_by": ["skill-call", "read"],
+      "files": ["SKILL.md"]
+    },
+    "design-review": {
+      "use": "after a build, after ux-audit: the visual pass",
+      "loaded_by": ["skill-call", "read"],
+      "files": ["SKILL.md"]
+    }
+  },
+  "helpers": "Helpers never run a script from these folders, never npx, never log in anywhere (fp1-0003)."
+}

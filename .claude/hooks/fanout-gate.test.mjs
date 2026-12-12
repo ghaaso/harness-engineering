@@ -104,7 +104,7 @@ const hookIn = (s, prompt = GOOD, extra = {}) => ({
 { const s = setup(); write(s.main, [asst('m1', [use('tu_u', GU)], 0), user([res('tu_u', usage(87))], 0), asst('m1', [use('toolu_X', 'Agent', { prompt: GOOD })], 0)]);
   run('M2 the reading in the same message as the start (r57-0615)', 'deny', s, hookIn(s), 'read the meter'); }
 { const s = setup(); write(s.main, [...readThenStart().slice(0, 2), asst('m2', [use('toolu_A', 'Agent', { prompt: GOOD })], 1), user([res('toolu_A', 'launched')], 1), asst('m3', [use('toolu_X', 'Agent', { prompt: GOOD })], 2)]);
-  run('M3 a second wave with no new reading', 'deny', s, hookIn(s), 'previous wave'); }
+  run('M3 a second wave within the reading span passes (loosened 2026-12-02)', 'allow', s, hookIn(s)); }
 { const s = setup(); write(s.main, [...readThenStart().slice(0, 2), asst('m2', [use('toolu_A', 'Agent', { prompt: GOOD })], 1), asst('m2', [use('toolu_X', 'Agent', { prompt: GOOD })], 1)]);
   run('M4 the second start of one wave, read before it', 'allow', s, hookIn(s)); }
 { const s = setup(); write(s.main, [...readThenStart().slice(0, 2), asst('m2', [use('toolu_A', 'Agent', { prompt: GOOD })], 1), user([res('toolu_A', 'tier hook: pass the model', true)], 1), asst('m3', [use('toolu_X', 'Agent', { prompt: GOOD })], 2)]);

@@ -14,9 +14,12 @@
 //    An Edit is not judged on form (the result is not in the call); the command line and the pass cover it.
 // 3. No step of the new work without the pass. Roots ROOTS below. A step: a write under a root, a shell command that
 //    names a root or reaches a rented machine (RENTED) and is not a pure read, a helper or session whose input names a
-//    root. data2 needs a valid pass of DATA-HYPOTHESIS-*.md; model2 and a rented machine need DATA and MODEL. A pass is
-//    <file>.pass.json with sha256 equal to the file's hash now, the file passing the form, and its "ruling" id a record
-//    of kind ruling and status owner in library/journal/.
+//    root. Which documents open which root is the table OPENS below (mb-G0, 2026-12-02; owner: r58-0071): data2 needs a
+//    valid pass of a DATA-HYPOTHESIS-*.md; model2 and a rented machine need a valid pass of each of the card design
+//    (one-model/COMPARISON-PLAN-HYPOTHESIS-2026-12-02.md) and the specification (one-model/BUILD-SPEC-HYPOTHESIS-
+//    2026-12-02.md); until 2 Dec they needed DATA and MODEL, two documents the owner said on 1 Dec "do not account for
+//    the actual plan". A pass is <file>.pass.json with sha256 equal to the file's hash now, the file passing the form,
+//    and its "ruling" id a record of kind ruling and status owner in library/journal/.
 //
 // 4. Graph of thoughts in the open (r58-0027; brief research-tree/build/briefs/GOT-GATE.md). A Write, Edit or MultiEdit of
 //    a hypothesis: the text that would result must carry in its first 40 lines `Search: <folder>` or
@@ -42,6 +45,16 @@ export const LEARNING = { N: 'docs/program/learning/MECHANISMS-NEURAL.md', D: 'd
 export const HYP_DIR = 'docs/program/hypotheses';
 export const ROOTS_RE = /(?:research-tree[\\/]+build|(?:[A-Za-z]:|\/[A-Za-z])?[\\/]+research-runs)[\\/]+(data2|model2)(?![A-Za-z0-9_])/gi;
 export const RENTED_RE = /\b(?:ssh|scp|rsync) |runpodctl/;
+// Which passes open which root (refusal 3). A requirement is either { kind } (any <kind>-HYPOTHESIS-*.md directly in
+// HYP_DIR with a valid pass) or { file } (that one document, path from the repository root, with a valid pass). Every
+// requirement of every root a call touches must hold. "rented" is a call that reaches a rented machine.
+const CARD_DESIGN = { file: 'docs/program/hypotheses/one-model/COMPARISON-PLAN-HYPOTHESIS-2026-12-02.md' };
+const BUILD_SPEC = { file: 'docs/program/hypotheses/one-model/BUILD-SPEC-HYPOTHESIS-2026-12-02.md' };
+export const OPENS = {
+  data2: [{ kind: 'DATA' }],
+  model2: [CARD_DESIGN, BUILD_SPEC],   // mb-G0, owner r58-0071 (pass of both: r58-0069)
+  rented: [CARD_DESIGN, BUILD_SPEC],
+};
 const HYP_PATH_RE = /(?:^|[\\/])docs[\\/]+program[\\/]+hypotheses[\\/]+[^\\/]*-HYPOTHESIS-[^\\/]*\.md$/i;
 const HYP_IN_CMD_RE = /hypotheses[\\/]+[A-Za-z0-9_.-]*-HYPOTHESIS-[A-Za-z0-9_.-]*?\.md(?![\w.])/i;
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -243,7 +256,17 @@ export function stepNeeds(tool, input) {
   } else if (START_TOOLS.has(tool)) { roots = names(JSON.stringify(inp)); why = 'a helper or session whose prompt names ' + [...roots].join(' and '); }
   else return null;
   if (!roots.size && !rented) return null;
-  return { data: true, model: rented || roots.has('model2'), why };
+  return { data: true, model: rented || roots.has('model2'), roots: [...roots], rented, why };
+}
+// The requirements of OPENS for a step (deduplicated, in table order).
+export function requirementsOf(need) {
+  const keys = [...(need.roots || []), ...(need.rented ? ['rented'] : [])];
+  const out = [], seen = new Set();
+  for (const k of keys) for (const r of OPENS[k] || []) {
+    const id = r.file ? 'file:' + r.file : 'kind:' + r.kind;
+    if (!seen.has(id)) { seen.add(id); out.push(r); }
+  }
+  return out;
 }
 let journal = null;
 function journalRecord(root, id) {
@@ -271,20 +294,33 @@ export function passState(root, kind) {
   if (!names.length) return { ok: false, fault: `there is no ${HYP_DIR}/${kind}-HYPOTHESIS-*.md yet` };
   const faults = [];
   for (const n of names) {
-    const f = join(dir, n), rel = `${HYP_DIR}/${n}`;
-    const pj = read(f + '.pass.json');
-    if (pj == null) { faults.push(`${rel} has no pass (${n}.pass.json)`); continue; }
-    let pass; try { pass = JSON.parse(pj); } catch { faults.push(`${n}.pass.json is not valid JSON`); continue; }
-    const bytes = readFileSync(f);
-    const sha = createHash('sha256').update(bytes).digest('hex');
-    if (String(pass.sha256 || '').toLowerCase() !== sha) { faults.push(`${rel} has changed since its pass (the hash differs), so the pass is void`); continue; }
-    const form = checkHypothesis(bytes.toString('utf8'), root);
-    if (form.length) { faults.push(`${rel} fails the form check (${form[0]})`); continue; }
-    const rec = journalRecord(root, String(pass.ruling || ''));
-    if (!rec || rec.kind !== 'ruling' || rec.status !== 'owner') { faults.push(`the pass of ${rel} names ruling "${pass.ruling || ''}", which is not an owner ruling in library/journal`); continue; }
-    return { ok: true, file: rel };
+    const s = fileFault(root, `${HYP_DIR}/${n}`);
+    if (s) { faults.push(s); continue; }
+    return { ok: true, file: `${HYP_DIR}/${n}` };
   }
   return { ok: false, fault: faults.join('; ') };
+}
+// Why one document's pass is not valid (null when it is): rel is the document's path from the repository root.
+function fileFault(root, rel) {
+  const f = join(root, rel), n = basename(rel);
+  if (!existsSync(f)) return `there is no ${rel} yet`;
+  const pj = read(f + '.pass.json');
+  if (pj == null) return `${rel} has no pass (${n}.pass.json)`;
+  let pass; try { pass = JSON.parse(pj); } catch { return `${n}.pass.json is not valid JSON`; }
+  const bytes = readFileSync(f);
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  if (String(pass.sha256 || '').toLowerCase() !== sha) return `${rel} has changed since its pass (the hash differs), so the pass is void`;
+  const form = checkHypothesis(bytes.toString('utf8'), root);
+  if (form.length) return `${rel} fails the form check (${form[0]})`;
+  const rec = journalRecord(root, String(pass.ruling || ''));
+  if (!rec || rec.kind !== 'ruling' || rec.status !== 'owner') return `the pass of ${rel} names ruling "${pass.ruling || ''}", which is not an owner ruling in library/journal`;
+  return null;
+}
+// The state of one requirement of OPENS: { ok, file, fault }.
+export function requirementState(root, r) {
+  if (r.kind) return passState(root, r.kind);
+  const fault = fileFault(root, r.file);
+  return fault ? { ok: false, fault } : { ok: true, file: r.file };
 }
 
 // ---- 4. graph of thoughts in the open -------------------------------------------------------------------------------------
@@ -371,7 +407,7 @@ export function decide(j) {
   const need = stepNeeds(tool, inp);
   if (need) {
     const miss = [];
-    for (const k of need.model ? ['DATA', 'MODEL'] : ['DATA']) { const s = passState(ROOT, k); if (!s.ok) miss.push(s.fault); }
+    for (const r of requirementsOf(need)) { const s = requirementState(ROOT, r); if (!s.ok) miss.push(s.fault); }
     if (miss.length) return `this is a step of the new work (${need.why}) and needs the owner's pass first: ${miss.join('; ')}. Ask him to pass the hypothesis; nothing of the new work runs before.`;
   }
   return null;

@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today, taskState, validateRecord, CLAIM_MAX } from './journal-rules.mjs';
-import { BEGIN, END } from './board.mjs';
 
 const tools = dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0;
@@ -188,30 +187,33 @@ try {
   r = w.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'second append' }));
   expect('L10: an append to a committed file is staged as modified (git status "M ")', r.status === 0 && st(w) === `M  ${W}\n`, out(r) + JSON.stringify(st(w)));
 
-  // ---- the board (audit L03): rebuilt after every append; a failure never undoes the append; --check reports it stale ----
+  // ---- the board (audit L03; audit 2 M04, M12): generated files rebuilt after every append, not tracked ----
   const bd = mk();
   bd.put('tools/board.mjs', readFileSync(join(tools, 'board.mjs')));
-  bd.put('library/INDEX.md', '# Board\n\n' + BEGIN + '\n' + END + '\n\n## Rulings\n');
+  bd.put('library/INDEX.md', '# Board\n\n## Before you do this, look this up\n| a | b | c |\n');
+  bd.put('library/reader-prefixes.txt', 'x[0-9]+\n');
+  bd.put('.gitignore', 'library/board/\n');
   bd.g('add', '-A'); bd.g('commit', '-q', '--no-verify', '-m', 'board');
-  const idx = () => bd.read('library/INDEX.md');
+  const facts = () => bd.read('library/board/facts.md');
+  const lib = () => spawnSync('git', ['status', '--short', 'library'], { cwd: bd.root, encoding: 'utf8' });
   r = bd.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'on the board' }));
-  expect('L03: after --append the board is rebuilt: the new record is in its generated block, JOURNAL-FILES.md written', r.status === 0 && /board: wrote library\/INDEX\.md and library\/JOURNAL-FILES\.md/.test(r.stdout) && /r57-0151/.test(idx()) && /r57-0151/.test(bd.read('library/JOURNAL-FILES.md')), out(r) + idx());
+  expect('M04: after --append the generated files are rebuilt: the new record\'s words are in library/board/facts.md', r.status === 0 && /board: wrote \d+ generated file/.test(r.stdout) && /r57-0151 \[measured\] [\d-]+ on the board/.test(facts()), out(r));
+  expect('M12: the generated files are not tracked: after the append nothing board-related shows in git status', !/board|INDEX/.test(lib().stdout), lib().stdout);
+  bd.g('commit', '-q', '--no-verify', '-m', 'records', '--', 'library/journal');
+  expect('M12: git status --short library is empty after the append and a commit by path', lib().status === 0 && lib().stdout === '', JSON.stringify(lib().stdout));
   r = bd.tool(['--check']);
-  expect('L03: --check after the append: journal clean, board current, exit 0', r.status === 0 && /board: current/.test(r.stdout) && !/NOT CLEAN|BOARD/.test(r.stdout), out(r));
+  expect('L03: --check after the append: journal clean, board current with its bytes and the share with words, exit 0', r.status === 0 && /board: current \(start part [\d,]+ of [\d,]+ bytes/.test(r.stdout) && /records whose words are on the board: 1 of 1 current records of sessions/.test(r.stdout) && !/NOT CLEAN|BOARD/.test(r.stdout), out(r));
   r = bd.tool([], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'dry' }));
-  expect('L03: a dry run does not touch the board', r.status === 0 && !/board:/.test(r.stdout) && !/r57-0152/.test(idx()), out(r));
+  expect('L03: a dry run does not touch the board', r.status === 0 && !/board:/.test(r.stdout) && !/ dry/.test(facts()), out(r));
   renameSync(join(bd.root, 'tools/board.mjs'), join(bd.root, 'tools/board.mjs.off'));
   r = bd.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'board script missing' }));
   expect('L03: with tools/board.mjs missing the record is added all the same, exit 0, a warning', r.status === 0 && /warning: board not rebuilt/.test(r.stderr) && bd.read(T).includes('"claim":"board script missing"'), out(r));
   renameSync(join(bd.root, 'tools/board.mjs.off'), join(bd.root, 'tools/board.mjs'));
   r = bd.tool(['--check']);
-  expect('L03: --check reports the stale generated part (exit 1) and the journal as clean', r.status === 1 && /BOARD  the generated part of library\/INDEX\.md is stale/.test(r.stdout) && /journal: every file/.test(r.stdout) && !/NOT CLEAN/.test(r.stdout), out(r));
+  expect('L03: --check reports the stale generated files (exit 1) and the journal as clean', r.status === 1 && /BOARD  the generated files of library\/board\/ are not current/.test(r.stdout) && /journal: every file/.test(r.stdout), out(r));
   spawnSync('node', ['tools/board.mjs'], { cwd: bd.root, encoding: 'utf8' });
   r = bd.tool(['--check']);
   expect('L03: after node tools/board.mjs, --check passes', r.status === 0 && /board: current/.test(r.stdout), out(r));
-  bd.put('library/INDEX.md', '# Board without its markers\n');
-  r = bd.tool(['--append'], rec({ by: 'r57', kind: 'fact', status: 'measured', claim: 'board cannot be built' }));
-  expect('L03: a board that cannot be built (no markers): record added, exit 0, the error passed on', r.status === 0 && /warning: board not rebuilt \(library\/INDEX\.md has no generated block/.test(r.stderr) && /the records are added all the same/.test(r.stderr) && bd.read(T).includes('"claim":"board cannot be built"'), out(r));
 
   // ---- open tasks and "closes" (audit 2 M06) ----
   const k = mk();

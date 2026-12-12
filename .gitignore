@@ -18,3 +18,25 @@ research-tree/build/locks/papers/
 
 # Per-machine settings (harness-kit/setup.mjs writes this file).
 .claude/settings.local.json
+
+# The library board's generated files (tools/board.mjs; audit 2 M12): rebuilt after every journal append and on demand,
+# so an append leaves nothing changed for the next session to commit. library/INDEX.md and library/KNOWN-GAPS.md are
+# hand-written and tracked.
+library/board/
+# The document catalogue (tools/doc-catalogue.mjs) is built on demand.
+.harness/library-catalogue.tsv
+# The landing scripts' local state (landings, lanes, notices): per machine, never committed.
+.harness/
+
+# Browser profiles left by check runs (headless Edge): they hold cookies and sign-in data; never committed.
+.edge-tmp-*/
+research-tree/build/tool-screens/findings/F5-shots/profile-*/
+
+# Downloaded teaching material: third-party texts are not copied into this public repository; the state file that
+# fetched each gives its source (as with the papers above).
+research-tree/build/teaching/
+
+# Hand-over zips, and the copies a hand-over's make-records.mjs makes (its index stays tracked).
+handover/*.zip
+handover/research-handover-2026-12-13/records/*
+!handover/research-handover-2026-12-13/records/INDEX.md

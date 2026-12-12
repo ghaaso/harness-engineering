@@ -28,6 +28,7 @@ w('ctl/exit.txt', '1');
 const rec = (id, status) => JSON.stringify({ id, kind: 'ruling', status, claim: 'x' });
 w('library/journal/2026-11-24/r57.jsonl', [rec('r57-9001', 'owner'), rec('r57-9002', 'reasoned')].join('\n') + '\n');
 w('library/journal/2026-11-20/r57.jsonl', rec('r57-9003', 'owner') + '\n');
+w('library/journal/2026-12-01/fp1.jsonl', [rec('fp1-9011', 'owner'), rec('fp1-9012', 'reasoned')].join('\n') + '\n');
 const g = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 g('init', '-q', '-b', 'main'); g('config', 'user.email', 't@t'); g('config', 'user.name', 't'); g('config', 'core.autocrlf', 'false');
 g('add', '-A'); g('commit', '-q', '-m', 'base');
@@ -91,6 +92,13 @@ expect('2 an owner record from before the migration files does not pass', pre('E
 expect('2 a Write over FAILURE-MODES.md by a helper is refused', pre('Write', { file_path: abs(MIG + '/FAILURE-MODES.md'), content: 'x' }, 'm1'), 'deny');
 expect('2 a shell append to SRS.md is refused', bash(`echo x >> ${MIG}/SRS.md`), 'deny', /owner/);
 expect('2 a shell append naming an owner record passes', bash(`echo x >> ${MIG}/SRS.md # owner: r57-9001`), 'allow');
+expect('2 an owner record of another series (fp1-, status owner) passes', pre('Edit', { file_path: srs, old_string: 'R-001', new_string: 'R-001 changed\nowner: fp1-9011' }), 'allow');
+expect('2 a record of another series that is not the owner\'s does not pass', pre('Edit', { file_path: srs, old_string: 'R-001', new_string: 'x\nowner: fp1-9012' }), 'deny', /owner/);
+expect('2 an id of another series that is not in the journal does not pass', pre('Edit', { file_path: srs, old_string: 'R-001', new_string: 'x\nowner: fp1-9999' }), 'deny', /owner/);
+expect('2 a shell append naming an fp1- owner record passes', bash(`echo x >> ${MIG}/SRS.md # owner: fp1-9011`), 'allow');
+expect('4 step 4.3 (build) raised to build-invariant on Opus passes this gate (the unit gate refuses it by its row)', start('build-invariant: Rust fp-F3', `step 4.3. Deliverable: C:/rust-work/units/fp-F3/. ${NAMES} rust-best-practices, wasm-note.`, 'opus'), 'allow');
+expect('1 step 4.3 without wasm-note (its skill N) is refused', start('build: Rust fp-F3', `step 4.3. C:/rust-work/units/fp-F3. ${NAMES} rust-best-practices.`), 'deny', /wasm-note/);
+expect('1 step 5.0 (the lanes, first page) is a step of PLAN.md', start('build-invariant: Rust fp-L', `step 5.0, ${CK}/run.mjs. ${NAMES}`, 'opus'), 'allow');
 expect('2 sed -i on FAILURE-MODES.md is refused', bash(`sed -i 's/a/b/' ${MIG}/FAILURE-MODES.md`), 'deny');
 expect('2 PowerShell Set-Content on SKILLS.md is refused', bash(`Set-Content -Path ${MIG.replace(/\//g, '\\')}\\SKILLS.md -Value x`, null, 'PowerShell'), 'deny');
 expect('2 git checkout -- CHECKS.md is refused', bash(`git checkout -- ${MIG}/CHECKS.md`), 'deny');
@@ -115,16 +123,29 @@ expect('4 step 1.3 (build-invariant in PLAN.md) as build is refused', start('bui
 expect('4 step 1.1 raised to build-invariant (the trial\'s Opus retry) passes', start('build-invariant: step 1.1 reader retry', `${RUST}/crates/reader. ${NAMES} rust-best-practices.`, 'opus'), 'allow');
 
 // 5. Failure modes at the call
-for (const c of ['git stash', 'git stash pop', 'cargo clean', 'git -C x reset HEAD --hard', `git checkout -- ${RUST}/crates/reader/src/lib.rs`, 'git clean -fd', 'git restore .'])
+for (const c of ['git stash', 'git stash pop', 'cargo clean', 'git reset --hard', 'git reset --hard HEAD~1', 'git -C x reset HEAD --hard',`git checkout -- ${RUST}/crates/reader/src/lib.rs`, 'git clean -fd', 'git restore .'])
   expect(`5 FM-05 a migration builder's "${c}" is refused`, bash(c, 'm1'), 'deny', /FM-05/);
 expect('5 FM-05 the same command from an unrelated helper passes', bash('git stash list', 'u1'), 'allow');
 expect('5 FM-05 git status passes', bash('git status --short', 'm1'), 'allow');
 const post = (agent, command, stdout) => hook(ev('PostToolUse', 'Bash', { command }, agent, { tool_response: { stdout, stderr: '' } }));
 const errs = (n) => Array.from({ length: n }, (_, i) => `error[E0308]: mismatched types ${i}`).join('\n');
-post('m4', 'cargo build', errs(3)); post('m4', 'cargo check --message-format short', errs(3).replace(/^/gm, 'src/a.rs:1:1: ')); post('m4', 'cargo build', errs(4));
-expect('5 FM-06 a cargo run after two runs without fewer errors is refused', bash('cargo build', 'm4'), 'deny', /FM-06/);
+post('m4', 'cargo check', errs(3)); post('m4', 'cargo check --message-format short', errs(3).replace(/^/gm, 'src/a.rs:1:1: ')); post('m4', 'cargo check', errs(4));
+expect('5 FM-06 a cargo run after two runs without fewer errors is refused', bash('cargo check', 'm4'), 'deny', /FM-06/);
 post('m5', 'cargo build', errs(3)); post('m5', 'cargo build', errs(2));
 expect('5 FM-06 errors falling: cargo runs on', bash('cargo build', 'm5'), 'allow');
+// FM-06 as fixed (r58-0044): only runs with errors count, a clean run resets, one series per command kind
+helper('f1', 'build: step 1.1 reader', MPROMPT); helper('f2', 'build: step 1.1 reader', MPROMPT); helper('f3', 'build: step 1.1 reader', MPROMPT); helper('f4', 'build: step 1.1 reader', MPROMPT);
+post('f1', 'cargo build', ''); post('f1', 'cargo build', ''); post('f1', 'cargo build', errs(6));
+expect('5 FM-06 0, 0, 6 (two clean runs, then a first error) passes', bash('cargo build', 'f1'), 'allow');
+post('f2', 'cargo clippy', errs(3)); post('f2', 'cargo test', errs(5)); post('f2', 'cargo clippy', errs(2));
+expect('5 FM-06 clippy 3, test 5, clippy 2: the next clippy passes', bash('cargo clippy -- -D warnings', 'f2'), 'allow');
+expect('5 FM-06 ... and the next test passes', bash('cargo test', 'f2'), 'allow');
+post('f3', 'cargo test', errs(5)); post('f3', 'cargo test', errs(5)); post('f3', 'cargo test', errs(5));
+expect('5 FM-06 test 5, 5, 5 is refused', bash('cargo test', 'f3'), 'deny', /FM-06/);
+post('f4', 'cargo build', errs(4)); post('f4', 'cargo build', errs(6)); post('f4', 'cargo build', errs(6));
+expect('5 FM-06 build 4, 6, 6 is refused', bash('cargo build', 'f4'), 'deny', /FM-06/);
+post('f4', 'cargo build', '');
+expect('5 FM-06 a clean run of that kind resets its series', bash('cargo build', 'f4'), 'allow');
 const rs = abs(RUST + '/crates/reader/src/lib.rs');
 expect('5 FM-02 an added #[allow( line in a .rs file is refused', pre('Write', { file_path: rs, content: '#[allow(dead_code)]\nfn a() {}\n' }, 'm1'), 'deny', /FM-02/);
 expect('5 FM-03 an added todo!() is refused', pre('Write', { file_path: rs, content: 'fn a() { todo!() }\n' }, 'm1'), 'deny', /FM-03/);
@@ -174,6 +195,33 @@ w(RUST + '/crates/reader/src/lib.rs', 'pub fn a() { 4; }\n'); g('add', '-A'); g(
 expect('3 a merge where both sides changed the migration is refused', bash('git merge feat'), 'deny', /both/);
 expect('3 git pull is refused once the migration has started', bash('git pull'), 'deny', /fetch/);
 expect('3 an unrelated merge passes', (() => { g('checkout', '-q', '-b', 'other', 'main'); w('notes/b.md', 'y'); g('add', '-A'); expect('3 an unrelated commit with --no-verify passes', bash('git commit --no-verify -m o'), 'allow'); g('commit', '-q', '-m', 'o'); g('checkout', '-q', 'main'); return bash('git merge other'); })(), 'allow');
+
+// 3. Scope (r58-0037): commits, merges and pulls are gated on bilal/rust-move, bilal/build and main only; the kit's landing
+// lines `build` and `u/*` pass them.
+w('ctl/exit.txt', '1'); writeFileSync(P('ctl/called.txt'), '');
+g('checkout', '-q', '-b', 'bilal/rust-move', 'main');
+w(RUST + '/crates/reader/src/lib.rs', 'pub fn a() { 5; }\n'); g('add', '-A');
+expect('3 scope: on bilal/rust-move the gate refuses a migration commit while the floor check fails', gate(), 'deny', /level 1/);
+expect('3 scope: on bilal/rust-move a migration commit with --no-verify is refused', bash('git commit --no-verify -m r'), 'deny', /no-verify/);
+g('checkout', '-q', '-b', 'build'); writeFileSync(P('ctl/called.txt'), '');
+expect('3 scope: on build the same staged commit passes the gate', gate(), 'allow');
+expect('3 scope: ... without running the floor check', { status: called() ? 1 : 0, stdout: '', stderr: called() }, 'allow');
+expect('3 scope: on build a migration commit with --no-verify passes', bash('git commit --no-verify -m r'), 'allow');
+expect('3 scope: by hand, --gate --level 1 still runs on build', gate('--level', '1'), 'deny', /level 1/);
+g('checkout', '-q', '-b', 'u/x');
+expect('3 scope: on u/x the same staged commit passes the gate', gate(), 'allow');
+expect('3 scope: on u/x a migration commit with --no-verify passes', bash('git commit --no-verify -m r'), 'allow');
+expect('3 scope: a checkout of bilal/rust-move earlier in the command brings the commit back into scope', bash('git checkout bilal/rust-move && git commit --no-verify -m r'), 'deny', /no-verify/);
+expect('3 scope: a switch to a target that cannot be read counts as protected', bash('git switch - && git commit --no-verify -m r'), 'deny', /no-verify/);
+g('commit', '-q', '--no-verify', '-m', 'unit x');
+g('checkout', '-q', 'build');
+expect('3 scope: on build merging u/x (never passed) passes', bash('git merge u/x'), 'allow');
+expect('3 scope: on build git pull passes', bash('git pull'), 'allow');
+expect('3 scope: from build, checkout main then merge u/x is refused', bash('git checkout main && git merge u/x'), 'deny', /never passed/);
+g('checkout', '-q', 'bilal/rust-move');
+expect('3 scope: on bilal/rust-move merging u/x (never passed) is refused', bash('git merge u/x'), 'deny', /never passed/);
+expect('3 scope: on bilal/rust-move git pull is refused', bash('git pull'), 'deny', /fetch/);
+g('checkout', '-q', 'main');
 
 // failing open on unrelated calls
 expect('unreadable input passes', hook(null, 'not json'), 'allow');

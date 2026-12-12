@@ -161,7 +161,7 @@ if (flag('--check')) {
   if (b.skip) say(`board: not checked (${b.skip}).`);
   else {
     const r = b.mod.checkBoard(top);
-    if (r.ok) say(`board: current (INDEX.md ${r.lines} lines, cap ${b.mod.CAP}).`);
+    if (r.ok) { say(`board: ${r.summary}.`); say(`board: ${r.wordsLine}.`); }
     else { stale = true; for (const p of r.problems) say(`BOARD  ${p}`); say('BOARD  rewrite the generated parts with: node tools/board.mjs (nothing in the journal is wrong for this)'); }
   }
   process.exit(bad.length || stale ? 1 : 0);
@@ -360,8 +360,8 @@ for (const rel of toStage) {
   else say(`staged: ${rel} (commit it with your files)`);
 }
 // Rebuild the board's generated parts from the journal (audit L03; tools/board.mjs). Outside the lock, after staging:
-// a failure is reported and never undoes the append or changes the exit code. The board files are not staged (INDEX.md
-// may hold another session's hand-written lines): the writer commits them with its files if it owns them.
+// a failure is reported and never undoes the append or changes the exit code. The generated files (library/board/) are not
+// tracked (.gitignore; audit 2 M12): nothing is left changed for the next session to commit and nothing is staged.
 if (wroteAny) {
   const b = await boardOf(top);
   if (b.skip && !b.noBoard) process.stderr.write(`journal: warning: board not rebuilt (${b.skip}); run: node tools/board.mjs\n`);
@@ -369,8 +369,8 @@ if (wroteAny) {
     const r = b.mod.updateBoard(top);
     if (!r.ok) process.stderr.write(`journal: warning: board not rebuilt (${r.error}); the records are added all the same; run: node tools/board.mjs\n`);
     else {
-      say(r.wrote.length ? `board: wrote ${r.wrote.join(' and ')} (INDEX.md ${r.lines} lines, cap ${b.mod.CAP}; not staged)` : `board: nothing to change (INDEX.md ${r.lines} lines, cap ${b.mod.CAP})`);
-      if (r.lines > b.mod.CAP) process.stderr.write(`journal: warning: library/INDEX.md has ${r.lines} lines, over its cap of ${b.mod.CAP} (README "The board"): shorten its hand-written part.\n`);
+      say(r.wrote.length ? `board: wrote ${r.wrote.length} generated file(s) of library/board/ (start part ${r.bytes} of ${b.mod.CAP} bytes; not tracked, nothing to stage)` : `board: nothing to change (start part ${r.bytes} of ${b.mod.CAP} bytes)`);
+      if (r.bytes > b.mod.CAP) process.stderr.write(`journal: warning: the board's start part is ${r.bytes} bytes, over its cap of ${b.mod.CAP} (README "The board"): shorten the look-up table in library/INDEX.md.\n`);
     }
   }
 }
