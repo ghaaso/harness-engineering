@@ -1,0 +1,227 @@
+# Repository clean-up and layout: what is stale, the proposed folders, the order of work (2026-12-17)
+
+State: **steps 0 and 1 done on 2026-12-17 (section 8); steps 2 to 8 are proposals.** Measured on `bilal/build` at
+`eebf2bfd`, before any step.
+
+## The owner's words (2026-12-17), which outrank this file
+
+> I want all the stale stuff deleted and removed from the repo and we have to work on folder organization
+
+With it he pasted a brief (domain-driven folders, clear boundaries, a minimal root, discoverable names, a short root
+`CLAUDE.md`, an `ARCHITECTURE.md`, nested `CLAUDE.md` only where needed, active documents apart from historical ones,
+safe migration in reversible batches, "Before implementing, present" the problems, the tree, the reasoning and the
+plan, "Flag uncertain deletions instead of guessing") and added:
+
+> A 2026 research paper evaluating AGENTS.md found that repository context files generally failed to improve task
+> success while increasing inference costs by over 20% on average.
+
+The paper was not read for this proposal; no figure of it is used here (r57-0014). What is taken from his remark is in
+section 6.
+
+## 1. Measured today
+
+| What | Count | Size |
+|---|---|---|
+| Tracked files | 26,696 | 722.6 MB |
+| of which the commit check protects (rule 1): `recovered/`, `docs/program/evidence/`, and the files the two manifests in `migration/` list | 9,196 | 431.9 MB |
+| of which nothing protects | 17,500 | 290.7 MB |
+| The same bytes tracked more than once (extra copies) | 5,784 | 70.9 MB |
+| Screenshots (`.png`) | 1,248 | 242.6 MB |
+| The git folder | | 610 MB |
+| Restored archive files in this folder, ignored by git (`recovered/`) | 88,000 or so | 7.0 GB |
+| Local branches besides `bilal/build` and `main` | 246 | |
+| Read by every session before its first word: `CLAUDE.md` 10.1 KB, the start hook's text 9.1 KB, the memory index 16.7 KB | | 35.9 KB |
+
+By script (`count-pointers.mjs`, `classify.mjs`, `who-points.mjs` in this folder; lists beside them).
+
+## 2. The structural problems, with examples
+
+1. **One folder holds four parts' work.** `research-tree/build/` has 8,521 files in 33 folders and 80 state files
+   side by side (`KIT-*-STATE.md` 50 of them). It holds the kit's results (`units/kit-final`, 438 files), the session
+   tool's repair (`tool-screens`, `rust-plan`, `rust-handback`), the file model's build (`model2`, `model-build`) and
+   the record book's repair (`library-fix`). Little of it is the research tree.
+2. **A program's source lives under documents.** The session tool's Rust workspace is
+   `docs/program/monitor/round9/rust` (443 files, six folders deep); a workflow in `.github` builds it.
+3. **One part in many places.** The kit: `harness-kit`, `harness-kit-v2`, `harness-kit-v3`, `harness-kit-final`,
+   `research-tree/build/units/kit-*`, `docs/program/harness-kit-2026-11-25`, `docs/program/hypotheses/kit-*`. The
+   session tool: `docs/program/monitor`, five `docs/program/session-tool-*` folders, four folders under
+   `research-tree/build`, and `shots/`, `_cut/` and three result files at the root.
+4. **Strays at the root**, committed by build units that ran from the wrong folder: `BUILD-LOG.txt`, `NOTES.md`,
+   `wasm-build.log`, `L1-GATE-RESULT.md` to `L3-GATE-RESULT.md`, `shots/` (19 files), `_cut/` (23 files); and two
+   local files git does not track (`o2.bin`, `test_probe.py`).
+5. **Archive and live work mixed.** `docs/program/` holds 36 loose files; some are protected archive
+   (`SHIP-PLAN-2026-11.md`, the product's ship plan), some are live rules (`RESEARCH-METHOD-RULES-2026-11-25.md`).
+   Only the manifest tells which.
+6. **Names say when, not what:** `round9`, `model2`, `top9`, `TOP8-STATE.md`, fourteen folders named with a date.
+   `harness-kit-final` is a design that was never built.
+7. **The entry documents are out of date.** `README.md` says the repository is private (it is public) and describes
+   the extraction of 15 November. `research-tree/START-HERE.md` was last changed on 19 November. `CLAUDE.md` has two
+   rules numbered 8 and a "Where things are" list of November documents. `AGENTS.md` repeats rules 1 and 2.
+8. **Duplicates:** 5,784 extra copies (70.9 MB). Most are inside the protected archive; outside it,
+   `research-tree/build/speedups` and `harness-kit/parallel` hold the same five files, and
+   `handover/context-tree-build-2026-12-02` holds copies of 34 hooks and 64 kit files.
+9. **The checks have the layout built in.** 26 of the 38 hook files name `research-tree/build`; 17 name `library/`;
+   8 name the session tool's folder. In the journal 1,383 of 6,106 lines cite a path under `research-tree/build/` and
+   3,490 cite `docs/program/evidence`; journal lines cannot be changed. Every move is paid for here.
+10. **Local leftovers.** 242 `u/*` lines and `build`, `bilal/kit-rust-only`, `bilal/promote-first`,
+    `bilal/promote-parallel`. **`build` holds 135 commits that are in no pushed line** (the session tool's repair of
+    7 to 10 December, tip "land: merge u/ts-P4 into build"); `u/fp-F1a` (2 commits) and `u/tr-U6` (1) are in neither
+    `build` nor `bilal/build`. They exist on this PC only.
+11. `work/tree.json` was committed from this PC on 13 December into `work/`, which `OWNERS.json` gives to Eashah.
+    Left as it is; flagged.
+
+## 3. What counts as stale, and what the test found
+
+A file is stale when (a) rule 1 does not protect it, (b) nothing points at it: no journal record, no hook, no tool,
+no script, no workflow, and not the index of the hand-over of 13 December, and (c) it is not part of a tree that is
+read by building it or by scanning a folder (source code, test data, thought records). Test (b) looks for the file's
+path, a tail of it of two or more folders, or its folder, in 1,560 files of records and code (19.6 MB).
+
+The 17,500 unprotected files:
+
+| Class | Files | Size | Proposal |
+|---|---|---|---|
+| Live: source code, test data, the record book, hooks, tools, hand-overs, hypotheses and their thought records | 6,474 | 136.2 MB | kept |
+| A check or script reads it | 1,814 | 22.3 MB | kept |
+| The hand-over of 13 December names it | 554 | 14.4 MB | kept |
+| **A. Run output nothing points at** (screenshots 324, data files, logs 247) | **1,429** | **67.5 MB** | delete; list `stale-output.tsv` |
+| **B. Model-run output a script writes again** (`research-tree/model/results*`, `run-all.mjs`) | **5,531** | **23.1 MB** | delete after one group is run again and its bytes compared; list `model-output.tsv` |
+| **C. Papers of finished rounds that only journal records cite** | **1,359** | **21.5 MB** | leave the working line, stay reachable under a tag; list `cited-by-records-only.tsv` |
+| **D. Documents nothing points at** | **294** | **4.5 MB** | uncertain: each group read before it goes; list `stale-document.tsv` |
+
+(45 files of `research-tree/model/as-built` are counted in the first row by one script and the third class by the
+other; kept.) Classes A to D: 8,613 files, 116.6 MB, a third of the tracked files.
+
+Where class A is: finished landings (272), the session tool's old screens (209, 12.9 MB) and rejected monitor rounds
+(121, 25.9 MB), replays (183, 11.5 MB), measured facts' raw files (139), unit leftovers (106), `research-tree/done`
+(97). Where class C is: `model2` (243), units (208), `improve` (191), `library-coverage-2026-12-04` (144), replays
+(141).
+
+**What the test cannot see.** A path a program computes; a file read through a pattern (covered by keeping whole
+live trees); a mention in a document that is not a record or code counts for nothing, on purpose: a superseded
+document is not a reader.
+
+**Not on any delete list, and why:**
+
+- **The protected archive: 9,196 files, 431.9 MB, 60 % of the repository's size.** Rule 1, ruling r58-0009 ("nothing
+  leaves `main`") and the commit check keep it; a session may not pass that check (`--no-verify` is the owner's
+  call). It is also not renamed here: its manifests record each file's path and hash, and 3,490 journal lines cite
+  its paths. If it is to leave the working line, that is one decision of his: a tag keeps every file reachable, the
+  commit is his to pass.
+- **The 7.0 GB of restored archive files** in `recovered/` on this PC (not in git): `tools/restore_artifacts.py`
+  restores them from the release. His word needed; disk only.
+- **FixFlow's skills and helper types** (`.claude/skills`, `.claude/agents`: 120 protected files, switched off by
+  the settings). Product material, but archive.
+
+## 4. The proposed layout
+
+Three kinds of folder: a **part** (a thing we build: its code, its results, one file of current facts), **shared**
+machinery, and the **archive** (frozen, paths unchanged).
+
+```
+(root)             CLAUDE.md   README.md   OWNERS.json   .gitignore   .gitattributes
+.claude/           hooks, settings, the lean helper types              place fixed by Claude Code
+.github/           the session tool's build check                      place fixed by GitHub
+
+PARTS
+harness-kit/       the kit (speed)
+  README.md  ORCHESTRATION.md  RESULTS.md  RULES.md  setup.*          as today: on main, the teammate's entry
+  parallel/  rust/  unseen-code-test/                                 as today
+  CURRENT-FACTS.md                                                    from research-tree/build/KIT-CURRENT-FACTS.md
+  designs/v2/  designs/v3/  designs/final/                            from harness-kit-v2, -v3, -final
+  results/                                                            from research-tree/build/units/kit-*, formula-paper
+session-tree/      the session tree (quality as a window fills)
+  tester/                                                             from research-tree/build/ctree-tester
+  design/                                                             from docs/program/hypotheses/context-tree*
+  results/                                                            from research-tree/build/units/context-tree-2, ctree-audit
+session-tool/      the session tool (shows the running sessions)
+  rust/  tool/  checks/                                               from docs/program/monitor/round9/rust, tool, migration
+  review/                                                             from docs/program/session-tool-* (what is kept)
+file-model/        the file-prediction model, graphs and embeddings
+  hypotheses/  learning/                                              from docs/program/hypotheses (model, data), learning
+  build/                                                              from research-tree/build/model2, model-build
+research-tree/     the research tree (protocol, trusted scripts, protocol model: built, not run)
+  tcb/  model/  spec/  e2e/  lane/  tools/                            as today
+  PROTOCOL.md                                                         from docs/program/RESEARCH-TREE-PROTOCOL-v2-2026-11-16.md
+
+SHARED
+library/           the record book: journal and board                 stays (a journal file cannot be renamed)
+tools/             repository tooling: journal tool, commit check, promotion, git hooks
+rounds/            a build round in flight: briefs, plan, state       today research-tree/build; empty between rounds
+handover/          accounts written for the teammate                  as today
+docs/              method rules and research direction (six files); MOVED.tsv; this folder
+
+ARCHIVE            frozen, never edited, paths unchanged
+recovered/   case-studies/   ops/   references/   migration/   docs/program/
+
+work/              the teammate's
+```
+
+Tracked root folders: 19 today, 18 after (13 if the archive leaves the working line). The number hardly changes; what changes is that each folder has one purpose. Root files: 12 today, 5 after.
+
+## 5. Why, change by change
+
+| Change | Reason | What it costs |
+|---|---|---|
+| A folder per part | A part's code, results and facts change together; today the kit is in 7 places and the session tool in 13 (section 2, problem 3) | the moves below |
+| `docs/program/` becomes archive only; live work moves out | The archive cannot move (manifests, the commit check, 3,490 citations), so the boundary is drawn by moving the rest. After it, "is this protected?" is answered by the path | 2 hook files name `hypotheses` and `learning` |
+| The kit keeps the name `harness-kit` and its top-level files | `main` holds it and the teammate's set-up runs from it | none |
+| The three kit design folders go inside the kit | One kit, its designs in order; "final" stops reading as the current one | no hook names them |
+| `library/` and `tools/` stay | The commit check refuses a renamed journal file; 17 hook files and 15 tools name `library/` | none |
+| The session tool leaves `docs/` | Source code is not a document; the path loses four levels | 8 hook files, the workflow, the Rust build folders outside the repository. **Blocked today:** its own gate refuses any commit that touches it while its level check fails, and it has uncommitted changes |
+| `research-tree/build` becomes `rounds/`, emptied when a round closes | The name is wrong for what it holds; finished papers stop piling up beside live state | 26 hook files and 12 tools, each with tests. Worth it only when the next build round from this PC is planned |
+| One file of current facts per part; finished rounds' state files leave | 80 state files side by side; a superseded figure keeps travelling (his note of 11 December) | the fan-out gate reads a running session's state file from the rounds folder; only finished ones go |
+| Deleted and moved paths are listed in `docs/MOVED.tsv` (old path, new path or "deleted", tag) | Journal lines cannot be changed; the list and the tag answer a citation in one step | one file; one line in `library/lookup.sh` |
+| No history folders | A dead file that stays in the tree is still found by every search; the tag keeps it without that | a cited old file is read with `git show <tag>:<path>` |
+
+## 6. Context files
+
+The mechanism, without the paper's figures: a file that every session loads is paid for in every session, and what
+it tells a session to do is done whether the task needs it or not; a description of the folders helps only where
+the folders do not explain themselves. So:
+
+- **No `ARCHITECTURE.md` and no nested `CLAUDE.md`.** The layout above is the architecture; a part's `README.md`
+  is read when a session works in that part.
+- **`CLAUDE.md` keeps the rules** (they cannot be worked out from the code) **and loses the lists.** "Where things
+  are" (15 lines of November documents) becomes the twelve-line map of section 4; the two rules numbered 8 become
+  one; the machine notes stay. About 10 KB to about 5 KB (an estimate until written).
+- `AGENTS.md` goes: rules 1 and 2 say the same; its two tool names move to the archive's note in `README.md`.
+- `README.md` is rewritten for a person: what the repository is, the parts, the archive, how to check a clone.
+  `research-tree/START-HERE.md` is retired; its rulings are in the journal.
+- The start hook's table (9.1 KB) is the record book's; not changed here. Flagged: it is the second largest text
+  every session loads.
+
+## 7. Order of work, by effect and risk
+
+Each step is one commit on `bilal/build` and can be reverted alone. `main`, the teammate's files and branches, the
+archive and the journal are not touched by any step. Checks run before and after each step: the hook tests
+(`.claude/hooks/*.test.mjs`, `selftest.mjs`), the tools' tests, the record book's tests, `harness-kit/check-clone.mjs`
+and `setup.test.mjs`, and `count-pointers.mjs` (no hook, tool or script may point at a path that is gone).
+
+| Step | What | Needs |
+|---|---|---|
+| 0 | **Save point.** Tag the tip `archive/before-tidy-2026-12-17`; tag the three local lines that hold unsaved commits (`build`, `u/fp-F1a`, `u/tr-U6`); push the tags | his yes (a push) |
+| 1 | **Class A and the root strays** deleted (1,429 files and the 47 at the root; `NOTES.md` moves to the file model: it is a fetch record). `docs/MOVED.tsv` started | his yes |
+| 2 | **Class B**: run one group of the protocol model again, compare bytes, then delete the 5,531 output files and ignore the folder | step 1; about two minutes of machine time |
+| 3 | **Entry documents**: `README.md`, `CLAUDE.md`, `AGENTS.md`, `START-HERE.md` as in section 6 | his reading of the new `CLAUDE.md` before it is committed: it binds every session |
+| 4 | **Class C** leaves the working line; **class D** read group by group, a short list of what is kept | his yes on class C; D's list shown first |
+| 5 | **Moves no check depends on**: kit designs into the kit; kit, tree and model results to their parts; the live documents out of `docs/program` that no hook names | steps 1 to 4 |
+| 6 | **Local lines**: the 246 local branches deleted, each only after every commit of it is in a pushed line or under a tag | step 0 |
+| 7 | **Moves that change hooks**: `hypotheses` and `learning` (2 hooks); `research-tree/build` to `rounds/` (26 hook files, 12 tools) | when the next build round is planned; an Opus builder, the tier routes |
+| 8 | **The session tool out of `docs/`** | its level check passing, or his word on its gate |
+| his word | The archive (431.9 MB) out of the working line under a tag; the 7.0 GB of restored files off this PC | section 3 |
+
+Not known: whether Eashah's clone or scripts read any path that classes A to D remove (her pushed files name none:
+`work/`, `tools/run_checks.sh`, one workflow); whether the protocol model's output is the same byte for byte on a
+second run (step 2 measures it); what `o2.bin` is.
+
+## 8. What was done (2026-12-17; his word: "Yes, start", to the first step as described to him)
+
+| Step | State | What happened, and where it differs from section 7 |
+|---|---|---|
+| 0 Save point | done | Two tags made and pushed: `archive/before-tidy-2026-12-17` (the tip `eebf2bfd`, already public) and `archive/session-tool-repair-2026-12-10` (the local line `build`, tip `e82ee016`: 138 commits and 453 file versions that no pushed line held). Before the push the second was scanned: no secret by pattern, no e-mail address, every name it shares with the private key file already in the public tree, its session-id strings made-up test values, its built pages interface text only; all its paths but one build stamp are paths already public. **Not tagged:** `u/fp-F1a` (2 commits) and `u/tr-U6` (1), scanned with it and clean; they are still local lines, to be tagged before step 6. |
+| 1 Run output and root strays | done, in this commit | 1,421 files, 67.4 MB: the 1,429 of class A less 15 under `research-tree/build/model2` and `model-build` (that folder has its own gate; they go with the file model's step), plus the 47 at the root (`BUILD-LOG.txt`, `wasm-build.log`, the three gate results, `shots/`, `_cut/`). Six of the root files are cited by 10 journal lines in all; `docs/MOVED.tsv` gives each deleted path and the command that reads it from the tag. Checked before deleting (`make-delete-list.mjs`): none protected, none the teammate's, none in the session tool's gated folders, none changed in the working folder, none named in the 24 other lists under `migration/`; no unit or replay folder goes entirely, so the owner-report hook's list of names is unchanged. 46 folders go entirely. |
+| Left at the root | | `NOTES.md` (a fetch record of the model build: moves with step 5); `o2.bin` and `test_probe.py` (not tracked; kept local by name in the local exclude file, so left). |
+
+Tests, the same 22 files before and after (`.claude/hooks/selftest.mjs`, the 15 hook test files, the 5 tool test
+files, `harness-kit/tokens.test.mjs`): the result of each is in the commit message.

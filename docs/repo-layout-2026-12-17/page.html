@@ -1,0 +1,188 @@
+<title>Repository clean-up and layout</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A proposal page for tidying a research repository: how much of it is frozen archive, live work and stale files, the four groups of files proposed for deletion, the proposed folder layout in three bands, and the order of the work. Nothing has been deleted or moved yet.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one screen. Left column measures (size, what goes), right column the proposed folders, the order of work across the bottom. */
+:root {
+  --bg: #f6f7f8; --panel: #ffffff; --ink: #1b2226; --soft: #5c686f; --line: #d9dee2;
+  --archive: #8795a1; --live: #2f7d6b; --go: #c9663a; --check: #d9a441; --wait: #a9b2b9;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #14181b; --panel: #1c2226; --ink: #e7ecef; --soft: #9aa6ad; --line: #313a40;
+  --archive: #6f7d89; --live: #4fae97; --go: #e08a5e; --check: #e0b660; --wait: #5d676e; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #14181b; --panel: #1c2226; --ink: #e7ecef; --soft: #9aa6ad; --line: #313a40;
+  --archive: #6f7d89; --live: #4fae97; --go: #e08a5e; --check: #e0b660; --wait: #5d676e; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 15px/1.45 var(--sans); padding-block: 20px 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1780px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+h1 { font-size: 24px; font-weight: 600; margin: 0; text-wrap: balance; }
+.state { color: var(--soft); }
+.state b { color: var(--go); font-weight: 600; }
+.cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; }
+@media (max-width: 1000px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; min-width: 0; }
+h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); margin: 0 0 12px; }
+.stack { display: grid; gap: 16px; grid-template-rows: auto 1fr; }
+.num { font-variant-numeric: tabular-nums; }
+.bar { display: flex; height: 26px; border-radius: 3px; overflow: hidden; }
+.bar span { display: block; height: 100%; }
+.cap { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--soft); margin-bottom: 5px; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 13.5px; margin-top: 10px; }
+.key i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 7px; vertical-align: -1px; }
+.a { background: var(--archive); } .l { background: var(--live); } .g { background: var(--go); }
+.c { background: repeating-linear-gradient(135deg, var(--check) 0 5px, transparent 5px 8px), var(--panel); outline: 1px solid var(--check); outline-offset: -1px; }
+.rows { display: grid; gap: 11px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 4px 14px; align-items: center; }
+.row .what { font-weight: 500; }
+.row .then { font-size: 13px; color: var(--soft); }
+.row .fig { text-align: right; font-size: 13.5px; white-space: nowrap; }
+.row .track { grid-column: 1 / -1; height: 9px; background: var(--bg); border-radius: 2px; }
+.row .track span { display: block; height: 100%; border-radius: 2px; }
+.note { font-size: 13.5px; color: var(--soft); border-top: 1px solid var(--line); padding-top: 11px; margin-top: 3px; }
+.note b { color: var(--ink); font-weight: 600; }
+.band { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line); }
+.band:first-of-type { border-top: 0; padding-top: 0; }
+.band > p { margin: 3px 0 0; font-size: 12.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--soft); }
+.boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.box { border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; min-width: 0; }
+.box b { display: block; font: 500 14px/1.3 var(--mono); overflow-wrap: anywhere; }
+.box span { display: block; font-size: 12.5px; color: var(--soft); margin-top: 2px; }
+.box em { display: block; font-style: normal; font-size: 12px; color: var(--live); margin-top: 3px; }
+.parts .box { border-color: var(--live); }
+.frozen .box { background: var(--bg); border-style: dashed; }
+.frozen .box b { color: var(--soft); }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 8px; }
+.step { border: 1px solid var(--line); border-radius: 4px; padding: 9px 10px; min-width: 0; }
+.step .n { font: 500 12px var(--mono); color: var(--soft); }
+.step b { display: block; font-weight: 600; font-size: 14px; margin: 2px 0 3px; }
+.step span { display: block; font-size: 12.5px; color: var(--soft); }
+.step .tag { display: inline-block; margin-top: 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .03em; padding: 1px 7px; border-radius: 9px; border: 1px solid currentColor; }
+.yes .tag { color: var(--go); } .next .tag { color: var(--live); } .later .tag { color: var(--soft); }
+.later { background: var(--bg); }
+.found { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px 26px; font-size: 14px; }
+.found b { font-weight: 600; }
+</style>
+<div class="wrap">
+  <header>
+    <h1>Repository clean-up and layout</h1>
+    <span class="state"><b>Proposal.</b> Nothing has been deleted or moved. Measured on the working line, 17 December 2026.</span>
+  </header>
+
+  <div class="cols">
+    <div class="stack">
+      <section>
+        <h2>The repository today</h2>
+        <div class="cap"><span>By size</span><span class="num">722.6 MB</span></div>
+        <div class="bar" role="img" aria-label="Archive 431.9 MB, live work 174.2 MB, proposed to go 116.6 MB">
+          <span class="a" style="width:59.8%"></span><span class="l" style="width:24.1%"></span><span class="g" style="width:16.1%"></span>
+        </div>
+        <div class="cap" style="margin-top:12px"><span>By number of files</span><span class="num">26,696 files</span></div>
+        <div class="bar" role="img" aria-label="Archive 9,196 files, live work 8,887 files, proposed to go 8,613 files">
+          <span class="a" style="width:34.4%"></span><span class="l" style="width:33.3%"></span><span class="g" style="width:32.3%"></span>
+        </div>
+        <div class="key num">
+          <span><i class="a"></i>Frozen archive: 9,196 files, 431.9 MB</span>
+          <span><i class="l"></i>Live work: 8,887 files, 174.2 MB</span>
+          <span><i class="g"></i>Proposed to go: 8,613 files, 116.6 MB</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>What is proposed to go</h2>
+        <div class="rows num">
+          <div class="row">
+            <div><div class="what">Run output that nothing points at</div><div class="then">Screenshots, data files and logs of finished runs. Delete.</div></div>
+            <div class="fig">1,429 files · 67.5 MB</div>
+            <div class="track"><span class="g" style="width:100%"></span></div>
+          </div>
+          <div class="row">
+            <div><div class="what">Model-run output a script writes again</div><div class="then">Delete after one group is run again and compared.</div></div>
+            <div class="fig">5,531 files · 23.1 MB</div>
+            <div class="track"><span class="c" style="width:34.2%"></span></div>
+          </div>
+          <div class="row">
+            <div><div class="what">Papers of finished rounds, cited only by records</div><div class="then">Off the working line; still reachable under a tag.</div></div>
+            <div class="fig">1,359 files · 21.5 MB</div>
+            <div class="track"><span class="g" style="width:31.9%"></span></div>
+          </div>
+          <div class="row">
+            <div><div class="what">Documents that nothing points at</div><div class="then">Uncertain. Each group is read before it goes.</div></div>
+            <div class="fig">294 files · 4.5 MB</div>
+            <div class="track"><span class="c" style="width:6.7%"></span></div>
+          </div>
+        </div>
+        <p class="note"><b>Not touched without your word:</b> the frozen archive (60 % of the size; your rule and the commit check protect it) and 7.0 GB of restored archive files on this PC that git does not hold.</p>
+      </section>
+    </div>
+
+    <section>
+      <h2>Proposed folders</h2>
+      <div class="band parts">
+        <p>Parts</p>
+        <div class="boxes">
+          <div class="box"><b>harness-kit</b><span>The kit: speed</span><em>7 places today</em></div>
+          <div class="box"><b>session-tree</b><span>Quality as a window fills</span><em>today inside research-tree and docs</em></div>
+          <div class="box"><b>session-tool</b><span>Shows the running sessions</span><em>13 places today</em></div>
+          <div class="box"><b>file-model</b><span>File prediction, graphs, embeddings</span><em>today inside research-tree and docs</em></div>
+          <div class="box"><b>research-tree</b><span>Protocol and trusted scripts</span><em>keeps its code; loses the catch-all folder</em></div>
+        </div>
+      </div>
+      <div class="band">
+        <p>Shared</p>
+        <div class="boxes">
+          <div class="box"><b>library</b><span>The record book. Stays.</span></div>
+          <div class="box"><b>tools</b><span>Journal tool, commit check. Stays.</span></div>
+          <div class="box"><b>rounds</b><span>A build round in flight; empty between rounds</span></div>
+          <div class="box"><b>handover</b><span>Accounts for the teammate. Stays.</span></div>
+          <div class="box"><b>docs</b><span>Method rules and direction: six files</span></div>
+          <div class="box"><b>.claude · .github</b><span>Hooks, settings, build check. Fixed places.</span></div>
+        </div>
+      </div>
+      <div class="band frozen">
+        <p>Archive</p>
+        <div class="boxes">
+          <div class="box"><b>recovered</b><span>Frozen. Path unchanged.</span></div>
+          <div class="box"><b>program documents</b><span>Inside docs. Archive only, once live work has moved out.</span></div>
+          <div class="box"><b>case-studies</b><span>Frozen. Path unchanged.</span></div>
+          <div class="box"><b>ops · references</b><span>Frozen. Paths unchanged.</span></div>
+          <div class="box"><b>migration</b><span>The archive's lists of paths and hashes</span></div>
+        </div>
+      </div>
+      <div class="band">
+        <p>Teammate</p>
+        <div class="boxes"><div class="box"><b>work</b><span>Hers. Not touched.</span></div></div>
+      </div>
+      <p class="note">Each part holds its code, its results and one file of current facts. The root keeps about as many folders (19 today, 18 after) but each has one purpose; its loose files go from 12 to 5. No architecture file and no extra instruction files are added: the root instructions keep the rules and get a twelve-line map in place of the lists.</p>
+    </section>
+  </div>
+
+  <section>
+    <h2>Order of work</h2>
+    <div class="steps">
+      <div class="step yes"><span class="n">0</span><b>Save point</b><span>Tag today's state and the unsaved local line; push the tags.</span><span class="tag">your yes</span></div>
+      <div class="step yes"><span class="n">1</span><b>Delete run output</b><span>1,429 files and the strays at the root.</span><span class="tag">your yes</span></div>
+      <div class="step next"><span class="n">2</span><b>Delete model output</b><span>After one re-run is compared.</span><span class="tag">then</span></div>
+      <div class="step yes"><span class="n">3</span><b>Entry documents</b><span>Readme rewritten; root instructions cut by about half.</span><span class="tag">you read it first</span></div>
+      <div class="step yes"><span class="n">4</span><b>Finished rounds' papers</b><span>Off the working line; the uncertain ones listed first.</span><span class="tag">your yes</span></div>
+      <div class="step next"><span class="n">5</span><b>Moves no check depends on</b><span>Kit designs, results and live documents to their parts.</span><span class="tag">then</span></div>
+      <div class="step next"><span class="n">6</span><b>Local lines</b><span>246 deleted, each only once its commits are saved.</span><span class="tag">then</span></div>
+      <div class="step later"><span class="n">7</span><b>Moves that change the checks</b><span>26 hook files name one folder.</span><span class="tag">with the next build round</span></div>
+      <div class="step later"><span class="n">8</span><b>Session tool out of docs</b><span>Its own check refuses any commit there today.</span><span class="tag">blocked</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Found on the way</h2>
+    <div class="found num">
+      <div><b>135 commits exist on this PC only.</b> The session tool's repair of 7 to 10 December sits on a local line that was never pushed. Step 0 saves it.</div>
+      <div><b>246 local lines</b> are left from finished rounds; two should exist.</div>
+      <div><b>Every session reads about 36 KB before its first word:</b> the root instructions, the start hook's table and the memory index.</div>
+      <div><b>The checks have the folder names built in.</b> That is why steps 7 and 8 wait, and why the archive and the record book stay where they are.</div>
+    </div>
+  </section>
+</div>
