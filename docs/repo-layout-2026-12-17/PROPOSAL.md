@@ -1,6 +1,7 @@
 # Repository clean-up and layout: what is stale, the proposed folders, the order of work (2026-12-17)
 
-State: **steps 0 and 1 done on 2026-12-17 (section 8); steps 2 to 8 are proposals.** Measured on `bilal/build` at
+State: **steps 0 and 1 done on 2026-12-17; step 2 withdrawn, nothing deleted in it (section 8); steps 3 to 8 are
+proposals.** Measured on `bilal/build` at
 `eebf2bfd`, before any step.
 
 ## The owner's words (2026-12-17), which outrank this file
@@ -85,7 +86,7 @@ The 17,500 unprotected files:
 | A check or script reads it | 1,814 | 22.3 MB | kept |
 | The hand-over of 13 December names it | 554 | 14.4 MB | kept |
 | **A. Run output nothing points at** (screenshots 324, data files, logs 247) | **1,429** | **67.5 MB** | delete; list `stale-output.tsv` |
-| **B. Model-run output a script writes again** (`research-tree/model/results*`, `run-all.mjs`) | **5,531** | **23.1 MB** | delete after one group is run again and its bytes compared; list `model-output.tsv` |
+| **B. Stored output of the protocol model's runs** (`research-tree/model/results*`): the record of about 19 CPU-hours, not re-creatable byte for byte (corrected 2026-12-17, section 8 step 2; this row first said "a script writes it again") | **5,531** | **23.1 MB** | not deleted as re-creatable output; decided with class C in step 4: off the working line and readable from the tag, or kept; list `model-output.tsv` |
 | **C. Papers of finished rounds that only journal records cite** | **1,359** | **21.5 MB** | leave the working line, stay reachable under a tag; list `cited-by-records-only.tsv` |
 | **D. Documents nothing points at** | **294** | **4.5 MB** | uncertain: each group read before it goes; list `stale-document.tsv` |
 
@@ -202,7 +203,7 @@ and `setup.test.mjs`, and `count-pointers.mjs` (no hook, tool or script may poin
 |---|---|---|
 | 0 | **Save point.** Tag the tip `archive/before-tidy-2026-12-17`; tag the three local lines that hold unsaved commits (`build`, `u/fp-F1a`, `u/tr-U6`); push the tags | his yes (a push) |
 | 1 | **Class A and the root strays** deleted (1,429 files and the 47 at the root; `NOTES.md` moves to the file model: it is a fetch record). `docs/MOVED.tsv` started | his yes |
-| 2 | **Class B**: run one group of the protocol model again, compare bytes, then delete the 5,531 output files and ignore the folder | step 1; about two minutes of machine time |
+| 2 | **Class B**: withdrawn as a step of its own (section 8). Its files are decided with class C in step 4 | |
 | 3 | **Entry documents**: `README.md`, `CLAUDE.md`, `AGENTS.md`, `START-HERE.md` as in section 6 | his reading of the new `CLAUDE.md` before it is committed: it binds every session |
 | 4 | **Class C** leaves the working line; **class D** read group by group, a short list of what is kept | his yes on class C; D's list shown first |
 | 5 | **Moves no check depends on**: kit designs into the kit; kit, tree and model results to their parts; the live documents out of `docs/program` that no hook names | steps 1 to 4 |
@@ -212,8 +213,7 @@ and `setup.test.mjs`, and `count-pointers.mjs` (no hook, tool or script may poin
 | his word | The archive (431.9 MB) out of the working line under a tag; the 7.0 GB of restored files off this PC | section 3 |
 
 Not known: whether Eashah's clone or scripts read any path that classes A to D remove (her pushed files name none:
-`work/`, `tools/run_checks.sh`, one workflow); whether the protocol model's output is the same byte for byte on a
-second run (step 2 measures it); what `o2.bin` is.
+`work/`, `tools/run_checks.sh`, one workflow); what `o2.bin` is.
 
 ## 8. What was done (2026-12-17; his word: "Yes, start", to the first step as described to him)
 
@@ -222,6 +222,7 @@ second run (step 2 measures it); what `o2.bin` is.
 | 0 Save point | done | Two tags made and pushed: `archive/before-tidy-2026-12-17` (the tip `eebf2bfd`, already public) and `archive/session-tool-repair-2026-12-10` (the local line `build`, tip `e82ee016`: 138 commits and 453 file versions that no pushed line held). Before the push the second was scanned: no secret by pattern, no e-mail address, every name it shares with the private key file already in the public tree, its session-id strings made-up test values, its built pages interface text only; all its paths but one build stamp are paths already public. **Not tagged:** `u/fp-F1a` (2 commits) and `u/tr-U6` (1), scanned with it and clean; they are still local lines, to be tagged before step 6. |
 | 1 Run output and root strays | done, in this commit | 1,421 files, 67.4 MB: the 1,429 of class A less 15 under `research-tree/build/model2` and `model-build` (that folder has its own gate; they go with the file model's step), plus the 47 at the root (`BUILD-LOG.txt`, `wasm-build.log`, the three gate results, `shots/`, `_cut/`). Six of the root files are cited by 10 journal lines in all; `docs/MOVED.tsv` gives each deleted path and the command that reads it from the tag. Checked before deleting (`make-delete-list.mjs`): none protected, none the teammate's, none in the session tool's gated folders, none changed in the working folder, none named in the 24 other lists under `migration/`; no unit or replay folder goes entirely, so the owner-report hook's list of names is unchanged. 46 folders go entirely. |
 | Left at the root | | `NOTES.md` (a fetch record of the model build: moves with step 5); `o2.bin` and `test_probe.py` (not tracked; kept local by name in the local exclude file, so left). |
+| 2 Model-run output | **not done; nothing deleted** (his word: "Yes, go on", to the step as described to him: delete only if a second run gives the same bytes) | Read before any run: every stored part file records its own clock times, seconds, memory use, the host name and the Node version (`seconds`, `wall_seconds`, `peak_mb`, `max_rss_mb`, `started_at`, `finished_at`, `host`, `node`), so no second run can give the same bytes. The condition he approved cannot be met, so no run was made: its result would change nothing. The stored output is the record of about 19 CPU-hours: `results` 5,164 files, 14.8 h (53,447 cpu-s, 3.43 billion states, the ladder run of 17 November); `results-ladder` 154 files, 3.2 h; `results-as-built` 0.3 h; `results-build` 0.4 h. Scripts in `research-tree/model` write only the first two; no script there writes the other two. **"A script writes it again" was wrong in the sense that matters.** It was taken from the proposal of 25 November without reading the scripts. Three journal lines cite the stored output. Each part file carries this PC's host name, public since those files were first pushed. |
 
 Tests, the same 22 files before and after (`.claude/hooks/selftest.mjs`, the 15 hook test files, the 5 tool test
 files, `harness-kit/tokens.test.mjs`): the result of each is in the commit message.
