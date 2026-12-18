@@ -1,7 +1,7 @@
 # Repository clean-up and layout: what is stale, the proposed folders, the order of work (2026-12-17)
 
-State: **steps 0 and 1 done on 2026-12-17; step 2 withdrawn, nothing deleted in it (section 8); steps 3 to 8 are
-proposals.** Measured on `bilal/build` at
+State: **steps 0 and 1 done on 2026-12-17; step 2 withdrawn, nothing deleted in it; step 3 live on 2026-12-18
+(section 8); steps 4 to 8 are proposals.** Measured on `bilal/build` at
 `eebf2bfd`, before any step.
 
 ## The owner's words (2026-12-17), which outrank this file
@@ -184,11 +184,15 @@ the folders do not explain themselves. So:
 - **No `ARCHITECTURE.md` and no nested `CLAUDE.md`.** The layout above is the architecture; a part's `README.md`
   is read when a session works in that part.
 - **`CLAUDE.md` keeps the rules** (they cannot be worked out from the code) **and loses the lists.** "Where things
-  are" (15 lines of November documents) becomes the twelve-line map of section 4; the two rules numbered 8 become
-  one; the machine notes stay. About 10 KB to about 5 KB (an estimate until written).
-- `AGENTS.md` goes: rules 1 and 2 say the same; its two tool names move to the archive's note in `README.md`.
+  are" (15 lines of November documents) becomes a ten-line map of the tree as it is today (each later move changes one
+  line of it); the two rules numbered 8 become one; the machine notes stay. Written on 2026-12-17 and live
+  since 2026-12-18: 10,111 bytes to 9,193, not the half first estimated here. The rules are 4,854 bytes of the
+  draft and none was cut; the lists were about a quarter of the old file.
+- `AGENTS.md`: rules 1 and 2 say the same and the draft readme carries its two tool names, so it can go. Left in
+  place for now: other agent tools read a file of that name by convention, and whether the teammate uses one is not
+  known.
 - `README.md` is rewritten for a person: what the repository is, the parts, the archive, how to check a clone.
-  `research-tree/START-HERE.md` is retired; its rulings are in the journal.
+  `research-tree/START-HERE.md` (last changed on 19 November) is left for the research tree's own step.
 - The start hook's table (9.1 KB) is the record book's; not changed here. Flagged: it is the second largest text
   every session loads.
 
@@ -223,6 +227,7 @@ Not known: whether Eashah's clone or scripts read any path that classes A to D r
 | 1 Run output and root strays | done, in this commit | 1,421 files, 67.4 MB: the 1,429 of class A less 15 under `research-tree/build/model2` and `model-build` (that folder has its own gate; they go with the file model's step), plus the 47 at the root (`BUILD-LOG.txt`, `wasm-build.log`, the three gate results, `shots/`, `_cut/`). Six of the root files are cited by 10 journal lines in all; `docs/MOVED.tsv` gives each deleted path and the command that reads it from the tag. Checked before deleting (`make-delete-list.mjs`): none protected, none the teammate's, none in the session tool's gated folders, none changed in the working folder, none named in the 24 other lists under `migration/`; no unit or replay folder goes entirely, so the owner-report hook's list of names is unchanged. 46 folders go entirely. |
 | Left at the root | | `NOTES.md` (a fetch record of the model build: moves with step 5); `o2.bin` and `test_probe.py` (not tracked; kept local by name in the local exclude file, so left). |
 | 2 Model-run output | **not done; nothing deleted** (his word: "Yes, go on", to the step as described to him: delete only if a second run gives the same bytes) | Read before any run: every stored part file records its own clock times, seconds, memory use, the host name and the Node version (`seconds`, `wall_seconds`, `peak_mb`, `max_rss_mb`, `started_at`, `finished_at`, `host`, `node`), so no second run can give the same bytes. The condition he approved cannot be met, so no run was made: its result would change nothing. The stored output is the record of about 19 CPU-hours: `results` 5,164 files, 14.8 h (53,447 cpu-s, 3.43 billion states, the ladder run of 17 November); `results-ladder` 154 files, 3.2 h; `results-as-built` 0.3 h; `results-build` 0.4 h. Scripts in `research-tree/model` write only the first two; no script there writes the other two. **"A script writes it again" was wrong in the sense that matters.** It was taken from the proposal of 25 November without reading the scripts. Three journal lines cite the stored output. Each part file carries this PC's host name, public since those files were first pushed. |
+| 3 Entry documents | **live since 2026-12-18** (his words: "Push and go on", then, after the two drafts were sent to him as files, "Yes, make live") | The three commits were pushed first (tip `f496325b` on GitHub). The drafts (9,193 bytes against 10,111 for `CLAUDE.md`; 4,655 against 5,974 for `README.md`) were copied over the live files byte for byte and the draft copies removed. `AGENTS.md` and `research-tree/START-HERE.md` are unchanged. No test was run for this step: no hook, tool or script reads the text of either file. The new root instructions: every rule and every record id kept (checked by script: the only words of the old rules missing from it belong to dated history notes); the two rules numbered 8 merged into one; rule 1 names the files the manifests list, as the commit check already enforces; rule 4 gains one sentence (a commit is public too); "Where things are" is a ten-line map of the tree as it is today. Rule 10's text (553 bytes) is also given by the reminder hook when he names the method (1,377 bytes); it was left in. The readme draft: the parts and where each one's state is written, the archive and how to restore and verify it (the release's address corrected to the repository's present owner), working here. Every path both drafts name exists. **Found:** the old readme calls the data release private; the repository is public and so is the release (8 files, 3.2 GB). |
 
 Tests, the same 22 files before and after (`.claude/hooks/selftest.mjs`, the 15 hook test files, the 5 tool test
 files, `harness-kit/tokens.test.mjs`): the result of each is in the commit message.
