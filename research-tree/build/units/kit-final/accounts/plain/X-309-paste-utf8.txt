@@ -1,0 +1,1184 @@
+Parallelizing Tool Execution and LLM Generation for Low-Latency Agent Serving
+
+arXiv:2603.18897v3 [cs.DC] 16 Jun 2026
+
+Yifan Sui1 Han Zhao1 Rui Ma2 Zhiyuan He2 Hao Wang3 Kaiqiang Xu4,5 Kai Chen5 Jianxun Li1 Yuqing Yang2
+
+1Shanghai Jiao Tong University 2Microsoft Research 3Stevens Institute of Technology 4Google 5HKUST
+
+Abstract
+
+ToolResult
+
+LLM-powered agents execute tasks through a sequential loop of model generation and tool execution. Today’s serving systems serialize this loop, leaving tool latency exposed on the task critical path. This paper presents PASTE, a toolaware agent-serving system that predicts concrete future tool invocations from recurring agent patterns and executes them speculatively while the LLM is still generating. PASTE isolates speculative results until confirmed by the LLM and jointly schedules tool execution and returning LLM sessions to avoid shifting bottlenecks to the GPU. Across deep research, coding, and scientific-agent workloads, PASTE reduces average task completion time by 43.5% and lowers observed tool latency by 1.8×.
+
+Task
+
+Thinking
+
+Tool
+
+Context LLM
+
+Task Finished
+
+Figure 1. Workflow of an LLM agent.
+
+Search
+
+Browse
+
+Browse
+
+(a) Model Thinking
+
+pattern-1 Run Test
+
+pattern-2
+
+1 Introduction
+LLM-powered agents are becoming a common execution
+
+Tool Execution
+
+(b)
+
+pattern-3
+
+Install Missing Packages
+
+model for long-running tasks such as deep research, software
+
+debugging, and scientific analysis [1–4, 32]. As exemplified by OpenAI Deep Research [34] and Manus [29], the LLM acts as the “brain” of the agent: it decomposes a complex task
+
+Figure 2. Example recurring tool-call patterns and latent data dependencies in agent traces.
+
+into sub-steps and invokes external tools to interact with the reducing the exposed tool time, not just accelerating LLM
+
+outside world [13, 27, 57].
+
+generation. To move tool execution earlier without changing
+
+A modern LLM-powered agent follows an Iterative LLM– semantic order, the system must know concrete future tool
+
+Tool Loop, as shown in Fig. 1. Agent execution is semantically invocations before they appear on the serialized path.
+
+sequential: each step depends on the output of the previous
+
+Second, future tool use is often predictable before the
+
+step. In today’s agent systems like Codex and Qwen Code, LLM explicitly emits the next tool call. As Fig. 2 shows, real
+
+however, this semantic order is typically realized as a phys- traces show recurring sub-workflow patterns, such as search
+
+ically serialized path: the LLM generates, emits a tool call, followed by visit, edit followed by run test, grep followed
+
+waits for the tool result, and then resumes generation. As by file_editor. These patterns often carry implicit data de-
+
+a result, LLM generation and tool execution form a single pendencies, where subsequent tool call’s inputs are already
+
+critical path. Therefore, the agent serving system’s latency contained in earlier calls’ outputs. For example, 55% of suc-
+
+objective shifts from minimizing token-level latency to min- cessful file_editor calls are followed by terminal execution,
+
+imizing task-level end-to-end (E2E) latency.
+
+and in 95% of web visits the URL is a strict substring of the
+
+This execution model makes task-level E2E latency the preceding search output (§2.3). Therefore, future tool invo-
+
+central objective for agent serving, and exposed tool time a cations can often be predicted before they appear on the
+
+task-level bottleneck. Two observations motivate our work: serialized path.
+
+First, tool execution is a major part of the critical path:
+
+Together, these two observations create an opportunity
+
+in our measurements (§2.2; Fig. 3), it accounts for 45%–57% for serving-level parallelization: the system can reduce sub-
+
+of agent E2E latency across representative deep research, stantial exposed tool time by predicting concrete future tool
+
+coding, and scientific tasks. Because this tool portion lies on invocations and executing them while the LLM is still gener-
+
+the serialized critical path, reducing task E2E latency requires ating. Instead of waiting for the LLM to emit every tool call,
+
+1
+
+arXiv preprint, 2026,
+
+Yifan Sui, Han Zhao, Rui Ma, Zhiyuan He, Hao Wang, Kaiqiang Xu, Kai Chen, Jianxun Li, and Yuqing Yang
+
+we can execute these invocations speculatively. This specu-
+
+PASTE consists of three core components: the Pattern An-
+
+lative execution creates temporal overlap between the tool alyzer, the Tool Speculation Scheduler, and the LLM–Tool
+
+execution and LLM generation. Through this overlap, the Co-Scheduler. The Pattern Analyzer mines recurring control
+
+serving system parallelizes tool execution and LLM genera- flow and implicit data flow from prior agent traces, then in-
+
+tion without changing the agent’s semantically sequential stantiates concrete future tool invocations from live session
+
+workflow.
+
+state. The Tool Speculation Scheduler coordinates authorita-
+
+However, to fully take advantage of this opportunity, we tive and speculative invocations. It admits speculative work
+
+must address two challenges. First, effective speculation must when it is likely to hide exposed tool time, isolates specu-
+
+predict concrete future invocations under uncertainty, not lative results until confirmation, and preserves priority for
+
+only tool names. The same pattern can imply different ar- authoritative tool calls. The LLM–Tool Co-Scheduler paces
+
+guments in different sessions, and wrong arguments waste returning sessions to keep the LLM engine away from both
+
+speculative work because the speculative results are not under-utilization and overload. Together, these components
+
+reusable when the authoritative invocation arrives. Second, turn predictable tool waits into effective overlap with LLM
+
+blind speculation can create LLM–tool phase imbalance. Un- generation, yielding task-level end-to-end speedup without
+
+coordinated parallelization does not always reduce task-level changing agent semantics.
+
+latency: correct speculation shortens exposed tool time, but
+
+We implement PASTE as a full-stack system spanning
+
+it can also make many sessions become ready for LLM gen- agent applications and the vLLM serving stack, covering both
+
+eration earlier and closer together, shifting the bottleneck tool-side execution and LLM-side scheduling. Our evaluation
+
+from the tool phase to the LLM phase. Because LLM gen- demonstrates that compared to state-of-the-art baselines,
+
+eration is load-sensitive (§2.4), this phase imbalance could PASTE reduces the average task completion time by 43.5%
+
+increase decoding time or queueing and erase the tool-side and speeds up average tool execution by 1.8×.
+
+gain. On the other hand, inaccurate speculation further cre-
+
+The main contributions of this paper are as follows:
+
+ates speculative results the LLM never consumes. The system must jointly decide when to execute speculative tool calls and how to pace sessions that return from tool-side into the LLM batch, avoiding phase imbalance that converts tool acceleration into LLM slowdown.
+Existing LLM-serving and agentic-serving systems are tool-unaware and therefore do not address the above challenges. General LLM serving systems are organized around token-level serving efficiency and schedule ready LLM requests as the primary workload [6, 12, 21, 37]. Agenticserving systems add session-aware mechanisms, but still treat a tool call as an external waiting interval between two LLM requests [5, 23, 35, 45, 49]. As a result, these systems cannot jointly optimize tool execution and LLM generation. Because tool execution sits outside their scheduling loop, they leave tool time exposed on the task critical path; because they lack visibility into tool returns, they cannot pace
+
+• Characterization of the LLM–tool critical path. We show that tool execution is a major critical-path component, and future tool invocations can often be predicted before they appear on the serialized path.
+• Coordinated tool–LLM parallelization. We propose PASTE, which combines the Pattern Analyzer, the Tool Speculation Scheduler, and the LLM–Tool Co-Scheduler to turn recurring agent patterns into concrete predictions, execute speculative tool calls without interfering with authoritative execution, and preserve tool-side gains through LLM-side pacing.
+• Full-stack implementation and evaluation. We implement PASTE across agent applications and the vLLM serving stack; compared to state-of-the-art baselines, PASTE reduces the average task completion time by 43.5% and speeds up average tool execution by 1.8×.
+
+sessions before they re-enter the LLM engine. Even if an-
+
+other mechanism shortens tool latency, the saved time can
+
+reappear as bursty LLM arrivals that push the GPU away from its latency-efficient region.
+To address these challenges, we propose Pattern-Aware
+
+2 Background and Motivation
+2.1 Agent Serving
+
+Speculative Tool Execution (PASTE), a coordinated tool– A modern LLM-powered agent follows an Iterative LLM–
+
+LLM parallelization system for agent serving. PASTE exploits Tool Loop, as shown in Fig. 1. In each iteration, the LLM is
+
+recurring agent patterns to move concrete tool execution conditioned on the current context and execution history,
+
+earlier in physical time, while preserving the agent’s seman- and then either emits the final answer or invokes a tool with
+
+tically sequential execution. Instead of treating the LLM en- concrete parameters. If a tool is invoked, the tool executor
+
+gine and tool executor as independent components, PASTE runs the invocation, appends the observation back into the
+
+places a control plane across both phases: it speculates on session state, and resumes LLM generation on the updated
+
+likely future tool calls, isolates speculative results until they context.
+
+are confirmed by the LLM, and controls when completed
+
+This execution model changes the serving objective. Un-
+
+sessions re-enter the LLM engine.
+
+like isolated LLM requests, agent sessions are long-running,
+
+2
+
+Parallelizing Tool Execution and LLM Generation for Low-Latency Agent Serving
+
+arXiv preprint, 2026,
+
+Number of Tool Calls
+
+Tool (%)
+
+Gemini-Code
+
+Gemini-DR
+
+Qwen-DR
+
+Virtual-Lab
+
+0
+
+20
+
+LLM (%)
+
+40
+
+60
+
+80
+
+100
+
+Percentage (%)
+
+190
+
+180
+
+Non-LLM generated
+
+170
+
+LLM generated
+
+80
+
+60
+
+40
+
+Figure 3. Breakdown of tool execution and LLM generation.
+
+20
+
+stateful, and highly sequential. Agent execution is semantically sequential: each step depends on the output of the previous step. In today’s agent systems like Codex and Qwen Code, however, this semantic order is typically realized as a physically serialized path: the LLM generates, emits a tool
+
+0 100
+
+101
+
+102
+
+103
+
+104
+
+Duration (ms)
+
+Figure 4. Tool execution time histogram. Blue: args from prior outputs; orange: LLM-generated args.
+
+call, waits for the tool result, and then resumes generation.
+
+As a result, LLM generation and tool execution form a single critical path. Therefore, the agent serving system’s latency objective shifts from minimizing token-level latency to minimizing task-level end-to-end (E2E) latency across online sessions, including both average and tail latency.
+
+a strict substring of the preceding search output. This predictability is not limited to tool names. As Fig. 4 shows, the measured tool calls are dominated by invocations whose arguments are derived from the prompt or outputs of previous tools rather than generated from scratch by the LLM in
+
+2.2 Observation 1: Tool Execution Is Critical-Path
+
+the current step. These derived-argument tool calls are also
+
+We first measure the latency breakdown of individual agent requests under the most favorable serving condition: one agent request at a time, with no request queueing or resource contention. We use representative agent workloads from
+
+latency-heavy, making them especially useful targets for reducing exposed tool time. Therefore, future tool invocations can often be predicted before they appear on the serialized path.
+
+deep research, coding, and AI-for-Science, and run QwenDeepResearch-30B on a server with 8 NVIDIA A100-80G
+
+2.4 Opportunities and Challenges
+
+GPUs. As Fig. 3 shows, LLM generation and tool execution contribute comparable latency in this ideal setting. Across the evaluated agents, tool execution accounts for 45%–57% of agent E2E latency.
+This result shows that tool execution is substantial. Because this semantic order is typically realized as a physically serialized path, the tool portion directly appears on the agent critical path. Thus, reducing task E2E latency requires reducing the exposed tool time on this serialized path, not only accelerating LLM generation.
+
+Opportunity. Together, these two observations create an opportunity for serving-level parallelization: the system can reduce substantial exposed tool time by predicting concrete future tool invocations and executing them while the LLM is still generating. Instead of waiting for the LLM to emit every tool call, PASTE can execute these invocations speculatively. This speculative execution creates temporal overlap between the tool execution and LLM generation. Through this overlap, the serving system parallelizes tool execution and LLM generation without changing the agent’s seman-
+
+2.3 Observation 2: Future Tool Use Is Predictable
+
+tically sequential workflow. The key is to move concrete tool execution earlier in physical time, not to change the
+
+Reducing this exposed tool time without changing the agent’s agent’s semantic order. Once a predicted invocation can be
+
+semantic order requires knowing concrete future invocations instantiated from the observed context, the tool side can
+
+before they appear on the serialized path. Future tool use is start executing it during the LLM generation interval that
+
+often predictable before the LLM explicitly emits the next would otherwise precede the authoritative tool call (i.e.,
+
+tool call. Agent tool use is generated online by the LLM. It tool calls invoked by LLMs). If the LLM later emits the same
+
+is not deterministic, but real traces still exhibit structure. invocation, a completed speculative result can be reused, or
+
+As Fig. 2 shows, real traces show recurring sub-workflow an in-flight speculative execution can be promoted, so the
+
+patterns, such as search followed by visit, edit followed by session waits only for the remaining tool time instead of the
+
+run test, grep followed by file_editor. These patterns often full tool latency. In this way, predictable control flow and
+
+carry implicit data dependencies, where subsequent tool implicit data flow become practical overlap between tool
+
+call’s inputs are already contained in earlier calls’ outputs. execution and LLM generation.
+
+For example, 55% of successful file_editor calls are followed
+
+However, leveraging this opportunity presents two chal-
+
+by terminal execution, and in 95% of web visits the URL is lenges:
+
+3
+
+arXiv preprint, 2026,
+
+Yifan Sui, Han Zhao, Rui Ma, Zhiyuan He, Hao Wang, Kaiqiang Xu, Kai Chen, Jianxun Li, and Yuqing Yang
+
+Tasks=1
+
+Tool
+
+LLM
+
+Tasks=32
+
+Tasks=64
+
+Tasks=196 0
+
+200
+
+400
+
+600
+
+800
+
+(a) Absolute E2E time (s)
+
+Tasks=1
+
+Tasks=32
+
+Tasks=64
+
+Tasks=196 0
+
+20
+
+40
+
+60
+
+80
+
+100
+
+(b) Time proportion (%)
+
+Figure 5. LLM generation and tool execution have different load sensitivity under concurrent agent tasks.
+
+Challenge 1: Accurate and safe speculative tool exe-
+cution. Effective speculation must predict concrete future invocations under uncertainty, not only tool names. The same pattern can imply different arguments in different sessions, and wrong arguments waste speculative work because the speculative results are not reusable when the authoritative invocation arrives. A search may be followed by a visit, but the latency benefit only appears if the system chooses the right URL; an edit may be followed by a test, but the command and working directory must match the actual task. These arguments are often copied or lightly transformed from earlier observations, so the system must recover implicit data-flow from noisy online context. At the same time, speculative execution must be safe: predicted invocations should not delay, reorder, or otherwise affect authoritative invocations, and speculative actions that violate safety or side-effect constraints should not be admitted for execution. Thus, the system needs both accurate concrete prediction and policy-compliant speculative execution before predicted tool invocations can be executed safely ahead of authoritative confirmation.
+Challenge 2: Blind speculation can create LLM–tool
+phase imbalance. The second challenge comes from the coupling between the tool phase and the LLM phase: LLM generation runs on shared GPUs and is highly sensitive to workload because its efficiency depends on dynamic resource utilization and memory constraints. As Fig. 5 shows, when concurrency grows from one to 192 concurrent sessions, LLM generation time grows by more than 17×, while tool execution time changes only modestly. Thus, any blind speculation policy that executes predicted tools as soon as possible and admits returning sessions immediately can make many sessions return to the LLM engine earlier and closer together, increasing active LLM load and shifting the bottleneck from the tool phase to the LLM phase.
+4
+
+Batch size
+
+300
+
+200
+
+100
+
+0 GPU Load (%)
+
+< 40%
+
+40%-70%
+
+> 70% overload
+
+100
+
+75
+
+50
+
+25
+
+0
+
+0
+
+2
+
+4
+
+6
+
+8
+
+10
+
+time (min)
+
+GPU load (%)
+
+Figure 6. Bursty GPU pressure from alternating LLM generation and tool execution.
+
+This LLM-side sensitivity matters because the balance between the tool phase and the LLM phase is bursty rather than steady during real agent execution. Each session alternates between tool execution and LLM generation, and these alternations are not aligned across sessions. As Fig. 6 illustrates, the resulting per-step decode batch size and GPU load fluctuate substantially, so the LLM engine repeatedly moves between under-utilization and overload.
+Uncoordinated parallelization therefore does not always reduce task-level latency: correct speculation shortens exposed tool time, but blind speculation can make many sessions become ready for LLM generation earlier and closer together, increasing active batch size and creating phase imbalance. We confirm this effect with a controlled experiment that accelerates tool execution by 2× while leaving the LLM-side scheduler unchanged; under high load, the extra returning workload slows LLM generation enough to absorb the tool-side gain, and in the worst case makes end-toend latency worse than the baseline. Therefore, the system must jointly decide when to execute speculative tool calls and how to pace sessions that return from tool-side into the LLM batch, avoiding phase imbalance that converts tool acceleration into LLM slowdown.
+2.5 Why Existing Systems Are Insufficient
+Existing LLM-serving and agentic-serving systems are toolunaware and therefore do not address this joint problem.
+Agent-level schedulers and general LLM serving engines optimize admission, batching, decoding, or session scheduling [6, 12, 21, 37]. However, they still treat ready LLM requests as the main scheduling unit and tool execution as an opaque blocking interval. They do not know which sessions are waiting in tools, when tools will return, whether the tool side is congested, or the context lengths and KV footprints of returning sessions. Therefore, they cannot smooth active LLM load or pace sessions before they re-enter the LLM engine.
+
+Parallelizing Tool Execution and LLM Generation for Low-Latency Agent Serving
+
+arXiv preprint, 2026,
+
+Tool call return
+
+KV cache swap and KV cache management systems optimize memory pressure [9, 20, 35, 36, 51], which is useful when GPU memory capacity limits admission. However, our timeline experiment shows another common regime for agent serving: SM utilization and compute pressure are high, while GPU memory utilization is not full. In this regime, KV cache management alone cannot substantially reduce LLM latency growth, because the bottleneck is not simply memory capacity: long-horizon agent tasks spend most of their latency outside the prefill stage. Thus, LLM-side systems need tool-side state to control future LLM load.
+
+PASTE Control Plane
+
+Agent
+
+LLM Gen. Co-Scheduler
+
+Results
+
+Agent tool calls
+
+Event Extractor
+
+Pattern Miner Pattern #1
+
+Predictor
+
+Speculative Invovation Arbiter
+Speculative Scheduler
+
+Predicted Tool Call #1 …
+
+Pred. Call #N
+
+Tool System
+
+3 System Overview
+PASTE is a coordinated tool–LLM parallelization system for agent serving. It uses predictable future tool use to move concrete tool execution earlier in physical time, while pacing
+
+Agent Tool Procs
+if prediction misses, then
+
+Spec Tool Procs
+
+Tool Call #1 …
+
+Call #N
+
+sessions that return to the load-sensitive LLM engine. The key design principle is that reducing exposed tool time is useful only when the serving system preserves the gain instead of converting it into extra LLM queueing or decoding
+
+Figure 7. System architecture of PASTE. PASTE places a session-level control plane across the agent runtime, tool executor, and LLM serving engine.
+
+time.
+
+The stream links the semantic LLM–tool loop to the physical
+
+3.1 Design Goals The Motivation leads to three design goals.
+
+serving timeline: PASTE does not change which action the agent takes, but changes when predictable tool work runs and when completed sessions re-enter the LLM engine.
+
+G1: Predict concrete future invocations. PASTE must use recurring control-flow patterns and implicit data-flow dependencies to predict executable future tool invocations, including arguments, rather than only tool names.
+G2: Non-interference speculative execution. Speculation must be interference-free along two dimensions. First, on the resource side, speculative tool execution from many concurrent sessions must not delay authoritative tool invocations in any session. Second, on the correctness side, speculative execution must not expose side effects or speculative results to the agent before the LLM confirms the invocation. PASTE therefore admits speculation selectively, bounds or preempts speculative jobs under contention, and keeps speculative results outside authoritative session state until matched.
+G3: Couple speculation with LLM-side pacing. Earlier tool completion can make sessions return to the LLM engine sooner and in tighter bursts, so PASTE must pace returning LLM turns to keep active LLM load near the task-optimal region.
+
+Pattern Analyzer for concrete future invocations. The Pattern Analyzer converts recurring session structure into speculative invocation candidates. It matches recent session history against recurring sub-workflows and, when the needed inputs are already present, instantiates the arguments required to execute the predicted invocation. Tool Speculation Scheduler for selective, interference-
+free overlap. The Tool Speculation Scheduler controls the speculative lifecycle. It admits candidates according to confidence, expected benefit, and resource availability. Authoritative tool invocations remain correctness-critical and keep priority. Speculative work is bounded, deprioritized, or preempted under resource contention. Speculative results stay outside authoritative session state until the LLM emits a matching invocation. Tools with side effects require policy approval or a non-mutating variant. LLM–Tool Co-Scheduler for LLM-side pacing. The LLM– Tool co-scheduler paces sessions returned from the tool side to the LLM side. It schedules LLM calls based on both authoritative and speculative tool execution signals, so that the
+
+3.2 System Architecture: Coordinated Tool–LLM Parallelization
+
+active LLM load is optimal. Together, these components create two complementary
+effects. Intra-session overlap hides future tool latency, while
+
+Figure 7 shows the architecture of PASTE. Rather than treating the LLM engine and tool executor as independent ser-
+
+cross-session pacing keeps the LLM engine in a latencyefficient region.
+
+vices, PASTE interposes a session-level control plane across the agent runtime, tool executor, and LLM serving engine.
+
+3.3 Core Design Mechanisms
+
+Each agent request becomes an event stream with LLM turns, This section summarizes the three core mechanisms; System
+
+tool calls, tool outputs, timing signals, and session metadata. Design details appear in §4.
+
+5
+
+arXiv preprint, 2026,
+
+Yifan Sui, Han Zhao, Rui Ma, Zhiyuan He, Hao Wang, Kaiqiang Xu, Kai Chen, Jianxun Li, and Yuqing Yang
+
+3.3.1 Pattern-Aware Intra-Session Speculation. This mechanism creates overlap from predictable agent structure. PASTE learns recurring sub-workflows and implicit argument dependencies from prior sessions, then watches each live session for similar contexts. When the required inputs already appear in the current session history, the Pattern Analyzer emits a concrete predicted invocation that can run while the LLM is still generating. The design separates stable structure from volatile content: a search–visit pattern predicts that a web-fetch call is likely, but the concrete URL is copied from the current search output rather than guessed.
+3.3.2 Non-Interference Speculation Lifecycle. The speculation lifecycle separates best-effort predicted work from the authoritative path produced by the LLM. A speculative invocation may start early, but it is not an agent-visible action until the LLM emits a matching authoritative invocation. If the prediction matches, PASTE reuses a completed result or promotes an in-flight job; if it misses, the work is discarded without changing session state.
+PASTE enforces two forms of non-interference. Resource side. PASTE prevents speculative jobs from delaying authoritative tool execution across concurrent sessions: authoritative jobs keep priority, and speculative jobs use only bounded or opportunistic capacity. Correctness side. PASTE prevents speculation from changing the agent outcome before confirmation: speculative results stay outside authoritative session state, and tools with side effects require an explicit safe-speculation policy or a non-mutating transformed execution.
+3.3.3 Joint LLM–Tool Co-Scheduling. Joint LLM–tool co-scheduling converts local tool overlap into end-to-end latency reduction. Speculation changes not only tool completion time, but also when sessions return to the LLM engine. Without pacing, many sessions can become ready for generation at once, turning saved tool time into extra LLM queueing or decoding. The LLM–Tool Co-Scheduler therefore observes tool completions, promoted jobs, active LLM requests, decode batch pressure, context length, and KV pressure. It admits returning LLM turns so that exposed-tool-time reductions are preserved while the LLM engine stays near its task-optimal operating region.
+4 System Design
+PASTE realizes the overview design as a middleware/proxy around the agent’s tool-dispatch path and LLM generation API, with scheduler hooks around the LLM serving engine. This placement exposes the online event stream and persession state used by three mechanisms: concrete prediction, interference-free speculative tool execution, and gainpreserving LLM-side pacing.
+6
+
+4.1 Pattern Analyzer
+The Pattern Analyzer turns recurring agent-session structure into executable speculative invocation candidates. The important point is that PASTE does not only predict the next tool type; it predicts a concrete future invocation whose arguments can be derived from the current session history despite uncertainty in online agent execution. Event stream and representation. The event extractor records LLM turns, tool calls, tool outputs, timing signals, and session metadata from PASTE’s middleware/proxy event stream. It normalizes each event into two parts: an event signature used for control-flow matching, and a payload retained for deriving concrete arguments. Signatures intentionally capture stable control-flow information while excluding volatile natural-language content; payloads preserve the values that may later flow into predicted tool arguments. Prediction record. PASTE stores each reusable prediction as a small pattern record. The record contains a recent event context, a future tool target, an argument mapper, and an empirical confidence. The context is matched over stable metadata such as tool type and success/failure status, while the mapper says where the future invocation’s arguments should come from in the current session.
+For example, after a successful search, a pattern may predict a web fetch and map its URL argument to the first URL in the current search result. After a failed fetch, a fallback pattern can use the failure status and select the next URL from the same search result. Thus the pattern captures recurring structure, while the live session supplies concrete values. Pattern pool construction. PASTE builds the pattern pool in two passes. First, it mines recurring short contexts over event signatures, which captures stable control flow while ignoring volatile natural-language payloads. Second, it checks historical occurrences of each context to infer simple argument mappers, such as field lookup in structured tool output, choosing an indexed result with fallback, or lightweight string normalization.
+Each candidate is validated against historical traces, and PASTE keeps only patterns whose empirical probability is high enough for speculation. Operator-supplied or offlinegenerated patterns can be added to the pool, but they pass through the same validation and confidence-estimation step before online use. Online prediction. For each live session, PASTE maintains a bounded recent event window and matches the suffix of its signature stream against the validated pattern pool. When a pattern matches, the analyzer applies the argument mapper to the current session’s payloads. This is late binding: the pattern decides what is likely to happen next, while the current session supplies the concrete values. If the required payloads are already available, the analyzer emits a concrete
+
+Parallelizing Tool Execution and LLM Generation for Low-Latency Agent Serving
+
+arXiv preprint, 2026,
+
+spec tool tool tool
+
+reuse
+
+side-effect-free or because the deployment provides a safe speculative variant. It must have enough confidence and
+
+match
+LLM LLM generating tool decision run
+
+Tool result
+
+expected exposed-tool-time benefit to justify the work. Finally, the speculative budget must have room, so speculative work does not consume resources reserved for authoritative invocations. Speculation level and priority. Fully parameterized, side-
+
+Figure 8. Lossless speculative tool execution.
+invocation with tool name, canonicalized arguments, confidence, and expected latency benefit. If only the tool identity or coarse parameters are known, the analyzer emits at most a preparation hint, not a fully executable tool call. When multiple patterns match the same session state, the analyzer emits the corresponding hints without resolving conflicts locally; invocation-level arbitration is handled by the Tool Speculation Scheduler. In both cases, prediction remains observational: the Pattern Analyzer forwards candidates to the Tool Speculation Scheduler and does not append anything to authoritative session state.
+
+effect-free tools may run end to end. Partial predictions are limited to preparation work such as warm-up or dependency loading. Tools with side effects require an explicit safe-speculation policy or a non-mutating transformed execution, such as dry-run execution or execution against staging resources; otherwise they are not speculated. Among eligible candidates, PASTE greedily favors higher expected utility per unit resource, combining prediction confidence, tool time likely to be hidden, resource demand, and expected duration. Non-interference. Authoritative invocations keep the normal tool scheduling policy and priority. Speculative jobs run only within bounded or opportunistic capacity, are lower
+
+4.2 Tool Speculation Scheduler
+
+priority, and can be suppressed or preempted when authoritative work needs resources. When contention forces pre-
+
+The Tool Speculation Scheduler moves concrete tool execu- emption, PASTE reclaims speculative work before authori-
+
+tion earlier in physical time while preserving the agent’s tative work and chooses lower-utility speculative jobs first.
+
+semantic order. Agent-issued tool calls enter the authori- This resource rule keeps speculative execution from delay-
+
+tative path exactly as before, while predicted calls enter a ing correctness-critical tool work across concurrent sessions,
+
+speculative path. Both paths are launched through the same while the state-isolation rule keeps speculation from chang-
+
+tool executor interface so that PASTE can observe timing and ing the agent-visible history before confirmation.
+
+reuse results, but speculative jobs and their outputs are iso- Match and promotion. When an authoritative invocation
+
+lated from authoritative session state until the LLM confirms arrives, PASTE compares its tool name and arguments with
+
+the invocation.
+
+completed and in-flight speculative jobs. A completed match
+
+Figure 8 illustrates the execution rule. While the LLM is is reused directly. An in-flight match is promoted to authori-
+
+still generating its next tool decision, the scheduler may tative execution and becomes non-preemptible. If no match
+
+start one or more predicted tool calls in the speculative exists, the authoritative invocation runs normally through
+
+path. When the LLM later emits the authoritative invocation, the tool executor.
+
+PASTE compares the canonicalized tool name and arguments Misses and signals. Every speculative job has one of four
+
+against speculative jobs. On a hit, the completed result is outcomes. It is reused if it has completed and later matches an
+
+reused, or an in-flight job is promoted into the authoritative authoritative invocation, promoted if it is still running when
+
+path; on a miss, the invocation simply falls back to normal the match arrives, discarded if no match arrives before expiry,
+
+execution. The commit boundary in the figure is crossed or preempted if authoritative work needs the resources. Only
+
+only by an authoritative invocation, either through reuse or the first two outcomes can commit a result to authoritative
+
+through normal execution. Thus speculation is lossless: a session state.
+
+wrong prediction can waste bounded work, but it cannot ex-
+
+The scheduler reports normal completions, reused results,
+
+pose an unconfirmed result to the agent, change the session promoted jobs, discarded jobs, preemptions, and the amount
+
+history, or change the final state.
+
+of exposed tool time saved to the LLM–Tool Co-Scheduler,
+
+Admission. Speculation is admitted by policy plus runtime which uses these cross-domain signals for LLM-side pacing.
+
+conditions, not by blindly launching every prediction. The scheduler first deduplicates predictions at the invocation
+
+4.3 LLM–Tool Co-Scheduler
+
+level, so multiple matching patterns do not launch redundant The LLM–Tool Co-Scheduler converts local tool overlap into
+
+work.
+
+task-level end-to-end latency reduction. It is a separate sched-
+
+Admission checks. A candidate is launched only if it passes uler from the Tool Speculation Scheduler: it consumes tool-
+
+four checks. It must be executable, meaning the tool name side signals, but its decision point is LLM-side pacing. Its
+
+and arguments are known and can be canonicalized for later central rule is to admit the ready LLM turn that preserves
+
+matching. It must be policy-safe, either because the tool is the largest expected exposed-tool-time reduction per unit of
+
+7
+
+arXiv preprint, 2026,
+
+Yifan Sui, Han Zhao, Rui Ma, Zhiyuan He, Hao Wang, Kaiqiang Xu, Kai Chen, Jianxun Li, and Yuqing Yang
+
+(A) Native Task 1
+
+LLM Tool
+
+Task 2
+
+Task 3
+
+Task 40 5 10 15 20 25done time GPU load 2 2 2 3 4 4 3 2 1 0 1 2 2 4 4 4 3 2 1 0 0 1 4 4op4tim3al = 2
+
+ready work to avoid GPU idle time when running concurrency is low, and softly gates new cold sessions once the engine has enough running work so the system does not spread capacity across too many partial sessions. Among eligible turns, PASTE ranks by gain efficiency:
+priority(𝑖) = ExposedToolGain(𝑖) + Aging(𝑖). LLMPressure(𝑖, load)
+
+(B) Overlap Task 1
+
+LLM Tool
+
+Task 2
+
+Task 3
+
+Task 40 5 10 15 done 20
+
+GPU load 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
+
+25 time optimal = 2
+
+ExposedToolGain is the expected reduction in task-critical exposed tool time from admitting the turn now. It has two concrete sources: realized gain from a completed or promoted tool result that can be consumed immediately, and future gain from reaching the next predictable tool wait early enough for speculation to hide it. LLMPressure is the incremental pressure of admitting the turn now, including
+
+Figure 9. Gain-preserving LLM–tool co-scheduling keeps LLM load near the task-optimal region.
+
+predicted LLM service time, current queue and batch pressure, context length, and KV/cache pressure. Aging is a small fairness term. Returned or promoted sessions are therefore
+
+not released merely because their tools finished; they are re-
+
+current LLM pressure. This preserves tool-side gains while keeping the LLM engine in its task-optimal load region, instead of admitting every returned session as soon as its tool finishes.
+Figure 9 makes the source of the gain concrete. In the native schedule, each task alternates between LLM and tool phases independently, so aggregate LLM load repeatedly overshoots the optimal region and then drops into underutilized gaps. Shortening a tool wait alone would not necessarily reduce task latency, because the saved time can be
+
+leased when doing so preserves expected exposed-tool-time gain at acceptable LLM pressure. In-engine load shaping. The second control point is an in-engine load-shaping hook that keeps the running batch within the task-optimal load region after turns have been admitted. The scheduler observes active requests, decode batch pressure, queue depth, context length distribution, and KV/cache pressure, and feeds these measurements back to update LLMPressure. PASTE summarizes the running batch with an engine-pressure score:
+
+converted into extra LLM queueing or slower decoding when many sessions return together. In the co-scheduled timeline, tool waits are hidden behind useful LLM work from other sessions, and returning sessions are admitted only fast enough
+
+EnginePressure(𝐵) = DecodeLoad(𝐵) + 𝛾 · KVLoad(𝐵),
+PASTE then keeps this score within a workload-aware pressure band:
+
+to keep the GPU near the task-optimal load. The completion boundary therefore moves earlier not because an individual LLM or tool operation becomes faster, but because exposed tool time is removed without creating a compensating LLMside bottleneck. Inputs and state. The co-scheduler consumes tool-side completion signals from authoritative execution, completed speculative jobs, and promoted in-flight speculative jobs. These signals reveal how much exposed tool time has already been reduced and which sessions risk losing that gain to LLM queueing. PASTE also tracks each session’s position in the LLM–tool chain: whether it is a new cold session, an active
+
+𝑃low ≤ EnginePressure(𝐵) ≤ 𝑃high.
+Here 𝐵 is the current active or admitted batch; DecodeLoad captures active decoding work, while KVLoad summarizes context and KV-cache pressure. This load shaping keeps the engine away from both under-utilization and overload, while preserving the serving engine’s normal token-level scheduling inside the admitted set. Together, pre-engine pacing and in-engine load shaping maximize preserved exposedtool-time reduction under LLM load constraints, reducing partial-session work and avoiding the conversion of saved tool time into extra LLM queueing or decoding time.
+
+foreground session, a session returning from a tool, or a session likely to expose another tool wait after its next LLM
+
+5 Implementation
+
+turn. For each ready turn, PASTE estimates exposed-tool- PASTE is implemented as a non-invasive control plane around
+
+time gain from recent service times, observed tool waits, existing agent runtimes and a vLLM-based serving backend.
+
+pattern-derived next-tool likelihood, and session progress, The prototype consists of 5k lines of TypeScript for agent-
+
+while also tracking current LLM pressure.
+
+side integration and 2k lines of Python for vLLM-side integra-
+
+Pre-engine admission. The first control point is a pre- tion. On the agent side, PASTE runs as a middleware/proxy
+
+engine admission queue that decides which ready LLM turns on the tool-dispatch path and lightly wraps the LLM client
+
+are released into the serving engine. The scheduler releases for timing and session metadata. Agents keep their original
+
+8
+
+Parallelizing Tool Execution and LLM Generation for Low-Latency Agent Serving
+
+arXiv preprint, 2026,
+
+tool APIs; gemini-cli, Qwen Deep Research, and Virtual-Lab only require a small dispatch wrapper. Pattern Analyzer. The proxy records LLM turns, tool calls, outputs, timing signals, and session identifiers as an online event stream. The analyzer normalizes events into compact signatures plus payloads, matches recent signatures against validated patterns, and binds matched patterns to current payloads. Only fully instantiated predictions are forwarded; incomplete predictions remain preparation hints and never modify authoritative state. Tool Speculation Scheduler. The scheduler sends authoritative and speculative work through the same executor interface, so existing tools require no API changes. Authoritative calls follow the normal path, while predictions enter a bounded speculative path. PASTE canonicalizes invocations so a later authoritative call can reuse a completed match, promote an in-flight match, or fall back to normal execution. Misses expire outside authoritative state, while reuse and promotion events are reported to the LLM–Tool Co-Scheduler. LLM–Tool Co-Scheduler. The LLM-side component is a Python startup hook inside an unmodified vLLM server. Task context is piggybacked on existing request metadata, including session progress, tool-wait information, and token estimates. The hook updates per-session state and adjusts the order and admission of waiting LLM turns before native scheduling. PASTE does not change vLLM source code, serving APIs, or native execution paths; it only shapes which ready turns enter the engine.
+6 Evaluation
+This section evaluates PASTE along seven axes: (1) End-toEnd (E2E) latency improvement from jointly accelerating tool execution and LLM serving, (2) tool-side latency and throughput improvement, (3) where the improvement comes from (time breakdown), (4) scalability under concurrent sessions and bursty arrivals, (5) ablation of tool-side and LLMside scheduling, (6) prediction quality, and (7) speculation overhead and safety under mispredictions. Across all experiments, we hold hardware, LLM configuration, tool interfaces, and resource budgets constant to isolate system effects.
+6.1 Evaluation Methodology
+
+Table 1. Evaluation setup
+
+Component
+
+Setting
+
+Cluster Per-node CPU Per-node Memory Per-node GPU Total GPUs
+LLM Serving Engine Models
+
+4 nodes 96 vCPUs, AMD EPYC 7V13 512 GB 8 GPU, NVIDIA A100 80GB 32× NVIDIA A100
+vLLM Qwen-DeepResearch-30B [44], Qwen330B-A3B [39]
+
+writing over open-ended questions; and (iii) gemini-cli [2], an open-source CLI-style agent for code modification as well as general-purpose tasks. We use three benchmark families: DeepResearchBench [11] for deep-research-style tasks, SWE-bench [17] for software engineering and code-writing tasks, and ScholarQA [8] as a domain-specific scientific research benchmark.
+Because PASTE accelerates both sides of the LLM–tool loop, we compare against baselines that isolate the two sources of latency. vLLM [21] runs the unmodified agent on a high-throughput local LLM serving engine, capturing the performance of a strong but agent-unaware LLM backend. Agentix [27] is an agent session-aware serving baseline that reduces task-level E2E latency through scheduling across agent sessions. For tool-side acceleration, we compare against ORION [28], which reduces serverless tool startup latency through sizing, bundling, and prewarming, and SpecFaaS [41], which speculatively executes serverless functions. Both ORION and SpecFaaS use vLLM as the underlying LLM serving engine, so their differences from vLLM come from tool-side acceleration rather than a different model backend.
+Real-world trace-driven request arrivals. We replay a production Azure Functions invocation trace [40] to generate realistic, bursty arrivals. Each trace record becomes one agent request issued at its logged timestamp, preserving the arrival process.
+
+Experimental setup and controls. Unless stated otherwise, all systems run on the same hardware/software stack (Table 1). We apply the same per-task timeouts and retry policy to all systems. For pattern prediction, we mine tool-call patterns from a corpus of historical tasks and evaluate on a
+
+LLM configuration. As Table 1 shows, all LLM invocations are served locally with Qwen-DeepResearch-30B and Qwen3-30B-A3B. The first model is used for deep research tasks. The other is used for coding and scientific tasks.
+
+disjoint set of new tasks (no train/test overlap).
+
+Metrics. Our primary metrics are E2E latency (request
+
+Workloads and baselines. We evaluate three agents: (i) arrival to final agent response) and observed tool execu-
+
+VirtualLab [43], a science-focused agent designed to sup- tion latency. We also report tail latency (p95/p99), tool stall
+
+port end-to-end research workflows; (ii) Qwen Deep Re- time (time the agent waits for tool execution results), LLM-
+
+search [7], an agent tailored for deep research—multi-step, side queueing time, throughput, speculative hit rate, and
+
+tool-assisted information gathering, synthesis, and report resource overhead.
+
+9
+
+arXiv preprint, 2026,
+
+Yifan Sui, Han Zhao, Rui Ma, Zhiyuan He, Hao Wang, Kaiqiang Xu, Kai Chen, Jianxun Li, and Yuqing Yang
+
+E2E Latency (s)
+
+SpecFaaS 400
+
+ORION
+
+300
+
+100
+
+200 50
+100
+
+Agentix 500 400 300 200 100
+
+vLLM
+
+PASTE
+
+150 100
+50
+
+0 Gemini-Cli: Coding
+
+0 Gemini-Cli: Research
+
+0
+
+0
+
+Qwen-DR
+
+Virtual-Lab
+
+Figure 10. Average E2E latency comparison against all baselines.
+
+SpecFaaS
+
+ORION
+
+PASTE
+
+40
+
+100
+
+100
+
+100
+
+30
+
+Avg. Tool Latency (s)
+
+20
+
+50
+
+50
+
+50
+
+10
+
+0 Gemini-Cli: Coding
+
+0 Gemini-Cli: Research
+
+0 Qwen-DR
+
+0 Virtual-Lab
+
+Figure 11. Average tool latency comparison against tool-
+
+side baselines.
+
+SpecFaaS
+
+ORION
+
+PASTE
+
+1.0
+
+1.0
+
+1.0
+
+1.0
+
+6.2 E2E Latency Reduction
+We first quantify whether PASTE reduces E2E latency for each agent. Figure 10 summarizes the results. Across all agents, PASTE consistently reduces E2E latency relative to vLLM, Agentix, ORION, and SpecFaaS. PASTE reduces average latency by up to 43.5%, with p99 tail latency improving by up to 55.4%. The improvement appears against both LLMside baselines and tool-side baselines, indicating that neither serving-side scheduling nor tool-side acceleration alone removes the dominant stalls in the agent loop.
+The improvement holds across both average and tail latency: the combination of speculative tool execution and LLM–tool co-scheduling reduces exposed tool stalls and lowers LLM-side waiting. We further quantify this mechanism with a time breakdown in Sec 6.4.
+6.3 Tool-Side Acceleration
+
+Throughput (completed tool calls/s)
+
+0.5
+
+0.5
+
+0.5
+
+0.5
+
+0 50 100 150 Tool Latency (s)
+Gemini-Cli: Coding
+
+0
+
+0
+
+100
+
+Tool Latency (s)
+
+Gemini-Cli: Research
+
+0
+
+0
+
+200
+
+Tool Latency (s)
+
+Qwen-DR
+
+0
+
+0
+
+200
+
+Tool Latency (s)
+
+Virtual-Lab
+
+Figure 12. CDF of tool latency for each task
+
+140
+
+PASTE
+
+ORION
+
+SpecFaaS
+
+120
+
+100
+
+80
+
+60
+
+40
+
+20
+
+00
+
+100
+
+200
+
+300
+
+400
+
+500
+
+600
+
+700
+
+Wall-Clock Time (seconds)
+
+We next isolate PASTE’s ability to accelerate the tool side of agent execution. Since vLLM and Agentix change the LLM-
+
+Figure 13. Tool throughput under trace-driven arrivals.
+
+side serving policy but do not accelerate the tool execution
+
+1.0
+
+path, this experiment compares PASTE only with the two
+
+tool-side baselines, ORION and SpecFaaS. Both baselines are backed by vLLM for LLM serving. 0.5
+
+Figure 11 reports average tool latency aggregated across all agents, and Figure 12 plots the corresponding per-task CDF. Across agents and benchmarks, PASTE significantly reduces observed tool latency relative to both ORION and SpecFaaS. PASTE reduces average tool latency by up to 55.2% and p99 tool latency by up to 60.6%. Aggregated across configurations,
+
+0 0
+Figure 14. CDF of ORION/SpecFaaS.
+
+vs. ORION vs. SpecFaaS
+
+1
+
+2
+
+3
+
+Speedup (×)
+
+per-request tool
+
+speedup
+
+over
+
+the average tool-side speedup is 1.71× over ORION and 1.83× the CDF of per-request tool speedup over ORION and Spec-
+
+over SpecFaaS. These gains are consistent with speculative FaaS after pooling all requests. Most requests observe posi-
+
+execution making predicted tool results available before they tive speedup (97% above 1×), while the worst cases remain
+
+appear on the exposed critical path.
+
+close to parity, consistent with PASTE’s low speculation
+
+Figure 13 shows that the latency reduction translates into overhead when predictions do not hit.
+
+higher completed-tool throughput under bursty arrivals.
+
+These gains are robust across agents, benchmarks, and
+
+PASTE completes more tool work under the same trace- LLM settings. Improvements are largest for tool-heavy tasks
+
+driven arrivals, while keeping authoritative tool calls on the where tool stalls dominate the critical path, but remain non-
+
+high-priority path.
+
+negative for more LLM-dominated tasks, indicating that
+
+Finally, we aggregate all tasks and examine PASTE’s tool- PASTE introduces low overhead when speculation does not
+
+side speedup relative to the tool baselines. Figure 14 reports hit. Overall, speculative tool execution reliably converts a
+
+10
+
+Parallelizing Tool Execution and LLM Generation for Low-Latency Agent Serving
+
+arXiv preprint, 2026,
+
+Tool
+
+LLM
+
+ORION
+
+SpecFaaS
+
+PASTE
+
+vLLM
+
+Agentix
+
+0
+
+50 100 150 200 250 300 350
+
+Task E2E (s)
+
+Figure 15. Time breakdown across all baselines.
+
+Avg. E2E Latency (s)
+
+1500 1000
+
+PASTE vLLM Agentix
+
+500
+
+100
+
+200
+
+300
+
+400
+
+500
+
+Task Concurrency
+
+Figure 16. Scalability under multi-session concurrent agent requests: speedup compared with LLM-side baselines.
+
+portion of tool-wait time into ready speculative results, improving both median and tail tool latency.
+
+PASTE-Tool Only Agentix
+
+PASTE-LLM Only vLLM
+
+PASTE
+
+6.4 Time Breakdown Analysis
+To explain why PASTE reduces E2E latency, we instrument the runtime and attribute time to two components: the exposed tool-side path and the LLM-side serving path. The tool-side path includes tool startup and execution time that remains visible on the task critical path, while the LLM-side path includes model execution and queueing before the next agent turn can run.
+Figure 15 reports the breakdown for vLLM, Agentix, ORION, SpecFaaS, and PASTE. PASTE reduces both components rather than shifting cost between them: exposed tool-side time falls to 34 s from 84–89 s under the tool-side baselines, while the LLM-side component falls to 186 s from 226–249 s under the LLM-side baselines. This corresponds to roughly 60% less exposed tool time and 18%–25% less LLM-side time.
+These results confirm that PASTE’s speedups come from both sides of the loop. ORION and SpecFaaS improve the tool path but leave LLM serving unchanged, while Agentix reduces LLM-side waiting but does not hide exposed tool stalls. By combining speculative tool execution with LLM– tool co-scheduling, PASTE reduces the two visible sources of latency at the same time.
+6.5 System Scalability
+We next evaluate scalability to determine whether PASTE maintains low latency under many concurrent agent sessions, and to verify that speculation does not harm isolation by increasing queueing for authoritative tool calls. We stress the system by sweeping arrival rate and concurrent sessions while holding resource budgets fixed. We compare scalability against vLLM and Agentix because the multi-session bottleneck is the LLM serving engine: tool-side acceleration has limited impact as concurrency increases, while LLM queueing dominates task-level latency.
+Figure 16 summarizes PASTE’s E2E speedup performance as workload increases. At each concurrency, PASTE sustains at least 1.27× speedup over vLLM and 1.24× over Agentix. Pooled across the sweep, the corresponding speedups are 1.50× and 1.30×. These results demonstrate that PASTE
+11
+
+Latency (s)
+
+400
+
+60
+
+300 40
+200
+20 100
+
+0 E2E Task Latency
+
+0 Queue Latency
+
+Figure 17. Task’s E2E latency in ablation evaluation.
+
+scales without violating isolation: speculative work is throttled by explicit budgets and remains preemptible, so it does not crowd out authoritative tool execution.
+6.6 Ablation Study
+We isolate the contribution of each scheduling component by comparing PASTE with two ablated variants and two agent/LLM serving baselines. PASTE-Tool-Only enables tool-side acceleration through speculative tool execution, but disables the LLM–Tool Co-Scheduler; tool-returning sessions therefore re-enter the LLM side without gain-aware pacing. PASTE-LLM-Only disables speculative tool execution and only uses first-come-first-served LLM admission to reduce excessive GPU load. We also compare against vLLM [21] and Agentix [27].
+Figure 17 shows that both sides are necessary. PASTETool-Only performs worst: although tool speculation shortens tool execution, it also makes sessions return to the LLM more frequently and in tighter bursts, increasing average LLM queueing time to 65 s and raising E2E latency to 419 s. PASTE-LLM-Only reduces queueing pressure, but without speculative tools it cannot hide exposed tool time, so E2E latency remains 342 s. Full PASTE combines the two mechanisms: speculative tools reduce exposed tool stalls, while LLM–tool co-scheduling preserves this gain before it turns into GPU queueing. As a result, PASTE reduces E2E latency to 270 s and LLM queueing time to 45 s, cutting E2E latency by 21.1%–35.6% and queueing time by 13.5%–30.8% across the ablations and serving baselines.
+
+arXiv preprint, 2026,
+
+Yifan Sui, Han Zhao, Rui Ma, Zhiyuan He, Hao Wang, Kaiqiang Xu, Kai Chen, Jianxun Li, and Yuqing Yang
+
+6.7 Pattern Prediction Accuracy Speculative execution is only effective when the system can
+
+Top-1 Accuracy Top-3 Recall 100
+
+Overall Hit Rate
+
+correctly anticipate near-future tool calls. We therefore mea-
+
+sure prediction quality using Top-1 accuracy (the highest-
+
+50
+
+probability predicted tool matches the next tool actually
+
+invoked) and Top-3 recall (the next tool appears among the
+
+three most likely predictions). Top-3 recall is particularly relevant because PASTE may speculatively execute multiple candidates within a bounded budget. We also report overall hit rate, defined per tool call as the probability that any speculatively executed prediction matches the next tool actu-
+
+0 Gemini-C G o e d m in in g i-DR Qwen-DR Virtual-Lab
+Figure 18. Pattern prediction quality: Top-1 accuracy, Top-3 recall, and overall hit rate.
+
+ally invoked. Because PASTE can issue multiple predictions (and increase the number of candidates when the system is lightly loaded and spare resources are available), overall hit rate can be high even when Top-1 accuracy is low.
+Figure 18 reports prediction quality by benchmark family. Overall, the predictor achieves up to 27.8% Top-1 accuracy, 43.9% Top-3 recall, and 93.8% overall hit rate. Accuracy is higher for structured tool sequences (e.g., compilation/test
+
+converted into useful latency reduction, while the remaining waste is bounded by explicit budgets. Overall, PASTE is lightweight enough to be deployed as a sidecar alongside existing agent runtimes, delivering latency wins without requiring dedicated infrastructure or disruptive changes to the execution stack. The pattern predictor and scheduling policy add less than 100 ms of latency overhead.
+
+loops) and lower for open-ended exploration patterns typical of broad research tasks.
+Despite imperfect Top-1 accuracy, strong Top-3 recall is sufficient in practice: PASTE can speculate on a small set of likely tools and still reduce exposed tool time when any candidate hits. When prediction is uncertain, the explicit speculation budget bounds wasted work and prevents negative interference with authoritative execution.
+
+7 Related Work
+LLM and agentic serving. General LLM serving systems improve throughput and latency through scheduling, batching, multiplexing, distributed serving, and KV/context memory management [6, 9, 12, 15, 20, 21, 23, 35–38, 46, 49, 51]. Agentic serving systems extend this line to tool-using, multi-turn programs with workflow/session-aware execution, intercept support, and cache management [5, 10, 13, 14, 19, 22, 24, 27,
+
+6.8 Side-effect Evaluation
+Finally, we evaluate safety to ensure that enabling speculation does not change externally visible behavior or violate isolation, even under mispredictions. We audit speculative executions to measure (i) how many speculative actions would have caused external side effects, (ii) whether such effects were prevented from committing, and (iii) any divergences in final outputs relative to authoritative-only execution. Across all workloads, PASTE detects 602 potentially side-effecting speculative actions among over 20,000 speculative actions and prevents them from committing. No task produces a different final result compared with the baselines. Overall, the results support PASTE’s safety claim: speculative actions are contained by policy and sandboxing and only become externally visible after authoritative confirmation.
+
+45, 48, 50, 53, 54, 57–59]. However, this serving line remains largely tool-execution unaware: it does not directly speed up tool calls, and it misses opportunities to use tool-side information to further optimize LLM serving, which PASTE targets.
+Tool & runtime acceleration. Tool execution performance is shaped by serverless/workflow runtimes, so recent work reduces workflow orchestration overhead and mitigates cold starts via better provisioning/worker reuse [18, 25, 26, 42]. Additional systems target cross-service caching/state management for microservice graphs and serverless settings [55, 56], and speed up tool-heavy pipelines with more efficient data passing/transfer paths [30, 31, 47]. Yet, most of these techniques assume a largely static workflow/microservice graph and cannot directly exploit the online, LLM-generated control flow and context-dependent argument binding in
+
+6.9 Resource Overhead
+
+agent loops, which PASTE is designed to handle. Speculation. Speculation has been applied to serverless
+
+Resource overhead remains small relative to the latency sav- functions to accelerate workflows by executing likely-needed
+
+ings. At a moderate speculation budget, PASTE reduces tool tasks early [41]. Emerging agentic work explores specula-
+
+execution latency by 48% using 1–3 otherwise idle CPU cores tive actions and speculative tool calls to overlap tool latency
+
+and 250 MB of additional memory. Normalized by latency with reasoning/search while preserving correctness con-
+
+saved, this costs 0.02 core-seconds of CPU, 2.6 MB of mem- straints [16, 33, 52]. Compared to PASTE, existing specu-
+
+ory, and 0.9 MB of network bandwidth per second of latency lation mechanisms struggle to (i) infer the concrete, context-
+
+reduction. These results show that PASTE can be tuned to dependent arguments that are only produced online by the
+
+a practical “sweet spot” in which most speculative work is agent, making accurate tool-call speculation difficult, and
+
+12
+
+Parallelizing Tool Execution and LLM Generation for Low-Latency Agent Serving
+
+arXiv preprint, 2026,
+
+(ii) manage the correctness and side-effect risks of executing wrong calls, which requires explicit, risk-aware control.
+8 Conclusion
+In this paper, we presented PASTE, a coordinated tool–LLM parallelization system for low-latency LLM agent serving. PASTE predicts concrete future tool invocations from recurring agent patterns, executes them speculatively while the LLM generates, and paces returning sessions so that hidden tool time is not converted into extra LLM-side delay. Across deep research, software engineering, and scientific-agent workloads, PASTE reduces exposed tool stalls and LLM-side waiting while preserving the agent’s semantically sequential execution.
+References
+[1] 2025. Agent Skills. https://agentskills.io/home. Accessed: 2026-01-25. [2] 2025. Build, Debug & Deploy with AI. https://geminicli.com/. [3] 2025. Claude Code | Claude. https://www.claude.com/product/claude-
+code. [4] 2025. GitHub Copilot. https://github.com/features/copilot. [5] Reyna Abhyankar, Zijian He, Vikranth Srivatsa, Hao Zhang, and Yiy-
+ing Zhang. 2024. InferCept: Efficient Intercept Support for Augmented Large Language Model Inference. In Proceedings of the 41st International Conference on Machine Learning (Proceedings of Machine Learning Research, Vol. 235). PMLR, 81–95. [6] Amey Agrawal, Nitin Kedia, Ashish Panwar, Jayashree Mohan, Nipun Kwatra, Bhargav S. Gulavani, Alexey Tumanov, and Ramachandran Ramjee. 2024. Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve. In 18th USENIX Symposium on Operating Systems Design and Implementation (OSDI). USENIX Association. [7] Alibaba-NLP. 2025. DeepResearch: Tongyi Deep Research, the Leading Open-source Deep Research Agent. https://github.com/Alibaba-NLP/ DeepResearch [8] Akari Asai, Jacqueline He, Rulin Shao, Weijia Shi, Amanpreet Singh, Joseph Chee Chang, Kyle Lo, Luca Soldaini, Sergey Feldman, Mike D’arcy, David Wadden, Matt Latzke, Minyang Tian, Pan Ji, Shengyan Liu, Hao Tong, Bohao Wu, Yanyu Xiong, Luke Zettlemoyer, Graham Neubig, Dan Weld, Doug Downey, Wen tau Yih, Pang Wei Koh, and Hannaneh Hajishirzi. 2024. OpenScholar: Synthesizing Scientific Literature with Retrieval-augmented LMs. arXiv:2411.14199 [cs.CL] doi:10.48550/arXiv.2411.14199 [9] Zefan Cai, Wen Xiao, Hanshi Sun, Cheng Luo, Yikai Zhang, Ke Wan, Yucheng Li, Yeyang Zhou, Li-Wen Chang, Jiuxiang Gu, Zhen Dong, Anima Anandkumar, Abedelkadir Asi, and Junjie Hu. 2025. R-KV: Redundancy-aware KV Cache Compression for Training-Free Reasoning Models Acceleration. Advances in Neural Information Processing Systems (2025). [10] Qiaoling Chen, Zhisheng Ye, Tian Tang, Peng Sun, Boyu Tian, Guoteng Wang, Shenggui Li, Yonggang Wen, Zhenhua Han, and Tianwei Zhang. 2026. CONCUR: High-Throughput Agentic Batch Inference of LLM via Congestion-Based Concurrency Control. arXiv preprint arXiv:2601.22705 (2026). [11] Mingxuan Du, Benfeng Xu, Chiwei Zhu, Xiaorui Wang, and Zhendong Mao. 2025. DeepResearch Bench: A Comprehensive Benchmark for Deep Research Agents. arXiv preprint (2025). [12] Jiangfei Duan, Runyu Lu, Haojie Duanmu, et al. 2024. MuxServe: Flexible Spatial-Temporal Multiplexing for Multiple LLM Serving. In Forty-first International Conference on Machine Learning (ICML). [13] Lorenzo Giusti, Ole Anton Werner, Riccardo Taiello, Matilde Carvalho Costa, Emre Tosun, Andrea Protani, Marc Molina, Rodrigo Lopes de
+13
+
+Almeida, Paolo Cacace, Diogo Reis Santos, and Luigi Serio. 2025. Federation of Agents: A Semantics-Aware Communication Fabric for Large-Scale Agentic AI. arXiv preprint arXiv:2509.20175 (2025). [14] Liangxuan Guo, Bin Zhu, Qingqian Tao, Kangning Liu, Xun Zhao, Xianzhe Qin, Jin Gao, and Guangfu Hao. 2025. Agentic Lybic: MultiAgent Execution System with Tiered Reasoning and Orchestration. arXiv preprint arXiv:2509.11067 (2025). [15] Junhao Hu, Wenrui Huang, Haoyi Wang, Weidong Wang, Tiancheng Hu, Qin Zhang, Hao Feng, Xusheng Chen, Yizhou Shan, and Tao Xie. 2024. EPIC: Efficient Position-Independent Context Caching for Serving Large Language Models. arXiv preprint arXiv:2410.15332 (2024). [16] Zixiao Huang, Wen Zeng, Tianyu Fu, Tengxuan Liu, Yizhou Sun, Ke Hong, Xinhao Yang, Chengchun Liu, Yan Li, Quanlu Zhang, Guohao Dai, Zhenhua Zhu, and Yu Wang. 2025. Reducing Latency of LLM Search Agent via Speculation-based Algorithm-System Co-Design. arXiv preprint arXiv:2511.20048 (2025). [17] Carlos E Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir Press, and Karthik R Narasimhan. 2024. SWE-bench: Can Language Models Resolve Real-world Github Issues?. In The Twelfth International Conference on Learning Representations (ICLR). [18] Artjom Joosen, Arjun Agarwal, Cristina L. Abad, Gregory Van Seghbroeck, Sam Deckers, Alexander Lemmens, and Mohammad Shahrad. 2025. Serverless Cold Starts and Where to Find Them. In Proceedings of the Twentieth European Conference on Computer Systems (EuroSys). doi:10.1145/3689031.3696073 [19] Hao Kang, Ziyang Li, Xinyu Yang, Weili Xu, Yinfang Chen, Junxiong Wang, Beidi Chen, Tushar Krishna, Chenfeng Xu, and Simran Arora. 2026. ThunderAgent: A Simple, Fast and Program-Aware Agentic Inference System. arXiv preprint arXiv:2602.13692 (2026). [20] Jang-Hyun Kim, Jinuk Kim, Sangwoo Kwon, Jae W Lee, Sangdoo Yun, and Hyun Oh Song. 2025. KVzip: Query-Agnostic KV Cache Compression with Context Reconstruction. Advances in Neural Information Processing Systems (2025). [21] Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, and Ion Stoica. 2023. Efficient Memory Management for Large Language Model Serving with PagedAttention. In Proceedings of the ACM SIGOPS 29th Symposium on Operating Systems Principles. [22] Hanchen Li, Runyuan He, Qiuyang Mang, Qizheng Zhang, Huanzhi Mao, Xiaokun Chen, Hangrui Zhou, Alvin Cheung, Joseph Gonzalez, and Ion Stoica. 2026. Continuum: Efficient and Robust Multi-Turn LLM Agent Scheduling with KV Cache Time-to-Live. arXiv preprint arXiv:2511.02230 (2026). [23] Yueying Li, Jim Dai, and Tianyi Peng. 2025. Throughput-Optimal Scheduling Algorithms for LLM Inference and AI Agents. arXiv preprint arXiv:2504.07347 (2025). [24] Chaofan Lin, Zhenhua Han, Chengruidong Zhang, Yuqing Yang, Fan Yang, Chen Chen, and Lili Qiu. 2024. Parrot: efficient serving of LLMbased applications with semantic variable. In Proceedings of the 18th USENIX Conference on Operating Systems Design and Implementation (Santa Clara, CA, USA) (OSDI). USENIX Association, USA, Article 50, 17 pages. [25] David H. Liu, Amit Levy, Shadi Noghabi, and Sebastian Burckhardt. 2023. Doing More with Less: Orchestrating Serverless Applications without an Orchestrator. In 20th USENIX Symposium on Networked Systems Design and Implementation (NSDI). USENIX Association, 1505– 1519. [26] Qingyuan Liu, Yanning Yang, Dong Du, Yubin Xia, Ping Zhang, Jia Feng, James R. Larus, and Haibo Chen. 2024. Harmonizing Efficiency and Practicability: Optimizing Resource Utilization in Serverless Computing with Jiagu. In 2024 USENIX Annual Technical Conference (ATC). USENIX Association, 1–17. [27] Michael Luo, Xiaoxiang Shi, Colin Cai, Tianjun Zhang, Justin Wong, Yichuan Wang, Chi Wang, Yanping Huang, Zhifeng Chen, Joseph E.
+
+arXiv preprint, 2026,
+
+Yifan Sui, Han Zhao, Rui Ma, Zhiyuan He, Hao Wang, Kaiqiang Xu, Kai Chen, Jianxun Li, and Yuqing Yang
+
+Gonzalez, and Ion Stoica. 2026. Agentix: An Efficient Serving Engine for LLM Agents as General Programs. In 23rd USENIX Symposium on Networked Systems Design and Implementation (NSDI 26). USENIX Association, Renton, WA, 2443–2459. https://www.usenix.org/conference/ nsdi26/presentation/luo [28] Ashraf Mahgoub, Edgardo Barsallo Yi, Karthick Shankar, Sameh Elnikety, Somali Chaterji, and Saurabh Bagchi. 2022. ORION and the Three Rights: Sizing, Bundling, and Prewarming for Serverless DAGs. In 16th USENIX Symposium on Operating Systems Design and Implementation (OSDI). USENIX Association, Carlsbad, CA, 303–320. [29] Manus. 2025. Manus: Hands On AI. https://manus.im/. [30] Cynthia Marcelino, Leonard Guelmino, Thomas Pusztai, and Stefan Nastic. 2025. Databelt: A Continuous Data Path for Serverless Workflows in the 3D Compute Continuum. Journal of Systems Architecture (2025). arXiv:2508.15351 [31] Cynthia Marcelino and Stefan Nastic. 2024. Truffle: Efficient Data Passing for Data-Intensive Serverless Workflows in the Edge-Cloud Continuum. In 2024 IEEE/ACM 17th International Conference on Utility and Cloud Computing (UCC). 53–62. doi:10.1109/UCC63386.2024.00017 [32] Moonshot AI. 2025. Kimi-Researcher: End-to-End RL Training for Emerging Agentic Capabilities. https://moonshotai.github.io/KimiResearcher/ [33] Daniel Nichols, Prajwal Singhania, Charles Jekel, Abhinav Bhatele, and Harshitha Menon. 2025. Optimizing Agentic Language Model Inference via Speculative Tool Calls. arXiv preprint arXiv:2512.15834 (2025). [34] OpenAI. 2025. Introducing Deep Research. https://openai.com/index/ introducing-deep-research/. [35] Zaifeng Pan, Wan-Lu Li, Lianhui Qin, Yida Wang, and Yufei Ding. 2025. KVFlow: Efficient Prefix Caching for Accelerating LLM-Based Multi-Agent Workflows. arXiv preprint arXiv:2507.07400 (2025). [36] Ramya Prabhu, Ajay Nayak, Jayashree Mohan, Ramachandran Ramjee, and Ashish Panwar. 2024. vAttention: Dynamic Memory Management for Serving LLMs without PagedAttention. arXiv:2405.04437 [cs.LG] [37] Yifan Qiao, Shu Anzai, Shan Yu, Haoran Ma, Yang Wang, Miryung Kim, and Harry Xu. 2024. ConServe: Harvesting GPUs for Low-Latency and High-Throughput Large Language Model Serving. arXiv preprint arXiv:2410.01228 (2024). [38] Haoran Qiu, Weichao Mao, Archit Patke, Shengkun Cui, Saurabh Jha, Chen Wang, Hubertus Franke, Zbigniew T. Kalbarczyk, Tamer Baçar, and Ravishankar K. Iyer. 2024. Efficient Interactive LLM Serving with Proxy Model-based Sequence Length Prediction. arXiv preprint arXiv:2404.08509 (2024). [39] Qwen Team. 2025. Qwen3-30B-A3B. https://huggingface.co/Qwen/ Qwen3-30B-A3B. [40] Mohammad Shahrad, Rodrigo Fonseca, Inigo Goiri, Gohar Chaudhry, Paul Batum, Jason Cooke, Eduardo Laureano, Colby Tresness, Mark Russinovich, and Ricardo Bianchini. 2020. Serverless in the Wild: Characterizing and Optimizing the Serverless Workload at a Large Cloud Provider. In 2020 USENIX Annual Technical Conference (USENIX ATC). USENIX Association, 205–218. [41] Jovan Stojkovic, Tianyin Xu, Hubertus Franke, and Josep Torrellas. 2023. SpecFaaS: Accelerating Serverless Applications with Speculative Function Execution. In 2023 IEEE International Symposium on HighPerformance Computer Architecture (HPCA). 814–827. doi:10.1109/ HPCA56546.2023.10071120 [42] Yifan Sui, Hanfei Yu, Yitao Hu, Jianxun Li, and Hao Wang. 2024. PreWarming is Not Enough: Accelerating Serverless Inference With Opportunistic Pre-Loading. In Proceedings of the 2024 ACM Symposium on Cloud Computing (Redmond, WA, USA) (SoCC). Association for Computing Machinery, New York, NY, USA, 178–195. [43] Kyle Swanson, Wesley Wu, Nash L. Bulaong, John E. Pak, and James Zou. 2025. The Virtual Lab of AI agents designs new SARS-CoV-2 nanobodies. Nature 646, 8085 (Oct. 2025), 716–723. doi:10.1038/s41586-
+
+025-09442-9 Epub 2025-07-29. [44] Tongyi DeepResearch Team. 2025. Tongyi DeepResearch: A New
+Era of Open-Source AI Researchers. https://github.com/Alibaba-NLP/ DeepResearch. [45] Ying Wang, Zhen Jin, Jiexiong Xu, Wenhai Lin, Yiquan Chen, and Wenzhi Chen. 2025. AugServe: Adaptive Request Scheduling for Augmented Large Language Model Inference Serving. arXiv preprint arXiv:2512.04013 (2025). [46] Bingyang Wu, Yinmin Zhong, Zili Zhang, Gang Wang, Xuanzhe Liu, and Xin Jin. 2023. Fast Distributed Inference Serving for Large Language Models. arXiv preprint arXiv:2305.05920 (2023). [47] Hao Wu, Junxiao Deng, Minchen Yu, Yue Yu, Yaochen Liu, Hao Fan, Song Wu, and Wei Wang. 2024. FaaSTube: Optimizing GPUoriented Data Transfer for Serverless Computing. arXiv preprint arXiv:2411.01830 (2024). [48] Tian Xia, Hanchen Li, Zhifei Li, Xiaokun Chen, Hao Kang, Yifan Qiao, Yi Xu, and Ion Stoica. 2026. Idleness is Relative: Exploiting Tool-Call Idle Windows for Offloading in Agentic Systems with MORI. arXiv preprint arXiv:2606.00866 (2026). [49] Zhiqiang Xie, Ziyi Xu, Mark Zhao, Yuwei An, Vikram Sharma Mailthody, Scott Mahlke, Michael Garland, and Christos Kozyrakis. 2025. Strata: Hierarchical Context Caching for Long Context Language Model Serving. arXiv preprint arXiv:2508.18572 (2025). [50] Hongshen Xu, Zihan Wang, Zichen Zhu, Lei Pan, Xingyu Chen, Shuai Fan, Lu Chen, and Kai Yu. 2025. Alignment for Efficient Tool Calling of Large Language Models. In Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing. Association for Computational Linguistics, 17776–17792. [51] Jingbo Yang, Bairu Hou, Wei Wei, Yujia Bao, and Shiyu Chang. 2025. KVLink: Accelerating Large Language Models via Efficient KV Cache Reuse. arXiv preprint arXiv:2502.16002 (2025). [52] Naimeng Ye, Arnav Ahuja, Georgios Liargkovas, Yunan Lu, Kostis Kaffes, and Tianyi Peng. 2025. Speculative Actions: A Lossless Framework for Faster Agentic Systems. arXiv preprint arXiv:2510.04371 (2025). [53] Yi Zhai, Dian Shen, Junzhou Luo, and Bin Yang. 2026. ToolCaching: Towards Efficient Caching for LLM Tool-calling. arXiv preprint arXiv:2601.15335 (2026). [54] Chaoyun Zhang, Liqun Li, He Huang, Chiming Ni, Bo Qiao, Si Qin, Yu Kang, Minghua Ma, Qingwei Lin, Saravan Rajmohan, and Dongmei Zhang. 2025. UFO3: Weaving the Digital Agent Galaxy. arXiv preprint arXiv:2511.11332 (2025). [55] Haoran Zhang, Konstantinos Kallas, Spyros Pavlatos, Rajeev Alur, Sebastian Angel, and Vincent Liu. 2024. MuCache: A General Framework for Caching in Microservice Graphs. In 21st USENIX Symposium on Networked Systems Design and Implementation (NSDI). USENIX Association, 221–238. [56] Haoran Zhang, Shuai Mu, Sebastian Angel, and Vincent Liu. 2025. CausalMesh: A Causal Cache for Stateful Serverless Computing. Proceedings of the VLDB Endowment (2025). [57] Lei Zhang, Mouxiang Chen, Ruisheng Cao, Jiawei Chen, Fan Zhou, Yiheng Xu, Jiaxi Yang, Zeyao Ma, Liang Chen, Changwei Luo, Kai Zhang, Fan Yan, KaShun Shum, Jiajun Zhang, Zeyu Cui, Feng Hu, Junyang Lin, Binyuan Hui, and Min Yang. 2026. MegaFlow: LargeScale Distributed Orchestration System for the Agentic Era. arXiv preprint arXiv:2601.07526 (2026). [58] Haoyu Zheng, Fangcheng Fu, Jia Wu, Binhang Yuan, Yongqiang Zhang, Hao Wang, Yuanyuan Zhu, Xiao Yan, and Jiawei Jiang. 2026. Efficient Serving for Dynamic Agent Workflows with Prediction-based KVCache Management. arXiv preprint arXiv:2605.06472 (2026). [59] Lianmin Zheng, Liangsheng Yin, Zhiqiang Xie, Chuyue Sun, Jeff Huang, Cody Hao Yu, Shiyi Cao, Christos Kozyrakis, Ion Stoica, Joseph Gonzalez, Clark Barrett, and Ying Sheng. 2024. SGLang: Efficient Execution of Structured Language Model Programs. In Advances in Neural
+
+14
+
+Parallelizing Tool Execution and LLM Generation for Low-Latency Agent Serving Information Processing Systems 37 (NeurIPS).
+
+arXiv preprint, 2026,
+
+15
+
+

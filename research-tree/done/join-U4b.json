@@ -1,0 +1,24 @@
+{
+ "tests": {
+  "command": "node tools/lane.mjs -- node --test --test-concurrency=1 tcb/test/seed.test.mjs tcb/test/check-queue.test.mjs",
+  "passed": 47,
+  "failed": 0,
+  "skipped": 6,
+  "output_tail": "tests 53, pass 47, fail 0, skipped 6 (all six are the 'needs the app' tests)"
+ },
+ "rounds": 1,
+ "fixes": [
+  {
+   "file": "tcb/test/seed.test.mjs",
+   "what": "T7 expected the sorted key list with 'sentence' before 'seed_id'; sort order puts 'seed_id' first. Corrected the expected array; the check is not weakened.",
+   "wrong_side": "test"
+  },
+  {
+   "file": "tcb/fixtures/seed/ and tcb/fixtures/check-queue/",
+   "what": "Added selftest case folders (seed: good-plant, bad-stale-ce, bad-no-task; check-queue: good-nothing-to-check, bad-stale-ce, bad-no-mode) so selftest does not fail 'no-fixtures'. Judged by an emulation of selftest's rules; all 6 pass.",
+   "wrong_side": "layout"
+  }
+ ],
+ "still_failing": [],
+ "lib_change_requests": []
+}

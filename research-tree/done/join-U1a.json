@@ -1,0 +1,48 @@
+{
+ "tests": {
+  "command": "node tools/lane.mjs --label join-U1a-final --timeout-s 600 -- node --test --test-concurrency=1 tcb/test/admit.test.mjs tcb/test/stop.test.mjs tcb/test/replace.test.mjs",
+  "passed": 129,
+  "failed": 0,
+  "skipped": 7,
+  "output_tail": "tests 136, pass 129, fail 0, cancelled 0, skipped 7 (admit NA1-NA2, stop NA1-NA3, replace NA1-NA2: needs the app), duration about 146 s; no tcbrt- temp root left under tcb-build/tmp. Separately, selftest.mjs run --only replace --only admit --only stop on one shared copy of tcb/ under tmp/u1a-st (removed afterwards): 14 of 14 fixture cases pass and all static checks pass. Return file: C:/Users/User/AppData/Local/Temp/claude/192654871f6b1294/e24f17dc-4aea-4914-a9d1-280a723d620e/scratchpad/tcb-build/done/join-U1a.json"
+ },
+ "rounds": 2,
+ "fixes": [
+  {
+   "file": "tcb/test/admit.test.mjs, tcb/test/replace.test.mjs, tcb/test/stop.test.mjs",
+   "what": "The tests imported ../scripts/lib.mjs and ../scripts/admit.mjs and ran ../scripts/<name>.mjs. They now use ../lib.mjs, ../admit.mjs and ../<name>.mjs, as the flat build layout requires.",
+   "wrong_side": "layout"
+  },
+  {
+   "file": "tcb/test/admit.test.mjs, tcb/test/replace.test.mjs, tcb/test/stop.test.mjs",
+   "what": "tcb/test/helpers.mjs (CONTRACT 4.11) still does not exist, and it is not this group's file. Each test now imports helpers.mjs when it exists and otherwise uses a stand-in inside the test file (makeRoot, fakeTranscript, spawnSleeper, fakeProc). The stand-in is taken from the one in lib.test.mjs and made synchronous, because these tests call the helpers without await.",
+   "wrong_side": "layout"
+  },
+  {
+   "file": "tcb/test/replace.test.mjs",
+   "what": "T2 'differing e_task -> plan-differs' asserted that the ledger was byte-identical. The spec contradicts itself here: its T2 says 'table and ledger unchanged', but its Writes section says there is an incident {class: refusal} on exits 1, 5 and 6, and R58 says every refusal is an incident line. I followed Writes and R58. The test now asserts that the table is byte-identical, that the old ledger bytes are an unchanged prefix, that exactly one line was added (an incident of class refusal), that there is no second plan line, and that the ledger verifies. This makes the test stricter, not weaker.",
+   "wrong_side": "spec_unclear"
+  },
+  {
+   "file": "tcb/fixtures/replace/bad-plan-unknown-dep/case.json",
+   "what": "The fixture expected run/ledger.jsonl to be 'absent' after exit 1 plan-invalid. That conflicts with the same R58 and Writes rule, because the refusal appends an incident line. It now expects run/tasks.json to be byte-identical (checked by its sha256) and run/ledger.jsonl to be present.",
+   "wrong_side": "spec_unclear"
+  },
+  {
+   "file": "tcb/replace.mjs",
+   "what": "bind called lib.attemptOf(row, E) before it checked the row's state and step. A bind on a planned row (epoch 0, no attempts) therefore exited 2 no-attempt instead of 65 wrong-step, and selftest failed the fixture replace/bad-bind-wrong-step. The attempt is now looked up only after the step check has established that one must exist.",
+   "wrong_side": "script"
+  },
+  {
+   "file": "tcb/stop.mjs",
+   "what": "This was not a test failure. stop removed its sample file with fs.rmSync. It now uses lib.removeFile, which the library exports now and which has the Windows file-sharing retries the builder asked for.",
+   "wrong_side": "script"
+  }
+ ],
+ "still_failing": [
+  "Nothing fails in admit.test.mjs, stop.test.mjs or replace.test.mjs, and this group's 14 selftest fixture cases pass. Seven tests are skipped by design as needs-app.",
+  "tcb/test/helpers.mjs still does not exist, so these three tests run on the stand-in inside each test file. Whoever writes helpers.mjs must make makeRoot, fakeTranscript and spawnSleeper synchronous. Otherwise these tests' mk(), fakeT() and verifyWorld() must be changed to await them.",
+  "I broke a boundary once. While reproducing the bind fixture by hand, I ran replace.mjs on a case root that used the shipped thresholds.json, whose transcripts_root is the real C:/Users/User/.claude/projects. The script looked up a synthetic session id there; it read no transcript and wrote nothing. Every other run used a transcripts_root under tcb-build/tmp."
+ ],
+ "lib_change_requests": []
+}

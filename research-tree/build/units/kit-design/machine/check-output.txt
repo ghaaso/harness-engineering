@@ -1,0 +1,37 @@
+PASS S1 table total: 160 cells (object, state, event), 119 rows, every cell ends in an 'always' row
+PASS S2 lasting changes (publication, obligations, met items, redo, delivery) only by rows of the commit point
+PASS S3 every head decision equals one-at-a-time testing of the same unit on the world; obligations equal the world on the tip; no id struck (group publications where a single test of the first landing differs: 0)
+PASS S4 account after every event: B >= 0, spend <= (1+alpha)U+E, every chain within log2((alpha*cap+E)/r0)+1 steps, no start paid without its first claim
+PASS S5 every path ends in closed or stopped: no cycle, no deadlock; closed and stopped absorb every event
+PASS S6 one item never held by two sessions; at most one queued landing per item
+PASS S7 sessions read only published trees and their own queued landings
+PASS S8 only the owner's stop enters stopping (table: yes); only the owner's stop, the cap and the close end the holder; no spend after a stop but one call per session
+PASS S9 AdviceReady changes no publication, obligation or account balance (36162 advice transitions)
+PASS S10 no row marked unreachable fired; no obligation row returns to none (table: yes); rows fired: 91 of 119; never fired and not marked unreachable: J05 J27 S23 S29 R05
+PASS S11 the owner's line receives the result once, at the close; never after a stop
+PASS S12 a landing is published only over the tree it was built on or after its session re-read what was published since (P3: overlap yes or unknown); a resolution clash is rejected; with no check (C0) no run starts and nothing is met
+PASS X01 free-text job reaches its plan, then splits
+PASS X02 no-target item lands, is published unverified, never met by another
+PASS X03 tests written to fail are registered, then met
+PASS X04 failure behind a failing head: the unit behind is kept and published
+PASS X05 duplicate met only at the publication of the other
+PASS X06 conflict with an unpublished tree: no verdict until it is published
+PASS X07 verdict at the head against current obligations: no lost fix
+PASS X08 discarded trial run changes no obligation
+PASS X09 late result of a cancelled run ignored; keyed by its exact tree, it could not be misread
+PASS X10 failing check: the chain ends, the item is back with the holder
+PASS X11 undoable item: spend bounded, the job ends
+PASS X12 a long holder turn and a window line: not cut
+PASS X13 stop is a state; the owner's stop stops spending
+PASS X14 start-up is charged, earns no credit
+PASS X15 second item built on the first: no deadlock
+PASS X16 regression in the first item found at the first item
+PASS X17 job ends before the base run; the base run is cancelled
+PASS X18 foreign commit: integration landing judged on the meet, one delivery
+PASS X19 a taken-back item stays with its session until the acknowledgment
+PASS X20 intermittent regression removed at one failure; ids never struck
+PASS X21 a small job: one run, the one a single session makes
+PASS X22 bound holds across width changes and a window wait
+PASS X24 two failures with the same failing test do not stop the job
+bounds: list 1403, regress 136, lostfix 42, dup 111, conflict 2280, flaky 11605, register 6, text 55, impossible 5348, foreign 69, small 3, smalleager 6, width 109711, cmd 22, nocheck 40 states; 409701 transitions; 20.0 s
+ALL PASS 23 cases, 130837 states

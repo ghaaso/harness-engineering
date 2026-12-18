@@ -1,0 +1,304 @@
+{
+ "findings": [
+  {
+   "id": "U1-F1",
+   "file": "tcb/admit.mjs",
+   "lines": "469-487",
+   "severity": "medium",
+   "kind": "untested-mechanism",
+   "claim": "The memory reservation for sessions that are admitted but not yet running (pending, M4) is computed in gatherFacts, but no test exercises it.",
+   "evidence": "Mutation A5 (line 486 changed to `void 0;`): admit.test.mjs gives 28 pass, 0 fail. T7 tests only decide() with a literal pending value. No check or start test has an admitted row together with a working process list and a --free-mb at which pending would change the answer.",
+   "fix": "Add a check-mode test: one row at active/admitted (no process, no transcript) and a candidate at active/stopped, with reserve 1024, peak 1200 and --free-mb 2300. Expect exit 6, reason memory {pending:1}. Without the admitted row, expect admitted."
+  },
+  {
+   "id": "U1-F2",
+   "file": "tcb/admit.mjs",
+   "lines": "336-369, 491",
+   "severity": "medium",
+   "kind": "untested-mechanism",
+   "claim": "Gate A as read from files (gateAFacts) is never exercised. Only decide() is tested, with a literal gateA object.",
+   "evidence": "Mutation A7 (line 357: without F5, a committed card covers only when its status is witnessed) leaves all 30 admit tests green.",
+   "fix": "Add a check --task test on a review row: a frozen protocol with ids [a,b], a committed card of the field covering a, and a pack with not_covered b. Expect admitted. Remove the pack entry and expect gate-a-uncovered [b]. With f5_given true and the card still pending, expect gate-a-uncovered [a,b]."
+  },
+  {
+   "id": "U1-F3",
+   "file": "tcb/watch.mjs",
+   "lines": "315, 719-724",
+   "severity": "medium",
+   "kind": "untested-mechanism",
+   "claim": "No test covers the ce check at the start of each tick of the default-mode watcher. Without it, a quiet watcher of an old ce keeps looping, keeps holding watcher.lock and keeps rewriting watcher.json. The successor's watcher then exits 75 every time and its endturn reports watcher-missing.",
+   "evidence": "Mutation W3 (line 315 changed to `void 0;`): watch.test.mjs gives 61 pass, 0 fail. T15 uses --once, where runWatcher's own checkCe at line 699 fires before evaluate runs.",
+   "fix": "Add a test: run `watch.mjs --interval-ms 50 --no-intake` as the test's own child, raise coord.json to ce 2 after the first tick, and expect exit 64 within a bounded wait, with watcher.lock released and no watcher.json write after the raise."
+  },
+  {
+   "id": "U1-F4",
+   "file": "tcb/watch.mjs",
+   "lines": "468-490",
+   "severity": "medium",
+   "kind": "spec-gap-unsafe-loop",
+   "claim": "After an owner resume, the watcher appends a new halt line at the next tick for as long as the two fails stay inside W_cc_ticks, so the resume cannot take effect for up to 30 ticks. Also, the W_cc window measured against ticks_total is untested: without it, two old fails halt the run forever.",
+   "evidence": "Line 489 appends a halt whenever `!runFlags.halted`, and lib.runFlags (lib.mjs 3356-3357) clears halted only through an owner resume line. Mutation W8 (line 474: `tick - f.tick < wcc` replaced by `true`) passes all three T10 tests.",
+   "fix": "Skip the halt append when the last owner resume is newer than the last halt that names the same fails, or when the cluster's newest fail tick is not newer than the fails recorded in the last halt line. Add tests: fails at ticks 10 and 15 with ticks_total 100 give no 26; a resume after a halt gives no second halt line."
+  },
+  {
+   "id": "U1-F5",
+   "file": "tcb/stop.mjs",
+   "lines": "252-316",
+   "severity": "medium",
+   "kind": "unsafe-confirm-without-observation",
+   "claim": "stop request confirms the stop at once, with no process list and no waiting, whenever the target attempt has no bound session and no folder transcript. This frees the slot of a session the coordinator has already started but whose transcript is not visible yet. That is the typical case of parking the newest session for memory, a cut or a drop of an admitted row. R9 requires 2Δ without growth and R10 counts every live child, so this breaks both.",
+   "evidence": "Lines 283-309: when `att.session ?? pre.tt.folderSessions[0]` is null, the code sets stop to confirmed and step to stopped and runs dispose(), without calling proc.list(). slotCount then skips the attempt.",
+   "fix": "Confirm at once only when the target attempt was never admitted (no manifest). Otherwise move to stop-requested with session null and let verify sample the folder's transcripts and processes over stop_verify_deltas ticks. At minimum, refuse the immediate confirm when attemptProcesses(list,{folder}) matches or when the process list fails."
+  },
+  {
+   "id": "U1-F6",
+   "file": "tcb/watch.mjs",
+   "lines": "814-836",
+   "severity": "medium",
+   "kind": "liveness",
+   "claim": "Intake steps run under spawnSync with no timeout. One step that never exits (for example snap.mjs --new hanging on the network) blocks the detached intake forever. The watcher sees the intake pid alive and never spawns another one, and nothing reports it.",
+   "evidence": "Line 817 calls spawnSync without a timeout, and step i (lines 560-570) checks only proc.alive of the intake pid.",
+   "fix": "Pass a timeout from a new threshold to spawnSync (it ends only its own child). Treat a timeout as exit 70: write one not-run incident {script, exit:70, timeout:true} and continue with the next step."
+  },
+  {
+   "id": "U1-F7",
+   "file": "tcb/test/replace.test.mjs (covers tcb/replace.mjs readyValid)",
+   "lines": "replace.mjs 196; replace.test.mjs 565-573",
+   "severity": "medium",
+   "kind": "untested-mechanism",
+   "claim": "No test exercises the epoch comparison in the READY re-check (R7/M6). The test meant for it uses a READY with epoch 0, which the ready schema already rejects (minimum 1).",
+   "evidence": "Mutation R2 (removes `|| v.epoch !== epoch` at line 196): all 12 T5/T5b tests still pass.",
+   "fix": "In T5, use a schema-valid READY of another epoch ({kind:'ready', task, epoch:2} in wt/<task>-e1/staging) and expect the stall fence to apply (exit 0, epoch 2)."
+  },
+  {
+   "id": "U1-F8",
+   "file": "tcb/handover.mjs",
+   "lines": "305-331",
+   "severity": "medium",
+   "kind": "untested-mechanism",
+   "claim": "The quiescence re-check that raise makes under the lock (no row reached admitted, started or bound since the pre-check) is untested. Removing it leaves every handover test green.",
+   "evidence": "Mutation H4 (line 322 changed to `void 0;`): handover.test.mjs gives 18 pass, 0 fail. T5 and T7 are caught by the slotCount pre-check, so they never reach the re-check.",
+   "fix": "Add a seam (an exported doRaise with a beforeLock hook) so a test can move a row to admitted between the pre-check and the lock. Expect exit 6 not-quiescent, coord unchanged, one incident line."
+  },
+  {
+   "id": "U1-F9",
+   "file": "tcb/status.mjs",
+   "lines": "644-648",
+   "severity": "medium",
+   "kind": "untested-mechanism",
+   "claim": "No test covers the part of endturn's watcher check that requires watcher.lock to hold the pid and start time recorded in watcher.json. The impact is low.",
+   "evidence": "Mutation ST6 (removes the wlock conditions at line 645): T10, T11 and M1 all pass.",
+   "fix": "Add an endturn test: watcher.json of this ce names a live sleeper while watcher.lock is absent or names another pid. Expect exit 1 watcher-missing."
+  }
+ ],
+ "mutations": [
+  {
+   "file": "tcb/replace.mjs",
+   "what": "R1 l.472 M6 READY re-check for every reason removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/replace.mjs",
+   "what": "R2 l.196 readyValid epoch comparison removed",
+   "a_test_failed": false
+  },
+  {
+   "file": "tcb/replace.mjs",
+   "what": "R3 l.460 host class ignores boot comparison",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/replace.mjs",
+   "what": "R4 l.531 commit-record sha256 check removed (redundant with getObject re-hash)",
+   "a_test_failed": false
+  },
+  {
+   "file": "tcb/replace.mjs",
+   "what": "R5 l.884,897 guardUnder of the attempt folder removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/replace.mjs",
+   "what": "R6 l.457 owner drop line requirement removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/replace.mjs",
+   "what": "R7 l.991 bind wrong-folder check removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/replace.mjs",
+   "what": "R8 l.900 partial folder cleanup disabled",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/admit.mjs",
+   "what": "A1 l.242 memory formula without peak x pending",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/admit.mjs",
+   "what": "A2 l.232 slots-full > instead of >=",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/admit.mjs",
+   "what": "A3 l.258 budget ignores reservation",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/admit.mjs",
+   "what": "A4 l.263 draining reason removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/admit.mjs",
+   "what": "A5 l.486 pending count of admitted rows removed",
+   "a_test_failed": false
+  },
+  {
+   "file": "tcb/admit.mjs",
+   "what": "A6 l.193 gate-stale ignores hazards sha",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/admit.mjs",
+   "what": "A7 l.357 gate A without F5 counts only witnessed cards",
+   "a_test_failed": false
+  },
+  {
+   "file": "tcb/stop.mjs",
+   "what": "S1 l.387 wait for stop_verify_deltas removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/stop.mjs",
+   "what": "S2 l.397 new files no longer count as growth",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/stop.mjs",
+   "what": "S3 l.420 survivors no longer block confirm",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/stop.mjs",
+   "what": "S4 l.432 in-lock recheck removed (redundant with updateRow CAS)",
+   "a_test_failed": false
+  },
+  {
+   "file": "tcb/stop.mjs",
+   "what": "S5 l.424 zombie tokens without spend_at_fence",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/stop.mjs",
+   "what": "S6 l.182 limit->failed disposition removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/stop.mjs",
+   "what": "S7 l.283 folder-transcript session lookup removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/watch.mjs",
+   "what": "W1 l.399 pause discount removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/watch.mjs",
+   "what": "W2 l.417 READY no longer voids stall/hang/loop",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/watch.mjs",
+   "what": "W3 l.315 per-tick ce check removed",
+   "a_test_failed": false
+  },
+  {
+   "file": "tcb/watch.mjs",
+   "what": "W4 l.637 acked_seq no longer silences keys",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/watch.mjs",
+   "what": "W5 l.780 alarm arm token ignored",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/watch.mjs",
+   "what": "W6 l.446 zombie-write dedupe removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/watch.mjs",
+   "what": "W7 l.650 coalesce_ticks ignored",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/watch.mjs",
+   "what": "W8 l.474 W_cc window vs ticks_total removed",
+   "a_test_failed": false
+  },
+  {
+   "file": "tcb/status.mjs",
+   "what": "ST1 l.626 acked-backwards refusal removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/status.mjs",
+   "what": "ST2 l.522 halted/draining no longer blocks replace-fence",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/status.mjs",
+   "what": "ST3 l.594 reconcile never asks for the alarm",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/status.mjs",
+   "what": "ST4 l.264 several-sessions refusal removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/status.mjs",
+   "what": "ST5 l.139 plan/notes path check removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/status.mjs",
+   "what": "ST6 l.645 endturn watcher.lock check removed",
+   "a_test_failed": false
+  },
+  {
+   "file": "tcb/handover.mjs",
+   "what": "H1 l.274 quiescence pre-check threshold > 99",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/handover.mjs",
+   "what": "H2 l.261,309 drain requirement removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/handover.mjs",
+   "what": "H3 l.192 init coord-exists refusal removed",
+   "a_test_failed": true
+  },
+  {
+   "file": "tcb/handover.mjs",
+   "what": "H4 l.322 in-lock quiescence re-check removed",
+   "a_test_failed": false
+  }
+ ],
+ "tests": {
+  "command": "node tools/lane.mjs --label review-U1-base-<x> --timeout-s 300 -- node --test --test-concurrency=1 tcb/test/<file> (4 lane calls: replace; admit+stop; watch; status+handover), cwd tcb-build",
+  "passed": 245,
+  "failed": 0,
+  "skipped": 17,
+  "output_tail": "replace: 78 tests, 76 pass, 0 fail, 2 skipped | admit+stop: 66 tests, 61 pass, 0 fail, 5 skipped | watch: 65 tests, 61 pass, 0 fail, 4 skipped | status+handover: 53 tests, 47 pass, 0 fail, 6 skipped. Every skip is an app-only NA test."
+ },
+ "verdict": "All 262 tests of the unit pass: 245 pass, 17 skipped, and every skip is an app-only test. I ran 40 mutations, at least two per script, and the tests caught 31. Of the 9 they missed, 2 are covered by an equivalent check that the tests do reach: R4 by getObject's re-hash and S4 by the compare-and-set in updateRow. The other 7 are findings: R2, A5, A7, W3 and W8, plus H4 and ST6, which matter less. Three findings are about behaviour, not test gaps. First, the watcher appends a new halt line at every tick after an owner resume while the fails stay inside W_cc (F4). Second, stop request confirms the stop of an admitted session that has no visible transcript yet, without observing anything (F5). Third, one intake step that never exits silently blocks every later intake (F6). I found no kill, no write outside the run root, no network call, no command built from untrusted text, and no wall-clock read where the design counts; the M5 pause discount is the one permitted, one-sided use. I checked the memory, reservation, slot, soft/hard, zombie and W_cc formulas by hand and they are correct. Two smaller deviations are in notes_not_findings: on first sight of a task, the watcher counts that tick toward hang (at most one tick early), and the arithmetic in spec admit T8 is wrong (the code and the test follow the rule). The full return is at C:/Users/User/AppData/Local/Temp/claude/192654871f6b1294/e24f17dc-4aea-4914-a9d1-280a723d620e/scratchpad/tcb-build/done/review-U1.json. The scratch folder is C:/Users/User/AppData/Local/Temp/claude/192654871f6b1294/e24f17dc-4aea-4914-a9d1-280a723d620e/scratchpad/tcb-build/review-tmp/U1/, and I did not edit the unit's files."
+}

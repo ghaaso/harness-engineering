@@ -1,0 +1,521 @@
+                          Lecture 9
+                   Basic Parallelization
+
+        I. Introduction
+        II. Data Dependence Analysis Problem
+        III. Data Dependence Algorithm
+        Chapter 11.1-11.1.4
+
+M. Lam  CS243: Parallelization                1
+Introduced in 2025
+
+https://developer.nv idia.com/blog/i nside-nvidia-blackwell-ultra-the-chip-poweri ng-the-ai-factory-era/
+
+CS243: Introduction                                                                                       2  M. Lam
+20 Streaming Multiprocessors (SM) in Each of 8 GPCs
+
+Each SM
+
+• 128 CUDA Cores for FP32 and INT32
+     operations, also FP16/BF16 and
+     other precisions.
+
+• 4 fifth-generation Tensor Cores with
+     NVIDIA second-generation
+     Transformer Engine, optimized for
+     FP8, FP6, and NVFP4.
+     D = A x B + D (Size: 256x16)
+
+• 256 KB of Tensor Memory (TMEM)
+     for warp-synchronous storage of
+     intermediate results, enabling
+     higher reuse and reduced off-chip
+     memory traffic.
+
+• Special Function Units (SFUs) for
+     transcendental math and special
+     operations used in AI kernels.
+
+  Blackwell Ultra: 15 PetaFLOPS of dense NVFP4
+
+CS243: Introduction                             3  M. Lam
+                        Why Automatic Parallelization?
+
+• Domains: signal processing, scientific applications, machine learning
+      – Simpler but very useful domains
+      – Has dense matrices
+      – Lots of parallelism, ways to parallelize
+      – But still hard to get good performance
+      – Machine dependent, automation provides portability
+
+• Understanding automatic parallelization
+    makes you a better programmer for parallel machines
+
+• Beautiful abstraction: integer linear programming, linear algebra
+
+CS243: Parallelization  5                               M. Lam
+                             Lecture Outline
+
+• Goal: Direct parallelization (without loop transformations)
+      – Can we execute all iterations in a loop nest in parallel?
+
+• Outline
+      – Find parallelism with data dependence analysis
+
+             • Problem formulation
+             • Algorithm
+
+      – Find more parallelism with other analyses
+
+             • Reduction
+             • Privatization
+             • Interprocedural analysis
+
+CS243: Parallelization  6                                          M. Lam
+          Parallelization of Numerical Applications
+
+• This class: Find DoAll loop parallelism in existing code
+      – Find loops whose iterations are independent
+      – Number of iterations typically scales with the problem
+      – Usually much larger than the number of processors in a machine
+      – Divide up iterations across machines
+
+CS243: Parallelization  7  M. Lam
+Data Dependence Algorithm History
+
+• Original approach
+      – Many simple tests derived to handle patterns in programs
+
+             • To prove independence but not dependence
+
+      – But new patterns keep emerging → new papers keep emerging
+
+• Dror E. Maydan, John L. Hennessy, Monica S. Lam:
+    Efficient and Exact Data Dependence Analysis. PLDI 1991: 1-14
+      – 1st to formulate data dependence as integer linear programming
+      – Is this an overkill?
+
+             • A very expensive algorithm; most programs have simple indices
+
+      – Key idea:
+
+             • Achieve generality for a well-defined domain (affine indices)
+             • Optimize evaluation for the common patterns
+             • Rely on general, but more expensive solution when necessary!
+
+• Outcome: Data dependence analysis solved (no more papers)
+
+Lesson: Leverage general Maths abstraction
+
+CS243: Parallelization  8                                    M. Lam
+                        Iteration Space
+
+FOR i = 0 to 5                         i j
+    FOR j = i to 7
+        …                                              i  5
+                        i
+
+                                                                      j7 j 0i
+
+• n-deep loop nests: n-dimensional polytope
+• Iterations: coordinates in the iteration space
+• Assume: iteration index is incremented by 1 in the loop
+• Sequential execution order: lexicographic order
+
+      – [0,0], [0,1], …, [0,6], [0,7],
+                  [1,1], …, [1,6], [1,7],
+                        …
+
+CS243: Parallelization  9                                                        M. Lam
+                            Basic Parallelism
+
+Examples:
+            FOR i = 1 to 100
+                        A[i] = A[i] + B[i]
+
+            FOR i = 11 TO 20
+                        A[i] = A[i-1] + 3
+
+            FOR i = 11 TO 20
+                        A[i] = A[i-10] + 3
+
+• Does there exist a data dependence edge between two different
+    iterations?
+
+• A data dependence edge is loop-carried if
+        it crosses iteration boundaries
+
+• DoAll loops: loops without loop-carried dependences
+
+CS243: Parallelization  10  M. Lam
+                        Affine Array Accesses
+
+• Common patterns of data accesses: (i, j are loop indexes)
+            A[i], A[j], A[i-1], A[0], A[i+j], A[2*i], A[2*i+1]
+            A[i,j], A[i-1, j+1]
+
+• Domain of data dependence analysis
+      – Array indexes are affine expressions of surrounding loop indexes
+
+             • Loop indexes: in, in-1, ... , i1
+             • Integer constants: cn, cn-1, ... , c0
+             • Array index: cnin + cn-1in-1+ ... + c1i1+ c0
+             • Affine expression: linear expression + a constant term (c0)
+
+      – Loop bounds are affine expressions of outer loop indexes
+
+      – Extend indexes to include symbolic constants:
+         variables with constant values inside the loops
+
+CS243: Parallelization  11  M. Lam
+                    Recall: Data Dependences
+
+• True dependence:
+            a =
+               = a
+
+• Anti-dependence:
+               = a
+
+            a =
+• Output dependence
+
+            a =
+            a =
+
+CS243: Parallelization  12                    M. Lam
+Formulating Data Dependence Analysis
+
+FOR i := 2 to 5 do           Iteration 1 2 3 4
+       A[i-2] = A[i]+1;      Read A[2] A[3] A[4] A[5]
+                             Write A[0] A[1] A[2] A[3]
+
+• Between read access A[i] and write access A[i-2]there is a dependence
+     if:
+      – there exist two iterations ir and iw within the loop bounds, s.t.
+      – iterations ir & iw read & write the same array element, respectively
+
+                 integers iw, ir 2  iw, ir  5 ir = iw - 2
+
+• Between write access A[i-2] and write access A[i-2] there is a
+     dependence if:
+
+                  integers iw, iv 2  iw, iv  5 iw – 2 = iv - 2
+
+      – To rule out the case when the same instance depends on itself:
+             • add constraint iw  iv
+
+CS243: Parallelization   13                                             M. Lam
+                  Memory Disambiguation
+
+                                          is
+
+              Undecidable at Compile Time
+
+read(n)
+For i =
+
+       a[i] = a[n]
+
+CS243: Parallelization  14                    M. Lam
+           Domain of Data Dependence Analysis
+
+• Only use loop bounds and array indexes that are affine functions of
+    loop variables and symbolic constants
+
+             for i = 1 to n
+                   for j = 2i to 100
+                        a[i+2j+3][4i+2j][i*i] = …
+                                                             … = a[1][2i+1][j]
+
+• Equate each dimension of array access; ignore non-affine ones
+      – No solution → No data dependence
+      – Solution → there may be a dependence
+
+CS243: Parallelization  15  M. Lam
+            Domain of Data Dependence Analysis
+
+• Only use loop bounds and array indexes that are affine functions of
+    loop variables and symbolic constants
+
+            for i = 1 to n
+                 for j = 2i to 100
+
+                       a[i+2j+3][4i+2j][i*i] = …
+                                                           … = a[1][2i+1][j]
+
+Let a read instance be denoted with indexes ir, jr and
+
+a write instance be denoted with indexes iw, jw
+
+Assume a data dependence between the read & write operation if:
+
+ Integers ir, jr, iw, jw, n                                    é 1 0 0 ù é ù é -1 ù é 0 ù
+
+é 1 0 0 ù é ù é -1 ù é 0 ù                                      ê      ú ê ir ú ê 0 ú ê 0 ú loop
+loop ê                  ú ê iw ú ê 0 ú ê 0 ú                    ê -1 0 1 ú ê -2 1 0 ú ê j ê r ú+ê ú ³ ê ú bounds ú ê 0 ú ê 0 ú
+bounds ê -1 0 1 ú ê -2 1 0 ú ê j ê w ú+ê ú ³ ê ú ú ê 0 ú ê 0 ú
+on write ê              ú n ê úê ú                              ê      ú n ê ú ê ú on read
+          ë 0 -1 0 û ë û êë 100 úû êë 0 úû                       ë 0 -1 0 û ë û ëê 100 ûú ëê 0 ûú
+                                                                   B2  i2 b2
+            B1          i1 b1
+
+                        éê 1 2 ù éú ê iw ùú+éê 3 ù é ú = ê 0 0 ù éú ê ir ùú+éê 1 ùú    same
+                        ë 4 2 û êë jw úû ë 0 û ë 2 0 û êë jr úû ë 1 û                memory
+                                                                                     location
+                          F1 i1 f1 F2 i2 f2
+CS243: Parallelization                                                                                                          M. Lam
+                                                             16
+         Complexity of Data Dependence Analysis
+
+ For every pair of accesses not necessarily distinct (F1 , f1 ) and (F2, f2)
+     one must be a write operation
+     Let B1i1+b1  0, B2i2+b2  0 be the corresponding loop bound constraints,
+               integers i1, i2 B1i1 + b1  0, B2i2 + b2  0
+                                     F1 i1+ f1 = F2 i2+f2
+
+     If the accesses are not distinct, then add the constraint i1  i2
+• Equivalent to integer linear programming
+
+ integer i             A1i  b1  A2i = b2
+
+• Integer linear programming is NP-complete
+      – O(size of the coefficients) or O(nn)
+
+CS243: Parallelization            17          M. Lam
+                             Lecture Outline
+
+• Goal: Simple parallelization
+      – Can we execute all iterations in a loop nest in parallel?
+
+• Outline
+      – Find parallelism with data dependence analysis
+
+             • Problem formulation
+             • Algorithm
+
+CS243: Parallelization  18                                         M. Lam
+            Data Dependence Analysis Algorithm
+
+• Typically solving many tiny, repeated problems
+
+      – Integer linear programming packages optimize for large problems
+
+             • Inappropriate for data dependence analysis
+
+      – Use memoization to remember the results of tests performed
+
+• Apply a series of relatively simple tests (11.6.2)
+
+      – Example 1: GCD: 2*i, 2*i+1; GCD for simultaneous equations
+      – Example 2: Test if the ranges overlap
+
+• Backed up by a more expensive algorithm
+
+      – Use Fourier-Motzkin Elimination to test if there is a real solution
+            • Keep eliminating variables to see if a solution remains
+            • If there is no real solution, then there is no integer solution
+                     Fourier-Motzkin Elimination
+
+• To eliminate a variable from a set of linear inequalities.
+• To eliminate a variable x1
+
+      – Rewrite all expressions in terms of lower or upper bounds of x1
+      – Create a transitive constraint for each pair of lower and upper
+
+         bounds.
+• Example: Let L, U be lower bounds and upper bounds resp
+
+      – To eliminate x1:
+
+L1(x2, …, xn)  x1  U1 (x2, …, xn)  L1(x2, …, xn)   U1 (x2, …, xn)
+L2(x2, …, xn)  x1  U2 (x2, …, xn)  L1(x2, …, xn)   U2 (x2, …, xn)
+                                     L2(x2, …, xn)   U1 (x2, …, xn)
+                                     L2(x2, …, xn)   U2 (x2, …, xn)
+                                      Example
+
+                                                              i
+
+FOR i = 1 to 5
+
+FOR j = i+1 to 5
+
+A[i,j] = f(A[i,i], A[i-1,j])                                     00         j
+
+   write                   read               3: Data dep between A[i,j] and A[i’-1,j’]
+                             1  i’                   i = i’ – 1 => i+1 = i’
+    1  i                         i’  5              j = j’
+         i  5
+                        i’ + 1  j’           Substituting i’, j’ in read loop bounds
+i+1  j                           j’  5               1  i + 1, i + 1  5
+         j  5
+
+                                              i+2  j                j  5
+1. Writes: A[i,j] trivially has no dependence Combining loop bounds for write & read
+
+2: Data dep between A[i,j], A[i’,i’]          1  i; i  4 i  j -2; j  5
+
+i = i’                                        Eliminating i using Fourier-Motzkin:
+
+j = i’                                        1  4; 1  j -2; j  5
+
+i’+1  i’                                     3  j; j  5
+
+1  0                                         Eliminating j using Fourier-Motzkin:
+
+Quiz: is there a dependence?                           3  5
+                                              Quiz: is there a dependence?
+
+CS243: Parallelization                    21                                M. Lam
+            Data Dependence Analysis Algorithm
+
+• Typically solving many tiny, repeated problems
+
+      – Integer linear programming packages optimize for large problems
+      – Use memoization to remember the results of simple tests
+
+• Apply a series of relatively simple tests
+
+      – GCD: 2*i, 2*i+1; GCD for simultaneous equations
+      – Test if the ranges overlap
+
+• Backed up by a more expensive algorithm
+
+      – Use Fourier-Motzkin Elimination to test if there is a real solution
+            • Keep eliminating variables to see if a solution remains
+            • Use heuristics to find an integer solution.
+
+      – Create 2 subproblems if a real, but not integer, solution is found.
+            • For example, k = .5 is a solution, (no integer solutions)
+               create two problems,
+               by adding k  0 and k  1 respectively to original constraint.
+
+         In practice, we rarely need Fourier-Motzkin Elimination,
+                       and never have to split the problem
+                             Lecture Outline
+
+• Goal: Simple parallelization
+      – Can we execute all iterations in a loop nest in parallel?
+
+• Outline
+      – Find parallelism with data dependence analysis
+
+             • Problem formulation
+             • Algorithm
+
+      – Find more parallelism with other analyses
+
+             • Reduction
+             • Privatization
+             • Interprocedural analysis
+
+CS243: Parallelization  23                                         M. Lam
+                        Privatization and Reduction
+
+Privatization:                                     // scalar
+               for i = 1 to n
+                     t = (A[i] + B[i]) / 2;
+                     C[i] = t * t;
+
+for i = 1 to            n                          // array
+     for j = 1          to n                       / 2;
+          t[j] =        (A[i,j] + B[i,j])
+     for j = 1          to n
+          C[i,j]        = t[j] * t[j];
+
+Reduction:                                         // scalar
+               for i = 1 to n
+                     sum = sum + A[i];
+
+for i = 1 to n                                     // array
+
+                        for j = 1 to n
+
+                        sum[i] = sum[i] + B[i,j];
+
+CS243: Parallelization                  24                    M. Lam
+               Performance of Parallel Programs
+
+• What determines the performance of parallelized programs
+      – Amdahl’s Law
+
+             • Suppose 90% of a program is parallelized,
+                 what is the limit of the parallelism speed up?
+
+      – Overhead of parallelism:
+
+             • Synchronization overhead:
+                    – DoAll loops have “barriers”;
+                        processors wait for all iterations to finish.
+
+             • Communication overhead:
+                    – Movement of dependent data across processors
+
+• Granularity of parallelism
+      – Fine-grain: parallelism in innermost loops
+                                                                            Quiz: Which is better?
+      – Coarse-grain: parallelism in outermost loops
+
+CS243: Parallelization  25  M. Lam
+Example: 2D FFT                CS243: Parallelization
+
+> 1000 lines of code           22
+Multiple levels of calls
+
+Parallelizing innermost loops
+  will slow down the program!
+
+Outermost loop parallelized
+  (shown in red)
+
+Requires interprocedural
+  parallelization!
+
+Call Graph Representation                              Carnegie Mellon
+
+Node: Function
+Edge: Caller to callee
+
+                               M. Lam
+
+CS243: Parallelization                                                  26  M. Lam
+                    Empirical Research Process
+
+• University of Illinois [Kuck et al.) 1989
+      – Perfect Club benchmark: hand-parallelized programs
+      – 13 Fortran programs, 50,000 lines of code,
+
+• Stanford SUIF parallelizer (Lam et al.) 1995
+      – Implemented known techniques to discover missing techniques
+
+             • There are many affine array indices
+             • Found a lot of inner loops – ran slower if parallelized
+             • Identify what was needed
+
+      – Developed interprocedural array reduction/privatization
+      – Breakthrough:
+
+         Parallelized a huge loop not previously known to be parallel
+      – A single missed dependence renders loop not parallelizable
+
+             • E.g. a random number generator
+             • Ask users for help on unresolved dependences
+
+CS243: Parallelization  28  M. Lam
+                                Conclusions
+
+• Basic parallelization
+      – Doall loop: loops with no loop-carried data dependences
+      – Data dependence for affine loop indexes
+         = integer linear programming
+
+• General Lesson
+      – Formulation of data dependence analysis as ILP
+
+             • A general math framework
+             • Put an end to years of incremental patches to heuristics
+
+                 to handle cases discovered in practice
+
+CS243: Parallelization  29                                               M. Lam
+
