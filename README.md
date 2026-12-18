@@ -10,7 +10,7 @@ extraction is kept unchanged as the archive (below). The work since then is in t
 
 | Part | What it is for | Where | Where its state is written |
 |---|---|---|---|
-| The kit | Speed: one coding job cut into pieces that are done side by side | `harness-kit/`; later designs in `harness-kit-v2/`, `harness-kit-v3/`, `harness-kit-final/` | `harness-kit/RESULTS.md`, `research-tree/build/KIT-CURRENT-FACTS.md` |
+| The kit | Speed: one coding job cut into pieces that are done side by side | `harness-kit/`; the final design, not built, in `harness-kit-final/` | `harness-kit/RESULTS.md`, `research-tree/build/KIT-CURRENT-FACTS.md` |
 | The session tree | Quality: keeping a session's output good as its window fills | `research-tree/build/ctree-tester/` (its tester) | `handover/research-handover-2026-12-13/` |
 | The session tool | Shows the owner his running sessions | `docs/program/monitor/round9/` | the same hand-over |
 | The file-prediction model, graphs and embeddings | Which files a task will need | `docs/program/hypotheses/`, `docs/program/learning/`, `research-tree/build/model2/` | `handover/model-build-2026-12-02/` |

@@ -30,7 +30,9 @@ what a model writes is a proposal that programs check, put together and land.
   the map; the 29 group files hold the 558 blocks; its section 5 numbers the sixty measurements).
 - The round's state and the owner's words: `research-tree/build/KIT-FINAL-DESIGN-STATE.md`,
   `research-tree/build/KIT-REDO-STATE.md`, `docs/program/KIT-V2-DIAGNOSIS-2026-12-07.md`.
-- The designs before this one: `harness-kit-v3/ARCHITECTURE.md` (decisions D110 to D124), `harness-kit-v2/`.
+- The designs before this one (their own folders were removed on 2026-12-18 as copies): v3 is
+  `docs/program/hypotheses/KIT-REDESIGN-HYPOTHESIS-2026-12-08.md` (decisions D110 to D124); v2 is
+  `handover/context-tree-build-2026-12-02/03-architecture/kit-v2/`.
 
 ## Before anything is built on it
 

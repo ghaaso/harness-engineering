@@ -63,7 +63,7 @@ not rule a family of methods out after one experiment.
 
 - **The kit (speed):** `harness-kit/`. Its `README.md` is the start for a second person or a new machine;
   `ORCHESTRATION.md` holds the rules for a session that starts helpers, `RESULTS.md` every measurement side by side.
-  Later designs, none built as designed: `harness-kit-v2/`, `-v3/`, `-final/`. Current facts:
+  The final design, not built: `harness-kit-final/`. Current facts:
   `research-tree/build/KIT-CURRENT-FACTS.md`.
 - **The session tool:** `docs/program/monitor/round9/` (`rust/`, `tool/`, `migration/` with its checks; its own gate
   refuses a commit there while they fail).
