@@ -3,7 +3,10 @@
 State: **steps 0 and 1 done on 2026-12-17, step 1 corrected on 2026-12-18 (820 data files put back); step 2 withdrawn;
 step 3 live and the kit's v2 and v3 design folders removed on 2026-12-18; the files left on the lists sorted by reading
 on 2026-12-19, nothing more found clearly stale (section 8). Sections 3 and 7 are the proposal as first written: where
-section 8 or 9 says otherwise, they are the later word. Steps 5 to 8 are proposals; section 9 says where they stand.** Measured on `bilal/build` at
+section 8 or 9 says otherwise, they are the later word. Steps 5 to 8 are proposals; section 9 says where they stand.**
+
+**The folder layout of section 4 is not carried out.** The short state for a new session, with the open decision and
+the order of the move if the owner asks for it: `research-tree/build/REPO-CLEANUP-STATE.md`. Measured on `bilal/build` at
 `eebf2bfd`, before any step.
 
 ## The owner's words (2026-12-17), which outrank this file
