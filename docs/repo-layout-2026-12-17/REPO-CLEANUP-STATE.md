@@ -1,8 +1,59 @@
 # Repository clean-up and folder layout: state (2026-12-19, after the layout was carried out)
 
+## For a fresh session: read this first
+
+**Nothing is in flight.** The clean-up and the folder layout are finished and committed. No helper and no child
+session of this work is running. No step below starts without the owner's word for it.
+
+- **The two commits of the layout**, on `bilal/build`: `d8deb214` (the moves: 9,669 renames with the same bytes) and
+  `ccf84f5f` (the hooks, tools and entry documents pointed at the new folders; the look-up tool; two records).
+  The owner said "Push them" on 19 December and the push was started that evening; it was slow (a pack of under
+  1 MB took many minutes on that connection). Check first: `git status -sb` must show `bilal/build` level with
+  GitHub. If it says "ahead", the push did not finish: tell the owner before pushing again.
+- **The tip before the moves** is `ac3e61a0`, on GitHub. The tag `archive/before-layout-2026-12-19` names it on this
+  PC only (not pushed: he was asked about the two commits, not the tag).
+- **Records:** r58-1021 (his ruling, with his words), r58-0304 (what was done). Earlier: r58-1020, r58-0609, r58-0303,
+  r58-0125.
+- **To find anything:** the map in `CLAUDE.md` ("Where things are"); a `README.md` in `session-tree/`, `session-tool/`,
+  `file-model/` and `rounds/`; for any old path, `node tools/moved.mjs <path>`.
+- **A new piece of work** gets its own state file in `rounds/` at the repository root (the hooks read the session
+  line and the cap there now), and a cap from the owner before any fan-out. Do not add a session line to this file.
+
+**In the working folder, not committed, and not this work's to commit** (each moved with its folder):
+
+- `harness-kit/CURRENT-FACTS.md`: two additions by the kit's split round of 14 and 15 December.
+- That round's own papers, never committed: `harness-kit/rounds/KIT-SPLIT-STATE.md` (it ends DONE),
+  `harness-kit/rounds/briefs/KIT-SPLIT-2026-12-15.md`, `harness-kit/results/kit-split/`. Before a commit of them: the
+  privacy scan (the repository is public).
+- The session tool: `session-tool/migration/PLAN.md`, 11 pictures and 1 run file under
+  `session-tool/migration/checks/`, and five untracked files (two run files, `checks/work/sizes.json`, and under
+  `session-tool/rust/crates/picture/` a `.gitignore` and `src/layout/tree/rails.rs`). Left by the sessions of 8 to 10
+  December.
+
+**What a next session could take up, each only on his word:**
+
+1. The session tool's own paths (point 1 under "Left as they were"): fold the repair line in first, then point the
+   paths at `session-tool/`, then run its checks. Its commit gate, the unit gate, the floor gate and `builds.json`
+   would be pointed at the new folders in the same piece of work.
+2. The local branches (246; tag `u/fp-F1a` and `u/tr-U6` first).
+3. The four test files that were failing before this work and still are.
+4. A second pair of runs for the kit's split round (its state file's last open line, about 70 M tokens).
+
+**Tripwires met on 19 December** (each cost one refused call):
+
+- After the hypothesis gate was pointed at the new folders, a shell command whose text only names the model root or
+  the data root under `file-model/` is refused (it is not a pure read, and the data hypothesis has no pass). Edit a
+  document that mentions them with the Edit tool; keep those two folder names out of shell commands.
+- The same gate's form check wants every record a passed hypothesis cites to exist. It now accepts the place
+  `docs/MOVED.tsv` gives; a later move must add its rows there or the two passes of the model build go void.
+- Three hook tests copied real files from the old folders as test material; they read them from the new places now.
+  A later move of `research-tree/rounds/plan.json`, `session-tool/migration/*.md` or `rounds/WIDTHS.md` breaks them again.
+
+## The earlier text of this file
+
 This file was `research-tree/build/REPO-CLEANUP-STATE.md`. Its first two lines named the session and the cap of the
 sort of 19 December for the fan-out gate; that work is finished and the lines are gone (the earlier text of this file:
-`git show archive/before-layout-2026-12-19:research-tree/build/REPO-CLEANUP-STATE.md`).
+`git show ac3e61a0:research-tree/build/REPO-CLEANUP-STATE.md`).
 
 ## Is the folder organisation finished? Yes, with the three things listed under "Left as they were".
 
@@ -53,7 +104,8 @@ are") and `README.md`; each new part folder has a `README.md` that says where it
   edited; only the entry documents, the kit's guides, the record book's guide, glossary and board, the method rules,
   the working-folders list, the Mac build workflow and the launch setting were pointed at the new paths
   (`move/repoint.mjs`).
-- Save point: the local tag `archive/before-layout-2026-12-19` (the tip before the moves; not pushed).
+- Save point: the tip before the moves, `ac3e61a0` (on GitHub; the tag `archive/before-layout-2026-12-19` names it
+  on this PC only).
 
 ## The checks (the owner expected them switched off; most were kept working)
 
