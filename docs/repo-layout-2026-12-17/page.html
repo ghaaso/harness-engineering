@@ -1,9 +1,9 @@
 <title>Repository clean-up and layout</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="claude:search" content="A proposal page for tidying a research repository: how much of it is frozen archive, live work and stale files, the four groups of files proposed for deletion, the proposed folder layout in three bands, and the order of the work. The save point and the first deletion are done; the rest is proposed.">
+<meta name="claude:search" content="The state of a research repository's clean-up: what was deleted as stale, what the remaining listed files turned out to be after they were read (results, their data, code, process papers), the proposed folder layout, and the order of the work. Deleting is finished; the folder moves are still proposed.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: one screen. Left column measures (size, what goes), right column the proposed folders, the order of work across the bottom. */
+/* Layout: one screen. Left column measures (size, what the listed files are), right column the proposed folders, the order of work across the bottom. */
 :root {
   --bg: #f6f7f8; --panel: #ffffff; --ink: #1b2226; --soft: #5c686f; --line: #d9dee2;
   --archive: #8795a1; --live: #2f7d6b; --go: #c9663a; --check: #d9a441; --wait: #a9b2b9;
@@ -22,7 +22,7 @@ body { background: var(--bg); color: var(--ink); font: 15px/1.45 var(--sans); pa
 header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
 h1 { font-size: 24px; font-weight: 600; margin: 0; text-wrap: balance; }
 .state { color: var(--soft); }
-.state b { color: var(--go); font-weight: 600; }
+.state b { color: var(--live); font-weight: 600; }
 .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; }
 @media (max-width: 1000px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; min-width: 0; }
@@ -36,13 +36,13 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: u
 .key i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 7px; vertical-align: -1px; }
 .a { background: var(--archive); } .l { background: var(--live); } .g { background: var(--go); }
 .c { background: repeating-linear-gradient(135deg, var(--check) 0 5px, transparent 5px 8px), var(--panel); outline: 1px solid var(--check); outline-offset: -1px; }
-.rows { display: grid; gap: 11px; }
-.row { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 4px 14px; align-items: center; }
+.rows { display: grid; gap: 10px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 3px 14px; align-items: center; }
 .row .what { font-weight: 500; }
 .row .then { font-size: 13px; color: var(--soft); }
 .row .fig { text-align: right; font-size: 13.5px; white-space: nowrap; }
 .row .track { grid-column: 1 / -1; height: 9px; background: var(--bg); border-radius: 2px; }
-.row .track span { display: block; height: 100%; border-radius: 2px; }
+.row .track span { display: block; height: 100%; border-radius: 2px; min-width: 3px; }
 .note { font-size: 13.5px; color: var(--soft); border-top: 1px solid var(--line); padding-top: 11px; margin-top: 3px; }
 .note b { color: var(--ink); font-weight: 600; }
 .band { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line); }
@@ -71,53 +71,63 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: u
 <div class="wrap">
   <header>
     <h1>Repository clean-up and layout</h1>
-    <span class="state"><b>Steps 0, 1 and 3 are done; step 2 is withdrawn.</b> The rest is a proposal. Sizes as measured before the first step, 17 December 2026.</span>
+    <span class="state"><b>Deleting is finished.</b> After reading, nearly everything else on the lists is results, their data or code. The folder moves are still a proposal. 19 December 2026.</span>
   </header>
 
   <div class="cols">
     <div class="stack">
       <section>
-        <h2>The repository today</h2>
+        <h2>The repository on 17 December, before any step</h2>
         <div class="cap"><span>By size</span><span class="num">722.6 MB</span></div>
-        <div class="bar" role="img" aria-label="Archive 431.9 MB, live work 174.2 MB, proposed to go 116.6 MB">
-          <span class="a" style="width:59.8%"></span><span class="l" style="width:24.1%"></span><span class="g" style="width:16.1%"></span>
+        <div class="bar" role="img" aria-label="Archive 431.9 MB, live work 174.2 MB, listed by the first test 116.6 MB">
+          <span class="a" style="width:59.8%"></span><span class="l" style="width:24.1%"></span><span class="c" style="width:16.1%"></span>
         </div>
         <div class="cap" style="margin-top:12px"><span>By number of files</span><span class="num">26,696 files</span></div>
-        <div class="bar" role="img" aria-label="Archive 9,196 files, live work 8,887 files, proposed to go 8,613 files">
-          <span class="a" style="width:34.4%"></span><span class="l" style="width:33.3%"></span><span class="g" style="width:32.3%"></span>
+        <div class="bar" role="img" aria-label="Archive 9,196 files, live work 8,887 files, listed by the first test 8,613 files">
+          <span class="a" style="width:34.4%"></span><span class="l" style="width:33.3%"></span><span class="c" style="width:32.3%"></span>
         </div>
         <div class="key num">
           <span><i class="a"></i>Frozen archive: 9,196 files, 431.9 MB</span>
           <span><i class="l"></i>Live work: 8,887 files, 174.2 MB</span>
-          <span><i class="g"></i>Proposed to go: 8,613 files, 116.6 MB</span>
+          <span><i class="c"></i>Listed as possibly stale by the first test: 8,613 files, 116.6 MB</span>
         </div>
       </section>
 
       <section>
-        <h2>What is proposed to go</h2>
+        <h2>What the listed files turned out to be</h2>
         <div class="rows num">
           <div class="row">
-            <div><div class="what">Run output that nothing points at</div><div class="then">Pictures and logs of finished runs are deleted. The data files of this group were put back: some are the raw data of experiments.</div></div>
-            <div class="fig">601 files · 47.4 MB deleted</div>
-            <div class="track"><span class="g" style="width:100%"></span></div>
+            <div><div class="what">Stale, and deleted</div><div class="then">Pictures, logs, strays at the root, two old kit designs.</div></div>
+            <div class="fig">610 files · 47.6 MB</div>
+            <div class="track"><span class="g" style="width:9.3%"></span></div>
           </div>
           <div class="row">
-            <div><div class="what">Stored output of the protocol model's runs</div><div class="then">Not cheap to re-make: about 19 hours of computing. Stays until decided with the finished rounds' papers.</div></div>
-            <div class="fig">5,531 files · 23.1 MB</div>
-            <div class="track"><span class="c" style="width:34.2%"></span></div>
+            <div><div class="what">Data of results</div><div class="then">Verdicts, tallies, measurements, model-run output. Kept.</div></div>
+            <div class="fig">6,571 files · 52.4 MB</div>
+            <div class="track"><span class="l" style="width:100%"></span></div>
           </div>
           <div class="row">
-            <div><div class="what">Papers of finished rounds, cited only by records</div><div class="then">Off the working line; still reachable under a tag.</div></div>
-            <div class="fig">1,359 files · 21.5 MB</div>
-            <div class="track"><span class="g" style="width:31.9%"></span></div>
+            <div><div class="what">Reports of results</div><div class="then">Documents that say what a test or measurement found. Kept.</div></div>
+            <div class="fig">369 files · 4.3 MB</div>
+            <div class="track"><span class="l" style="width:5.6%"></span></div>
           </div>
           <div class="row">
-            <div><div class="what">Documents that nothing points at</div><div class="then">Uncertain. Each group is read before it goes.</div></div>
-            <div class="fig">294 files · 4.5 MB</div>
-            <div class="track"><span class="c" style="width:6.7%"></span></div>
+            <div><div class="what">Code</div><div class="then">Of the parts and of the experiments. Kept.</div></div>
+            <div class="fig">438 files · 4.3 MB</div>
+            <div class="track"><span class="l" style="width:6.7%"></span></div>
+          </div>
+          <div class="row">
+            <div><div class="what">Copies, both in use</div><div class="then">Mostly model source that a tester also holds as test material. Kept.</div></div>
+            <div class="fig">149 files · 2.2 MB</div>
+            <div class="track"><span class="l" style="width:2.3%"></span></div>
+          </div>
+          <div class="row">
+            <div><div class="what">Process papers</div><div class="then">Briefs, plans, hand-backs, merge notes. The only group that could still go; some are an experiment's own method.</div></div>
+            <div class="fig">481 files · 5.8 MB</div>
+            <div class="track"><span class="c" style="width:7.3%"></span></div>
           </div>
         </div>
-        <p class="note"><b>Not touched without your word:</b> the frozen archive (60 % of the size; your rule and the commit check protect it) and 7.0 GB of restored archive files on this PC that git does not hold.</p>
+        <p class="note"><b>How this is known:</b> twelve reader sessions sorted the files from each one's name and first lines, then read more of every document first called a process paper. Few files were read in full, and two could not be placed. Good enough to keep on; not a basis for deleting.</p>
       </section>
     </div>
 
@@ -158,20 +168,20 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: u
         <p>Teammate</p>
         <div class="boxes"><div class="box"><b>work</b><span>Hers. Not touched.</span></div></div>
       </div>
-      <p class="note">Each part holds its code, its results and one file of current facts. The root keeps about as many folders (19 today, 18 after) but each has one purpose; its loose files go from 12 to 5. No architecture file and no extra instruction files are added: the root instructions keep the rules and get a ten-line map in place of the lists.</p>
+      <p class="note"><b>Recommended: wait with the moves until the next build round starts from this PC.</b> One folder per part means changing most of the hooks, and it breaks the paths in the account the teammate works from. It pays when sessions work in these folders every day again. Until then the short map in the root instructions says where things are.</p>
     </section>
   </div>
 
   <section>
     <h2>Order of work</h2>
     <div class="steps">
-      <div class="step did"><span class="n">0</span><b>Save point</b><span>Today's state and the unsaved local line are tagged and on GitHub.</span><span class="tag">done</span></div>
+      <div class="step did"><span class="n">0</span><b>Save point</b><span>The state before any deletion and the unsaved local line are tagged and on GitHub.</span><span class="tag">done</span></div>
       <div class="step did"><span class="n">1</span><b>Delete run output</b><span>601 pictures, logs and root strays are gone. 820 data files were put back the next day.</span><span class="tag">done</span></div>
-      <div class="step later"><span class="n">2</span><b>Model output</b><span>Not deleted: it cannot be re-made byte for byte. Decided with step 4.</span><span class="tag">withdrawn</span></div>
-      <div class="step did"><span class="n">3</span><b>Entry documents</b><span>The new readme and root instructions are live: every rule kept, the old lists replaced by a short map.</span><span class="tag">done</span></div>
-      <div class="step yes"><span class="n">4</span><b>Finished rounds' papers</b><span>Off the working line; the uncertain ones listed first.</span><span class="tag">your yes</span></div>
-      <div class="step next"><span class="n">5</span><b>Moves no check depends on</b><span>Kit designs, results and live documents to their parts.</span><span class="tag">then</span></div>
-      <div class="step next"><span class="n">6</span><b>Local lines</b><span>246 deleted, each only once its commits are saved.</span><span class="tag">then</span></div>
+      <div class="step later"><span class="n">2</span><b>Model output</b><span>Kept: it is the record of about 19 hours of computing.</span><span class="tag">withdrawn</span></div>
+      <div class="step did"><span class="n">3</span><b>Entry documents</b><span>New readme and root instructions are live. The two old kit designs are removed.</span><span class="tag">done</span></div>
+      <div class="step did"><span class="n">4</span><b>Sort by reading</b><span>The 2,330 files left on the lists are sorted. Nothing more is clearly stale.</span><span class="tag">done</span></div>
+      <div class="step later"><span class="n">5</span><b>Moves into part folders</b><span>The teammate's account names these paths.</span><span class="tag">with the next build round</span></div>
+      <div class="step next"><span class="n">6</span><b>Local lines</b><span>246 to delete, each only once its commits are saved.</span><span class="tag">open</span></div>
       <div class="step later"><span class="n">7</span><b>Moves that change the checks</b><span>26 hook files name one folder.</span><span class="tag">with the next build round</span></div>
       <div class="step later"><span class="n">8</span><b>Session tool out of docs</b><span>Its own check refuses any commit there today.</span><span class="tag">blocked</span></div>
     </div>
@@ -180,10 +190,10 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: u
   <section>
     <h2>Found on the way</h2>
     <div class="found num">
-      <div><b>135 commits existed on this PC only.</b> The session tool's repair of 7 to 10 December sat on a local line that was never pushed. It is now under a tag on GitHub.</div>
-      <div><b>246 local lines</b> are left from finished rounds; two should exist.</div>
-      <div><b>Every session reads about 36 KB before its first word:</b> the root instructions, the start hook's table and the memory index.</div>
-      <div><b>The checks have the folder names built in.</b> That is why steps 7 and 8 wait, and why the archive and the record book stay where they are.</div>
+      <div><b>The first test for "stale" was too weak.</b> It asked whether anything names a file. Raw experiment data is read through its folder, so nothing names it. That test is now used for pictures and logs only.</div>
+      <div><b>Replay data holds material from other projects:</b> task titles and session ids from their session logs, and by one reader's report copies of clinic report text. Public since November.</div>
+      <div><b>135 commits existed on this PC only.</b> The session tool's repair of 7 to 10 December is now under a tag on GitHub. 246 local lines are still left from finished rounds.</div>
+      <div><b>The data release is public</b> because the repository is: 8 files, about 3.2 GB of the original data and weights.</div>
     </div>
   </section>
 </div>
