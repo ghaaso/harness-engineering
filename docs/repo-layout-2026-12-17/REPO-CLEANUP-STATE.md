@@ -7,9 +7,9 @@ session of this work is running. No step below starts without the owner's word f
 
 - **The two commits of the layout**, on `bilal/build`: `d8deb214` (the moves: 9,669 renames with the same bytes) and
   `ccf84f5f` (the hooks, tools and entry documents pointed at the new folders; the look-up tool; two records).
-  The owner said "Push them" on 19 December and the push was started that evening; it was slow (a pack of under
-  1 MB took many minutes on that connection). Check first: `git status -sb` must show `bilal/build` level with
-  GitHub. If it says "ahead", the push did not finish: tell the owner before pushing again.
+  Both are on GitHub, pushed on 19 December on the owner's word ("Push them"), with the commit that first wrote
+  this section. `git status -sb` shows `bilal/build` level with GitHub, or ahead by the one commit that corrected
+  this paragraph if that push did not go through.
 - **The tip before the moves** is `ac3e61a0`, on GitHub. The tag `archive/before-layout-2026-12-19` names it on this
   PC only (not pushed: he was asked about the two commits, not the tag).
 - **Records:** r58-1021 (his ruling, with his words), r58-0304 (what was done). Earlier: r58-1020, r58-0609, r58-0303,
@@ -46,6 +46,10 @@ session of this work is running. No step below starts without the owner's word f
   document that mentions them with the Edit tool; keep those two folder names out of shell commands.
 - The same gate's form check wants every record a passed hypothesis cites to exist. It now accepts the place
   `docs/MOVED.tsv` gives; a later move must add its rows there or the two passes of the model build go void.
+- **A push after a mass move.** The first push ran nine minutes and failed with "HTTP 408": git's default way of
+  working out what GitHub already holds compares trees path by path, so it took the 9,669 moved files for new ones
+  and tried to upload all of them again (a pack of 45.6 MB). `git -c pack.useSparse=false push origin bilal/build`
+  sent 230 KB and took seven seconds. Use that form for any push that carries moved folders.
 - Three hook tests copied real files from the old folders as test material; they read them from the new places now.
   A later move of `research-tree/rounds/plan.json`, `session-tool/migration/*.md` or `rounds/WIDTHS.md` breaks them again.
 
