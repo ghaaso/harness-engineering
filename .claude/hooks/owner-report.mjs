@@ -1,3 +1,6 @@
+// 2026-12-19, the folder layout: the round in flight is read from rounds/ (state files, briefs/, units/, WIDTHS.md,
+// plan.json); it was research-tree/build/. Where a comment below names the old folder for those, read rounds/; a brief or
+// result it cites is found with: node tools/moved.mjs <old path>.
 // Owner report check (unit T8-REPORT, top session 8, 2026-11-24; ruling r57-0056, brief research-tree/build/briefs/TOP8-REPORT.md).
 // What reaches the owner is written for him: the picture first, plain words, a handful of numbers, no internal labels
 // (CLAUDE.md rule 6; r57-0017; r57-0027; the owner's note "Big picture, not figures" of 2026-11-23; broken by
@@ -26,7 +29,7 @@
 // asked for by name, text drawn on a page by a script from computed values, the docs connector, a helper's return.
 // A hook input it cannot read, or an error of its own, lets the call through and is logged.
 // Every decision is logged to ../logs/owner-report.jsonl.
-import { readFileSync, appendFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, appendFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, isAbsolute, basename, extname } from 'node:path';
 
@@ -61,18 +64,23 @@ function writers() {
 // Unit names, read from the files that name them. A name that is a plain word (GATE, PLAN, OUT, ROUTER) is left out:
 // it is also English; a name with a digit, a dot or a hyphen is a label.
 function unitNames() {
-  const b = resolve(repo, 'research-tree', 'build');
+  // 2026-12-19 (the folder layout): the round in flight is rounds/; a finished round's units are in its part's
+  // results/, its briefs in the part's rounds/briefs/, the replays and the November plan under research-tree/.
+  const b = resolve(repo, 'rounds');
+  const PARTS = ['harness-kit', 'session-tree', 'session-tool', 'file-model', 'research-tree', 'library'];
   const names = new Set();
-  for (const d of ls(resolve(b, 'units'))) if (d.isDirectory()) names.add(d.name);
-  for (const f of ls(resolve(b, 'briefs'))) if (f.isFile() && f.name.endsWith('.md')) names.add(f.name.slice(0, -3));
-  for (const d of ls(resolve(b, 'replays'))) {
+  for (const src of [resolve(b, 'units'), ...PARTS.map((p) => resolve(repo, p, 'results'))])
+    for (const d of ls(src)) if (d.isDirectory()) names.add(d.name);
+  for (const src of [resolve(b, 'briefs'), ...PARTS.map((p) => resolve(repo, p, 'rounds', 'briefs'))])
+    for (const f of ls(src)) if (f.isFile() && f.name.endsWith('.md')) names.add(f.name.slice(0, -3));
+  for (const d of [...ls(resolve(b, 'replays')), ...ls(resolve(repo, 'research-tree', 'results', 'replays'))]) {
     if (!d.isDirectory()) continue;
     names.add(d.name);
     const m = /^replay-(.+)$/.exec(d.name);
     if (m) names.add(m[1]); // L6, L24: how the replays were named to the owner on 2026-11-23 (t7-0608)
   }
   try {
-    const plan = JSON.parse(readFileSync(resolve(b, 'plan.json'), 'utf8'));
+    const plan = JSON.parse(readFileSync([resolve(b, 'plan.json'), resolve(repo, 'research-tree', 'rounds', 'plan.json')].find((p) => existsSync(p)), 'utf8'));
     for (const u of plan.units || []) if (u && typeof u.id === 'string') names.add(u.id);
     for (const x of plan.batches || []) if (x && typeof x.id === 'string') names.add(x.id);
   } catch {}

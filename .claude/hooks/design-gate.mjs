@@ -1,3 +1,6 @@
+// 2026-12-19, the folder layout: the round in flight is read from rounds/ (state files, briefs/, units/, WIDTHS.md,
+// plan.json); it was research-tree/build/. Where a comment below names the old folder for those, read rounds/; a brief or
+// result it cites is found with: node tools/moved.mjs <old path>.
 // Design gate (version 1, 2026-12-01). PreToolUse. The design skills table of the owner (fp1-0003, his word of
 // 2026-11-24, docs/program/monitor/NEXT-ROUND-8.md section 5) and his order of 2026-12-01 "Record and enforce the skills
 // table" (fp1-0002; fp1-0004 for Impeccable). The table is data: design-skills.json beside this file, with its source.
@@ -153,7 +156,7 @@ const START_TOOLS = new Set(['Agent', 'Task', 'mcp__ccd_session__start_session']
 // ---- the session's state file (fanout-gate.mjs's rule) ------------------------------------------------------------
 export function stateFile(sess8) {
   if (!/^[0-9a-z-]{4,}$/i.test(sess8)) return null;
-  const dir = resolve(ROOT, 'research-tree', 'build');
+  const dir = resolve(ROOT, 'rounds');
   let names = []; try { names = readdirSync(dir).filter((n) => n.endsWith('.md')); } catch { return null; }
   const re = new RegExp(String.raw`\bsession\s+` + esc(sess8) + String.raw`\b`, 'i');
   const hits = names.map((n) => join(dir, n)).filter((p) => re.test(read(p)));
@@ -168,7 +171,7 @@ function briefTexts(prompt) {
   for (const m of String(prompt || '').matchAll(/[A-Za-z0-9_.:\/\\-]+\.md\b/g)) {
     const p = m[0];
     if (!/(^|[\\/])briefs?[\\/]/i.test(p) && !/brief[^\\/]*\.md$/i.test(p)) continue;
-    const cands = isAbsolute(p) || /^[A-Za-z]:/.test(p) ? [p] : [resolve(ROOT, p), resolve(ROOT, 'research-tree', 'build', p)];
+    const cands = isAbsolute(p) || /^[A-Za-z]:/.test(p) ? [p] : [resolve(ROOT, p), resolve(ROOT, 'rounds', p)];
     for (const c of cands) { let ok = false; try { ok = statSync(c).isFile(); } catch {} if (ok) { out.push(read(c)); break; } }
   }
   return out;

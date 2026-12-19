@@ -1,3 +1,6 @@
+// 2026-12-19, the folder layout: the round in flight is read from rounds/ (state files, briefs/, units/, WIDTHS.md,
+// plan.json); it was research-tree/build/. Where a comment below names the old folder for those, read rounds/; a brief or
+// result it cites is found with: node tools/moved.mjs <old path>.
 // Plan gate (version 2, 2026-11-19, unit FIX-GATE; version 1 by unit GATE). Holds the build root to
 // research-tree/build/plan.json, which is research-tree/ORCHESTRATION.md sections 2, 3, 6, 9 and BUILD-PLAN.md
 // section 2 as data. The mechanism is admission control with precedence and a counting semaphore (a workflow engine
@@ -30,8 +33,8 @@ import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
-const PLAN = resolve(root, 'research-tree', 'build', 'plan.json');
-const STATE = resolve(root, 'research-tree', 'build', 'STATE.md');
+const PLAN = resolve(root, 'rounds', 'plan.json');
+const STATE = resolve(root, 'rounds', 'STATE.md');
 const LOGDIR = resolve(root, '.claude', 'logs');
 const LOG = resolve(LOGDIR, 'plan-gate.jsonl');
 const LOCK = resolve(LOGDIR, 'plan-gate.lock');
@@ -119,7 +122,7 @@ try { plan = readPlan(); } catch (e) {
   const ids = idsFromText();
   const named = parts.find((p) => (ids ? ids.has(p) : ID_FORMS.test(p)));
   if (named) {
-    refuse({ unit: named }, `plan gate: research-tree/build/plan.json exists but cannot be read (${short(e)}), so the start of planned unit ${named} waits until it is fixed; helpers naming no planned unit pass.`);
+    refuse({ unit: named }, `plan gate: rounds/plan.json exists but cannot be read (${short(e)}), so the start of planned unit ${named} waits until it is fixed; helpers naming no planned unit pass.`);
   }
   process.exit(0);
 }
@@ -191,7 +194,7 @@ function sendGate() {
       const runs = running(Date.now());
       if (!runs.some((r) => r.agent === to)) {
         if (readErr) {
-          text = `plan gate: SendMessage to ${who} would resume it, and research-tree/build/plan.json exists but cannot be read (${short(readErr)}); it waits until that is fixed.`;
+          text = `plan gate: SendMessage to ${who} would resume it, and rounds/plan.json exists but cannot be read (${short(readErr)}); it waits until that is fixed.`;
         } else {
           index();
           row = (byId.get(owner.unit) || []).find((u) => u.role === owner.role);
@@ -472,7 +475,7 @@ function slotText(sl, resume) {
     const age = Math.max(0, Math.round((Date.now() - r.since) / 60000));
     return `a helper for ${what} is still running (${runRef(r)}, ${r.again ? 'running again since' : 'allowed'} ${age} min ago); one per unit and role, and ${resume ? 'this one resumes' : 'a successor starts'} once it has ended (its finish notice). If it died without ending (an app restart): node .claude/hooks/plan-gate.mjs --end ${r.agent || r.tu} "<why>".`;
   }
-  return `batch ${sl.b.id} already runs ${sl.busy.length} of its width ${sl.w.n} (${sl.busy.map((r) => r.unit).join(', ')}; ${sl.w.note}); ${resume ? 'it resumes' : row.id + ' starts'} when one of them returns. A width changes only by a line "width ${sl.b.id} <n>: <measurement>" in research-tree/build/STATE.md.`;
+  return `batch ${sl.b.id} already runs ${sl.busy.length} of its width ${sl.w.n} (${sl.busy.map((r) => r.unit).join(', ')}; ${sl.w.note}); ${resume ? 'it resumes' : row.id + ' starts'} when one of them returns. A width changes only by a line "width ${sl.b.id} <n>: <measurement>" in rounds/STATE.md.`;
 }
 
 function lock() {

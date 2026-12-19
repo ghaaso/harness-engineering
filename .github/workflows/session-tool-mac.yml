@@ -20,12 +20,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Rust targets for both kinds of Mac
         # run inside the workspace, so the targets go to the toolchain its rust-toolchain.toml names
-        working-directory: docs/program/monitor/round9/rust
+        working-directory: session-tool/rust
         run: rustup show && rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Tauri command line
         run: npm install --global @tauri-apps/cli@^2
       - name: Build the program and its disk image
-        working-directory: docs/program/monitor/round9/rust/app/src-tauri
+        working-directory: session-tool/rust/app/src-tauri
         run: >
           tauri build --target universal-apple-darwin --bundles dmg
           --config '{"bundle":{"icon":["icons/icon.icns","icons/32x32.png","icons/128x128.png"]}}'

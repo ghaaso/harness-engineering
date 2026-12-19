@@ -138,7 +138,7 @@ it was ported from against the program, from the clean-clone check of 2026-11-25
 read files outside the kit), fan-out gate 48 of 48, kit-start 10 of 10, tier hook 30 of 31 with 1 skipped (a missing
 JavaScript module, which a program cannot have; its 11 cases of kit mode and the effort check run against the program
 only). The differences the builders found are listed in their reports
-(`docs/program/harness-kit-2026-11-25/in/rust-*-report.md`); one is a fix: the Rust tier hook refuses the kind
+(`harness-kit/results/harness-kit-2026-11-25/in/rust-*-report.md`); one is a fix: the Rust tier hook refuses the kind
 `constructor`, which the JavaScript hook let through unchecked.
 
 The test files and the clean-clone check are tools for whoever changes the kit and need Node; nothing you run needs it.
@@ -236,7 +236,7 @@ In the kit and switched on, never proven. What tells you whether each works:
 |---|---|
 | how many run at once, computed | the width function of `parallel/DECISION-RULE-v2.md` (memory, processor, the check, each token window), as `parallel/research/BUILD-IN.md` sets out; `kit-count-gate` holds only the fixed 20 and declared widths |
 | pacing a token window | re-planning against a usage reading (`parallel/research/a1-report.md`) |
-| a model and effort per step | the router (`research-tree/build/ROUTER.md` on `bilal/build`): computed range 13-49 M of 986 M tokens |
+| a model and effort per step | the router (`research-tree/rounds/ROUTER.md` on `bilal/build`): computed range 13-49 M of 986 M tokens |
 | several writers inside one file | version-checked writes or claims below the file (`parallel/research/w1-report.md`) |
 | the testing policy | a skip of unchanged passes keyed by file hash in `kit-check` (designed: 5 suite runs instead of 17) |
 | a helper kept to its files | a hook mapping a helper to its unit and a files list per unit |
@@ -295,7 +295,7 @@ most likely to need a change there:
 | Parallel work | `harness-kit/parallel/`: `kit.example.json`, `SPEEDUPS.md`, `DECISION-RULE-v2.md`, `research/` |
 | Measured costs | `harness-kit/basis.json` (`basis.build.mjs` rebuilds it) |
 | Helper types | `.claude/agents/lean-*.md` (the `fixflow-*` files are archived) |
-| How this kit was built | `docs/program/harness-kit-2026-11-25/` (the owner's words, the contract, each builder's report) |
+| How this kit was built | `harness-kit/results/harness-kit-2026-11-25/` (the owner's words, the contract, each builder's report) |
 | The record book | `library/` on `bilal/build`: `library/INDEX.md`; a record with `bash library/lookup.sh -f <id>` |
 | Who has what | `OWNERS.json`; "Branches and owners" in the root `CLAUDE.md` on `bilal/build` |
 

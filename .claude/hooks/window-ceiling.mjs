@@ -1,3 +1,6 @@
+// 2026-12-19, the folder layout: the round in flight is read from rounds/ (state files, briefs/, units/, WIDTHS.md,
+// plan.json); it was research-tree/build/. Where a comment below names the old folder for those, read rounds/; a brief or
+// result it cites is found with: node tools/moved.mjs <old path>.
 // Window ceiling (version 1, 2026-11-24, unit T8-CEIL; rulings r57-0008 and r57-0056).
 // A session does not run on past its context ceiling: at the line it writes its hand-over and a fresh session goes on.
 //
@@ -95,7 +98,7 @@ const K = 10;               // ORCHESTRATION.md section 5: 10 calls to reach a q
 const COMPACT_AT = 0.92;    // ORCHESTRATION.md section 5: the app compacts at 92 % of autoCompactWindow (368 K of 400 K)
 const WINDOW_BY_FAMILY = { fable: 1_000_000, sonnet: 1_000_000 }; // ORCHESTRATION.md section 5: "near the 1M window"
 const G_REC = 3_800;        // ORCHESTRATION.md section 5: the builders' Q3 growth, 3.8 K a call (t8-0106: between the median and Q3 of all Opus helpers here)
-const BUILD = process.env.WINDOW_CEILING_BUILD || resolve(root, 'research-tree', 'build'); // where state files name a coordinator
+const BUILD = process.env.WINDOW_CEILING_BUILD || resolve(root, 'rounds'); // where state files name a coordinator
 // A Fable transcript: only the compaction cap holds it (version 3; version 2, r57-0098, had a fixed 500 K line).
 const FABLE_ID = 'r58-0001';
 export const isFable = (model) => String(model || '').toLowerCase().startsWith('claude-fable');
@@ -271,9 +274,9 @@ function handoverPath(p, j) {
   if (/\/appdata\/local\/claude-data\/[^/]+\/side-session-notes\/./.test(x)) return true;
   if (!x.startsWith(r)) return false;
   const rel = x.slice(r.length);
-  return /^research-tree\/build\/[a-z0-9-]*state\.md$/.test(rel)
-    || /^research-tree\/build\/briefs\/[^/]+\.md$/.test(rel)
-    || /^research-tree\/build\/units\/.+/.test(rel);
+  return /^rounds\/[a-z0-9-]*state\.md$/.test(rel)
+    || /^rounds\/briefs\/[^/]+\.md$/.test(rel)
+    || /^rounds\/units\/.+/.test(rel);
 }
 const SEG_OK = [
   /^cd(\s+.*)?$/,
@@ -423,7 +426,7 @@ try {
   if (l.ctx >= l.hard) {
     const ok = handoverCall(j);
     if (ok) { log({ ...base, decision: 'allow', why: ok }); process.exit(0); }
-    const what = rec.agent ? 'result under research-tree/build/units/, then return' : kind === 'coordinator' ? 'STATE or TOP-STATE file, a brief, the journal, git commit' : 'a STATE file or a result under research-tree/build/units/, the journal, git commit';
+    const what = rec.agent ? 'result under rounds/units/, then return' : kind === 'coordinator' ? 'STATE or TOP-STATE file, a brief, the journal, git commit' : 'a STATE file or a result under rounds/units/, the journal, git commit';
     const why = `window ceiling (${ids}): context ${kfmt(l.ctx)} is past this ${rec.agent ? 'helper' : kind === 'coordinator' ? 'coordinator' : 'session'}'s line of ${kfmt(l.hard)}${fnote}${sc ? ' (test scale ' + sc + ')' : ''}; only the ${who} passes now: write it (${what}), then ${rec.agent ? 'return LIMIT' : 'say a fresh session is needed and stop'}.`;
     log({ ...base, decision: 'deny' });
     process.stderr.write(why + '\n');

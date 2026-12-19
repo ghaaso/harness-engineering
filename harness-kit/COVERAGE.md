@@ -1,7 +1,7 @@
 # Coverage: every item of the method, and what holds it on a second person's machine
 
 Final, after the build of 2026-11-25. One row for every item of four sources: `harness-kit/parallel/SPEEDUPS.md` (S),
-`research-tree/build/ENFORCEMENT-TABLE.md` on `bilal/build` (E), `harness-kit/parallel/DECISION-RULE-v2.md` (D) and
+`docs/ENFORCEMENT-TABLE.md` on `bilal/build` (E), `harness-kit/parallel/DECISION-RULE-v2.md` (D) and
 `harness-kit/ORCHESTRATION.md` (O). "By what" names what holds the row after `harness-kit/setup.sh --apply` (`harness-kit\setup.cmd --apply` on Windows): a hook
 by its program's name (`kit-tier-hook`, `kit-window-ceiling`, `kit-creep-gate`, `kit-count-gate`, `kit-fanout-gate`),
 a rule by its number in `harness-kit/RULES.md` (which `kit-start` puts into every session), a command by its program
@@ -41,14 +41,14 @@ design 50, result 53. Counted by script on 2026-11-26.
 | S10 | Where tokens go: 97 % are re-reads of a window already there; answer is small windows, fresh helpers, hand-over | Finding the sink: the re-read window | result | `docs/program/TOKEN-BOTTLENECK-2026-11.md` | n/a |
 | S11 | Hand-over through files: one session one purpose, at its ceiling the work passes to a fresh session; measured hand-over at 247-273 K, roots 17 % of tokens | Hand-over through files, three roots in turn | hook | `kit-window-ceiling` (past its line a session may only write its hand-over under `.harness/`) | in |
 | S12 | Models by kind of job: Haiku locates, Sonnet reads and builds ordinary code, Opus builds invariants and orchestrates; hook cannot see a wrong kind; saving in tokens not measured | Models by kind of job | hook | `kit-tier-hook` with `.claude/hooks/tier-routes.json` | in |
-| S13 | Router: a model and effort per operation inside a session; designed only, computed range 13-49 M of 986 M tokens | Router design: a model per operation inside a session | design | building takes: the router of `research-tree/build/ROUTER.md` version 2 (lower a step's effort, then move it to a cheaper helper or script) | n/a |
+| S13 | Router: a model and effort per operation inside a session; designed only, computed range 13-49 M of 986 M tokens | Router design: a model per operation inside a session | design | building takes: the router of `research-tree/rounds/ROUTER.md` version 2 (lower a step's effort, then move it to a cheaper helper or script) | n/a |
 | S14 | FixFlow skills and agents switched off: about 8,000 tokens fewer per call (computed from characters) | FixFlow skills switched off | command | `harness-kit/setup.sh --apply` (`kit-setup`) switches them off (only when the project is the clone) | in |
 | S15 | Testing policy: builders run only their own tests, full suite only before a dependent unit and at the end, a pass on unchanged files never rerun; designed, saving shrinks with a 120 s suite | The testing policy | design | building takes: the rule written in `RULES.md` and a hash-keyed skip of unchanged passes in `kit-check` | n/a |
 | S16 | Count tokens per unit and per meter point, once per message id; about 62 M a point, builder unit 32.3 M median | Counting tokens per unit and per meter point | command | `kit-tokens` (crate `harness-kit/rust/crates/kit-tokens`) | in |
 | S17 | Blind reviews in a fresh context, with mutations to prove tests catch faults: 10 breaking faults caught before merge | Blind reviews in a fresh context | loaded | `RULES.md` K16 (`kit-creep-gate` only limits reviews, it does not start them) | in |
 | S18 | Model check of the tree: one fault found and fixed; about this owner's research tree | The model check of the tree | owner's own | tree and its model belong to this owner's research track | n/a |
 | S19 | Every landing runs the unit's tests and is undone on failure: 25 landings, 20 landed, 3 undone, 2 conflicts | Every landing through the tests | trial | `kit-unit land`: a failing check undoes the merge; she sees it in `.harness/landings.jsonl` (exit, undone, failing) | in; run only in its tests (`harness-kit/parallel/parallel.test.mjs`) |
-| S20 | Faults audit: at least 56 faults sorted by cause; a direction, not a gain | The faults audit | result | `research-tree/build/FAULTS.md` | n/a |
+| S20 | Faults audit: at least 56 faults sorted by cause; a direction, not a gain | The faults audit | result | `research-tree/rounds/FAULTS.md` | n/a |
 | S21 | Library of records and recall tests: 4,131 records, recall tests 8, 5, 4 sure answers | The library of records and its recall tests | owner's own | the record book (`library/`) is this owner's | n/a |
 | S22 | Read the paper itself, not a fetch summary: curl with `--ssl-no-revoke`, check `%PDF-`, `pdftotext`; 43 corrections to the first pass | Figures quoted from the paper | loaded | `RULES.md` K20 | in |
 | S23 | Tier hook: refuses a helper without a kind of job, without an explicit model, or on a model its kind does not allow; 17 self-tests, 6 of 6 live steps; cannot see a wrong kind or effort | Tier hook | hook | `kit-tier-hook` (the effort named on a helper's start is checked on trial: rows O72, O74) | in |
@@ -68,7 +68,7 @@ design 50, result 53. Counted by script on 2026-11-26.
 | S37 | Only designed: the router, the chosen research plan, the unattended run, the testing policy, the decision rule's numbers; helpers started in the background probed once, no gain | What did not improve: only designed | design | building takes: each of the five designs built and run once (see S13, S15, S25, S26, S31) | n/a |
 | S38 | One test is flaky under full load (`stop.test` FX-CLOSE) | What did not improve: one test is flaky | result | `harness-kit/parallel/SPEEDUPS.md` | n/a |
 
-# Source: `research-tree/build/ENFORCEMENT-TABLE.md` (115 rows)
+# Source: `docs/ENFORCEMENT-TABLE.md` (115 rows)
 
 | # | item | where | mark | by what | today |
 |---|---|---|---|---|---|
@@ -81,7 +81,7 @@ design 50, result 53. Counted by script on 2026-11-26.
 | E7 | R5b: read usage before any fan-out and between waves | R5b; written today, `fanout-gate` in the kit | hook | `kit-fanout-gate` meter rule, where the session has the app's usage tool; off with `--no-usage-tool`, then `RULES.md` K4 by hand | in |
 | E8 | R5c: agree a cap and stop at it | R5c; written today, `fanout-gate` in the kit | hook | `kit-fanout-gate` job cap | in |
 | E9 | R5d: the coordinator only coordinates, small window, hand over | R5d; `window-ceiling` | hook | `kit-window-ceiling` | in |
-| E10 | R5e: a planned multi-session build follows its orchestration document | R5e; `plan-gate` | owner's own | `plan-gate` holds only the build of `research-tree/build/plan.json`; not a kit part | n/a |
+| E10 | R5e: a planned multi-session build follows its orchestration document | R5e; `plan-gate` | owner's own | `plan-gate` holds only the build of `research-tree/rounds/plan.json`; not a kit part | n/a |
 | E11 | R6: for the owner, plain words, answer first, short, a page | R6; `owner-report` | owner's own | about this owner's pages; `owner-report` is not a kit part | n/a |
 | E12 | R7a: no design questions to the owner (r57-0001) | R7a; `record-guard` on AskUserQuestion | owner's own | held only by `record-guard`, not a kit part | n/a |
 | E13 | R7b: open the record from the files before deciding (r57-0009) | R7b; `library-start` | owner's own | the record book is his; `library-start` is not a kit part | n/a |

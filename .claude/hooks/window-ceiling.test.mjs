@@ -116,16 +116,16 @@ r = run(pre(tpOver, 'Agent', { description: 'build: x', prompt: 'y', model: 'opu
 ok(r.code === 2 && /window ceiling/.test(r.err) && /line of 292 K/.test(r.err) && r.err.trim().split('\n').length === 1, 'above the line: a new helper is refused in one line', r.err);
 
 const allowed = [
-  ['Write', { file_path: 'research-tree/build/TOP-STATE.md', content: 'x' }],
-  ['Write', { file_path: ROOT.replace(/\//g, '\\') + '\\research-tree\\build\\STATE.md', content: 'x' }],
-  ['Edit', { file_path: ROOT + '/research-tree/build/TOP8-STATE.md', old_string: 'a', new_string: 'b' }],
-  ['Write', { file_path: ROOT + '/research-tree/build/briefs/TOP9.md', content: 'x' }],
-  ['Write', { file_path: ROOT + '/research-tree/build/units/T8-CEIL/result.md', content: 'x' }],
+  ['Write', { file_path: 'rounds/TOP-STATE.md', content: 'x' }],
+  ['Write', { file_path: ROOT.replace(/\//g, '\\') + '\\rounds\\STATE.md', content: 'x' }],
+  ['Edit', { file_path: ROOT + '/rounds/TOP8-STATE.md', old_string: 'a', new_string: 'b' }],
+  ['Write', { file_path: ROOT + '/rounds/briefs/TOP9.md', content: 'x' }],
+  ['Write', { file_path: ROOT + '/rounds/units/T8-CEIL/result.md', content: 'x' }],
   ['Write', { file_path: 'C:\\Users\\User\\AppData\\Local\\Claude-Data\\claude_x\\side-session-notes\\local_y\\note.md', content: 'x' }],
   ['Write', { file_path: join(T, 'scratch', 'msg.txt'), content: 'x' }],
-  ['Read', { file_path: ROOT + '/research-tree/build/TOP-STATE.md' }],
+  ['Read', { file_path: ROOT + '/rounds/TOP-STATE.md' }],
   ['Bash', { command: 'git status' }],
-  ['Bash', { command: `cd ${ROOT} && git add research-tree/build/TOP-STATE.md && git commit -F msg.txt` }],
+  ['Bash', { command: `cd ${ROOT} && git add rounds/TOP-STATE.md && git commit -F msg.txt` }],
   ['Bash', { command: "git -c core.longpaths=true commit -F - <<'EOF'\nTop session 8: hand-over; it's done > here\n\nCo-Authored-By: x\nEOF" }],
   ['Bash', { command: 'node tools/journal.mjs add --dry-run 2>&1' }],
   ['Bash', { command: 'git log --oneline -3 | head -3' }],
@@ -156,15 +156,15 @@ const refused = [
   ['mcp__ccd_session__mark_chapter', { title: 'x' }],
   ['Read', { file_path: ROOT + '/library/INDEX.md' }],
   ['Write', { file_path: ROOT + '/.claude/hooks/x.mjs', content: 'x' }],
-  ['Write', { file_path: ROOT + '/research-tree/build/NEXT-STEP.md', content: 'x' }],
-  ['Write', { file_path: ROOT + '/research-tree/build/briefs/sub/x.md', content: 'x' }],
+  ['Write', { file_path: ROOT + '/rounds/NEXT-STEP.md', content: 'x' }],
+  ['Write', { file_path: ROOT + '/rounds/briefs/sub/x.md', content: 'x' }],
   ['Edit', { file_path: ROOT + '/library/journal/2026-11-24/r57.jsonl', old_string: 'a', new_string: 'b' }],
   ['Bash', { command: 'npm test' }],
   ['Bash', { command: 'git status; rm -rf x' }],
   ['Bash', { command: 'git commit -m "$(cat x)"' }],
   ['Bash', { command: 'git commit -m `cat x`' }],
-  ['Bash', { command: 'cat foo > research-tree/build/STATE.md' }],
-  ['Bash', { command: "cat <<'EOF' > research-tree/build/STATE.md\nx\nEOF" }],
+  ['Bash', { command: 'cat foo > rounds/STATE.md' }],
+  ['Bash', { command: "cat <<'EOF' > rounds/STATE.md\nx\nEOF" }],
   ['Bash', { command: 'node -e "1"' }],
   ['Bash', { command: 'node .claude/hooks/window-ceiling.mjs --test x 0.9 600' }],
   ['Bash', { command: 'git push' }],
@@ -189,7 +189,7 @@ s = show(own, true);
 ok(near(s.hard, 330000, 50) && near(s.warn, 292000, 50), 'helper: checkpoint 330 K at 3.8 K a call (section 5)', `${s.hardK} ${s.warnK}`);
 r = run(pre(parentSmall, 'Agent', { description: 'x', prompt: 'y', model: 'haiku' }, { agent_id: AG, agent_type: 'general-purpose' }));
 ok(r.code === 2 && /helper's line of 330 K/.test(r.err), 'helper above its own line, parent below: refused', r.err);
-r = run(pre(parentSmall, 'Write', { file_path: ROOT + '/research-tree/build/units/X/result.md', content: 'x' }, { agent_id: AG }));
+r = run(pre(parentSmall, 'Write', { file_path: ROOT + '/rounds/units/X/result.md', content: 'x' }, { agent_id: AG }));
 ok(r.code === 0, 'helper above its line may write its result', r.err);
 r = run(pre(parentSmall, 'SubagentHandback', { message: 'LIMIT' }, { agent_id: AG }));
 ok(r.code === 0, 'helper above its line may hand back', r.err);
@@ -257,7 +257,7 @@ ok(cli(['--test', SESS, '1.5', '5']).status === 1, '--test refuses a scale that 
 ok(cli(['--test-off']).status === 0 && !existsSync(testFile), '--test-off removes it');
 
 // ---- T8-FIX, B1: one early large result does not put the line below the context ----
-// research-tree/build/refute/TOP8.md B1: a helper at 30 K then 75 K got the line -82 K and was told to return LIMIT.
+// rounds/refute/TOP8.md B1: a helper at 30 K then 75 K got the line -82 K and was told to return LIMIT.
 const AGB = 'b1b1b1b1b1b1b1b1b';
 const ownB1 = join(PROJ, SESS, 'subagents', `agent-${AGB}.jsonl`);
 transcript(ownB1, [30000, 75000], { side: true });
@@ -326,7 +326,7 @@ transcript(tpF906, main(320), { model: FABLE }); // 906 K, past the cap
 r = run(pre(tpF906, 'Bash', { command: 'npm test' }));
 ok(r.code === 2 && new RegExp(`coordinator's line of 897 K \\(Fable: the compaction cap only, ${FID}\\)`).test(r.err) && new RegExp(`\\(r57-0008, r57-0056, ${FID}\\)`).test(r.err) && r.err.trim().split('\n').length === 1, 'v3: past the compaction cap an ordinary call is refused in one line naming the cap and the ruling', r.err);
 ok(lastLog().form === 'fable' && lastLog().decision === 'deny' && near(lastLog().line, 897000, 1), 'v3: the refusal is logged with form "fable"', JSON.stringify(lastLog()));
-for (const [tool, input] of [['Write', { file_path: ROOT + '/research-tree/build/TOP-STATE.md', content: 'x' }], ['Bash', { command: 'git status' }], ['mcp__ccd_session__start_session', { title: 'x' }]]) {
+for (const [tool, input] of [['Write', { file_path: ROOT + '/rounds/TOP-STATE.md', content: 'x' }], ['Bash', { command: 'git status' }], ['mcp__ccd_session__start_session', { title: 'x' }]]) {
   r = run(pre(tpF906, tool, input));
   ok(r.code === 0, `v3: past the compaction cap a hand-over call passes: ${tool}`, r.err);
 }
@@ -411,7 +411,7 @@ if (!RUST) {
   transcript(tpDes, big(20), { model: FABLE }); // 770 K
   r = run(desPre(tpDes, 'Bash', { command: 'npm test' }));
   ok(r.code === 2 && new RegExp(`line of 750 K \\(Fable: this session's own line, at least 750 K, ${OID}\\)`).test(r.err) && new RegExp(`\\(r57-0008, r57-0056, r58-0001, ${OID}\\)`).test(r.err) && r.err.trim().split('\n').length === 1, 'v4: the designer past 750 K: an ordinary call is refused in one line naming its line and the ruling', r.err);
-  r = run(desPre(tpDes, 'Write', { file_path: ROOT + '/research-tree/build/CONTEXT-TREE-ROUND2-STATE.md', content: 'x' }));
+  r = run(desPre(tpDes, 'Write', { file_path: ROOT + '/rounds/CONTEXT-TREE-ROUND2-STATE.md', content: 'x' }));
   ok(r.code === 0, 'v4: the designer past 750 K: its hand-over passes', r.err);
   const tpDesSmall = join(PROJ, 'small', `${DES}.jsonl`);
   transcript(tpDesSmall, main(260), { model: FABLE }); // 768 K at 2.3 K a call: the cap line 897 K is the higher
@@ -467,7 +467,7 @@ if (RUST) {
   for (const [tool, input] of [
     ['Write', { file_path: join(KP, 'src', 'app.py'), content: 'x' }],
     ['Write', { file_path: join(KP, '.harness', 'WIDTHS.md'), content: 'x' }],
-    ['Write', { file_path: ROOT + '/research-tree/build/TOP-STATE.md', content: 'x' }],
+    ['Write', { file_path: ROOT + '/rounds/TOP-STATE.md', content: 'x' }],
   ]) {
     k = kit(kpre(tpOver, tool, input));
     ok(k.code === 2, `kit: past the line refused: ${tool} ${JSON.stringify(input).slice(0, 70)}`, `${k.code} ${k.err}`);

@@ -4,7 +4,7 @@
 // unit folders, brief names, replay folders, plan.json, journal file names), feeds it hook input shaped as the app sent
 // it in this repository (keys of research-tree/probes/hook-probe/hook-log.jsonl, 2026-11-18) and checks its exit code
 // (0 allow, 2 refuse), its reason and its note. The boxes marked "2026-11-23" are top session 7's own closing boxes
-// (transcript ad4e59df) and its page research-tree/build/page/top7-page.html: with no hook (the code before this
+// (transcript ad4e59df) and its page rounds/page/top7-page.html: with no hook (the code before this
 // unit) all of them reached the owner; the labelled ones must now be refused. Nothing in the repository is written.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,13 +30,18 @@ function fixture() {
   for (const d of ls(repo)) if (d.name !== '.git' && d.name !== '.claude') {
     if (d.isDirectory()) mkdirSync(join(dir, d.name), { recursive: true }); else writeFileSync(join(dir, d.name), '');
   }
-  const b = (...p) => join(dir, 'research-tree', 'build', ...p);
-  const rb = (...p) => resolve(repo, 'research-tree', 'build', ...p);
-  for (const d of ls(rb('units'))) if (d.isDirectory()) mkdirSync(b('units', d.name), { recursive: true });
+  const b = (...p) => join(dir, 'rounds', ...p);
+  // 2026-12-19: the real names are read from where the layout put the finished rounds (each part's results/ and
+  // rounds/briefs/, the research tree's replays and plan) and from rounds/ itself; in the fixture they all go to rounds/.
+  const PARTS = ['harness-kit', 'session-tree', 'session-tool', 'file-model', 'research-tree', 'library'];
+  mkdirSync(b('units'), { recursive: true });
+  for (const src of [resolve(repo, 'rounds', 'units'), ...PARTS.map((p) => resolve(repo, p, 'results'))])
+    for (const d of ls(src)) if (d.isDirectory()) mkdirSync(b('units', d.name), { recursive: true });
   mkdirSync(b('briefs'), { recursive: true });
-  for (const f of ls(rb('briefs'))) if (f.isFile()) writeFileSync(b('briefs', f.name), '');
-  for (const d of ls(rb('replays'))) if (d.isDirectory()) mkdirSync(b('replays', d.name), { recursive: true });
-  copyFileSync(rb('plan.json'), b('plan.json'));
+  for (const src of [resolve(repo, 'rounds', 'briefs'), ...PARTS.map((p) => resolve(repo, p, 'rounds', 'briefs'))])
+    for (const f of ls(src)) if (f.isFile()) writeFileSync(b('briefs', f.name), '');
+  for (const d of ls(resolve(repo, 'research-tree', 'results', 'replays'))) if (d.isDirectory()) mkdirSync(b('replays', d.name), { recursive: true });
+  copyFileSync(resolve(repo, 'research-tree', 'rounds', 'plan.json'), b('plan.json'));
   for (const d of ls(resolve(repo, 'library', 'journal'))) if (d.isDirectory()) {
     mkdirSync(join(dir, 'library', 'journal', d.name), { recursive: true });
     for (const f of ls(resolve(repo, 'library', 'journal', d.name))) writeFileSync(join(dir, 'library', 'journal', d.name, f.name), '');
@@ -101,15 +106,15 @@ test('"in no paper" is refused; "not in the papers read" passes', () => {
 test('repository paths are refused: relative, absolute, Git Bash form, alias form, bare record file', () => {
   // F is the fixture: the hook copied there takes it as the repository
   const gitBash = '/' + F[0].toLowerCase() + F.slice(2).replace(/\\/g, '/');
-  for (const recap of ['The state is in research-tree/build/TOP-STATE.md.', `It is at ${F}\\library\\INDEX.md now.`,
-    `It is at ${gitBash}/tools/check-commit.mjs.`, 'Read H/research-tree/build/replays/JUDGE-REPLAYS.md first.',
+  for (const recap of ['The state is in rounds/TOP-STATE.md.', `It is at ${F}\\library\\INDEX.md now.`,
+    `It is at ${gitBash}/tools/check-commit.mjs.`, 'Read H/rounds/replays/JUDGE-REPLAYS.md first.',
     'The rule is in CLAUDE.md.']) {
     const r = run(box({ recap })); assert.equal(r.code, 2, recap); assert.match(r.err, /file paths/);
   }
 });
 test('a file he opens himself may be named; paths outside the repository, URLs and common words pass', () => {
   for (const recap of ['The diagram is docs/program/pipeline-diagram/harness-pipeline.drawio; open it in draw.io.',
-    'The picture is `research-tree/build/tree/research-run-tree.png`.',
+    'The picture is `rounds/tree/research-run-tree.png`.',
     'The PDF is at C:/Users/User/AppData/Local/Temp/x/compile.pdf.', 'The page is https://claude.ai/artifact/4xJK7qBdthigouzz5BAW2S and the code https://github.com/a/harness-engineering/blob/main/library/INDEX.md.',
     'It runs on Node.js with UTF-8 files, like GPT-4 and COVID-19 studies did on 2026-11-24 at 14:52.']) {
     const r = run(box({ recap })); assert.equal(r.code, 0, recap + ' ' + r.err);
@@ -118,15 +123,15 @@ test('a file he opens himself may be named; paths outside the repository, URLs a
 
 // ---- pages ----
 test('2026-11-23 results page is refused for ids, unit names and paths (the old code published it)', () => {
-  const r = run(page({ file_path: resolve(repo, 'research-tree', 'build', 'page', 'top7-page.html'), icon: 'chart', description: 'Results of the seven replays and of the reading of the 14 research keys, 2026-11-23.', label: 'Top session 7 results' }));
+  const r = run(page({ file_path: resolve(repo, 'research-tree', 'results', 'page', 'top7-page.html'), icon: 'chart', description: 'Results of the seven replays and of the reading of the 14 research keys, 2026-11-23.', label: 'Top session 7 results' }));
   assert.equal(r.code, 2); assert.match(r.err, /^Page refused/); assert.match(r.err, /record ids \(/); assert.match(r.err, /unit names \(/); assert.match(r.err, /file paths \(/);
 });
 const CLEAN = `<!doctype html><html><head><title>Hook results</title><style>.a::before{content:"r57-0001"}</style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
 <script>const total = 3; const s = \`\${total} checks\`; document.title = s.replace(/x/, '$1');</script></head>
 <body><h1>What the checks do</h1><p>Three checks now stop reports full of labels. Built with Node.js.</p>
-<a href="research-tree/build/units/T8-REPORT/result.md">record</a><img src="x.png" alt="a chart of the checks">
-<!-- r57-0056 research-tree/build/TOP8-STATE.md --></body></html>`;
+<a href="rounds/units/T8-REPORT/result.md">record</a><img src="x.png" alt="a chart of the checks">
+<!-- r57-0056 rounds/TOP8-STATE.md --></body></html>`;
 test('a clean page passes: labels only in a link target, a comment or a style, code with $ in a script', () => {
   const r = run(page({ file_path: tmpFile('page.html', CLEAN), icon: 'chart' })); assert.equal(r.code, 0, r.err);
 });
@@ -180,7 +185,7 @@ test('unreadable input, another tool or another event: let through', () => {
 });
 test('missing label sources still refuse ids; malformed fields are let through', () => {
   const d = fixture();
-  rmSync(join(d, 'research-tree'), { recursive: true, force: true }); // no unit names to read: still runs
+  rmSync(join(d, 'rounds'), { recursive: true, force: true }); // no unit names to read: still runs
   assert.equal(run(box({ recap: 'See r57-0056.' }), d).code, 2);
   const r = run({ ...common(), hook_event_name: 'PreToolUse', tool_name: 'mcp__ccd_turn__wrap_up', tool_input: { recap: { not: 'a string' }, actions: 'x' } }, d);
   assert.equal(r.code, 0);

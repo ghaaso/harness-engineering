@@ -1,3 +1,6 @@
+// 2026-12-19, the folder layout: the round in flight is read from rounds/ (state files, briefs/, units/, WIDTHS.md,
+// plan.json); it was research-tree/build/. Where a comment below names the old folder for those, read rounds/; a brief or
+// result it cites is found with: node tools/moved.mjs <old path>.
 // Fan-out gate (version 1, 2026-11-24, unit T8-BASIS of top session 8). PreToolUse on Agent and Task: every new
 // helper start, in the top session and inside helpers. Two rules of the method, both broken before (ENFORCEMENT-TABLE.md
 // proposals 2 and 3):
@@ -88,7 +91,7 @@ function briefPaths(prompt) {
   for (const m of String(prompt || '').matchAll(/[A-Za-z0-9_.:\/\\-]+\.md\b/g)) {
     const p = m[0];
     if (!/(^|[\\/])briefs[\\/]/.test(p)) continue; // only brief files: another document's narrative is not a limit
-    const cands = isAbsolute(p) || /^[A-Za-z]:/.test(p) ? [p] : [resolve(ROOT, p), resolve(ROOT, 'research-tree', 'build', p)];
+    const cands = isAbsolute(p) || /^[A-Za-z]:/.test(p) ? [p] : [resolve(ROOT, p), resolve(ROOT, 'rounds', p)];
     const hit = cands.find((c) => { try { return statSync(c).isFile(); } catch { return false; } });
     if (hit && !out.includes(hit)) out.push(hit);
   }
@@ -125,7 +128,7 @@ function journalStatus(id) {
 
 // ---- the state file, cap and meter line -------------------------------------------------------------------------
 function stateFile(sess8) {
-  const dir = resolve(ROOT, 'research-tree', 'build');
+  const dir = resolve(ROOT, 'rounds');
   let names = []; try { names = readdirSync(dir).filter((n) => n.endsWith('.md')); } catch { return null; }
   const re = new RegExp(String.raw`\bsession\s+` + sess8 + String.raw`\b`, 'i');
   const hits = names.map((n) => join(dir, n)).filter((p) => re.test(read(p) || ''));

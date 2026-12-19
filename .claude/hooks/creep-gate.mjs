@@ -1,3 +1,6 @@
+// 2026-12-19, the folder layout: the round in flight is read from rounds/ (state files, briefs/, units/, WIDTHS.md,
+// plan.json); it was research-tree/build/. Where a comment below names the old folder for those, read rounds/; a brief or
+// result it cites is found with: node tools/moved.mjs <old path>.
 // Creep gate (version 2, 2026-11-24). PreToolUse on Agent and Task, in the session and inside its helpers. The owner's rule
 // r57-0063 (no procedural creep: build the deliverable, test it where it matters, finish), with r57-0004 (a review only if
 // its result can change what is done next; one attack round per fix; no re-run of unchanged work), r57-0033 and r57-0007.
@@ -85,7 +88,7 @@ function targetOf(prompt) {
   const t = ps.find((p) => !isBrief(p));
   if (t) return norm(t);
   for (const b of ps.filter(isBrief)) {
-    const c = isAbsolute(b) || /^[A-Za-z]:/.test(b) ? [b] : [resolve(ROOT, b), resolve(ROOT, 'research-tree', 'build', b)];
+    const c = isAbsolute(b) || /^[A-Za-z]:/.test(b) ? [b] : [resolve(ROOT, b), resolve(ROOT, 'rounds', b)];
     for (const f of c) {
       const bt = [...read(f).matchAll(PATH_RE)].map((m) => m[0]).find((p) => !isBrief(p) && !isContext(p));
       if (bt) return norm(bt);

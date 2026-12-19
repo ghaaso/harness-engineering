@@ -1,3 +1,7 @@
+// 2026-12-19, the folder layout: hypotheses are in each part's design/ folder (the passes this gate reads are in
+// file-model/design/), the learning files in docs/learning/, and the model root is guarded at its new place as well as
+// at the old one (the build's own clones keep the old layout). Comments below name the old places;
+// node tools/moved.mjs <old path> gives the new one.
 // Hypothesis gate (2026-11-26; owner ruling r58-0017, form widened by r58-0021). Brief:
 // research-tree/build/briefs/HYPOTHESIS-GATE.md. Standard: docs/program/RESEARCH-METHOD-RULES-2026-11-25.md, from
 // "The standard a hypothesis must meet" to the end. PreToolUse on Write, Edit, MultiEdit, NotebookEdit, Bash,
@@ -41,22 +45,22 @@ export const LABELS = ['Depends on', 'Alternatives', 'Ruled out', 'Choice', 'Why
 export const SECTION_BEFORE = 'graph of decisions';               // a "## " heading holding this, before the first block
 export const SECTION_AFTER = 'Consistency across the decisions';  // a "## " heading holding this, after the last block
 export const BLOCK_RE = /^### ([DM])(\d+)\./;                     // a decision block's heading
-export const LEARNING = { N: 'docs/program/learning/MECHANISMS-NEURAL.md', D: 'docs/program/learning/MECHANISMS-DATA.md' };
-export const HYP_DIR = 'docs/program/hypotheses';
-export const ROOTS_RE = /(?:research-tree[\\/]+build|(?:[A-Za-z]:|\/[A-Za-z])?[\\/]+research-runs)[\\/]+(data2|model2)(?![A-Za-z0-9_])/gi;
+export const LEARNING = { N: 'docs/learning/MECHANISMS-NEURAL.md', D: 'docs/learning/MECHANISMS-DATA.md' };
+export const HYP_DIR = 'file-model/design';
+export const ROOTS_RE = /(?:research-tree[\\/]+build|file-model|(?:[A-Za-z]:|\/[A-Za-z])?[\\/]+research-runs)[\\/]+(data2|model2)(?![A-Za-z0-9_])/gi;
 export const RENTED_RE = /\b(?:ssh|scp|rsync) |runpodctl/;
 // Which passes open which root (refusal 3). A requirement is either { kind } (any <kind>-HYPOTHESIS-*.md directly in
 // HYP_DIR with a valid pass) or { file } (that one document, path from the repository root, with a valid pass). Every
 // requirement of every root a call touches must hold. "rented" is a call that reaches a rented machine.
-const CARD_DESIGN = { file: 'docs/program/hypotheses/one-model/COMPARISON-PLAN-HYPOTHESIS-2026-12-02.md' };
-const BUILD_SPEC = { file: 'docs/program/hypotheses/one-model/BUILD-SPEC-HYPOTHESIS-2026-12-02.md' };
+const CARD_DESIGN = { file: 'file-model/design/one-model/COMPARISON-PLAN-HYPOTHESIS-2026-12-02.md' };
+const BUILD_SPEC = { file: 'file-model/design/one-model/BUILD-SPEC-HYPOTHESIS-2026-12-02.md' };
 export const OPENS = {
   data2: [{ kind: 'DATA' }],
   model2: [CARD_DESIGN, BUILD_SPEC],   // mb-G0, owner r58-0071 (pass of both: r58-0069)
   rented: [CARD_DESIGN, BUILD_SPEC],
 };
-const HYP_PATH_RE = /(?:^|[\\/])docs[\\/]+program[\\/]+hypotheses[\\/]+[^\\/]*-HYPOTHESIS-[^\\/]*\.md$/i;
-const HYP_IN_CMD_RE = /hypotheses[\\/]+[A-Za-z0-9_.-]*-HYPOTHESIS-[A-Za-z0-9_.-]*?\.md(?![\w.])/i;
+const HYP_PATH_RE = /(?:^|[\\/])(?:file-model|harness-kit|session-tree)[\\/]+design[\\/]+[^\\/]*-HYPOTHESIS-[^\\/]*\.md$/i;
+const HYP_IN_CMD_RE = /design[\\/]+[A-Za-z0-9_.-]*-HYPOTHESIS-[A-Za-z0-9_.-]*?\.md(?![\w.])/i;
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 const START_TOOLS = new Set(['Agent', 'Task', 'mcp__ccd_session__start_session']);
@@ -74,6 +78,24 @@ const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return nul
 const norm = (p) => String(p || '').replace(/\\/g, '/');
 
 // ---- 2. the form ----------------------------------------------------------------------------------------------------
+// 2026-12-19 (the folder layout): a record a passed hypothesis cites by its place before the layout still counts, at
+// the place docs/MOVED.tsv gives for it (a row's old path is a file or a folder; the longest matching row wins). The
+// documents are not edited for it: an edit would void their pass.
+const movedCache = new Map();
+function movedTo(root, p) {
+  if (isAbsolute(p) || /^[A-Za-z]:/.test(p)) return p;
+  if (!movedCache.has(root)) {
+    const rows = [];
+    for (const l of (read(join(root, 'docs', 'MOVED.tsv')) || '').split(/\r?\n/).slice(1)) {
+      const [old, now] = l.split('\t');
+      if (old && now && !/^deleted\b/.test(now)) rows.push([norm(old).replace(/\/+$/, ''), now]);
+    }
+    movedCache.set(root, rows.sort((a, b) => b[0].length - a[0].length));
+  }
+  const q = norm(p);
+  for (const [old, now] of movedCache.get(root)) if (q === old || q.startsWith(old + '/')) return join(root, now + q.slice(old.length));
+  return join(root, p);
+}
 const learningCache = new Map();
 function learningIndex(root, kind) {
   const key = root + '|' + kind;
@@ -143,7 +165,7 @@ export function checkHypothesis(text, root = ROOT) {
       const p = m[1].replace(/[.,)\]]+$/, '');
       if (seen.has('record:' + p)) continue; seen.add('record:' + p);
       const abs = isAbsolute(p) || /^[A-Za-z]:/.test(p) ? p : join(root, p);
-      if (!existsSync(abs)) faults.push(`line ${i + 1}: record: ${p} does not exist in the repository.`);
+      if (!existsSync(abs) && !existsSync(movedTo(root, p))) faults.push(`line ${i + 1}: record: ${p} does not exist in the repository.`);
     }
   });
   return faults;
@@ -154,7 +176,7 @@ export function isHypothesisPath(p) { return HYP_PATH_RE.test(norm(p)); }
 export function shellWritesHypothesis(cmd) {
   const c = String(cmd || '');
   if (!HYP_IN_CMD_RE.test(c)) return false;
-  const name = /[^\s'"<>|;&]*hypotheses[\\/]+[A-Za-z0-9_.-]*-HYPOTHESIS-[A-Za-z0-9_.-]*?\.md(?![\w.])/i;
+  const name = /[^\s'"<>|;&]*design[\\/]+[A-Za-z0-9_.-]*-HYPOTHESIS-[A-Za-z0-9_.-]*?\.md(?![\w.])/i;
   if (new RegExp('>>?\\s*[\'"]?' + name.source, 'i').test(c)) return true;
   return /\btee\b|\bsed\s+(?:[^|;&\n]*\s)?-i|\bperl\s+(?:[^|;&\n]*\s)?-i|writeFileSync|appendFileSync|copyFileSync|renameSync|\bSet-Content\b|\bAdd-Content\b|\bOut-File\b|\bCopy-Item\b|\bMove-Item\b|(?:^|[\s;&|(])(?:cp|mv)\s/i.test(c);
 }
@@ -326,7 +348,7 @@ export function requirementState(root, r) {
 // ---- 4. graph of thoughts in the open -------------------------------------------------------------------------------------
 export const GOT_LINES = 40;
 export const GOT_HEADING = 'What was actually done';
-const GOT_RULE = 'docs/program/RESEARCH-METHOD-RULES-2026-11-25.md, last section';
+const GOT_RULE = 'docs/RESEARCH-METHOD-RULES-2026-11-25.md, last section';
 let GOT = null, GOT_ERR = null;
 try { GOT = await import(pathToFileURL(resolve(here, '..', '..', 'tools', 'check-got.mjs')).href); } catch (e) { GOT_ERR = e; }
 // The text a Write, Edit or MultiEdit would leave, or null when it cannot be known.

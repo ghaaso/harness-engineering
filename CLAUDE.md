@@ -42,7 +42,7 @@ not rule a family of methods out after one experiment.
    judges: in UI/UX work that is the screen, built by the designer with real screenshots and shown to him at the first
    working state, before anything behind it is checked. Enforced by `.claude/hooks/creep-gate.mjs`.
 9. **Research for something we build: mechanisms first, a reasoned hypothesis before any run** (all eight rules and
-   the mistakes behind them: `docs/program/RESEARCH-METHOD-RULES-2026-11-25.md`). From every source keep only what a
+   the mistakes behind them: `docs/RESEARCH-METHOD-RULES-2026-11-25.md`). From every source keep only what a
    mechanism or data step can and cannot do, with the counterexample: no leaderboard tables, no "X beat Y", and a
    published gain is never a reason to choose a form. Teaching material (courses, decks, textbook chapters) comes
    before papers. It counts only when its scope is equal to or greater than the task's; such material needs no yes
@@ -51,7 +51,7 @@ not rule a family of methods out after one experiment.
    the designer's own work, rule 5 notwithstanding). Before any build, training or card run of a model: a written hypothesis the owner has seen, with
    the alternatives for each decision, their strengths and weaknesses for our use case, why the choice follows and
    what would refute it. No sweeps over forms or library defaults to find a design. A model is designed and tested to
-   work on a repository it was not trained on. Read `docs/program/learning/` in full before designing or judging a
+   work on a repository it was not trained on. Read `docs/learning/` in full before designing or judging a
    model.
 10. **Graph of thoughts means the method, run in the open** (r58-0027; the method rules' last section). When he asks
     for it: say first what can and cannot be run; the plan before the first thought; every thought a record with its
@@ -61,28 +61,35 @@ not rule a family of methods out after one experiment.
 
 ## Where things are
 
+One folder a part (the layout of 19 December 2026). In each: its code, `design/` (its hypotheses and designs),
+`results/` (a folder for each unit or experiment), `rounds/` (the state files, plans and briefs of its finished rounds).
+
 - **The kit (speed):** `harness-kit/`. Its `README.md` is the start for a second person or a new machine;
-  `ORCHESTRATION.md` holds the rules for a session that starts helpers, `RESULTS.md` every measurement side by side.
-  The final design, not built: `harness-kit-final/`. Current facts:
-  `research-tree/build/KIT-CURRENT-FACTS.md`.
-- **The session tool:** `docs/program/monitor/round9/` (`rust/`, `tool/`, `migration/` with its checks; its own gate
-  refuses a commit there while they fail).
+  `ORCHESTRATION.md` holds the rules for a session that starts helpers, `RESULTS.md` every measurement side by side,
+  `CURRENT-FACTS.md` the current facts. The final design, not built: `harness-kit/design/final/`.
+- **The session tree (quality as a window fills):** `session-tree/` (`tester/` is its tester).
+- **The session tool:** `session-tool/` (`rust/`, `tool/`, `migration/` with its checks; `earlier-rounds/`, `review/`).
+  Its own files and its commit gate still name the folder it had before (`docs/program/monitor/round9`): the gate
+  holds a merge from a line with that layout, not a commit made here (`docs/ENFORCEMENT-TABLE.md`, the note at its top).
+- **The file-prediction model, graphs and embeddings:** `file-model/` (`model2/` code, `design/` its hypotheses).
 - **The research tree:** `research-tree/` (`tcb/` trusted scripts, `model/` protocol model, `tools/` lane and landing
-  scripts); its design is `docs/program/RESEARCH-TREE-PROTOCOL-v2-2026-11-16.md`, under which a run lives in its own
+  scripts); its design is `research-tree/PROTOCOL.md`, under which a run lives in its own
   folder outside every repository.
-- **Every build round, whatever the part:** `research-tree/build/` (briefs, plans, units, state files). The session
-  tree's tester and the file model's build are there too.
-- **Hypotheses and what was learnt:** `docs/program/hypotheses/`, `docs/program/learning/`.
+- **A round in flight, whatever the part:** `rounds/` (its state file, `briefs/`, `units/`, and `WIDTHS.md`, the
+  widths the count gate holds every session to); the hooks read it there. When a round closes, its papers go to the
+  part's `rounds/` and `results/`.
+- **What was learnt, and the method:** `docs/learning/`, `docs/RESEARCH-METHOD-RULES-2026-11-25.md`.
 - **The record book:** `library/` (`INDEX.md` first; a record is added only by `tools/journal.mjs`).
 - **The checks:** `.claude/hooks/`, `tools/check-commit.mjs`. Every rule with what enforces it and what it cannot
-  see: `research-tree/build/ENFORCEMENT-TABLE.md`. A new clone runs `git config core.hooksPath tools/git-hooks`.
+  see: `docs/ENFORCEMENT-TABLE.md`. A new clone runs `git config core.hooksPath tools/git-hooks`.
 - **Accounts for the teammate:** `handover/`; the newest is the summary of the kit, the session tree and the tool.
-- **The archive (rule 1):** `recovered/`, `docs/program/evidence/` and the November documents beside it,
+- **The archive (rule 1):** `recovered/`, `docs/program/` (all of it now: the evidence and the November documents),
   `case-studies/`, `ops/`, `references/`, `migration/`. Its scripts carry the paths of the projects they came from:
   evidence, not tools ready to run. `.claude/skills/` and the FixFlow helper types in `.claude/agents/` are archived
   and switched off by the settings (r57-0036).
-- **A path a record cites that is gone from the tree:** `docs/MOVED.tsv` gives the command that reads it from a tag.
-  The clean-up and the planned layout: `docs/repo-layout-2026-12-17/PROPOSAL.md`.
+- **A path a record cites that is gone or moved:** `node tools/moved.mjs <path>` gives its place today, or the
+  command that reads a deleted file from a tag (it reads `docs/MOVED.tsv`). Records, hand-overs and the papers of
+  finished rounds keep the paths of their day. How the layout was carried out: `docs/repo-layout-2026-12-17/`.
 
 ## Branches and owners (r58-0005, r58-0008, r58-0009)
 

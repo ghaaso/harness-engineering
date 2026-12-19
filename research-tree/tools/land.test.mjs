@@ -41,11 +41,11 @@ function scratch(t) { // <root>/main is the main checkout; land.mjs makes the bu
   };
   g(['init', '-q', '-b', 'main']);
   for (const [k, v] of [['user.name', 'land test'], ['user.email', 'land-test@example.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) g(['config', k, v]);
-  write(dir, { '.gitignore': '.claude/\nresearch-tree/lane/\nresearch-tree/build/\nresearch-tree/tmp/\n', 'research-tree/tools/lane.mjs': fs.readFileSync(path.join(HERE, 'lane.mjs'), 'utf8'), ...val(1) });
+  write(dir, { '.gitignore': '.claude/\nresearch-tree/lane/\nrounds/\nresearch-tree/results/\nresearch-tree/tmp/\n', 'research-tree/tools/lane.mjs': fs.readFileSync(path.join(HERE, 'lane.mjs'), 'utf8'), ...val(1) });
   g(['add', '-A']);
   g(['commit', '-q', '-m', 'base']);
   g(['branch', 'build']);
-  const r = { dir, g, build: path.join(root, 'hb'), landings: path.join(dir, 'research-tree', 'build', 'landings.jsonl') };
+  const r = { dir, g, build: path.join(root, 'hb'), landings: path.join(dir, 'rounds', 'landings.jsonl') };
   r.unit = (name, files) => { // a unit branch cut from the build branch's tip, one commit
     g(['checkout', '-q', '-b', `u/${name}`, 'build']);
     write(dir, files);
@@ -79,7 +79,7 @@ test('L1 a unit whose files pass lands: the --no-ff merge stays, one line; build
   assert.ok(!fs.existsSync(path.join(r.dir, '.claude')));
   const tip = r.unit('good', val(2));
   const pre = r.head();
-  const lockDir = path.join(r.dir, 'research-tree', 'build', 'land.lock');
+  const lockDir = path.join(r.dir, 'rounds', 'land.lock');
   write(lockDir, { 'owner.json': JSON.stringify({ pid: process.pid, unit: 'other', t: new Date().toISOString() }) });
   x = r.land('good', VAL);
   assert.equal(x.status, 64, x.stderr);
@@ -215,7 +215,7 @@ test('L5 a file that fails beside others and passes by itself is flaky: the land
 
 test('L6 a file named in shards.cmds runs as its shards plus the tests no shard names, in one lane call', (t) => {
   const r = scratch(t);
-  write(r.dir, { 'research-tree/build/facts/lane-measure/shards.cmds': 'node --test --test-reporter=tap --test-name-pattern="^S1 " tcb/test/sh.test.mjs > a.log 2>&1\nnode --test --test-reporter=tap --test-name-pattern="^S2 " tcb/test/sh.test.mjs > b.log 2>&1\n' });
+  write(r.dir, { 'research-tree/results/facts/lane-measure/shards.cmds': 'node --test --test-reporter=tap --test-name-pattern="^S1 " tcb/test/sh.test.mjs > a.log 2>&1\nnode --test --test-reporter=tap --test-name-pattern="^S2 " tcb/test/sh.test.mjs > b.log 2>&1\n' });
   r.unit('sh', { 'research-tree/tcb/test/sh.test.mjs': `import { test } from 'node:test';\ntest('S1 first shard', () => {});\ntest('S2 second shard', () => {});\ntest('S3 in no shard', () => { throw new Error('S3'); });\n` });
   const pre = r.head();
   const x = r.land('sh', 'tcb/test/sh.test.mjs');

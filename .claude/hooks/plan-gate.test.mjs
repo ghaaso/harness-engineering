@@ -3,7 +3,7 @@
 // case says otherwise) and log, feeds it made-up hook inputs on stdin and checks its exit code (0 allow, 2 refuse)
 // and message. Nothing in the repository is written. One failing case for each refusal, one passing case for each
 // allowed start; then the real plan.json is checked against the tier routes and its own references. The cases
-// marked "finding 5" and "finding 6" are the review's breaking findings (research-tree/build/refute/P0-GATE.md);
+// marked "finding 5" and "finding 6" are the review's breaking findings (rounds/refute/P0-GATE.md);
 // the SendMessage results are shaped as the app returned them in this repository's transcripts of 2026-11-18 and 19.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..');
-const REAL = JSON.parse(readFileSync(resolve(repo, 'research-tree', 'build', 'plan.json'), 'utf8'));
+const REAL = JSON.parse(readFileSync(resolve(repo, 'research-tree', 'rounds', 'plan.json'), 'utf8').replaceAll('research-tree/build/', 'rounds/')); // the November plan as the sample, its paths re-rooted at the folder of the round in flight (2026-12-19)
 const ROUTES = JSON.parse(readFileSync(resolve(here, 'tier-routes.json'), 'utf8'));
 const made = [];
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
@@ -30,14 +30,14 @@ function fixture(plan = REAL) {
   made.push(dir);
   mkdirSync(join(dir, '.claude', 'hooks'), { recursive: true });
   copyFileSync(resolve(here, 'plan-gate.mjs'), join(dir, '.claude', 'hooks', 'plan-gate.mjs'));
-  mkdirSync(join(dir, 'research-tree', 'build'), { recursive: true });
+  mkdirSync(join(dir, 'rounds'), { recursive: true });
   if (plan !== null) writeFileSync(planPath(dir), typeof plan === 'string' ? plan : JSON.stringify(plan, null, 1));
   git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'commit', '-q', '--allow-empty', '-m', 'base');
   git(dir, 'branch', 'build');
   return dir;
 }
-const planPath = (dir) => join(dir, 'research-tree', 'build', 'plan.json');
+const planPath = (dir) => join(dir, 'rounds', 'plan.json');
 const logPath = (dir) => join(dir, '.claude', 'logs', 'plan-gate.jsonl');
 const logLines = (dir) => (existsSync(logPath(dir)) ? readFileSync(logPath(dir), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 const touch = (dir, rel) => { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), 'x\n'); };
@@ -168,29 +168,29 @@ test('refused: a batch it comes after is not done (B1-1 after B0b and PROBE); al
   const dir = fixture(); finish(dir, 'B0a');
   refuses(run(dir, pre('build-invariant: W1 liveness', 'opus')), /waits for S0\.4 of batch B0b .*and \d+ more/);
   finish(dir, 'B0b');
-  refuses(run(dir, pre('build-invariant: W1 liveness', 'opus')), /PROBE of batch PROBE \(no research-tree\/build\/facts\/nesting\.md\)/);
+  refuses(run(dir, pre('build-invariant: W1 liveness', 'opus')), /PROBE of batch PROBE \(no rounds\/facts\/nesting\.md\)/);
   finish(dir, 'PROBE');
   allows(run(dir, pre('build-invariant: W1 liveness', 'opus')));
 });
 test('refused: a fact file it reads is missing (S0.3 after S0.1a-d); allowed once all four exist', () => {
   const dir = fixture();
-  touch(dir, 'research-tree/build/facts/FP1b-FP2.md');
-  refuses(run(dir, pre('analyse: S0.3 branches', 'opus')), /S0\.1b \(no research-tree\/build\/facts\/FP12\.md\)/);
+  touch(dir, 'rounds/facts/FP1b-FP2.md');
+  refuses(run(dir, pre('analyse: S0.3 branches', 'opus')), /S0\.1b \(no rounds\/facts\/FP12\.md\)/);
   finish(dir, 'B0a', { units: REAL.units.filter((u) => u.id.startsWith('S0.1')) });
   allows(run(dir, pre('analyse: S0.3 branches', 'opus')));
 });
 test('refused: a refuter before its builder result exists; allowed with the result in the unit worktree', () => {
   const dir = fixture(); readyForB11(dir);
   refuses(run(dir, pre('refute: W1 liveness', 'opus')), /the review of W1 \(batch B1-1\) waits for W1's builder result/);
-  touch(dir, '.claude/worktrees/W1/research-tree/build/units/W1/result.md');
+  touch(dir, '.claude/worktrees/W1/rounds/units/W1/result.md');
   allows(run(dir, pre('refute: W1 liveness', 'opus')));
 });
 test('allowed: the combined review once W6, REDO and CLOSE landed and W4 has its result', () => {
   const dir = fixture();
   refuses(run(dir, pre('refute: W6+REDO+CLOSE+W4', 'opus')), /the review of W6\+REDO\+CLOSE\+W4 \(batch B1-4\) waits for W6/);
   for (const b of ['u/W6', 'u/REDO', 'u/CLOSE', 'u/W3']) land(dir, b);
-  touch(dir, 'research-tree/build/refute/W3.md');
-  touch(dir, 'research-tree/build/units/W4/result.md');
+  touch(dir, 'rounds/refute/W3.md');
+  touch(dir, 'rounds/units/W4/result.md');
   allows(run(dir, pre('refute: W6+REDO+CLOSE+W4', 'opus')));
   refuses(run(dir, pre('refute: W4 with W6, REDO, CLOSE', 'opus')), /the review of W6\+REDO\+CLOSE\+W4 is still running/); // the same row
 });
@@ -205,13 +205,13 @@ test('refused, failing closed: a done form the gate cannot check', () => {
 
 test('finding 5: a fact file written while its helper runs is not done (S0.3 after S0.1d), nor S0.3 for its refuter', () => {
   const dir = fixture();
-  for (const f of ['FP1b-FP2', 'FP12', 'WH5-Wturn']) touch(dir, `research-tree/build/facts/${f}.md`);
+  for (const f of ['FP1b-FP2', 'FP12', 'WH5-Wturn']) touch(dir, `rounds/facts/${f}.md`);
   started(dir, 'read: S0.1d allow list', 'sonnet', 'a5d01');
-  touch(dir, 'research-tree/build/facts/Wallow.md'); // written; its helper has not ended
+  touch(dir, 'rounds/facts/Wallow.md'); // written; its helper has not ended
   refuses(run(dir, pre('analyse: S0.3 branches', 'opus')), /S0\.3 \(batch B0a\) waits for S0\.1d \(a helper for it still runs: agent a5d01\).*--end a5d01/);
   allows(run(dir, stop('a5d01')));
   started(dir, 'analyse: S0.3 branches', 'opus', 'a5d03');
-  touch(dir, 'research-tree/build/branches.md');
+  touch(dir, 'rounds/branches.md');
   refuses(run(dir, pre('refute: S0.3 branches', 'opus')), /the review of S0\.3 \(batch B0a\) waits for S0\.3's builder \(a helper for it still runs: agent a5d03\)/);
   allows(run(dir, stop('a5d03')));
   allows(run(dir, pre('refute: S0.3 branches', 'opus')));
@@ -267,7 +267,7 @@ test('allowed: a call that returned with its helper finished (foreground) is not
 test('finding 5: a refuter waits while its builder runs, though the result file exists; then one refuter per unit', () => {
   const dir = fixture(); readyForB11(dir);
   started(dir, 'build-invariant: W1 liveness', 'opus', 'aw1b');
-  touch(dir, 'research-tree/build/units/W1/result.md');
+  touch(dir, 'rounds/units/W1/result.md');
   refuses(run(dir, pre('refute: W1 liveness', 'opus')), /the review of W1 \(batch B1-1\) waits for W1's builder \(a helper for it still runs: agent aw1b\).*--end aw1b/);
   allows(run(dir, stop('aw1b')));
   started(dir, 'refute: W1 liveness', 'opus', 'aw1r');
@@ -297,8 +297,8 @@ test('refused: a fourth builder in B1-1 (width 3); allowed when one returns', ()
 });
 test('allowed: refuters do not count against the width', () => {
   const dir = fixture(); readyForB11(dir);
-  touch(dir, 'research-tree/build/units/W1/result.md');
-  touch(dir, 'research-tree/build/units/OUT/result.md');
+  touch(dir, 'rounds/units/W1/result.md');
+  touch(dir, 'rounds/units/OUT/result.md');
   started(dir, 'build-invariant: CLAIM a', 'opus', 'ac1');
   started(dir, 'build-invariant: CGATE b', 'opus', 'ac2');
   started(dir, 'refute: W1 x', 'opus', 'ac3');
@@ -308,7 +308,7 @@ test('allowed: refuters do not count against the width', () => {
 test('width: a STATE.md line naming its measurement changes it; other lines are ignored', () => {
   const dir = fixture(); readyForB11(dir);
   for (const [u, a] of [['W1', 'ad1'], ['OUT', 'ad2'], ['CLAIM', 'ad3']]) started(dir, `build-invariant: ${u} x`, 'opus', a);
-  const state = join(dir, 'research-tree', 'build', 'STATE.md');
+  const state = join(dir, 'rounds', 'STATE.md');
   writeFileSync(state, '# STATE\nwidth B1-1 4: because\nwidth B1-1 9: u_b 0.31, u_r 0.30 from lane log\n');
   refuses(run(dir, pre('build-invariant: CGATE d', 'opus')), /width 3 .*STATE\.md width line was ignored/);
   appendFileSync(state, '- width B1-1 4: u_b 0.31, u_r 0.30, T_r 12 min from the lane log of P0 and B0b\n');

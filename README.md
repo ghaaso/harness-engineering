@@ -10,17 +10,24 @@ extraction is kept unchanged as the archive (below). The work since then is in t
 
 | Part | What it is for | Where | Where its state is written |
 |---|---|---|---|
-| The kit | Speed: one coding job cut into pieces that are done side by side | `harness-kit/`; the final design, not built, in `harness-kit-final/` | `harness-kit/RESULTS.md`, `research-tree/build/KIT-CURRENT-FACTS.md` |
-| The session tree | Quality: keeping a session's output good as its window fills | `research-tree/build/ctree-tester/` (its tester) | `handover/research-handover-2026-12-13/` |
-| The session tool | Shows the owner his running sessions | `docs/program/monitor/round9/` | the same hand-over |
-| The file-prediction model, graphs and embeddings | Which files a task will need | `docs/program/hypotheses/`, `docs/program/learning/`, `research-tree/build/model2/` | `handover/model-build-2026-12-02/` |
-| The research tree | A tree of research sessions run under a protocol | `research-tree/` (`tcb/`, `model/`, `tools/`) | `docs/program/RESEARCH-TREE-PROTOCOL-v2-2026-11-16.md` |
+| The kit | Speed: one coding job cut into pieces that are done side by side | `harness-kit/`; the final design, not built, in `harness-kit/design/final/` | `harness-kit/RESULTS.md`, `harness-kit/CURRENT-FACTS.md` |
+| The session tree | Quality: keeping a session's output good as its window fills | `session-tree/` (`tester/` is its tester) | `handover/research-handover-2026-12-13/` |
+| The session tool | Shows the owner his running sessions | `session-tool/` (`rust/`, `tool/`, `migration/`) | the same hand-over |
+| The file-prediction model, graphs and embeddings | Which files a task will need | `file-model/` (`model2/`, `design/`) | `handover/model-build-2026-12-02/` |
+| The research tree | A tree of research sessions run under a protocol | `research-tree/` (`tcb/`, `model/`, `tools/`) | `research-tree/PROTOCOL.md` |
+
+Every part has the same three folders beside its code: `design/` (its hypotheses and designs), `results/` (a folder
+for each unit or experiment) and `rounds/` (the state files, plans and briefs of its finished rounds). The record
+book's own repair and audits are under `library/` in the same way.
 
 The newest account of what was tried and what was found, for the kit, the session tree and the session tool:
-`handover/research-handover-2026-12-13/README.md`. Read it before citing a result.
+`handover/research-handover-2026-12-13/README.md`. Read it before citing a result. It was written on 13 December and
+names the paths of that day; `node tools/moved.mjs <path>` gives a path's place today.
 
-`research-tree/build/` holds the briefs, plans, units and state files of every build round, whatever the part. The
-planned layout, with a folder for each part, is in `docs/repo-layout-2026-12-17/PROPOSAL.md`.
+Shared: `rounds/` (the round in flight, whatever the part: its state file, briefs and units; the hooks read it there),
+`library/` (the record book), `tools/`, `handover/`, and `docs/` (the method rules, the research direction, what was
+learnt in `docs/learning/`, the table of what enforces each rule). This layout was carried out on 19 December 2026;
+how, and what it moved: `docs/repo-layout-2026-12-17/`.
 
 ## The archive
 
@@ -60,6 +67,6 @@ licenses and source attribution. No new blanket license is asserted over this co
 - **The record book.** `library/`: rulings, facts, results and mistakes, one record a line. Start at `library/INDEX.md`.
 - **Checking a change.** `node .claude/hooks/selftest.mjs`, then `node <file>` for each `*.test.mjs` under
   `.claude/hooks/` and `tools/`: 22 files, about three minutes.
-- **A file that is gone.** `docs/MOVED.tsv` lists every path deleted or moved in the clean-up of December 2026, with
-  the command that reads it from a tag.
+- **A file that is gone or moved.** `node tools/moved.mjs <path>` gives its place today, or the command that reads a
+  deleted file from a tag. It reads `docs/MOVED.tsv`, the list of every path deleted or moved in December 2026.
 - **Rules for sessions.** `CLAUDE.md`.

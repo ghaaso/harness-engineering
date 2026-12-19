@@ -20,14 +20,14 @@ let n = 0, failed = 0;
 function setup({ state = null } = {}) {
   const root = join(base, 'r' + (++n));
   mkdirSync(join(root, 'library', 'journal', '2026-11-19'), { recursive: true });
-  mkdirSync(join(root, 'research-tree', 'build', 'briefs'), { recursive: true });
+  mkdirSync(join(root, 'rounds', 'briefs'), { recursive: true });
   writeFileSync(join(root, 'library', 'journal', '2026-11-19', 'r57.jsonl'), [
     '{"id":"r57-0165","kind":"fact","status":"measured","claim":"tokens per step"}',
     '{"id":"r57-0173","kind":"fact","status":"measured","claim":"tokens per unit"}',
     '{"id":"r57-0038","kind":"ruling","status":"owner","claim":"a limit is need plus a buffer"}',
     '{"id":"r57-0424","kind":"hypothesis","status":"reasoned","claim":"a guess"}',
   ].join('\n') + '\n');
-  if (state) writeFileSync(join(root, 'research-tree', 'build', 'TOPX-STATE.md'), state);
+  if (state) writeFileSync(join(root, 'rounds', 'TOPX-STATE.md'), state);
   const proj = join(root, 'projects');
   mkdirSync(join(proj, SESS, 'subagents'), { recursive: true });
   return { root, proj, main: join(proj, SESS + '.jsonl') };
@@ -76,22 +76,22 @@ const hookIn = (s, prompt = GOOD, extra = {}) => ({
   run('L5 a cited id not in the journal', 'deny', s, hookIn(s, p), 'not in library/journal'); }
 { const s = setup(); const p = 'token limit 12 M (expected about 8 M, basis r57-0038, r57-0424)'; write(s.main, readThenStart(p));
   run('L6 cited ids that are a ruling and a hypothesis, none measured', 'deny', s, hookIn(s, p), 'measured or observed'); }
-{ const s = setup(); const p = 'Read research-tree/build/briefs/B-GOOD.md and do what it says.';
-  writeFileSync(join(s.root, 'research-tree', 'build', 'briefs', 'B-GOOD.md'), '# brief\nLimit 12 M tokens (expected about 8 M: r57-0165, the plan gate builder).\n');
+{ const s = setup(); const p = 'Read rounds/briefs/B-GOOD.md and do what it says.';
+  writeFileSync(join(s.root, 'rounds', 'briefs', 'B-GOOD.md'), '# brief\nLimit 12 M tokens (expected about 8 M: r57-0165, the plan gate builder).\n');
   write(s.main, readThenStart(p));
   run('L7 the limit stated in the brief the prompt names', 'allow', s, hookIn(s, p)); }
 { const s = setup(); const p = 'Read briefs/B-BAD.md and do what it says.';
-  writeFileSync(join(s.root, 'research-tree', 'build', 'briefs', 'B-BAD.md'), '# brief\nLimit 6 M tokens (expected 3 M).\n');
+  writeFileSync(join(s.root, 'rounds', 'briefs', 'B-BAD.md'), '# brief\nLimit 6 M tokens (expected 3 M).\n');
   write(s.main, readThenStart(p));
   run('L8 a brief whose limit cites nothing (r57-0617: 3 M and 6 M by guess)', 'deny', s, hookIn(s, p), 'B-BAD.md'); }
 { const s = setup(); const p = 'Find the file that defines X.'; write(s.main, readThenStart(p));
   run('L9 no limit and no cap: passes', 'allow', s, hookIn(s, p)); }
-{ const s = setup(); const p = 'Summarise research-tree/build/NOTES.md for me.';
-  writeFileSync(join(s.root, 'research-tree', 'build', 'NOTES.md'), 'The unit ran to its limit 20 M (expected 9.4 M).\n');
+{ const s = setup(); const p = 'Summarise rounds/NOTES.md for me.';
+  writeFileSync(join(s.root, 'rounds', 'NOTES.md'), 'The unit ran to its limit 20 M (expected 9.4 M).\n');
   write(s.main, readThenStart(p));
   run('L11 a named document that is not a brief: its narrative is not a limit', 'allow', s, hookIn(s, p)); }
-{ const s = setup(); const p = 'Read research-tree\\build\\briefs\\B-BAD.md and do what it says.';
-  writeFileSync(join(s.root, 'research-tree', 'build', 'briefs', 'B-BAD.md'), '# brief\nLimit 6 M tokens (expected 3 M).\n');
+{ const s = setup(); const p = 'Read rounds\\briefs\\B-BAD.md and do what it says.';
+  writeFileSync(join(s.root, 'rounds', 'briefs', 'B-BAD.md'), '# brief\nLimit 6 M tokens (expected 3 M).\n');
   write(s.main, readThenStart(p));
   run('L12 a brief named with backslashes', 'deny', s, hookIn(s, p), 'B-BAD.md'); }
 { const s = setup({ state: '# state\nSession abcd1234, Opus.\n- Cap agreed with the owner (answered "Approve 110 M"): 110 M tokens for this piece.\n' });

@@ -30,8 +30,8 @@ function fixture(widths) {
   const r = join(dir, 'repo');
   mkdirSync(join(r, '.claude', 'hooks'), { recursive: true });
   copyFileSync(resolve(here, process.env.COUNT_GATE_HOOK || 'count-gate.mjs'), join(r, '.claude', 'hooks', 'count-gate.mjs'));
-  mkdirSync(join(r, 'research-tree', 'build'), { recursive: true });
-  if (widths != null) writeFileSync(join(r, 'research-tree', 'build', 'WIDTHS.md'), widths);
+  mkdirSync(join(r, 'rounds'), { recursive: true });
+  if (widths != null) writeFileSync(join(r, 'rounds', 'WIDTHS.md'), widths);
   const sid = 'aaaabbbb-1111-2222-3333-444455556666';
   const proj = join(dir, 'proj');
   const sub = join(proj, sid, 'subagents');
@@ -182,17 +182,17 @@ test('2026-11-23 replayed: 13 running and a batch of 16 at once: 7 pass, 9 are r
   for (const r of rs.filter((x) => x.code === 2)) assert.match(r.err, /number 21/);
 });
 
-// The two cases that read this PC's research-tree/build/plan.json and WIDTHS.md skip, saying so, in a clone without them.
-const PLAN = resolve(repo, 'research-tree', 'build', 'plan.json'), REAL_WIDTHS = resolve(repo, 'research-tree', 'build', 'WIDTHS.md');
-const noPlan = !existsSync(PLAN) && 'research-tree/build/plan.json (the owner\'s plan) is not in this clone';
-const noWidths = !existsSync(REAL_WIDTHS) && 'research-tree/build/WIDTHS.md (the owner\'s widths) is not in this clone';
+// The two cases that read this PC's rounds/plan.json and WIDTHS.md skip, saying so, in a clone without them.
+const PLAN = resolve(repo, 'research-tree', 'rounds', 'plan.json'), REAL_WIDTHS = resolve(repo, 'rounds', 'WIDTHS.md');
+const noPlan = !existsSync(PLAN) && 'research-tree/rounds/plan.json (the owner\'s plan) is not in this clone';
+const noWidths = !existsSync(REAL_WIDTHS) && 'rounds/WIDTHS.md (the owner\'s widths) is not in this clone';
 
 test('old hooks: the plan gate lets the 21st start through (nothing counted before this gate)', { skip: noPlan }, () => {
   const fx = fixture();
   many(fx, 20);
   const pg = join(fx.r, '.claude', 'hooks', 'plan-gate.mjs');
   copyFileSync(resolve(here, 'plan-gate.mjs'), pg);
-  copyFileSync(PLAN, join(fx.r, 'research-tree', 'build', 'plan.json'));
+  copyFileSync(PLAN, join(fx.r, 'rounds', 'plan.json'));
   const old = spawnSync(process.execPath, [pg], { input: JSON.stringify(input(fx, 'orchestrate: wave2 f4c memory')), encoding: 'utf8' });
   assert.equal(old.status, 0);
   assert.equal(run(fx, input(fx, 'orchestrate: wave2 f4c memory')).code, 2);
@@ -312,7 +312,7 @@ function startLine(id, msg) {
 function resultLine(id, error) {
   return JSON.stringify({ parentUuid: 'p', type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: [{ tool_use_id: id, type: 'tool_result', content: error ? 'PreToolUse:Agent hook error: fanout gate: no request has gone out since the meter reading' : 'started', ...(error ? { is_error: true } : {}) }] } });
 }
-// B2 (research-tree/build/refute/TOP8.md): a wave of 12 starts, each refused once by the fan-out gate after this gate
+// B2 (rounds/refute/TOP8.md): a wave of 12 starts, each refused once by the fan-out gate after this gate
 // admitted it, then retried; 8 of the retries have started. The 9th retry would be number 9, not 21.
 function waveFixture(refusedInTranscript) {
   const fx = fixture();

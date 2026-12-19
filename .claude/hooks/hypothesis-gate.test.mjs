@@ -15,13 +15,13 @@ const HOOK = resolve(here, 'hypothesis-gate.mjs');
 const CLI = resolve(here, '..', '..', 'tools', 'check-hypothesis.mjs');
 const base = mkdtempSync(join(tmpdir(), 'hypothesis-gate-'));
 const SESS = 'abcd1234-0000-0000-0000-000000000000';
-const NEURAL = 'docs/program/learning/MECHANISMS-NEURAL.md';
-const DATA = 'docs/program/learning/MECHANISMS-DATA.md';
+const NEURAL = 'docs/learning/MECHANISMS-NEURAL.md';
+const DATA = 'docs/learning/MECHANISMS-DATA.md';
 let n = 0;
 
 function setup() {
   const root = join(base, 'r' + (++n));
-  for (const d of ['docs/program/learning', 'docs/program/hypotheses', 'library/journal/2026-11-25', 'records', 'projects/' + SESS + '/subagents'])
+  for (const d of ['docs/learning', 'file-model/design', 'library/journal/2026-11-25', 'records', 'projects/' + SESS + '/subagents'])
     mkdirSync(join(root, d), { recursive: true });
   writeFileSync(join(root, NEURAL), '# Neural\n## 9. Message passing\n**9.5 Can.** text\n## 11. Over-squashing\n**11.2 Cannot.** text\n');
   writeFileSync(join(root, DATA), '# Data\n## 4. Structure\n**4.3 Relational.** text\n## 6. Leakage\n**6.1 Time.** text\n');
@@ -60,7 +60,7 @@ function run(root, tool, input, extra = {}) {
   const r = spawnSync(process.execPath, [HOOK], { input: typeof extra.raw === 'string' ? extra.raw : JSON.stringify(j), env: { ...process.env, HYPOTHESIS_GATE_ROOT: root, GOT_PROJECTS_DIR: join(root, 'projects') }, encoding: 'utf8' });
   return { code: r.status, err: r.stderr };
 }
-const hyp = (root, name = 'DATA-HYPOTHESIS-1.md') => join(root, 'docs/program/hypotheses', name);
+const hyp = (root, name = 'DATA-HYPOTHESIS-1.md') => join(root, 'file-model/design', name);
 function pass(root, name, ruling = 'r58-0100', text = doc()) {
   writeFileSync(hyp(root, name), text);
   const sha = createHash('sha256').update(readFileSync(hyp(root, name))).digest('hex');
@@ -109,11 +109,11 @@ test('a helper is judged by its own transcript', () => {
 });
 test('shell writes of a hypothesis need the reads; reading it does not', () => {
   const { root, tp } = setup(); writeT(tp, []);
-  for (const c of ['cat > docs/program/hypotheses/DATA-HYPOTHESIS-1.md <<EOF\nx\nEOF', 'echo x >> docs/program/hypotheses/MODEL-HYPOTHESIS-a.md',
-    "sed -i 's/a/b/' docs/program/hypotheses/DATA-HYPOTHESIS-1.md", "node -e \"fs.writeFileSync('docs/program/hypotheses/DATA-HYPOTHESIS-1.md','x')\""])
+  for (const c of ['cat > file-model/design/DATA-HYPOTHESIS-1.md <<EOF\nx\nEOF', 'echo x >> file-model/design/MODEL-HYPOTHESIS-a.md',
+    "sed -i 's/a/b/' file-model/design/DATA-HYPOTHESIS-1.md", "node -e \"fs.writeFileSync('file-model/design/DATA-HYPOTHESIS-1.md','x')\""])
     assert.equal(run(root, 'Bash', { command: c }).code, 2, c);
-  assert.equal(run(root, 'PowerShell', { command: 'Set-Content docs\\program\\hypotheses\\DATA-HYPOTHESIS-1.md x' }).code, 2);
-  for (const c of ['cat docs/program/hypotheses/DATA-HYPOTHESIS-1.md', 'grep -n D1 docs/program/hypotheses/DATA-HYPOTHESIS-1.md 2>/dev/null', 'node tools/check-hypothesis.mjs docs/program/hypotheses/DATA-HYPOTHESIS-1.md'])
+  assert.equal(run(root, 'PowerShell', { command: 'Set-Content file-model\\design\\DATA-HYPOTHESIS-1.md x' }).code, 2);
+  for (const c of ['cat file-model/design/DATA-HYPOTHESIS-1.md', 'grep -n D1 file-model/design/DATA-HYPOTHESIS-1.md 2>/dev/null', 'node tools/check-hypothesis.mjs file-model/design/DATA-HYPOTHESIS-1.md'])
     assert.equal(run(root, 'Bash', { command: c }).code, 0, c);
 });
 
@@ -157,7 +157,7 @@ test('steps under data2 need the data pass; model2 and rented machines need both
   const { root, tp } = setup(); writeT(tp, []);
   const w2 = (p) => run(root, 'Write', { file_path: p, content: 'x' });
   assert.equal(w2(join(root, 'research-tree/build/data2/build.py')).code, 2);
-  assert.match(run(root, 'Bash', { command: 'python C:\\research-runs\\data2\\make.py' }).err, /no docs\/program\/hypotheses\/DATA-HYPOTHESIS/);
+  assert.match(run(root, 'Bash', { command: 'python C:\\research-runs\\data2\\make.py' }).err, /no file-model\/design\/DATA-HYPOTHESIS/);
   pass(root, 'DATA-HYPOTHESIS-1.md');
   assert.equal(w2(join(root, 'research-tree/build/data2/build.py')).code, 0);
   assert.equal(run(root, 'Bash', { command: 'docker run -v c:/Research-Runs/data2:/w img' }).code, 0);
@@ -188,7 +188,7 @@ test('helpers and sessions whose prompt names a root are steps', () => {
   const { root, tp } = setup(); writeT(tp, []);
   assert.equal(run(root, 'Agent', { description: 'x', prompt: 'build: write research-tree/build/data2/ingest.py' }).code, 2);
   assert.equal(run(root, 'mcp__ccd_session__start_session', { title: 't', message: 'train under C:\\research-runs\\model2' }).code, 2);
-  assert.equal(run(root, 'Agent', { description: 'x', prompt: 'read: summarise docs/program/learning' }).code, 0);
+  assert.equal(run(root, 'Agent', { description: 'x', prompt: 'read: summarise docs/learning' }).code, 0);
 });
 test('reading the new work is never refused', () => {
   const { root, tp } = setup(); writeT(tp, []);
@@ -259,7 +259,7 @@ test('an Edit is judged on the text it would leave', () => {
 const CARD = 'one-model/COMPARISON-PLAN-HYPOTHESIS-2026-12-02.md';
 const SPEC = 'one-model/BUILD-SPEC-HYPOTHESIS-2026-12-02.md';
 function passBoth(root, which = [CARD, SPEC], ruling = 'r58-0100') {
-  mkdirSync(join(root, 'docs/program/hypotheses/one-model'), { recursive: true });
+  mkdirSync(join(root, 'file-model/design/one-model'), { recursive: true });
   for (const f of which) pass(root, f, ruling, doc([block('M1')]));
 }
 const modelSteps = (root) => [
@@ -271,7 +271,7 @@ const modelSteps = (root) => [
 test('mb-G0: the model root and a rented machine stay closed without both passes or with one, and open with both', () => {
   const { root, tp } = setup(); writeT(tp, []);
   pass(root, 'DATA-HYPOTHESIS-1.md');
-  for (const [k, r] of modelSteps(root)) { assert.equal(r.code, 2, k); assert.match(r.err, /no docs\/program\/hypotheses\/one-model\/COMPARISON-PLAN/, k); }
+  for (const [k, r] of modelSteps(root)) { assert.equal(r.code, 2, k); assert.match(r.err, /no file-model\/design\/one-model\/COMPARISON-PLAN/, k); }
   passBoth(root, [CARD]);
   for (const [k, r] of modelSteps(root)) { assert.equal(r.code, 2, k); assert.match(r.err, /BUILD-SPEC-HYPOTHESIS-2026-12-02\.md yet/, k); assert.doesNotMatch(r.err, /COMPARISON-PLAN/, k); }
   const { root: r2, tp: t2 } = setup(); writeT(t2, []);
@@ -312,16 +312,16 @@ test('mb-G0: the data root is untouched: the two model passes do not open it, th
   const { root, tp } = setup(); writeT(tp, []);
   passBoth(root);
   const step = () => run(root, 'Write', { file_path: join(root, 'research-tree/build/data2/a.py'), content: 'x' });
-  const r = step(); assert.equal(r.code, 2); assert.match(r.err, /no docs\/program\/hypotheses\/DATA-HYPOTHESIS/); assert.doesNotMatch(r.err, /one-model/);
+  const r = step(); assert.equal(r.code, 2); assert.match(r.err, /no file-model\/design\/DATA-HYPOTHESIS/); assert.doesNotMatch(r.err, /one-model/);
   pass(root, 'DATA-HYPOTHESIS-1.md');
   assert.equal(step().code, 0);
 });
 test('mb-G0: in this checkout the card design and the specification have valid passes', async (t) => {
   const real = resolve(here, '..', '..');
-  if (!existsSync(join(real, 'docs/program/hypotheses', CARD))) { t.skip('not run inside the repository'); return; }
+  if (!existsSync(join(real, 'file-model/design', CARD))) { t.skip('not run inside the repository'); return; }
   globalThis.HYPOTHESIS_GATE_IMPORT = true;
   const g = await import(new URL('./hypothesis-gate.mjs', import.meta.url).href);
   const reqs = g.requirementsOf({ roots: ['model2'], rented: true });
-  assert.deepEqual(reqs.map((r) => r.file), ['docs/program/hypotheses/' + CARD, 'docs/program/hypotheses/' + SPEC]);
+  assert.deepEqual(reqs.map((r) => r.file), ['file-model/design/' + CARD, 'file-model/design/' + SPEC]);
   for (const r of reqs) { const s = g.requirementState(real, r); assert.equal(s.ok, true, r.file + ': ' + s.fault); }
 });

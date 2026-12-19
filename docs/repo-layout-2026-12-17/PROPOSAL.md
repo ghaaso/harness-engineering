@@ -5,9 +5,9 @@ step 3 live and the kit's v2 and v3 design folders removed on 2026-12-18; the fi
 on 2026-12-19, nothing more found clearly stale (section 8). Sections 3 and 7 are the proposal as first written: where
 section 8 or 9 says otherwise, they are the later word. Steps 5 to 8 are proposals; section 9 says where they stand.**
 
-**The folder layout of section 4 is not carried out.** The short state for a new session, with the open decision and
-the order of the move if the owner asks for it: `research-tree/build/REPO-CLEANUP-STATE.md`. Measured on `bilal/build` at
-`eebf2bfd`, before any step.
+**The folder layout of section 4 was carried out on 2026-12-19 (section 10).** The state after it, with what was left
+as it was: `REPO-CLEANUP-STATE.md` in this folder. Sections 1 to 9 are as written before the layout and name the
+paths of their day. Measured on `bilal/build` at `eebf2bfd`, before any step.
 
 ## The owner's words (2026-12-17), which outrank this file
 
@@ -270,3 +270,28 @@ teammate's folder.
 **For the owner to know (found by the readers, not acted on):** the replays' data files hold task titles and session
 ids taken from the session logs of his other projects, and by one reader's report copies of clinic report text;
 they have been in this public repository since they were pushed in November.
+
+## 10. The layout carried out (2026-12-19)
+
+His words, to the recommendation of section 9 (wait for the next build round, because the hooks and the hand-over
+name those paths): "ok so the teammate will be working on it  but we dont care i want the folder organization to be
+optimized the wider harness will have to be deactivated idc".
+
+Done the same day, by one session without helpers; the account is `REPO-CLEANUP-STATE.md` in this folder. Where it
+differs from sections 4 and 7:
+
+- **Steps 5, 7 and 8 as one move.** 9,669 tracked files in 503 operations, one commit of renames with the same bytes.
+- **Finished rounds' state files did not leave the tree** (section 5 proposed that): nothing was deleted. Each part
+  has a `rounds/` folder for them beside `results/` and `design/`.
+- **`rounds/` at the root is the round in flight**, as section 4 says; between rounds it holds the width list alone.
+- **What was learnt is `docs/learning/`**, not a folder of the file model: its 20 files cover the kit's fields too.
+  The downloaded teaching material (not tracked) is beside it.
+- **The session tool moved as one folder** (`docs/program/monitor/round9` to `session-tool/`), so `rust/`, `tool/`
+  and `migration/` stay side by side and their relative paths hold; `migration/` kept its name. Its files still name
+  the old folder and its gate still reads it (left so: its newest code is on a line with the old layout).
+- **The record book's repair and audits** went under `library/` (`results/`, `rounds/`).
+- **The hooks were not switched off.** The estimate of section 9 (40 to 70 M tokens, an Opus builder) assumed each
+  hook rebuilt. Done instead: one name changed in eight hooks (the folder of the round in flight; for the hypothesis
+  gate its three folders), the old place kept readable where a build's own clone still has the old layout, and three
+  hooks tied to stopped builds left alone. The same test files pass and fail as before the move.
+- **Not done:** steps 4 (class C and D leave the working line) and 6 (the local branches); the archive stays.

@@ -1,3 +1,6 @@
+// 2026-12-19, the folder layout: the round in flight is read from rounds/ (state files, briefs/, units/, WIDTHS.md,
+// plan.json); it was research-tree/build/. Where a comment below names the old folder for those, read rounds/; a brief or
+// result it cites is found with: node tools/moved.mjs <old path>.
 // Count gate (version 1, 2026-11-24, unit T8-COUNT of top session 8). How many helpers run at once in this session,
 // helpers of helpers counted as the app counts them, and a refusal of a start that would pass a width
 // (r57-0414 version 2: run at the smallest width; r57-0056: what was designed is enforced by a hook).
@@ -44,7 +47,7 @@ import { homedir } from 'node:os';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
-const WIDTHS = resolve(root, 'research-tree', 'build', 'WIDTHS.md');
+const WIDTHS = resolve(root, 'rounds', 'WIDTHS.md'); // 2026-12-19: the round in flight lives in rounds/ (was rounds/)
 const LOGDIR = resolve(root, '.claude', 'logs');
 const LOG = resolve(LOGDIR, 'count-gate.jsonl');
 const LOCK = resolve(LOGDIR, 'count-gate.lock');
@@ -144,7 +147,7 @@ const rec = { sess, by, tu, ...(revive ? { agent: revive } : {}), desc: norm(des
 
 let decl;
 try { decl = declarations(); } catch (e) {
-  refuse(`count gate: research-tree/build/WIDTHS.md ${short(e)}; every start waits until that line is fixed or removed (a width a plan declares is never silently off).`);
+  refuse(`count gate: rounds/WIDTHS.md ${short(e)}; every start waits until that line is fixed or removed (a width a plan declares is never silently off).`);
 }
 
 let why = null;

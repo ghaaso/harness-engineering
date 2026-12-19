@@ -1,7 +1,7 @@
 # Kit architecture work: where things stand (read this first)
 
 Written 2 December 2026 by the top session 470516f5 (app id local_fa31685e-d3d2-4797-a34a-2488b1375ae1, on Fable),
-before a compaction, from its own window. The long record is `research-tree/build/KIT-SPEED-STATE.md`: a log in time
+before a compaction, from its own window. The long record is `harness-kit/rounds/KIT-SPEED-STATE.md`: a log in time
 order, with the owner's words verbatim. **Several of its earlier sections were later withdrawn; section 3 below lists
 them. Where the log and this page differ, this page is the later one.** Update this page when things change.
 
@@ -15,26 +15,26 @@ department's" work. **Nothing is built. Nothing real has been run** except one s
 
 ## 2. What exists
 
-- **Five field files**, `research-tree/build/units/kit-speed/arch/`: `LANE-E.md` (genetics and the cell), `LANE-F.md`
+- **Five field files**, `harness-kit/results/kit-speed/arch/`: `LANE-E.md` (genetics and the cell), `LANE-F.md`
   (chemistry and chemical engineering), `LANE-C.md` (the structure of code and of work), `LANE-B.md` (AI agent systems
   as built), `LANE-A.md` (the job-running software of laboratories, and scheduling). Read from teaching material;
   texts under `C:\Users\User\Documents\projects\research-runs\kit-arch-2026-12-01\<letter>\`.
-- **The learning bank**: `docs/program/hypotheses/KIT-ARCHITECTURE-2026-12-02.notes.md`, sections 1 to 3: every source
+- **The learning bank**: `harness-kit/design/KIT-ARCHITECTURE-2026-12-02.notes.md`, sections 1 to 3: every source
   with its level, 98 rules each with its place (how a production pipeline is engineered; how to analyse mixed-field
   information), and the working method fixed from them. Texts and the course's graph slides as pictures: `...\D\`.
   Its own verdict: enough for designing as a reasoned hypothesis, not for computing sizes; one gap (work sent back
   after a check is analysed in no text read).
-- **The design**: `docs/program/hypotheses/KIT-ARCHITECTURE-HYPOTHESIS-2026-12-02.md` (decisions D80 to D91; the form
+- **The design**: `harness-kit/design/KIT-ARCHITECTURE-HYPOTHESIS-2026-12-02.md` (decisions D80 to D91; the form
   check passes) and the notes file's sections 4 to 13 (the design session's working); the diagram in
-  `docs/program/hypotheses/kit-architecture/` (shown to the owner as a picture). Five candidate architectures; chosen:
+  `harness-kit/design/kit-architecture/` (shown to the owner as a picture). Five candidate architectures; chosen:
   shared decisions first, then many writers. Eight parts: a code map kept by a program; a size gate; one planner that
   writes the shared decisions as exact joins; a dispatcher that is a program; writers as warm sessions on own copies,
   each on a run of nearby places; a check at every write with failures back to the same writer; joining in batches
   through one whole check; commands run beside the work. No trained part. **Not passed by the owner; under audit.**
 - **The earlier design** (a lead hands file-sized pieces to helpers), kept as the record and as candidate I of the new
-  design: `docs/program/hypotheses/KIT-SPEED-HYPOTHESIS-2026-12-01.md` (D60 to D77), the simulation
+  design: `harness-kit/design/KIT-SPEED-HYPOTHESIS-2026-12-01.md` (D60 to D77), the simulation
   `units/kit-speed/check-speed.mjs`, counts 1 to 15 in `units/kit-speed/MEASUREMENTS.md`, `units/kit-speed/start/ceiling.txt`.
-- **Briefs**: `research-tree/build/briefs/KIT-ARCH-COMMON.md`, `-LANE-*.md`, `-DESIGN.md`, `-AUDIT.md`, `-SUPERVISOR.md`.
+- **Briefs**: `harness-kit/rounds/briefs/KIT-ARCH-COMMON.md`, `-LANE-*.md`, `-DESIGN.md`, `-AUDIT.md`, `-SUPERVISOR.md`.
 - **Changed in the repository's rules**: `.claude/hooks/tier-routes.json`, the route "analyse" now allows Fable as well
   as Opus (the owner's "Yes, allow Fable", 1 December).
 
@@ -78,7 +78,7 @@ department's" work. **Nothing is built. Nothing real has been run** except one s
   AI tools built for them), and AI agent systems; graphs and learned models considered ("... which reading of genetics
   and chemistry to study").
 - Reading papers for results failed before; teaching material and systems in real use first; the designer reads the
-  material itself ("The owner's warning on papers"; `docs/program/RESEARCH-METHOD-RULES-2026-11-25.md`).
+  material itself ("The owner's warning on papers"; `docs/RESEARCH-METHOD-RULES-2026-11-25.md`).
 - A session is not handed a method from the top session's head: it learns the method from material of a level that
   matches the job, then applies it ("The owner's correction ..."; "The owner's bar for the ... learning material").
 - No counting on past jobs; the hypothesis needs a good justification from the learning; behaviour is for testing;
@@ -148,7 +148,7 @@ department's" work. **Nothing is built. Nothing real has been run** except one s
   withdrawn on the earlier hypothesis (its form check passes), on the measurements, on the five prior search files and
   on the fifteen old briefs; the ceiling table regenerated without the fast-output rows and with a caveat at its top;
   `units/kit-speed/READ-FIRST.md`; the owner's page rewritten and published as version 6; 31 retracted statements
-  taken out of the log and out of brief D into `research-tree/build/RETRACTED-2026-12-02.md` (every statement in that
+  taken out of the log and out of brief D into `docs/RETRACTED-2026-12-02.md` (every statement in that
   file is withdrawn), a bracket line at each place, the owner's words untouched, a read-first note under the log's
   title; three leftover places marked by the top session (the earlier design's build order; a plan for a real run
   that was overtaken; a guess about AI tools for genetics and chemistry that was never read). **Told to the owner as
@@ -168,8 +168,8 @@ department's" work. **Nothing is built. Nothing real has been run** except one s
   agree on the main points; one decision is judged three ways and the next design must take one line on it (no new
   start while finished work waits for the whole check); the code map has three demands to hold together.
 - **The second design is delivered** (2 December; the log's section "The second design is delivered" has what the
-  top session checked and what it did not read). `docs/program/hypotheses/KIT-ARCHITECTURE-B-HYPOTHESIS-2026-12-02.md`
-  (D92 to D103; the form check says ok), its notes file, the picture under `docs/program/hypotheses/kit-architecture-b/`.
+  top session checked and what it did not read). `harness-kit/design/KIT-ARCHITECTURE-B-HYPOTHESIS-2026-12-02.md`
+  (D92 to D103; the form check says ok), its notes file, the picture under `harness-kit/design/kit-architecture-b/`.
   The state of the work is kept on the work; a worker is a short session for one place that holds nothing; sites are
   loaded ahead and in excess; planning by levels; every free slot spent; strictness at three gates; the user's code
   changed once at the end. **It commits to one pipeline with nodes of both designs** (D103). It gives no gain figure
@@ -198,8 +198,8 @@ department's" work. **Nothing is built. Nothing real has been run** except one s
   cap line in the log 386.0 M. Session kit-arch-design-b,
   local_d925f003-8f1d-406e-a1a9-bd89632fd59c, Fable, limit 30 M, brief `briefs/KIT-ARCH-DESIGN-B.md`. It writes the
   design that starts from the half the first declined, sets it beside the first with what would refute each, and
-  commits to one or to a combination. Deliverable: `docs/program/hypotheses/KIT-ARCHITECTURE-B-HYPOTHESIS-2026-12-02.md`,
-  its notes file, a diagram under `docs/program/hypotheses/kit-architecture-b/`; its state file if its window fills:
+  commits to one or to a combination. Deliverable: `harness-kit/design/KIT-ARCHITECTURE-B-HYPOTHESIS-2026-12-02.md`,
+  its notes file, a diagram under `harness-kit/design/kit-architecture-b/`; its state file if its window fills:
   `units/kit-speed/arch/DESIGN-B-STATE.md` (then a successor needs starting from here, about 15 M kept for it). The
   top session's own list of features (small workers that hold nothing, state on the work, starts paid ahead and in
   excess, several attempts and selection where a check runs, strictness only at landing) is in the brief as a reading
@@ -218,7 +218,7 @@ department's" work. **Nothing is built. Nothing real has been run** except one s
 
 ## 7. The owner's review of kit v2 (7 December 2026)
 
-- His words (verbatim in `docs/program/KIT-V2-DIAGNOSIS-2026-12-07.md`, section 0): the shipped architecture is "not
+- His words (verbatim in `harness-kit/results/KIT-V2-DIAGNOSIS-2026-12-07.md`, section 0): the shipped architecture is "not
   up to what I expected"; the genetics and chemistry research was "not properly utilized"; the design came out "so
   generic and so simplistic" where he expected "none of the cons and very extreme high level of pros".
 - The diagnosis is that file; its picture is the page https://claude.ai/artifact/2zY96bJEo5yPXWuue4oB4W. In short: the

@@ -9,8 +9,8 @@
 // Defaults: MAIN is the main checkout of the repository this script sits in; the build worktree is the folder hb
 // beside MAIN (here C:/Users/User/Documents/projects/hb) on branch build, made with `git worktree add` if missing;
 // never MAIN's own checkout, and never inside a .claude folder (guard-hook.test.mjs fails T2, T3, T4, T11 and T13
-// there, measured by S0.4); the lane is MAIN/research-tree/tools/lane.mjs; the record is MAIN/research-tree/build/landings.jsonl, with
-// the logs of each landing beside it in landings/; the shards are MAIN/research-tree/build/facts/lane-measure/
+// there, measured by S0.4); the lane is MAIN/research-tree/tools/lane.mjs; the record is MAIN/rounds/landings.jsonl (the round in flight; research-tree/build/ before 2026-12-19), with
+// the logs of each landing beside it in landings/; the shards are MAIN/research-tree/results/facts/lane-measure/
 // shards.cmds. Git always runs with -c core.longpaths=true. Nothing is pushed. One landing at a time (land.lock).
 //
 // 1. Re-check first. A merge of a u/* branch on the build branch's first-parent line that has no landings.jsonl line
@@ -131,8 +131,8 @@ function setup(opt, unit, files) {
   c.BUILD = path.resolve(opt['build-wt'] || opt.build || path.join(path.dirname(c.MAIN), 'hb'));
   c.LANE = path.resolve(opt.lane || path.join(c.MAIN, 'research-tree', 'tools', 'lane.mjs'));
   c.LANE_LOG = path.join(path.dirname(c.LANE), '..', 'lane', 'log.jsonl');
-  c.LANDINGS = path.resolve(opt.landings || path.join(c.MAIN, 'research-tree', 'build', 'landings.jsonl'));
-  c.SHARDS = path.resolve(opt.shards || path.join(c.MAIN, 'research-tree', 'build', 'facts', 'lane-measure', 'shards.cmds'));
+  c.LANDINGS = path.resolve(opt.landings || path.join(c.MAIN, 'rounds', 'landings.jsonl'));
+  c.SHARDS = path.resolve(opt.shards || path.join(c.MAIN, 'research-tree', 'results', 'facts', 'lane-measure', 'shards.cmds'));
   c.MAX_T = intOpt(opt['max-timeout-s'], 5, SLOT_S - 1, CAP_T, 'max-timeout-s');
   c.BUDGET = intOpt(opt['wait-budget-s'], 0, 3600, BUDGET_S, 'wait-budget-s');
   if (!/^[\w./-]+$/.test(c.BRANCH)) throw new LandError(64, `not a branch name: ${c.BRANCH}`);

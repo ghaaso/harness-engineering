@@ -4,7 +4,7 @@ The owner set these on 2026-11-25 (journal, prefix r58: his agreement to the fou
 write the mistakes of that week into an enforced rule set). His words: "for these kind of research tasks, we should
 not be reading research papers and seeing this beats that, so this beats this ... Since we're actually experimenting
 and trying to build something new here." They are rule 9 of `CLAUDE.md`. What went wrong, with the evidence:
-`research-tree/build/improve/WHY-RESEARCH-FAILED-2026-11-25.md`.
+`research-tree/results/improve/WHY-RESEARCH-FAILED-2026-11-25.md`.
 
 ## The rules
 
@@ -26,7 +26,7 @@ and trying to build something new here." They are rule 9 of `CLAUDE.md`. What we
 5. **Built to transfer.** A model is designed to work on a repository it was not trained on and is tested on one,
    unless the owner says otherwise for that piece of work.
 6. **The learning is kept and used.** What was learned about mechanisms and data steps lives in
-   `docs/program/learning/` (`MECHANISMS-NEURAL.md`, `MECHANISMS-DATA.md`). A design cites the entries it rests on;
+   `docs/learning/` (`MECHANISMS-NEURAL.md`, `MECHANISMS-DATA.md`). A design cites the entries it rests on;
    a new session reads both files in full before it designs or judges a model.
 7. **For the owner: the view and the argument.** What is being built, how, and why each choice follows. Test results
    are inputs to that, not the report.
@@ -86,7 +86,8 @@ and forget to read".
 
 ### The form (what the hook reads)
 
-- A hypothesis is a file `docs/program/hypotheses/*-HYPOTHESIS-*.md`.
+- A hypothesis is a file `<part>/design/*-HYPOTHESIS-*.md` (`file-model/design/`, `harness-kit/design/`,
+  `session-tree/design/`; before 19 December 2026 all were in `docs/program/hypotheses/`).
 - Each decision is a block that begins with a heading `### D1. Title` (D for data, M for the model) and holds five
   labelled paragraphs, each beginning with its label at the start of a line: `**Alternatives.**`, `**Choice.**`,
   `**Why.**`, `**Rests on.**`, `**Refuted if.**`.
@@ -100,10 +101,10 @@ and forget to read".
 
 ### What enforces it
 
-`.claude/hooks/hypothesis-gate.mjs` (brief: `research-tree/build/briefs/HYPOTHESIS-GATE.md`). It refuses: writing a
+`.claude/hooks/hypothesis-gate.mjs` (brief: `research-tree/rounds/briefs/HYPOTHESIS-GATE.md`). It refuses: writing a
 hypothesis without the reading; a hypothesis whose blocks lack a part or whose references do not exist; and any
-build, training or rented-machine step under the new work's roots (`research-tree/build/data2/`,
-`research-tree/build/model2/`, `C:/research-runs/data2/`, `C:/research-runs/model2/`) without the passes (the data
+build, training or rented-machine step under the new work's roots (`file-model/data2/`,
+`file-model/model2/`, `C:/research-runs/data2/`, `C:/research-runs/model2/`) without the passes (the data
 pipeline needs the data hypothesis passed; the model needs both). It does not touch the improvement round that was
 approved earlier. What no hook can do is judge whether the reasoning is right: that is a separate check of each cited
 passage against what the hypothesis claims, and his own pass.

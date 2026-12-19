@@ -14,7 +14,7 @@ per message id, so cache reads dominate. Read a record with `bash library/lookup
 | One self-test file (31 tests) split in 4 shards | 221 s | 67-70 s | about 3.2 times | one file | r57-0159 |
 | Testbed parallel check, 6 workers, one database each | 855.2 s | mean 283.8 s | 3.0 times | 12 runs; testbed | HARNESS-BOTTLENECKS l.64 |
 | Tree's suite, 8 files at once instead of 1 | 596 s | 264 s | about 2.3 times | one run; 965 pass both ways | hc1-0100 |
-| Two card jobs side by side (U6 jobs) | 1 job | 2 jobs | 1.67 times the throughput; 3 jobs 1.8-1.9 | 12 GB card; the large jobs cannot share it | `research-tree/build/improve/ESTIMATE-2026-11-24-side-by-side.md` |
+| Two card jobs side by side (U6 jobs) | 1 job | 2 jobs | 1.67 times the throughput; 3 jobs 1.8-1.9 | 12 GB card; the large jobs cannot share it | `research-tree/results/improve/ESTIMATE-2026-11-24-side-by-side.md` |
 | Two testbed container checks at once | about 440 s in a row | 266 s and 267 s | about 1.65 times (440 / 267) | measured, not used | HARNESS-BOTTLENECKS l.66 |
 | Testbed check in a Linux container, 12 workers | 367.2 s | 230.1 s | 1.6 times | optional, not the gate | HARNESS-BOTTLENECKS l.65 |
 | Two tree suites at once, one per queue slot | 1 at a time | 334 s each | 1.58 times the throughput, each 27 % slower | one run; processor peak 97.6 % | hc1-0101 |
@@ -62,7 +62,7 @@ One form each, mostly on one repository. No family is ruled out by these.
   (`docs/program/evidence/harness-bottlenecks/graph2/embeddings/COORDINATOR-REPORT.md`).
 - **The card run** (which files change together): the simple baseline D4 was not beaten in the forms tried; a graph
   transformer in a pair-aware form is the proposed next test
-  (`research-tree/build/improve/GRAPH-TRANSFORMER-ANSWER-2026-11-25.md` section 0).
+  (`research-tree/results/improve/GRAPH-TRANSFORMER-ANSWER-2026-11-25.md` section 0).
 - **Done-gates replayed on past work**: a "done only after a passing check" rule would have caught about 1 of 92
   contradictions (t7-0101); a lint and type gate flagged 0 of 10 located defects, one Python project (t7-0105); a
   reviewer shown two versions of a report flagged 2 of 17 overstated claims against 4 of 17, p 0.50, clinic only

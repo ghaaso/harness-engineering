@@ -45,8 +45,8 @@ function setup(main = [], opt = {}) {
     writeFileSync(join(sub, `agent-${h.id}.meta.json`), JSON.stringify({ description: h.desc, toolUseId: 't' + h.id, spawnDepth: 1 }));
     w(join(sub, `agent-${h.id}.jsonl`), h.lines.map((o) => ({ ...o, isSidechain: true, agentId: h.id })));
   }
-  mkdirSync(join(root, 'research-tree', 'build', 'briefs'), { recursive: true });
-  if (opt.state) writeFileSync(join(root, 'research-tree', 'build', 'X-STATE.md'), `# state\nSession ${SESS.slice(0, 8)}, the design session.\n${opt.state}\n`);
+  mkdirSync(join(root, 'rounds', 'briefs'), { recursive: true });
+  if (opt.state) writeFileSync(join(root, 'rounds', 'X-STATE.md'), `# state\nSession ${SESS.slice(0, 8)}, the design session.\n${opt.state}\n`);
   for (const [p, t] of Object.entries(opt.files || {})) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), t); }
   return { root, main: join(proj, SESS + '.jsonl'), sub };
 }
@@ -131,12 +131,12 @@ run('show: an Artifact action other than publish passes', 'allow', S0(), 'Artifa
 run('show: other tools pass', 'allow', S0(), 'Read', { file_path: 'x.md' });
 
 // ---- starts ----
-const S1 = () => setup([prompt('orchestrate: the first page round')], { files: { 'research-tree/build/briefs/DG.md': 'Brief.\nThe table: fp1-0003.\nDesign case: picture\n', 'research-tree/build/briefs/DG2.md': 'Brief. Draw with ux-designer.\n' } });
+const S1 = () => setup([prompt('orchestrate: the first page round')], { files: { 'rounds/briefs/DG.md': 'Brief.\nThe table: fp1-0003.\nDesign case: picture\n', 'rounds/briefs/DG2.md': 'Brief. Draw with ux-designer.\n' } });
 run('start: a design helper without fp1-0003 is refused', 'deny', S1(), 'Agent', { description: 'design: draw the page', prompt: 'Draw the first page.', model: 'fable' }, { says: 'fp1-0003' });
 run('start: with fp1-0003 and its case passes', 'allow', S1(), 'Agent', { description: 'design: draw the page', prompt: 'Draw the first page. The skills table: fp1-0003.\nDesign case: picture', model: 'fable' });
 run('start: with fp1-0003 but no case is refused', 'deny', S1(), 'Agent', { description: 'design: draw the page', prompt: 'Draw the first page by fp1-0003.' }, { says: 'its case' });
-run('start: both named in the brief file it names passes', 'allow', S1(), 'Agent', { description: 'design: draw the page', prompt: 'Read research-tree/build/briefs/DG.md and do it.' });
-run('start: design work found in the brief file, which names neither, is refused', 'deny', S1(), 'Agent', { description: 'build: the page', prompt: 'Read research-tree/build/briefs/DG2.md and do it.' }, { says: 'in its brief' });
+run('start: both named in the brief file it names passes', 'allow', S1(), 'Agent', { description: 'design: draw the page', prompt: 'Read rounds/briefs/DG.md and do it.' });
+run('start: design work found in the brief file, which names neither, is refused', 'deny', S1(), 'Agent', { description: 'build: the page', prompt: 'Read rounds/briefs/DG2.md and do it.' }, { says: 'in its brief' });
 run('start: a helper prompt naming ux-designer without the record is refused', 'deny', S1(), 'Agent', { description: 'build: the page', prompt: 'Use ux-designer to lay out the page.' });
 run('start: a session titled design: without the table is refused', 'deny', S1(), 'mcp__ccd_session__start_session', { title: 'design: the first page', prompt: 'Draw it.' });
 run('start: a session titled design: with both passes', 'allow', S1(), 'mcp__ccd_session__start_session', { title: 'design: the first page', prompt: 'Draw it. fp1-0003\nDesign case: picture' });

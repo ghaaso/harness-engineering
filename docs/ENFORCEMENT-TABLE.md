@@ -1,5 +1,33 @@
 # Every rule of the method and what enforces it (unit T8-TABLE, top session 8, 2026-11-24)
 
+## Note of 2026-12-19: the folder layout, and what it did to the checks below
+
+The folders were moved on 19 December 2026 (`docs/repo-layout-2026-12-17/`). The table below is as written; a path in
+it is the path of its day, and `node tools/moved.mjs <path>` gives the place today. What changed for the checks:
+
+- **Follow the new folders** (changed that day; each one's test file gives the same result as before the move): the
+  count gate, the fan-out gate, the design gate, the creep gate, the window ceiling, the owner-report check and the
+  plan gate read the round in flight from `rounds/` (state files, `briefs/`, `units/`, `WIDTHS.md`, `plan.json`), where
+  they read `research-tree/build/` before. The hypothesis gate reads hypotheses in each part's `design/` folder, the
+  passes in `file-model/design/`, the learning files in `docs/learning/`, and guards the model root at `file-model/` as
+  well as at its old place; a record that a passed hypothesis cites by an old path counts at the place `docs/MOVED.tsv`
+  gives, so no passed document had to be edited.
+- **Not touched and not affected:** the tier hook, the record guard, the owner guard, the journal watch, the library
+  start, the graph-of-thoughts reminder, the commit check and the record check.
+- **Still read the old folders, so they do not act on this checkout's new ones** (left as they were: their builds
+  stopped on 13 December, and the lines and clones those builds run in keep the old layout):
+  - the migration gate (`docs/program/monitor/round9`): it does not see a commit to `session-tool/rust` or
+    `session-tool/migration` made on this line. It still holds a merge from a line with the old layout, such as the
+    repair line under the tag `archive/session-tool-repair-2026-12-10`.
+  - the unit gate, the floor gate and `.claude/hooks/builds.json`: the rows and state files of the Rust move and of
+    the model build are now under `session-tool/rounds/` and `file-model/rounds/`; the gates look in
+    `research-tree/build/`, find no build and hold no session.
+  - the kit's compiled hook programs (`harness-kit/rust`): they read `research-tree/build/`. They are not wired on
+    this PC.
+- **The plan gate** finds no plan in `rounds/` (the plan of the build of 19 November is `research-tree/rounds/plan.json`)
+  and holds nothing until a plan is put there.
+- **The owner-report check** reads unit names from `rounds/` and from every part's `results/` and `rounds/briefs/`.
+
 Brief: `briefs/TOP8-TABLE.md`; ruling behind it r57-0056. Read from the files on 2026-11-24: CLAUDE.md, `library/INDEX.md`,
 `library/README.md` ("What enforces these rules"), `.claude/settings.json`, `.claude/hooks/*`, `tools/check-commit.mjs`,
 `tools/git-hooks/pre-commit`, the journal's rulings r57-0001 to r57-0056 and every `"kind":"mistake"` record.

@@ -61,7 +61,7 @@ const sh = setup([], [REV('a1', 't1', 'docs/x/a.md', 1, 5, false)]);
 run('2 a helper\'s call sees the session\'s reviews', 'deny', sh, 'refute: nested', 'Review docs/x/b.md.', { tp: join(sh.sub, 'agent-a1.jsonl') });
 run('2 an earlier review the app refused does not count', 'allow', setup([start('e1', 'refute: a', 'Review docs/x/a.md.', 2), result('e1', 2, true)]), 'refute: a', 'Review docs/x/a.md.');
 // rule 3: review of a review, third review of one piece
-run('3 review of a refute file: refused', 'deny', setup(), 'audit: the refute', 'Audit research-tree/build/refute/LOCKS.md.', { says: 'review of a review' });
+run('3 review of a refute file: refused', 'deny', setup(), 'audit: the refute', 'Audit rounds/refute/LOCKS.md.', { says: 'review of a review' });
 run('3 review of a file a review wrote: refused', 'deny', setup(write('w3', 'docs/x/b.md', 12), [REV('a1', 't1', 'docs/x/a.md', 1, 10, true, write('w1', 'notes/summary.md', 5))]), 'refute: summary', 'Review notes/summary.md.', { says: 'review of a review' });
 const two = setup([...write('w1', 'docs/x/a.md', 15), ...write('w2', 'docs/x/a.md', 35)], [REV('a1', 't1', 'docs/x/a.md', 1, 10), REV('a2', 't2', 'docs/x/a.md', 20, 30)]);
 run('3 third review of one piece: refused', 'deny', two, 'refute: a, round 3', 'Review docs/x/a.md.', { says: 'third review' });

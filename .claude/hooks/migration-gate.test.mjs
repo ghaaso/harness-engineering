@@ -18,7 +18,7 @@ let pass = 0, fail = 0;
 
 // ---- the made-up repository ----------------------------------------------------------------------------------------
 const w = (rel, text) => { mkdirSync(dirname(P(rel)), { recursive: true }); writeFileSync(P(rel), text); };
-for (const f of ['PLAN.md', 'SRS.md', 'CHECKS.md', 'FAILURE-MODES.md', 'SKILLS.md']) { mkdirSync(P(MIG), { recursive: true }); copyFileSync(join(REPO, MIG, f), P(MIG, f)); }
+for (const f of ['PLAN.md', 'SRS.md', 'CHECKS.md', 'FAILURE-MODES.md', 'SKILLS.md']) { mkdirSync(P(MIG), { recursive: true }); copyFileSync(join(REPO, 'session-tool', 'migration', f), P(MIG, f)) /* 2026-12-19: the real files are in session-tool/; the made-up repository keeps the layout the gate reads */; }
 appendFileSync(P(MIG, 'SRS.md'), '\nowner: r57-9001\n'); // an approved change of the past: a later change must name its own
 w(CK + '/run.mjs', "import fs from 'node:fs';\nconst ids = ['C-001', 'C-003', 'FM-05.refuse'];\nconst ctl = process.env.MG_CTL;\nif (ctl) { fs.appendFileSync(ctl + '/called.txt', process.argv.slice(2).join(' ') + '\\n'); process.exit(Number(fs.readFileSync(ctl + '/exit.txt', 'utf8'))); }\n");
 w(CK + '/README.md', '# checks\n');

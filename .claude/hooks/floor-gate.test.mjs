@@ -40,7 +40,7 @@ function fixture({ rows = [row('relay')], state = STATE, widths = WIDTHS, landin
     for (const r of rows) writeFileSync(join(b, 'rust-plan', `${r.unit}.json`), JSON.stringify(r, null, 1));
   }
   writeFileSync(join(b, 'RUST-TOP-STATE.md'), state);
-  writeFileSync(join(b, 'WIDTHS.md'), widths);
+  mkdirSync(join(repo, 'rounds'), { recursive: true }); writeFileSync(join(repo, 'rounds', 'WIDTHS.md'), widths); // 2026-12-19: where the count gate reads it
   for (const h of handbacks) writeFileSync(join(b, 'rust-handback', `${h}.md`), 'done\n');
   mkdirSync(join(repo, '.harness'), { recursive: true });
   writeFileSync(join(repo, '.harness', 'landings.jsonl'), landings.map((l) => JSON.stringify(l) + '\n').join(''));
